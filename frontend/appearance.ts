@@ -9,6 +9,8 @@ export const palettes = {
     layerLabel: "#dce8df",
     edge: "#93a69b",
     active: "#287e91",
+    water: {background:'#e3eef0', text:'#315c70', border:'#7d9eaf', hover:'#287e91',
+      configured:'#235e40', configuredBg:'#dcece2', partial:'#80580f', partialBg:'#f7eacb', muted:'#536978', inactiveBg:'#dce4e8'},
     border: "#8c9e90",
     centre: "#f3e6c9",
     fills: {
@@ -25,6 +27,8 @@ export const palettes = {
     layerLabel: "#2c4538",
     edge: "#577467",
     active: "#9de8f2",
+    water: {background:'#263c46', text:'#b7d7e5', border:'#668da2', hover:'#9de8f2',
+      configured:'#bbe6ca', configuredBg:'#244737', partial:'#ebcb8c', partialBg:'#44351c', muted:'#bdd0d9', inactiveBg:'#354b57'},
     border: "#7b9987",
     centre: "#594a28",
     fills: {

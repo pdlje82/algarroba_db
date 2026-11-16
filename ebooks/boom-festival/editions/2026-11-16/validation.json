@@ -1,0 +1,29 @@
+{
+  "zip_crc": "pass",
+  "mimetype_first_uncompressed": "pass",
+  "xml_documents": 34,
+  "internal_epub_links_checked": 126,
+  "spine_and_navigation": "pass",
+  "epub_html_manuscript_text_parity": "pass",
+  "coverage": "pass",
+  "chapters": 29,
+  "roles": 222,
+  "commercial_opportunities": 35,
+  "public_nonprofit_opportunities": 5,
+  "word_count_including_title": 15444,
+  "estimated_minutes_at_145_wpm": 106.5,
+  "epub_bytes": 64539,
+  "source_reports": [
+    {
+      "path": "doc_library/Boom Festival/BOOM-001 - Boom Festival - Business and Supplier Taxonomy - 2026-11-16.md",
+      "sha256": "4762a34852e2a8788b4a6c9ccfecb2571f0fb991467cd37093b60259874e36e6"
+    },
+    {
+      "path": "doc_library/Boom Festival/BOOM-002 - AL20 - Boom Inspired Opportunity Catalogue - 2026-11-16.md",
+      "sha256": "f79303399d804d23fe6934604397f0b8c8bd208d08ea71c4c8f2d48ab4ddb851"
+    }
+  ],
+  "epubcheck": "Not run: Java/EPUBCheck unavailable",
+  "elevenreader_import": "Not performed",
+  "audio_generation": "Not performed; text EPUB for reader narration"
+}

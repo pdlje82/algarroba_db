@@ -276,6 +276,14 @@ Community graphs contain member species and genuine existing internal relationsh
 
 ## Evidence desk: review, adopt, save
 
+Each species card in a community layer includes a blue **Plant irrigation lifecycle** footer.
+Click it (or the matching button under **Visible topics**) to open that community with that plant
+selected. The four saved doses follow Nursery / Settlement / Summer maintenance / Support order
+in L/plant/event. **—** means unset, **0** is an explicit zero and **N/A** marks an inactive phase.
+Configured requires all applicable phases' amount, frequency and period; incomplete decisions
+show Partially configured. The footer is a community-specific display action, not shared species
+knowledge. Closing/cancelling does not publish draft values. Both editor themes use watering blues.
+
 Working communities open a full-window workspace. The left column selects plants and shows
 site context. The center compares four watering phases and offers phase tabs. The right column
 shows checked evidence, applicability review, related knowledge and a manual research handoff.

@@ -1,0 +1,2870 @@
+{
+  "source": {
+    "path": "doc_library/Boom Festival/BOOM-001 - Boom Festival - Business and Supplier Taxonomy - 2026-11-16.md",
+    "sha256": "4762a34852e2a8788b4a6c9ccfecb2571f0fb991467cd37093b60259874e36e6"
+  },
+  "reviewed_roles": 222,
+  "documented": 155,
+  "inferred": 67,
+  "dispositions": {
+    "focused_service": 53,
+    "supporting_slice": 59,
+    "specialist_variant": 21,
+    "client_partner": 73,
+    "not_selected": 16
+  },
+  "roles": [
+    {
+      "id": "A01",
+      "name": "Cultural-event promoter",
+      "original_function": "Organises the event and contracts with attendees.",
+      "status": "D",
+      "original_evidence": "D [B01] [B12]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S10",
+        "S25",
+        "S26"
+      ],
+      "solo_translation": "A bounded cultural-production schedule, contact sheet or approved briefing can be a solo deliverable. Full promotion, recruitment-agency duties and payroll compliance remain the client’s or specialist’s responsibility."
+    },
+    {
+      "id": "A02",
+      "name": "Production and area management",
+      "original_function": "Coordinates programmes, site teams and delivery.",
+      "status": "D",
+      "original_evidence": "D [B13] [B14]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S10",
+        "S25",
+        "S26"
+      ],
+      "solo_translation": "A bounded cultural-production schedule, contact sheet or approved briefing can be a solo deliverable. Full promotion, recruitment-agency duties and payroll compliance remain the client’s or specialist’s responsibility."
+    },
+    {
+      "id": "A03",
+      "name": "Procurement and supplier coordination",
+      "original_function": "Specifications, quotations, delivery slots and supplier interfaces.",
+      "status": "I",
+      "original_evidence": "I: supplier network requires coordination; separate consultancy unverified. [B14]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S10",
+        "S25",
+        "S26"
+      ],
+      "solo_translation": "A bounded cultural-production schedule, contact sheet or approved briefing can be a solo deliverable. Full promotion, recruitment-agency duties and payroll compliance remain the client’s or specialist’s responsibility."
+    },
+    {
+      "id": "A04",
+      "name": "Budgeting, bookkeeping and tax services",
+      "original_function": "Accounts, reconciliations and reporting.",
+      "status": "D",
+      "original_evidence": "D: financial reporting exists; outsourced accountant identity unknown. [B13]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Bookkeeping/tax, legal practice and insurance brokerage were reviewed but are not core starter offers: professional requirements and a specific local EDLL-demand case are not established. Refer to existing professionals."
+    },
+    {
+      "id": "A05",
+      "name": "Legal and licensing support",
+      "original_function": "Contracts, permissions, rights and dispute handling.",
+      "status": "I",
+      "original_evidence": "I: organisational support inferred from terms and licensing. [B12] [B13]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Bookkeeping/tax, legal practice and insurance brokerage were reviewed but are not core starter offers: professional requirements and a specific local EDLL-demand case are not established. Refer to existing professionals."
+    },
+    {
+      "id": "A06",
+      "name": "Insurance brokerage and claims administration",
+      "original_function": "Arranges relevant cover and handles claims.",
+      "status": "I",
+      "original_evidence": "I: prudent commercial function; policies and broker unverified. [B12]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Bookkeeping/tax, legal practice and insurance brokerage were reviewed but are not core starter offers: professional requirements and a specific local EDLL-demand case are not established. Refer to existing professionals."
+    },
+    {
+      "id": "A07",
+      "name": "Recruitment and crew placement",
+      "original_function": "Recruits short-term workers and specialist technicians.",
+      "status": "D",
+      "original_evidence": "D: worker applications; external agency unverified. [B11]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S10",
+        "S25",
+        "S26"
+      ],
+      "solo_translation": "A bounded cultural-production schedule, contact sheet or approved briefing can be a solo deliverable. Full promotion, recruitment-agency duties and payroll compliance remain the client’s or specialist’s responsibility."
+    },
+    {
+      "id": "A08",
+      "name": "Volunteer coordination",
+      "original_function": "Recruitment, induction, shifts and welfare.",
+      "status": "D",
+      "original_evidence": "D: volunteer participation; not necessarily a business. [B11] [B14]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S10",
+        "S25",
+        "S26"
+      ],
+      "solo_translation": "A bounded cultural-production schedule, contact sheet or approved briefing can be a solo deliverable. Full promotion, recruitment-agency duties and payroll compliance remain the client’s or specialist’s responsibility."
+    },
+    {
+      "id": "A09",
+      "name": "Payroll and international workforce administration",
+      "original_function": "Contracts, timesheets and cross-border personnel records.",
+      "status": "I",
+      "original_evidence": "I: workforce support; provider unknown. [B14]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S10",
+        "S25",
+        "S26"
+      ],
+      "solo_translation": "A bounded cultural-production schedule, contact sheet or approved briefing can be a solo deliverable. Full promotion, recruitment-agency duties and payroll compliance remain the client’s or specialist’s responsibility."
+    },
+    {
+      "id": "A10",
+      "name": "Occupational safety and induction",
+      "original_function": "Briefings, safe work systems and contractor coordination.",
+      "status": "I",
+      "original_evidence": "I: build and plant operations imply this support. [B02]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S13",
+        "S26"
+      ],
+      "solo_translation": "A competent specialist may prepare an assigned induction/documentation package; occupational-safety responsibility is not inferred from ordinary paperwork."
+    },
+    {
+      "id": "A11",
+      "name": "Translation and multilingual support",
+      "original_function": "Translates public information and supports international teams.",
+      "status": "I",
+      "original_evidence": "I: international operation; specific procurement unverified. [B14]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S26"
+      ],
+      "solo_translation": "A fluent practitioner can supply a bounded approved multilingual cultural or visitor-information pack."
+    },
+    {
+      "id": "A12",
+      "name": "Impact research and audience surveys",
+      "original_function": "Collects feedback and assesses economic effects.",
+      "status": "D",
+      "original_evidence": "D: organiser questionnaire and reported economic study. [B35] [B36]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S31"
+      ],
+      "solo_translation": "Design and analyse a small client-approved audience or service survey using existing digital tools."
+    },
+    {
+      "id": "B01",
+      "name": "Site masterplanning",
+      "original_function": "Lays out circulation, services and activity zones.",
+      "status": "D",
+      "original_evidence": "D: historical site-planning account. [B22]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02"
+      ],
+      "solo_translation": "Produce a defined layout, component drawing, small display or equipment-enclosure package; the client commissions the wider build."
+    },
+    {
+      "id": "B02",
+      "name": "Topographic and setting-out survey",
+      "original_function": "Sets levels, coordinates and installation positions.",
+      "status": "I",
+      "original_evidence": "I: detailed construction support, separate survey firm unverified. [B02]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S01"
+      ],
+      "solo_translation": "A suitably qualified professional can supply a scoped survey/engineering contribution using client data and project-funded tests; general drafting does not confer professional sign-off powers."
+    },
+    {
+      "id": "B03",
+      "name": "Ground investigation and foundation advice",
+      "original_function": "Checks ground suitability and anchoring assumptions.",
+      "status": "I",
+      "original_evidence": "I: engineering need, specific commission unknown. [B02]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S01"
+      ],
+      "solo_translation": "A suitably qualified professional can supply a scoped survey/engineering contribution using client data and project-funded tests; general drafting does not confer professional sign-off powers."
+    },
+    {
+      "id": "B04",
+      "name": "Stage and pavilion design",
+      "original_function": "Designs performance buildings and shade.",
+      "status": "D",
+      "original_evidence": "D [B20] [B23]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02"
+      ],
+      "solo_translation": "Produce a defined layout, component drawing, small display or equipment-enclosure package; the client commissions the wider build."
+    },
+    {
+      "id": "B05",
+      "name": "Structural engineering",
+      "original_function": "Calculates stability and load paths.",
+      "status": "D",
+      "original_evidence": "D: engineering credit in 2014. [B22]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S01"
+      ],
+      "solo_translation": "A suitably qualified professional can supply a scoped survey/engineering contribution using client data and project-funded tests; general drafting does not confer professional sign-off powers."
+    },
+    {
+      "id": "B06",
+      "name": "Bamboo construction",
+      "original_function": "Fabricates and assembles large bamboo structures.",
+      "status": "D",
+      "original_evidence": "D [B23] [B24]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02",
+        "S19"
+      ],
+      "solo_translation": "Sell component drawings, fabrication files or a small commissioned item; specialist fabrication and structural review are client-procured project services."
+    },
+    {
+      "id": "B07",
+      "name": "Carpentry and joinery",
+      "original_function": "Builds timber components and fittings.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S02",
+        "S17"
+      ],
+      "solo_translation": "Small client-funded furniture/display commissions or repairs use existing tools or shared workshop access."
+    },
+    {
+      "id": "B08",
+      "name": "Natural-material building",
+      "original_function": "Uses earth, stone and plant-based materials.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02",
+        "S19"
+      ],
+      "solo_translation": "Sell component drawings, fabrication files or a small commissioned item; specialist fabrication and structural review are client-procured project services."
+    },
+    {
+      "id": "B09",
+      "name": "Hemp-block supply and installation",
+      "original_function": "Provides components and construction skills.",
+      "status": "D",
+      "original_evidence": "D: canteen and urinal projects reported. [B09]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02",
+        "S19"
+      ],
+      "solo_translation": "Sell component drawings, fabrication files or a small commissioned item; specialist fabrication and structural review are client-procured project services."
+    },
+    {
+      "id": "B10",
+      "name": "Scaffolding hire and erection",
+      "original_function": "Supplies stage/support scaffolds.",
+      "status": "D",
+      "original_evidence": "D: Boom explicitly mentions external hire. [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S10"
+      ],
+      "solo_translation": "Scaffolding, rigging, inspection and anchoring are specialist partner operations. A solo planner can prepare approved schedules/drawings; no hire fleet or safety certification business is proposed."
+    },
+    {
+      "id": "B11",
+      "name": "Rigging and tension-system installation",
+      "original_function": "Installs cables, slings and hardware.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S10"
+      ],
+      "solo_translation": "Scaffolding, rigging, inspection and anchoring are specialist partner operations. A solo planner can prepare approved schedules/drawings; no hire fleet or safety certification business is proposed."
+    },
+    {
+      "id": "B12",
+      "name": "Rigging inspection",
+      "original_function": "Checks reusable safety-critical components.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S10"
+      ],
+      "solo_translation": "Scaffolding, rigging, inspection and anchoring are specialist partner operations. A solo planner can prepare approved schedules/drawings; no hire fleet or safety certification business is proposed."
+    },
+    {
+      "id": "B13",
+      "name": "Ballast and anchor provision",
+      "original_function": "Secures temporary structures.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S10"
+      ],
+      "solo_translation": "Scaffolding, rigging, inspection and anchoring are specialist partner operations. A solo planner can prepare approved schedules/drawings; no hire fleet or safety certification business is proposed."
+    },
+    {
+      "id": "B14",
+      "name": "Tensile fabric patterning and manufacture",
+      "original_function": "Produces shade membranes and their fittings.",
+      "status": "D",
+      "original_evidence": "D: 2014 membrane credits. [B22]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S03"
+      ],
+      "solo_translation": "A skilled practitioner can deliver a small cutting pattern, textile panel or repair on client-provided material; structural membrane engineering is a separate assignment."
+    },
+    {
+      "id": "B15",
+      "name": "Shade-cloth hire, repair and reuse",
+      "original_function": "Maintains movable weather protection.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S03"
+      ],
+      "solo_translation": "A skilled practitioner can deliver a small cutting pattern, textile panel or repair on client-provided material; structural membrane engineering is a separate assignment."
+    },
+    {
+      "id": "B16",
+      "name": "Stage decks, risers and stairs",
+      "original_function": "Builds level working and performance surfaces.",
+      "status": "I",
+      "original_evidence": "I: performance structures documented; modular supplier not identified. [B20]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02"
+      ],
+      "solo_translation": "Produce a defined layout, component drawing, small display or equipment-enclosure package; the client commissions the wider build."
+    },
+    {
+      "id": "B17",
+      "name": "Metal fabrication and welding",
+      "original_function": "Makes brackets, frames and bespoke connections.",
+      "status": "I",
+      "original_evidence": "I: structures require connecting components; workshop arrangement unknown. [B22]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02",
+        "S19"
+      ],
+      "solo_translation": "Sell component drawings, fabrication files or a small commissioned item; specialist fabrication and structural review are client-procured project services."
+    },
+    {
+      "id": "B18",
+      "name": "CNC cutting and digital fabrication",
+      "original_function": "Manufactures repeatable complex parts.",
+      "status": "I",
+      "original_evidence": "I: feasible fabrication route; not established for every stage. [B20]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02",
+        "S19"
+      ],
+      "solo_translation": "Sell component drawings, fabrication files or a small commissioned item; specialist fabrication and structural review are client-procured project services."
+    },
+    {
+      "id": "B19",
+      "name": "Excavation and trenching",
+      "original_function": "Creates service routes and groundwork.",
+      "status": "I",
+      "original_evidence": "I: buried networks documented. [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S25"
+      ],
+      "solo_translation": "Groundworks, material delivery, barriers and lifting fleets remain with established operators; a small drawing, booking or delivery-slot task may support them."
+    },
+    {
+      "id": "B20",
+      "name": "Roads, entrances and site access works",
+      "original_function": "Constructs and maintains access infrastructure.",
+      "status": "D",
+      "original_evidence": "D: 2027 improvements announced; future delivery unverified. [B35]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S25"
+      ],
+      "solo_translation": "Groundworks, material delivery, barriers and lifting fleets remain with established operators; a small drawing, booking or delivery-slot task may support them."
+    },
+    {
+      "id": "B21",
+      "name": "Aggregate and sand delivery",
+      "original_function": "Provides surface material.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S25"
+      ],
+      "solo_translation": "Groundworks, material delivery, barriers and lifting fleets remain with established operators; a small drawing, booking or delivery-slot task may support them."
+    },
+    {
+      "id": "B22",
+      "name": "Trackway and ground-protection rental",
+      "original_function": "Protects traffic routes and sensitive ground.",
+      "status": "I",
+      "original_evidence": "I: plausible site logistics option; actual system unverified. [B22]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S25"
+      ],
+      "solo_translation": "Groundworks, material delivery, barriers and lifting fleets remain with established operators; a small drawing, booking or delivery-slot task may support them."
+    },
+    {
+      "id": "B23",
+      "name": "Temporary fencing, gates and barriers",
+      "original_function": "Defines boundaries and controls movement.",
+      "status": "D",
+      "original_evidence": "D: historical site description. [B22]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S25"
+      ],
+      "solo_translation": "Groundworks, material delivery, barriers and lifting fleets remain with established operators; a small drawing, booking or delivery-slot task may support them."
+    },
+    {
+      "id": "B24",
+      "name": "Container supply and storage",
+      "original_function": "Stores equipment and installations between editions.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S04"
+      ],
+      "solo_translation": "Record existing assets, label reusable items and prepare a return/dismantling schedule; storage property and heavy dismantling stay with the client or contractor."
+    },
+    {
+      "id": "B25",
+      "name": "Furniture and communal fit-out",
+      "original_function": "Tables, counters, benches, shelving and rest spaces.",
+      "status": "I",
+      "original_evidence": "I: communal areas documented; procurement unknown. [B10]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02"
+      ],
+      "solo_translation": "Produce a defined layout, component drawing, small display or equipment-enclosure package; the client commissions the wider build."
+    },
+    {
+      "id": "B26",
+      "name": "Plant and tool hire",
+      "original_function": "Excavators, lifting equipment and construction tools.",
+      "status": "D",
+      "original_evidence": "D: heavy machinery use; hire/ownership split unknown. [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S25"
+      ],
+      "solo_translation": "Groundworks, material delivery, barriers and lifting fleets remain with established operators; a small drawing, booking or delivery-slot task may support them."
+    },
+    {
+      "id": "B27",
+      "name": "Crane, telehandler and access-platform operation",
+      "original_function": "Lifts components and provides work access.",
+      "status": "I",
+      "original_evidence": "I: reasonable methods; no verified machine inventory. [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S25"
+      ],
+      "solo_translation": "Groundworks, material delivery, barriers and lifting fleets remain with established operators; a small drawing, booking or delivery-slot task may support them."
+    },
+    {
+      "id": "B28",
+      "name": "Building dismantling and salvage",
+      "original_function": "Removes, sorts and preserves reusable components.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S04"
+      ],
+      "solo_translation": "Record existing assets, label reusable items and prepare a return/dismantling schedule; storage property and heavy dismantling stay with the client or contractor."
+    },
+    {
+      "id": "B29",
+      "name": "Temporary office and crew-workshop fit-out",
+      "original_function": "Creates production workspaces.",
+      "status": "D",
+      "original_evidence": "D: production/workshop areas; supplier unknown. [B22]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02"
+      ],
+      "solo_translation": "Produce a defined layout, component drawing, small display or equipment-enclosure package; the client commissions the wider build."
+    },
+    {
+      "id": "B30",
+      "name": "Acoustic/thermal equipment enclosures",
+      "original_function": "Protects technical equipment.",
+      "status": "D",
+      "original_evidence": "D: amplifier cooling enclosures in sound case study. [B19]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S02"
+      ],
+      "solo_translation": "Produce a defined layout, component drawing, small display or equipment-enclosure package; the client commissions the wider build."
+    },
+    {
+      "id": "C01",
+      "name": "Bazaar concession management",
+      "original_function": "Selects traders and allocates selling space.",
+      "status": "D",
+      "original_evidence": "D [B10] [B11]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S25",
+        "S26"
+      ],
+      "solo_translation": "Supply a small trader-information and arrival-slot package for an existing organiser."
+    },
+    {
+      "id": "C02",
+      "name": "Boom Souk / small-trader market",
+      "original_function": "Provides an outlet for participating makers and traders.",
+      "status": "D",
+      "original_evidence": "D: current invitation, not proof of 2027 delivery. [B11] [B37]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S25",
+        "S26"
+      ],
+      "solo_translation": "Supply a small trader-information and arrival-slot package for an existing organiser."
+    },
+    {
+      "id": "C03",
+      "name": "Independent clothing designers and retailers",
+      "original_function": "Sell apparel and original fashion.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S18",
+        "S23"
+      ],
+      "solo_translation": "A maker can produce a paid small commission, textile/craft repair or product presentation using existing/shared tools and client-funded materials."
+    },
+    {
+      "id": "C04",
+      "name": "Jewellery makers and sellers",
+      "original_function": "Sell personal adornment.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S18",
+        "S23"
+      ],
+      "solo_translation": "A maker can produce a paid small commission, textile/craft repair or product presentation using existing/shared tools and client-funded materials."
+    },
+    {
+      "id": "C05",
+      "name": "General crafts and artisanal goods",
+      "original_function": "Make and sell creative products.",
+      "status": "D",
+      "original_evidence": "D [B37]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S18",
+        "S23"
+      ],
+      "solo_translation": "A maker can produce a paid small commission, textile/craft repair or product presentation using existing/shared tools and client-funded materials."
+    },
+    {
+      "id": "C06",
+      "name": "Organic-product retailers",
+      "original_function": "Sell products positioned as organic.",
+      "status": "D",
+      "original_evidence": "D: guide category, not product-level certification. [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing product retailers can commission catalogue or approved label-information work; a stock-holding retail startup is outside this scope."
+    },
+    {
+      "id": "C07",
+      "name": "Official merchandise production",
+      "original_function": "Manufactures branded festival goods.",
+      "status": "D",
+      "original_evidence": "D [B09] [B38]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S18",
+        "S23"
+      ],
+      "solo_translation": "A maker can produce a paid small commission, textile/craft repair or product presentation using existing/shared tools and client-funded materials."
+    },
+    {
+      "id": "C08",
+      "name": "Textile printing and finishing",
+      "original_function": "Produces designs, prints and dyed garments.",
+      "status": "D",
+      "original_evidence": "D: merchandise production methods reported. [B09]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S18",
+        "S23"
+      ],
+      "solo_translation": "A maker can produce a paid small commission, textile/craft repair or product presentation using existing/shared tools and client-funded materials."
+    },
+    {
+      "id": "C09",
+      "name": "Bags, caps and accessories",
+      "original_function": "Manufactures and retails accessories.",
+      "status": "D",
+      "original_evidence": "D [B38]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S18",
+        "S23"
+      ],
+      "solo_translation": "A maker can produce a paid small commission, textile/craft repair or product presentation using existing/shared tools and client-funded materials."
+    },
+    {
+      "id": "C10",
+      "name": "Book publishing and retail",
+      "original_function": "Produces and sells festival-related publications.",
+      "status": "D",
+      "original_evidence": "D [B38] [B39]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S19",
+        "S23",
+        "S26"
+      ],
+      "solo_translation": "Produce an illustration, art edition, editorial layout or approved small publication through customer-funded printing."
+    },
+    {
+      "id": "C11",
+      "name": "Print and art-product retail",
+      "original_function": "Sells artist-designed goods and editions.",
+      "status": "D",
+      "original_evidence": "D: official artist collections; not proof all are onsite stalls. [B38]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S19",
+        "S23",
+        "S26"
+      ],
+      "solo_translation": "Produce an illustration, art edition, editorial layout or approved small publication through customer-funded printing."
+    },
+    {
+      "id": "C12",
+      "name": "Stall carpentry and modular booths",
+      "original_function": "Builds frames, counters and displays.",
+      "status": "I",
+      "original_evidence": "I: markets documented; builder/ownership unverified. [B10]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S02"
+      ],
+      "solo_translation": "Offer one counter, rack or display design and a small client-funded build rather than a rental inventory."
+    },
+    {
+      "id": "C13",
+      "name": "Stall awnings and textile repair",
+      "original_function": "Weather protection and reusable stall covers.",
+      "status": "I",
+      "original_evidence": "I: supporting business inferred from outdoor trade. [B10]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S03"
+      ],
+      "solo_translation": "Measure, pattern or repair a small cover using existing sewing access and appropriate professional review."
+    },
+    {
+      "id": "C14",
+      "name": "Retail lighting and electrical fit-out",
+      "original_function": "Powers compliant trading spaces.",
+      "status": "I",
+      "original_evidence": "I: individual stall connections not inventoried. [B10] [B05]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S05",
+        "S07"
+      ],
+      "solo_translation": "Prepare the small trader’s load/lighting brief; authorised installation is supplied by the client’s installer."
+    },
+    {
+      "id": "C15",
+      "name": "Racks, mannequins and display hire",
+      "original_function": "Displays clothing, jewellery and artworks.",
+      "status": "I",
+      "original_evidence": "I: alternative merchandising methods possible. [B10]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S02"
+      ],
+      "solo_translation": "Offer one counter, rack or display design and a small client-funded build rather than a rental inventory."
+    },
+    {
+      "id": "C16",
+      "name": "Packaging, labels and shopping bags",
+      "original_function": "Protects and identifies products.",
+      "status": "I",
+      "original_evidence": "I: product policy documented, suppliers unknown. [B09]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Provide approved packaging/label artwork and product information, with printing bought by the client."
+    },
+    {
+      "id": "C17",
+      "name": "Stock handling and trader replenishment",
+      "original_function": "Moves stock to booths and stores reserves.",
+      "status": "I",
+      "original_evidence": "I: supporting logistics, not a named contract. [B10]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S04",
+        "S25"
+      ],
+      "solo_translation": "A stock register and replenishment timetable are separable desk tasks; the client supplies storage and physical movements."
+    },
+    {
+      "id": "C18",
+      "name": "Online shop operation and fulfilment",
+      "original_function": "E-commerce, pick/pack and customer service.",
+      "status": "D",
+      "original_evidence": "D: official online marketplace. [B38]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S21",
+        "S23"
+      ],
+      "solo_translation": "Configure the client’s existing ordering and stock workflow or prepare a small catalogue; the client remains the seller."
+    },
+    {
+      "id": "D01",
+      "name": "Independent restaurant concessions",
+      "original_function": "Prepares and sells meals.",
+      "status": "D",
+      "original_evidence": "D: 45 food vendors reported for 2025. [B06]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D02",
+      "name": "Vegetarian and vegan caterers",
+      "original_function": "Provides plant-based meals.",
+      "status": "D",
+      "original_evidence": "D [B08]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D03",
+      "name": "International-cuisine caterers",
+      "original_function": "Offers diverse cooking traditions.",
+      "status": "D",
+      "original_evidence": "D [B40]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D04",
+      "name": "Chai shops and cafes",
+      "original_function": "Tea, coffee and gathering spaces.",
+      "status": "D",
+      "original_evidence": "D [B11]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D05",
+      "name": "Bars and beverage operations",
+      "original_function": "Beverage retail and service.",
+      "status": "D",
+      "original_evidence": "D [B13]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D06",
+      "name": "Kombucha and soft-drink supply",
+      "original_function": "Supplies manufactured drinks.",
+      "status": "D",
+      "original_evidence": "D: YAYA's supplier statement. [B32]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D07",
+      "name": "Grocery and fresh-food retail",
+      "original_function": "Supplies provisions to campers.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D08",
+      "name": "Bakery and bread supply",
+      "original_function": "Makes or distributes bread.",
+      "status": "D",
+      "original_evidence": "D: bread sold in onsite shop; bakery identity unknown. [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D09",
+      "name": "Local/organic agricultural suppliers",
+      "original_function": "Supplies ingredients to vendors.",
+      "status": "D",
+      "original_evidence": "D: sourcing reported; individual farms unknown. [B09]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D10",
+      "name": "Crew catering and canteen",
+      "original_function": "Feeds production staff.",
+      "status": "D",
+      "original_evidence": "D: staff canteen reported. [B09]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D11",
+      "name": "Community-kitchen operation",
+      "original_function": "Provides shared cooking facilities.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11",
+        "S15",
+        "S23",
+        "S28"
+      ],
+      "solo_translation": "Existing kitchens, food producers and hospitality premises are customers for data, resource and content services; no new restaurant, kitchen, grocery or production holding is proposed."
+    },
+    {
+      "id": "D12",
+      "name": "Kitchen-equipment rental and maintenance",
+      "original_function": "Cooking, preparation and washing equipment.",
+      "status": "I",
+      "original_evidence": "I: food operations established, rental contract unknown. [B06]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13",
+        "S25"
+      ],
+      "solo_translation": "Prepare a maintenance register or approved delivery/cold-chain schedule for existing operators; no equipment, cold-store, ice or transport fleet is acquired."
+    },
+    {
+      "id": "D13",
+      "name": "Refrigeration and cold-chain logistics",
+      "original_function": "Keeps appropriate foods temperature-controlled.",
+      "status": "I",
+      "original_evidence": "I: food types imply a cold chain; equipment inventory unknown. [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13",
+        "S25"
+      ],
+      "solo_translation": "Prepare a maintenance register or approved delivery/cold-chain schedule for existing operators; no equipment, cold-store, ice or transport fleet is acquired."
+    },
+    {
+      "id": "D14",
+      "name": "Ice manufacture and delivery",
+      "original_function": "Supplies food-safe cooling and drink ice where used.",
+      "status": "I",
+      "original_evidence": "I: plausible bar supply, actual arrangements unverified. [B13]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13",
+        "S25"
+      ],
+      "solo_translation": "Prepare a maintenance register or approved delivery/cold-chain schedule for existing operators; no equipment, cold-store, ice or transport fleet is acquired."
+    },
+    {
+      "id": "D15",
+      "name": "Food wholesaling and distribution",
+      "original_function": "Consolidates, stores and delivers ingredients.",
+      "status": "I",
+      "original_evidence": "I: vendor supply function; direct sourcing also possible. [B06]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13",
+        "S25"
+      ],
+      "solo_translation": "Prepare a maintenance register or approved delivery/cold-chain schedule for existing operators; no equipment, cold-store, ice or transport fleet is acquired."
+    },
+    {
+      "id": "D16",
+      "name": "Food-safety management and sampling",
+      "original_function": "Hygiene controls, traceability and incident response.",
+      "status": "D",
+      "original_evidence": "D: historical public-health and food-safety involvement. [B34]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S13",
+        "S28"
+      ],
+      "solo_translation": "Competent food professionals can approve technical inputs; the core solo offer presents client-verified records rather than issuing food-safety certification."
+    },
+    {
+      "id": "D17",
+      "name": "Dietary/allergen information services",
+      "original_function": "Produces accurate menu information.",
+      "status": "I",
+      "original_evidence": "I: specialist dietary choices documented; separate consultant unknown. [B16]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S28"
+      ],
+      "solo_translation": "Format the kitchen’s verified ingredient/allergen information and obtain its approval; dietary accuracy is not invented by the designer."
+    },
+    {
+      "id": "D18",
+      "name": "Menu carbon accounting",
+      "original_function": "Evaluates and communicates food impacts.",
+      "status": "D",
+      "original_evidence": "D: Klimato collaboration. [B08]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S15",
+        "S28"
+      ],
+      "solo_translation": "Provide a bounded menu/resource baseline using declared inputs and methods, distinguished from accredited certification."
+    },
+    {
+      "id": "D19",
+      "name": "Compostable tableware supply",
+      "original_function": "Supplies dishes and cutlery.",
+      "status": "D",
+      "original_evidence": "D [B40]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S14"
+      ],
+      "solo_translation": "Existing consumables and cleaning providers can use a sourcing/signage/workflow brief; manufacturing and routine premises cleaning are outside the selected core."
+    },
+    {
+      "id": "D20",
+      "name": "Kitchen cleaning and grease management",
+      "original_function": "Cleans food premises and handles residues.",
+      "status": "I",
+      "original_evidence": "I: supporting hygiene work; technology/provider unknown. [B06]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S14"
+      ],
+      "solo_translation": "Existing consumables and cleaning providers can use a sourcing/signage/workflow brief; manufacturing and routine premises cleaning are outside the selected core."
+    },
+    {
+      "id": "E01",
+      "name": "Event energy planning and load audits",
+      "original_function": "Matches power capacity to loads.",
+      "status": "D",
+      "original_evidence": "D [B41]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S05"
+      ],
+      "solo_translation": "Prepare a load schedule for one stall or small zone and a client-approved equipment brief."
+    },
+    {
+      "id": "E02",
+      "name": "Generator supply and operation",
+      "original_function": "Provides dispatchable power.",
+      "status": "D",
+      "original_evidence": "D [B05] [B09]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S05",
+        "S06"
+      ],
+      "solo_translation": "Supply planning and monitoring for client/rental-provider generators and batteries; no power fleet is owned."
+    },
+    {
+      "id": "E03",
+      "name": "BESS/hybrid power integration",
+      "original_function": "Deploys storage alongside generation and grid access.",
+      "status": "D",
+      "original_evidence": "D: 2025 pilot; no all-battery claim. [B05]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S05",
+        "S06"
+      ],
+      "solo_translation": "Supply planning and monitoring for client/rental-provider generators and batteries; no power fleet is owned."
+    },
+    {
+      "id": "E04",
+      "name": "Photovoltaic system construction",
+      "original_function": "Installs fixed and mobile solar systems.",
+      "status": "D",
+      "original_evidence": "D [B05]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S05",
+        "S12"
+      ],
+      "solo_translation": "Offer small-system sizing, data and a qualified installer handover; physical electrical work and agricultural classification follow their own requirements."
+    },
+    {
+      "id": "E05",
+      "name": "Battery and inverter servicing",
+      "original_function": "Maintains storage and conversion equipment.",
+      "status": "I",
+      "original_evidence": "I: supporting function; contract unverified. [B05]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S05",
+        "S13"
+      ],
+      "solo_translation": "Existing competent professionals can deliver assigned testing/service tasks with project-funded tools; the general starter service is documentation, not statutory certification."
+    },
+    {
+      "id": "E06",
+      "name": "Temporary electrical distribution",
+      "original_function": "Cabling, boards and temporary power hubs.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S05",
+        "S07"
+      ],
+      "solo_translation": "One distribution/lighting-zone brief and its approved documentation can be small scoped work; the client’s authorised team executes the installation."
+    },
+    {
+      "id": "E07",
+      "name": "Electrical design, testing and certification",
+      "original_function": "Checks loads, protection and installation safety.",
+      "status": "I",
+      "original_evidence": "I: expected technical work, named provider unknown. [B05]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S05",
+        "S13"
+      ],
+      "solo_translation": "Existing competent professionals can deliver assigned testing/service tasks with project-funded tools; the general starter service is documentation, not statutory certification."
+    },
+    {
+      "id": "E08",
+      "name": "Earthing and lightning-risk services",
+      "original_function": "Evaluates protective arrangements.",
+      "status": "I",
+      "original_evidence": "I: design-dependent, not a documented installation inventory. [B02]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S05",
+        "S13"
+      ],
+      "solo_translation": "Existing competent professionals can deliver assigned testing/service tasks with project-funded tools; the general starter service is documentation, not statutory certification."
+    },
+    {
+      "id": "E09",
+      "name": "Fuel procurement, storage and delivery",
+      "original_function": "Supplies generator and machinery fuel.",
+      "status": "I",
+      "original_evidence": "I: generation documented; logistics supplier unknown. [B05]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S05",
+        "S14"
+      ],
+      "solo_translation": "Fuel supply, processing and storage remain with competent operators. A load or material-flow brief is a supporting task, not a fuel business."
+    },
+    {
+      "id": "E10",
+      "name": "Waste-vegetable-oil collection and fuel use",
+      "original_function": "Collects and prepares an alternative fuel stream.",
+      "status": "D",
+      "original_evidence": "D: historical initiative; not proof of current fuel mix. [B05]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S05",
+        "S14"
+      ],
+      "solo_translation": "Fuel supply, processing and storage remain with competent operators. A load or material-flow brief is a supporting task, not a fuel business."
+    },
+    {
+      "id": "E11",
+      "name": "Solar pumping and irrigation power",
+      "original_function": "Powers water movement.",
+      "status": "D",
+      "original_evidence": "D [B05]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S05",
+        "S12"
+      ],
+      "solo_translation": "Offer small-system sizing, data and a qualified installer handover; physical electrical work and agricultural classification follow their own requirements."
+    },
+    {
+      "id": "E12",
+      "name": "Site and camping lighting",
+      "original_function": "Provides illumination for movement and operations.",
+      "status": "D",
+      "original_evidence": "D: historical solar camping lighting. [B05]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S05",
+        "S07"
+      ],
+      "solo_translation": "One distribution/lighting-zone brief and its approved documentation can be small scoped work; the client’s authorised team executes the installation."
+    },
+    {
+      "id": "E13",
+      "name": "Emergency/egress-lighting services",
+      "original_function": "Provides appropriate evacuation lighting.",
+      "status": "I",
+      "original_evidence": "I: safety design requirement to establish; systems unknown. [B02]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S05",
+        "S07"
+      ],
+      "solo_translation": "One distribution/lighting-zone brief and its approved documentation can be small scoped work; the client’s authorised team executes the installation."
+    },
+    {
+      "id": "E14",
+      "name": "Phone/device charging services",
+      "original_function": "Offers charging points.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S05"
+      ],
+      "solo_translation": "Design a small charging-demand or equipment brief for client-provided facilities."
+    },
+    {
+      "id": "E15",
+      "name": "Metering, remote monitoring and controls",
+      "original_function": "Collects load data and manages energy use.",
+      "status": "I",
+      "original_evidence": "I: audits documented; exact telemetry platform unknown. [B41]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S06"
+      ],
+      "solo_translation": "Configure a small dashboard or analyse agreed client-owned meter data."
+    },
+    {
+      "id": "F01",
+      "name": "Public potable-water supply",
+      "original_function": "Supplies drinking water to the site.",
+      "status": "D",
+      "original_evidence": "D: public network, not lake drinking water. [B03]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S11"
+      ],
+      "solo_translation": "The utility remains the supplier. The solo service analyses consumption at the customer’s premises; it does not supply villages with water."
+    },
+    {
+      "id": "F02",
+      "name": "Distribution-network plumbing",
+      "original_function": "Builds and maintains permanent/temporary pipework.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S11",
+        "S13"
+      ],
+      "solo_translation": "Use client records to prepare an asset/consumption brief or maintenance schedule; plumbing, civil works and repairs stay with competent existing providers."
+    },
+    {
+      "id": "F03",
+      "name": "Water-storage tanks and civil works",
+      "original_function": "Stores and buffers water flows.",
+      "status": "D",
+      "original_evidence": "D: treatment/storage infrastructure. [B03]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S11",
+        "S13"
+      ],
+      "solo_translation": "Use client records to prepare an asset/consumption brief or maintenance schedule; plumbing, civil works and repairs stay with competent existing providers."
+    },
+    {
+      "id": "F04",
+      "name": "Pumps, pressure control and leak repairs",
+      "original_function": "Maintains reliable distribution.",
+      "status": "I",
+      "original_evidence": "I: network support; individual contracts unknown. [B03]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S11",
+        "S13"
+      ],
+      "solo_translation": "Use client records to prepare an asset/consumption brief or maintenance schedule; plumbing, civil works and repairs stay with competent existing providers."
+    },
+    {
+      "id": "F05",
+      "name": "Drinking-point fabrication and maintenance",
+      "original_function": "Provides public taps.",
+      "status": "D",
+      "original_evidence": "D [B03]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S11",
+        "S13"
+      ],
+      "solo_translation": "Use client records to prepare an asset/consumption brief or maintenance schedule; plumbing, civil works and repairs stay with competent existing providers."
+    },
+    {
+      "id": "F06",
+      "name": "Water metering",
+      "original_function": "Measures consumption at drinking points.",
+      "status": "D",
+      "original_evidence": "D [B03]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S11",
+        "S06"
+      ],
+      "solo_translation": "Log existing meter readings and prepare a bounded understandable usage report."
+    },
+    {
+      "id": "F07",
+      "name": "Water-quality monitoring and laboratories",
+      "original_function": "Samples and assesses water quality.",
+      "status": "D",
+      "original_evidence": "D [B03]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13"
+      ],
+      "solo_translation": "Accredited laboratories and competent samplers retain testing. The solo documentation service can organise approved records and appointment information."
+    },
+    {
+      "id": "F08",
+      "name": "Shower fabrication and operation",
+      "original_function": "Provides communal washing facilities.",
+      "status": "D",
+      "original_evidence": "D [B14]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S13"
+      ],
+      "solo_translation": "Existing sanitary providers can commission drawings or approved maintenance information; manufacture, cleaning fleets and consumables supply are outside this low-capital core."
+    },
+    {
+      "id": "F09",
+      "name": "Handwashing and hygiene stations",
+      "original_function": "Provides washing access near sanitary/food uses.",
+      "status": "I",
+      "original_evidence": "I: hygiene need; unit inventory unverified. [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S13"
+      ],
+      "solo_translation": "Existing sanitary providers can commission drawings or approved maintenance information; manufacture, cleaning fleets and consumables supply are outside this low-capital core."
+    },
+    {
+      "id": "F10",
+      "name": "Compost-toilet design and manufacture",
+      "original_function": "Makes dry sanitary units.",
+      "status": "D",
+      "original_evidence": "D [B04]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S13"
+      ],
+      "solo_translation": "Existing sanitary providers can commission drawings or approved maintenance information; manufacture, cleaning fleets and consumables supply are outside this low-capital core."
+    },
+    {
+      "id": "F11",
+      "name": "Toilet installation, repair and cleaning",
+      "original_function": "Keeps sanitary facilities functioning.",
+      "status": "D",
+      "original_evidence": "D: refurbishment and new units reported. [B14]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S13"
+      ],
+      "solo_translation": "Existing sanitary providers can commission drawings or approved maintenance information; manufacture, cleaning fleets and consumables supply are outside this low-capital core."
+    },
+    {
+      "id": "F12",
+      "name": "Mobile toilet-trailer manufacture",
+      "original_function": "Creates transportable sanitation units.",
+      "status": "D",
+      "original_evidence": "D [B06] [B14]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S13"
+      ],
+      "solo_translation": "Existing sanitary providers can commission drawings or approved maintenance information; manufacture, cleaning fleets and consumables supply are outside this low-capital core."
+    },
+    {
+      "id": "F13",
+      "name": "Urinal fabrication",
+      "original_function": "Builds additional sanitary facilities.",
+      "status": "D",
+      "original_evidence": "D: hemp construction project. [B09]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S13"
+      ],
+      "solo_translation": "Existing sanitary providers can commission drawings or approved maintenance information; manufacture, cleaning fleets and consumables supply are outside this low-capital core."
+    },
+    {
+      "id": "F14",
+      "name": "Recycled toilet-paper supply",
+      "original_function": "Provides compatible consumables.",
+      "status": "D",
+      "original_evidence": "D [B04]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S01",
+        "S13"
+      ],
+      "solo_translation": "Existing sanitary providers can commission drawings or approved maintenance information; manufacture, cleaning fleets and consumables supply are outside this low-capital core."
+    },
+    {
+      "id": "F15",
+      "name": "Human-waste compost management",
+      "original_function": "Operates the sanitation material cycle.",
+      "status": "D",
+      "original_evidence": "D [B04]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13",
+        "S14"
+      ],
+      "solo_translation": "Treatment, human-waste handling and lawful disposal remain with competent operators. Sell a bounded approved record/workflow task rather than a treatment service."
+    },
+    {
+      "id": "F16",
+      "name": "Compost/pathogen laboratory analysis",
+      "original_function": "Checks treated material before use.",
+      "status": "D",
+      "original_evidence": "D: testing described; no universal safety protocol inferred. [B04]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13"
+      ],
+      "solo_translation": "Accredited laboratories and competent samplers retain testing. The solo documentation service can organise approved records and appointment information."
+    },
+    {
+      "id": "F17",
+      "name": "Leachate collection and treatment",
+      "original_function": "Handles liquid from sanitary systems.",
+      "status": "D",
+      "original_evidence": "D: 2025 report. [B06]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13",
+        "S14"
+      ],
+      "solo_translation": "Treatment, human-waste handling and lawful disposal remain with competent operators. Sell a bounded approved record/workflow task rather than a treatment service."
+    },
+    {
+      "id": "F18",
+      "name": "Greywater treatment engineering/operation",
+      "original_function": "Treats washing and kitchen water.",
+      "status": "D",
+      "original_evidence": "D [B03]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13",
+        "S14"
+      ],
+      "solo_translation": "Treatment, human-waste handling and lawful disposal remain with competent operators. Sell a bounded approved record/workflow task rather than a treatment service."
+    },
+    {
+      "id": "F19",
+      "name": "Irrigation reuse and associated monitoring",
+      "original_function": "Reuses treated water on land.",
+      "status": "D",
+      "original_evidence": "D [B03]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S12",
+        "S13"
+      ],
+      "solo_translation": "Prepare an agricultural monitoring schedule or organise approved reuse records; water rights, treatment decisions and plant operation remain separately authorised."
+    },
+    {
+      "id": "F20",
+      "name": "Caravan effluent reception",
+      "original_function": "Provides designated collection tanks.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13",
+        "S14"
+      ],
+      "solo_translation": "Treatment, human-waste handling and lawful disposal remain with competent operators. Sell a bounded approved record/workflow task rather than a treatment service."
+    },
+    {
+      "id": "F21",
+      "name": "Tank emptying and licensed onward disposal",
+      "original_function": "Moves effluent to an appropriate destination.",
+      "status": "I",
+      "original_evidence": "I: reception documented; contractor/route unknown. [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13",
+        "S14"
+      ],
+      "solo_translation": "Treatment, human-waste handling and lawful disposal remain with competent operators. Sell a bounded approved record/workflow task rather than a treatment service."
+    },
+    {
+      "id": "F22",
+      "name": "Treatment controls, sampling and maintenance",
+      "original_function": "Maintains plant performance and records.",
+      "status": "I",
+      "original_evidence": "I: operating treatment needs support; exact scope unknown. [B03]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S06",
+        "S13"
+      ],
+      "solo_translation": "Competent technical providers may commission a control/dashboard or record package, with operational and sampling responsibilities explicitly assigned."
+    },
+    {
+      "id": "G01",
+      "name": "Eco-team and public-area cleaning",
+      "original_function": "Collects litter and manages waste separation.",
+      "status": "D",
+      "original_evidence": "D [B07]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S14",
+        "S24"
+      ],
+      "solo_translation": "Prepare sorting-station layouts, signs and a staff briefing for a client’s existing cleaning operation."
+    },
+    {
+      "id": "G02",
+      "name": "Bins, sorting stations and signage",
+      "original_function": "Provides collection infrastructure.",
+      "status": "D",
+      "original_evidence": "D: segregated collection described. [B07]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S14",
+        "S24"
+      ],
+      "solo_translation": "Prepare sorting-station layouts, signs and a staff briefing for a client’s existing cleaning operation."
+    },
+    {
+      "id": "G03",
+      "name": "Waste haulage and recycling",
+      "original_function": "Moves and processes separated waste.",
+      "status": "D",
+      "original_evidence": "D: Valnor destination documented. [B07]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S14",
+        "S04"
+      ],
+      "solo_translation": "Existing waste, material and consumables providers remain operators; use them as customers/partners for flow, information and reuse records."
+    },
+    {
+      "id": "G04",
+      "name": "Specialist hazardous-residue treatment",
+      "original_function": "Handles paint/industrial residues.",
+      "status": "D",
+      "original_evidence": "D: certified destinations described; names unknown. [B07]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S14",
+        "S04"
+      ],
+      "solo_translation": "Existing waste, material and consumables providers remain operators; use them as customers/partners for flow, information and reuse records."
+    },
+    {
+      "id": "G05",
+      "name": "Food-waste composting",
+      "original_function": "Converts segregated organics into soil amendments.",
+      "status": "D",
+      "original_evidence": "D [B09]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S14",
+        "S20"
+      ],
+      "solo_translation": "A small approved garden-organics workflow or educational session is an adjacent service; a compost plant and human-waste processing are not startup assets."
+    },
+    {
+      "id": "G06",
+      "name": "Compost equipment and container supply",
+      "original_function": "Provides vessels, tools and handling systems.",
+      "status": "I",
+      "original_evidence": "I: process documented; equipment sourcing unknown. [B09]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S14",
+        "S04"
+      ],
+      "solo_translation": "Existing waste, material and consumables providers remain operators; use them as customers/partners for flow, information and reuse records."
+    },
+    {
+      "id": "G07",
+      "name": "Materials recovery and repair",
+      "original_function": "Salvages and reuses event components.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S04",
+        "S17"
+      ],
+      "solo_translation": "Record reusable stock or repair one suitable client-owned item with existing tools."
+    },
+    {
+      "id": "G08",
+      "name": "Recycled board/panel manufacturing",
+      "original_function": "Supplies construction materials from recovered inputs.",
+      "status": "D",
+      "original_evidence": "D [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S14",
+        "S04"
+      ],
+      "solo_translation": "Existing waste, material and consumables providers remain operators; use them as customers/partners for flow, information and reuse records."
+    },
+    {
+      "id": "G09",
+      "name": "Pocket ashtrays and waste-bag supply",
+      "original_function": "Supplies litter-prevention consumables.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S14",
+        "S04"
+      ],
+      "solo_translation": "Existing waste, material and consumables providers remain operators; use them as customers/partners for flow, information and reuse records."
+    },
+    {
+      "id": "G10",
+      "name": "Environmental programme management",
+      "original_function": "Plans and coordinates ecological measures.",
+      "status": "D",
+      "original_evidence": "D [B41]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S15",
+        "S31"
+      ],
+      "solo_translation": "Provide a bounded resource baseline, action report or appropriate feedback summary with declared methods."
+    },
+    {
+      "id": "G11",
+      "name": "Sustainability assessment and reporting",
+      "original_function": "Measures impacts and communicates performance.",
+      "status": "D",
+      "original_evidence": "D: environmental reports; external audit scope varies. [B06] [B09]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S15",
+        "S31"
+      ],
+      "solo_translation": "Provide a bounded resource baseline, action report or appropriate feedback summary with declared methods."
+    },
+    {
+      "id": "G12",
+      "name": "Native plant and tree nurseries",
+      "original_function": "Propagates and supplies planting stock.",
+      "status": "I",
+      "original_evidence": "I: planting documented; own nursery versus purchase unknown. [B26]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S16"
+      ],
+      "solo_translation": "Existing nurseries supply plants for a client-funded layout; no propagation holding is established."
+    },
+    {
+      "id": "G13",
+      "name": "Reforestation and planting teams",
+      "original_function": "Establishes and maintains vegetation.",
+      "status": "D",
+      "original_evidence": "D [B26]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S16",
+        "S20"
+      ],
+      "solo_translation": "Design a small planting/aftercare package or teach an established practical skill; client-funded materials and contractors perform the wider work."
+    },
+    {
+      "id": "G14",
+      "name": "Agroecology/permaculture design",
+      "original_function": "Designs productive and ecological land systems.",
+      "status": "D",
+      "original_evidence": "D [B26]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S16",
+        "S20"
+      ],
+      "solo_translation": "Design a small planting/aftercare package or teach an established practical skill; client-funded materials and contractors perform the wider work."
+    },
+    {
+      "id": "G15",
+      "name": "Gardens and landscape maintenance",
+      "original_function": "Maintains edible and ornamental spaces.",
+      "status": "D",
+      "original_evidence": "D [B27]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S16",
+        "S20"
+      ],
+      "solo_translation": "Design a small planting/aftercare package or teach an established practical skill; client-funded materials and contractors perform the wider work."
+    },
+    {
+      "id": "G16",
+      "name": "Soil and erosion assessment",
+      "original_function": "Diagnoses soil condition and intervention needs.",
+      "status": "I",
+      "original_evidence": "I: regeneration objective; specific studies unknown. [B26]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S16",
+        "S15"
+      ],
+      "solo_translation": "Qualified soil, tree, ecology or pest professionals may supply scoped advice/monitoring with project-funded tests. Generic photographs are not a specialist survey or treatment licence."
+    },
+    {
+      "id": "G17",
+      "name": "Arboriculture and vegetation management",
+      "original_function": "Manages trees, deadwood and safe access.",
+      "status": "I",
+      "original_evidence": "I: wooded operational site; exact contracts unknown. [B26]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S16",
+        "S15"
+      ],
+      "solo_translation": "Qualified soil, tree, ecology or pest professionals may supply scoped advice/monitoring with project-funded tests. Generic photographs are not a specialist survey or treatment licence."
+    },
+    {
+      "id": "G18",
+      "name": "Biodiversity survey and monitoring",
+      "original_function": "Tracks habitats and species outcomes.",
+      "status": "I",
+      "original_evidence": "I: credible support function; formal monitoring protocol unverified. [B26]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S16",
+        "S15"
+      ],
+      "solo_translation": "Qualified soil, tree, ecology or pest professionals may supply scoped advice/monitoring with project-funded tests. Generic photographs are not a specialist survey or treatment licence."
+    },
+    {
+      "id": "G19",
+      "name": "Ecological pest/vector management",
+      "original_function": "Reduces nuisance and public-health risks where needed.",
+      "status": "I",
+      "original_evidence": "I: conditional support, not evidence of pesticide use. [B34]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S16",
+        "S15"
+      ],
+      "solo_translation": "Qualified soil, tree, ecology or pest professionals may supply scoped advice/monitoring with project-funded tests. Generic photographs are not a specialist survey or treatment licence."
+    },
+    {
+      "id": "H01",
+      "name": "PA rental and sound-system supply",
+      "original_function": "Provides amplification.",
+      "status": "D",
+      "original_evidence": "D [B19]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "solo_translation": "Client/venue/rental-provider equipment supports an operator or content commission; the founder buys no PA, lighting, backline or projection fleet."
+    },
+    {
+      "id": "H02",
+      "name": "Acoustic modelling/system design",
+      "original_function": "Plans coverage and stage separation.",
+      "status": "D",
+      "original_evidence": "D [B19]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S08"
+      ],
+      "solo_translation": "Prepare a bounded venue coverage/system brief using appropriate existing tools and competence."
+    },
+    {
+      "id": "H03",
+      "name": "Front-of-house and monitor engineering",
+      "original_function": "Mixes live performance and monitor feeds.",
+      "status": "I",
+      "original_evidence": "I: systems documented; full crew credits unavailable. [B19]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "solo_translation": "A skilled practitioner can supply an operation/programming day or small visual-content package using the client’s equipment."
+    },
+    {
+      "id": "H04",
+      "name": "Loudspeaker rigging and commissioning",
+      "original_function": "Installs and tunes arrays.",
+      "status": "I",
+      "original_evidence": "I: supplied system requires installation; contract division unknown. [B19]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S08",
+        "S10"
+      ],
+      "solo_translation": "Rigging, commissioning and formal exposure assessment require competent specialists and appropriate measurements; the simple operator task has a separate scope."
+    },
+    {
+      "id": "H05",
+      "name": "DJ equipment and backline",
+      "original_function": "Provides decks, mixers, instruments and amplifiers.",
+      "status": "I",
+      "original_evidence": "I: programme requires appropriate equipment, artist-owned gear possible. [B28]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "solo_translation": "Client/venue/rental-provider equipment supports an operator or content commission; the founder buys no PA, lighting, backline or projection fleet."
+    },
+    {
+      "id": "H06",
+      "name": "Stage lighting design and operation",
+      "original_function": "Produces performance lighting.",
+      "status": "D",
+      "original_evidence": "D [B28]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "solo_translation": "A skilled practitioner can supply an operation/programming day or small visual-content package using the client’s equipment."
+    },
+    {
+      "id": "H07",
+      "name": "Lighting fixtures, control and cabling supply",
+      "original_function": "Provides technical lighting equipment.",
+      "status": "I",
+      "original_evidence": "I: lighting documented; provider unidentified. [B28]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "solo_translation": "Client/venue/rental-provider equipment supports an operator or content commission; the founder buys no PA, lighting, backline or projection fleet."
+    },
+    {
+      "id": "H08",
+      "name": "Projection and visual-show production",
+      "original_function": "Provides projected imagery.",
+      "status": "D",
+      "original_evidence": "D [B28]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "solo_translation": "A skilled practitioner can supply an operation/programming day or small visual-content package using the client’s equipment."
+    },
+    {
+      "id": "H09",
+      "name": "VJ and digital-content creation",
+      "original_function": "Makes and performs visual material.",
+      "status": "D",
+      "original_evidence": "D [B11] [B28]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "solo_translation": "A skilled practitioner can supply an operation/programming day or small visual-content package using the client’s equipment."
+    },
+    {
+      "id": "H10",
+      "name": "Screen/media-server rental and technical support",
+      "original_function": "Plays and distributes visual media.",
+      "status": "I",
+      "original_evidence": "I: projection documented; exact technology unverified. [B28]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "solo_translation": "Client/venue/rental-provider equipment supports an operator or content commission; the founder buys no PA, lighting, backline or projection fleet."
+    },
+    {
+      "id": "H11",
+      "name": "Technical equipment cooling and dust protection",
+      "original_function": "Protects electronics in harsh conditions.",
+      "status": "D",
+      "original_evidence": "D [B19]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S13"
+      ],
+      "solo_translation": "Supply a small protection/enclosure drawing or maintenance guide for client-owned electronics."
+    },
+    {
+      "id": "H12",
+      "name": "Hearing protection and sound-level management",
+      "original_function": "Supplies protection and manages exposure.",
+      "status": "D",
+      "original_evidence": "D: earplug provision/advice; precise monitoring contract unverified. [B12] [B18]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S08",
+        "S10"
+      ],
+      "solo_translation": "Rigging, commissioning and formal exposure assessment require competent specialists and appropriate measurements; the simple operator task has a separate scope."
+    },
+    {
+      "id": "H13",
+      "name": "Show calling and stage management",
+      "original_function": "Coordinates cues, changeovers and performers.",
+      "status": "I",
+      "original_evidence": "I: multi-area delivery implies coordination. [B14]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S10"
+      ],
+      "solo_translation": "Deliver one cue sheet, changeover plan or stage-running assignment for an existing production."
+    },
+    {
+      "id": "I01",
+      "name": "DJs, electronic acts and live musicians",
+      "original_function": "Delivers music performances.",
+      "status": "D",
+      "original_evidence": "D [B11] [B28]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S30"
+      ],
+      "solo_translation": "One prepared set or performance is a solo professional deliverable using existing skill and agreed venue facilities."
+    },
+    {
+      "id": "I02",
+      "name": "Booking agents and artist coordination",
+      "original_function": "Contracts, schedules and supports artists.",
+      "status": "D",
+      "original_evidence": "D: artist coordination in historical site plan; external agents inferred. [B22]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S10",
+        "S26"
+      ],
+      "solo_translation": "Prepare one artist contact/technical pack or cultural-production coordination assignment; full booking-agency duties are outside the simple task."
+    },
+    {
+      "id": "I03",
+      "name": "Sculptors and installation artists",
+      "original_function": "Produces large and small artworks.",
+      "status": "D",
+      "original_evidence": "D [B25]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S19"
+      ],
+      "solo_translation": "A small artwork, mural section, exhibition brief or interpretation commission can use client-funded materials and space."
+    },
+    {
+      "id": "I04",
+      "name": "Muralists, painters and live painters",
+      "original_function": "Produces visual artworks.",
+      "status": "D",
+      "original_evidence": "D [B25] [B11]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S19"
+      ],
+      "solo_translation": "A small artwork, mural section, exhibition brief or interpretation commission can use client-funded materials and space."
+    },
+    {
+      "id": "I05",
+      "name": "Land-art and art-garden makers",
+      "original_function": "Integrates artwork into landscape.",
+      "status": "D",
+      "original_evidence": "D [B25]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S19"
+      ],
+      "solo_translation": "A small artwork, mural section, exhibition brief or interpretation commission can use client-funded materials and space."
+    },
+    {
+      "id": "I06",
+      "name": "Gallery curation and exhibition production",
+      "original_function": "Selects and presents works.",
+      "status": "D",
+      "original_evidence": "D [B29]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S19"
+      ],
+      "solo_translation": "A small artwork, mural section, exhibition brief or interpretation commission can use client-funded materials and space."
+    },
+    {
+      "id": "I07",
+      "name": "Art handling, conservation and crating",
+      "original_function": "Protects, transports and stores artworks.",
+      "status": "I",
+      "original_evidence": "I: collections documented; procurement arrangement unknown. [B25]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S19",
+        "S13"
+      ],
+      "solo_translation": "Qualified art handlers/conservators can undertake bounded assignments; conservation authority and heavy art logistics are not assumed."
+    },
+    {
+      "id": "I08",
+      "name": "Theatre, dance and circus performers",
+      "original_function": "Delivers performance arts.",
+      "status": "D",
+      "original_evidence": "D: current participation invitation. [B11]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S30"
+      ],
+      "solo_translation": "One prepared set or performance is a solo professional deliverable using existing skill and agreed venue facilities."
+    },
+    {
+      "id": "I09",
+      "name": "Speakers and workshop facilitators",
+      "original_function": "Delivers cultural and scientific sessions.",
+      "status": "D",
+      "original_evidence": "D [B42]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S20"
+      ],
+      "solo_translation": "Teach or facilitate one session in an already established appropriate skill, with the client providing venue and participant arrangements."
+    },
+    {
+      "id": "I10",
+      "name": "Film makers and cinema programming",
+      "original_function": "Creates films and programmes screenings.",
+      "status": "D",
+      "original_evidence": "D [B42] [B39]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S22",
+        "S09"
+      ],
+      "solo_translation": "Edit a short film or prepare a defined screening/content package with rights and equipment supplied through the project."
+    },
+    {
+      "id": "I11",
+      "name": "Eco-education and demonstrations",
+      "original_function": "Teaches environmental practices.",
+      "status": "D",
+      "original_evidence": "D [B09]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S20"
+      ],
+      "solo_translation": "Teach or facilitate one session in an already established appropriate skill, with the client providing venue and participant arrangements."
+    },
+    {
+      "id": "I12",
+      "name": "Yoga, meditation and movement instruction",
+      "original_function": "Delivers guided practices.",
+      "status": "D",
+      "original_evidence": "D [B43]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S20"
+      ],
+      "solo_translation": "Teach or facilitate one session in an already established appropriate skill, with the client providing venue and participant arrangements."
+    },
+    {
+      "id": "I13",
+      "name": "Massage and other wellbeing practitioners",
+      "original_function": "Provides booked personal sessions.",
+      "status": "D",
+      "original_evidence": "D: therapy area and booking system. [B43] [B30]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Booked therapies were reviewed. Regulated/clinical treatment and generic therapeutic claims are outside this selected technical/creative starter scope; recognised practitioners may be partners."
+    },
+    {
+      "id": "I14",
+      "name": "Children's creative/educational activities",
+      "original_function": "Provides accompanied family workshops and play.",
+      "status": "D",
+      "original_evidence": "D: **not drop-off childcare**. [B44]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S20"
+      ],
+      "solo_translation": "Teach or facilitate one session in an already established appropriate skill, with the client providing venue and participant arrangements."
+    },
+    {
+      "id": "I15",
+      "name": "Natural-playground design and making",
+      "original_function": "Creates play environments.",
+      "status": "D",
+      "original_evidence": "D: playgrounds documented; maker unidentified. [B44]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S01",
+        "S19"
+      ],
+      "solo_translation": "Supply an appropriately scoped concept/interpretation drawing; formal playground safety, engineering and installation are specialist client-procured work."
+    },
+    {
+      "id": "I16",
+      "name": "Course development and natural-building instruction",
+      "original_function": "Teaches practical construction skills.",
+      "status": "D",
+      "original_evidence": "D: Boomland School-linked project, broader ecosystem. [B02] [B09]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S20"
+      ],
+      "solo_translation": "Teach or facilitate one session in an already established appropriate skill, with the client providing venue and participant arrangements."
+    },
+    {
+      "id": "J01",
+      "name": "Airport/intercity coach services",
+      "original_function": "Carries attendees on Boom Bus.",
+      "status": "D",
+      "original_evidence": "D [B45]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S25",
+        "S27"
+      ],
+      "solo_translation": "Use existing licensed transport, freight, lifting and vehicle-service providers. A small booking/information schedule is adjacent work, not a fleet or customs service."
+    },
+    {
+      "id": "J02",
+      "name": "Coach dispatch and passenger handling",
+      "original_function": "Coordinates departure slots and boarding.",
+      "status": "I",
+      "original_evidence": "I: ticketed service requires dispatch; operator roster unknown. [B45]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S25",
+        "S10"
+      ],
+      "solo_translation": "An approved arrival/boarding timetable and production briefing can be desk work; on-road traffic or security authority is separately assigned."
+    },
+    {
+      "id": "J03",
+      "name": "Rideshare platforms",
+      "original_function": "Matches journeys and passengers.",
+      "status": "D",
+      "original_evidence": "D: Slinger collaboration. [B06]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S25",
+        "S27"
+      ],
+      "solo_translation": "Use existing licensed transport, freight, lifting and vehicle-service providers. A small booking/information schedule is adjacent work, not a fleet or customs service."
+    },
+    {
+      "id": "J04",
+      "name": "Accessible shuttle operation",
+      "original_function": "Provides inclusive onsite movement.",
+      "status": "D",
+      "original_evidence": "D [B16]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S25",
+        "S27"
+      ],
+      "solo_translation": "Use existing licensed transport, freight, lifting and vehicle-service providers. A small booking/information schedule is adjacent work, not a fleet or customs service."
+    },
+    {
+      "id": "J05",
+      "name": "Parking and traffic marshals",
+      "original_function": "Directs vehicles and pedestrians.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S25",
+        "S10"
+      ],
+      "solo_translation": "An approved arrival/boarding timetable and production briefing can be desk work; on-road traffic or security authority is separately assigned."
+    },
+    {
+      "id": "J06",
+      "name": "Artist and crew transfers",
+      "original_function": "Moves working participants and equipment.",
+      "status": "I",
+      "original_evidence": "I: international programme, exact contracts unknown. [B14]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S25",
+        "S27"
+      ],
+      "solo_translation": "Use existing licensed transport, freight, lifting and vehicle-service providers. A small booking/information schedule is adjacent work, not a fleet or customs service."
+    },
+    {
+      "id": "J07",
+      "name": "General and specialist road haulage",
+      "original_function": "Delivers structures, stock and technical equipment.",
+      "status": "I",
+      "original_evidence": "I: supply ecosystem documented; full haulage roster unavailable. [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S25",
+        "S27"
+      ],
+      "solo_translation": "Use existing licensed transport, freight, lifting and vehicle-service providers. A small booking/information schedule is adjacent work, not a fleet or customs service."
+    },
+    {
+      "id": "J08",
+      "name": "International freight/customs coordination",
+      "original_function": "Manages cross-border cargo where required.",
+      "status": "I",
+      "original_evidence": "I: international builds, arrangements unverified. [B24]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S25",
+        "S27"
+      ],
+      "solo_translation": "Use existing licensed transport, freight, lifting and vehicle-service providers. A small booking/information schedule is adjacent work, not a fleet or customs service."
+    },
+    {
+      "id": "J09",
+      "name": "Loading, unloading and forklift services",
+      "original_function": "Moves heavy and palletised goods.",
+      "status": "I",
+      "original_evidence": "I: stage/site logistics support. [B02]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S25",
+        "S27"
+      ],
+      "solo_translation": "Use existing licensed transport, freight, lifting and vehicle-service providers. A small booking/information schedule is adjacent work, not a fleet or customs service."
+    },
+    {
+      "id": "J10",
+      "name": "Warehousing and inventory control",
+      "original_function": "Stores goods and tracks returns.",
+      "status": "D",
+      "original_evidence": "D: warehousing/storage documented; separate contractor unknown. [B22] [B02]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S04",
+        "S21"
+      ],
+      "solo_translation": "Supply an inventory/return system for client-owned stock and premises."
+    },
+    {
+      "id": "J11",
+      "name": "Vehicle maintenance and recovery",
+      "original_function": "Keeps working vehicles operational.",
+      "status": "I",
+      "original_evidence": "I: mobile operations imply maintenance capacity. [B45]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S25",
+        "S27"
+      ],
+      "solo_translation": "Use existing licensed transport, freight, lifting and vehicle-service providers. A small booking/information schedule is adjacent work, not a fleet or customs service."
+    },
+    {
+      "id": "J12",
+      "name": "Bike repair and component retail",
+      "original_function": "Repairs bicycles and supplies replacement parts.",
+      "status": "D",
+      "original_evidence": "D [B46]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S17"
+      ],
+      "solo_translation": "A bounded competent bicycle repair can start with existing hand tools and customer-funded parts."
+    },
+    {
+      "id": "J13",
+      "name": "Wheelchair repair support",
+      "original_function": "Assists mobility equipment users.",
+      "status": "D",
+      "original_evidence": "D: accessibility guide directs users to Bike Village. [B16]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S17"
+      ],
+      "solo_translation": "Mobility-aid repair requires the specific technical competence and responsibility; it is not inferred from ordinary bicycle skills."
+    },
+    {
+      "id": "K01",
+      "name": "General camping operations",
+      "original_function": "Manages camping areas.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S04",
+        "S13",
+        "S21",
+        "S27"
+      ],
+      "solo_translation": "Existing camping, accommodation and equipment operators can buy records, booking tools or visitor information; no house, campsite, laundry or rental stock is funded for the founder."
+    },
+    {
+      "id": "K02",
+      "name": "Tipi/star-tent rental and reception",
+      "original_function": "Provides prepared accommodation.",
+      "status": "D",
+      "original_evidence": "D [B47]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S04",
+        "S13",
+        "S21",
+        "S27"
+      ],
+      "solo_translation": "Existing camping, accommodation and equipment operators can buy records, booking tools or visitor information; no house, campsite, laundry or rental stock is funded for the founder."
+    },
+    {
+      "id": "K03",
+      "name": "Cardboard-tent manufacturing and operation",
+      "original_function": "Provides pre-pitched recyclable shelters.",
+      "status": "D",
+      "original_evidence": "D: Kar Tent. [B15]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S04",
+        "S13",
+        "S21",
+        "S27"
+      ],
+      "solo_translation": "Existing camping, accommodation and equipment operators can buy records, booking tools or visitor information; no house, campsite, laundry or rental stock is funded for the founder."
+    },
+    {
+      "id": "K04",
+      "name": "Mattresses, sleeping kits and rental inventory",
+      "original_function": "Supplies and retrieves sleeping equipment.",
+      "status": "D",
+      "original_evidence": "D [B15]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S04",
+        "S13",
+        "S21",
+        "S27"
+      ],
+      "solo_translation": "Existing camping, accommodation and equipment operators can buy records, booking tools or visitor information; no house, campsite, laundry or rental stock is funded for the founder."
+    },
+    {
+      "id": "K05",
+      "name": "Accommodation housekeeping and laundry",
+      "original_function": "Cleans reusable accommodation materials as needed.",
+      "status": "I",
+      "original_evidence": "I: likely supply-chain role; **no public laundry service established**. [B15]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S04",
+        "S13",
+        "S21",
+        "S27"
+      ],
+      "solo_translation": "Existing camping, accommodation and equipment operators can buy records, booking tools or visitor information; no house, campsite, laundry or rental stock is funded for the founder."
+    },
+    {
+      "id": "K06",
+      "name": "Offsite hotels and rural guesthouses",
+      "original_function": "Accommodates travelling visitors/working teams.",
+      "status": "I",
+      "original_evidence": "I: surrounding-economy opportunity, bookings not verified. [B36]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S04",
+        "S13",
+        "S21",
+        "S27"
+      ],
+      "solo_translation": "Existing camping, accommodation and equipment operators can buy records, booking tools or visitor information; no house, campsite, laundry or rental stock is funded for the founder."
+    },
+    {
+      "id": "K07",
+      "name": "Information desk and customer assistance",
+      "original_function": "Provides visitor help.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S27",
+        "S26"
+      ],
+      "solo_translation": "Prepare approved visitor information or deliver a bounded visitor-assistance assignment for an existing operator."
+    },
+    {
+      "id": "K08",
+      "name": "Staffed valuables/cloakroom service",
+      "original_function": "Safekeeps belongings.",
+      "status": "D",
+      "original_evidence": "D: guide clarifies this is not self-service lockers. [B10]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S21",
+        "S26"
+      ],
+      "solo_translation": "A lost-property/contact workflow can be a small digital/document task. Running staffed custody or security services is a different operation."
+    },
+    {
+      "id": "K09",
+      "name": "Lost-property administration",
+      "original_function": "Receives and reunites misplaced items.",
+      "status": "I",
+      "original_evidence": "I: plausible visitor support; scope unverified. [B10]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S21",
+        "S26"
+      ],
+      "solo_translation": "A lost-property/contact workflow can be a small digital/document task. Running staffed custody or security services is a different operation."
+    },
+    {
+      "id": "K10",
+      "name": "Accessible-facility design and assistance",
+      "original_function": "Adapts toilets, showers, platforms and camping access.",
+      "status": "D",
+      "original_evidence": "D [B16]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S24"
+      ],
+      "solo_translation": "Prepare approved access information, visitor maps or an assigned communication session; building adaptations and statutory audits remain separately competent work."
+    },
+    {
+      "id": "K11",
+      "name": "Accessibility training and communication",
+      "original_function": "Trains staff and prepares inclusive information.",
+      "status": "D",
+      "original_evidence": "D: Acesso Cultura and braille menus reported. [B16]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S24"
+      ],
+      "solo_translation": "Prepare approved access information, visitor maps or an assigned communication session; building adaptations and statutory audits remain separately competent work."
+    },
+    {
+      "id": "K12",
+      "name": "Medication refrigeration",
+      "original_function": "Provides supervised cold storage.",
+      "status": "D",
+      "original_evidence": "D: does not imply a public pharmacy. [B16]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S13"
+      ],
+      "solo_translation": "Medication custody/cold storage remains with the responsible service; only approved general operating documentation is an adjacent task."
+    },
+    {
+      "id": "L01",
+      "name": "Private security and stewarding",
+      "original_function": "Controls entry and supports public safety.",
+      "status": "D",
+      "original_evidence": "D [B12] [B18]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L02",
+      "name": "Crowd/evacuation planning",
+      "original_function": "Designs routes, capacities and response arrangements.",
+      "status": "I",
+      "original_evidence": "I: expected planning function, document/provider unavailable. [B12]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S10",
+        "S13",
+        "S26"
+      ],
+      "solo_translation": "A qualified person may provide a bounded approved planning/briefing/monitoring assignment. Crowd safety, safeguarding and emergency decisions stay with authorised responsible professionals."
+    },
+    {
+      "id": "L03",
+      "name": "Firefighter cover and equipment services",
+      "original_function": "Provides prevention and emergency response.",
+      "status": "D",
+      "original_evidence": "D [B10] [B34]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L04",
+      "name": "Extinguisher/hydrant supply and maintenance",
+      "original_function": "Maintains firefighting infrastructure.",
+      "status": "D",
+      "original_evidence": "D: historically reported equipment; supplier unidentified. [B48]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L05",
+      "name": "Field hospital and first-aid services",
+      "original_function": "Provides medical assessment and treatment.",
+      "status": "D",
+      "original_evidence": "D [B10] [B18]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L06",
+      "name": "Ambulance and hospital referral coordination",
+      "original_function": "Transfers patients and links to offsite care.",
+      "status": "D",
+      "original_evidence": "D: collaboration with offsite health services. [B18]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L07",
+      "name": "Medical consumables and clinical-waste handling",
+      "original_function": "Supplies clinical materials and appropriate disposal.",
+      "status": "I",
+      "original_evidence": "I: clinical operations imply this support. [B18]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L08",
+      "name": "Psychological crisis/peer support",
+      "original_function": "Provides care for difficult experiences.",
+      "status": "D",
+      "original_evidence": "D: Kosmicare. [B17]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L09",
+      "name": "Drug checking and risk-information services",
+      "original_function": "Analyses submitted substances under authorisation.",
+      "status": "D",
+      "original_evidence": "D: regulated public-health role; not illicit-product vending. [B17] [B40]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L10",
+      "name": "Public-health surveillance",
+      "original_function": "Monitors outbreaks and coordinates agencies.",
+      "status": "D",
+      "original_evidence": "D: historical DGS account. [B34]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L11",
+      "name": "Lifeguards and accessible water assistance",
+      "original_function": "Supports safe use of the designated beach.",
+      "status": "D",
+      "original_evidence": "D [B16]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "L12",
+      "name": "Safeguarding/harassment response",
+      "original_function": "Provides trained welfare and escalation support.",
+      "status": "I",
+      "original_evidence": "I: valuable conditional function; specific contractor/programme unverified here. [B12]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S10",
+        "S13",
+        "S26"
+      ],
+      "solo_translation": "A qualified person may provide a bounded approved planning/briefing/monitoring assignment. Crowd safety, safeguarding and emergency decisions stay with authorised responsible professionals."
+    },
+    {
+      "id": "L13",
+      "name": "Weather, heat and incident monitoring",
+      "original_function": "Supports operational decisions.",
+      "status": "I",
+      "original_evidence": "I: environmental exposure documented; system unknown. [B16]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S10",
+        "S13",
+        "S26"
+      ],
+      "solo_translation": "A qualified person may provide a bounded approved planning/briefing/monitoring assignment. Crowd safety, safeguarding and emergency decisions stay with authorised responsible professionals."
+    },
+    {
+      "id": "L14",
+      "name": "Police/public-authority coordination",
+      "original_function": "Coordinates public order and statutory oversight.",
+      "status": "D",
+      "original_evidence": "D: historical multi-agency involvement; not a commercial contract. [B34]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "Security, fire, clinical, ambulance, drug-checking, public-health, lifeguard and police operations are retained as reviewed specialist/statutory roles, not promoted as generic low-capital solo startups."
+    },
+    {
+      "id": "M01",
+      "name": "Ticketing platform and payment processing",
+      "original_function": "Issues paid entry entitlements.",
+      "status": "D",
+      "original_evidence": "D [B12] [B30]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S21",
+        "S26"
+      ],
+      "solo_translation": "Configure approved client accounts, check-in information or operating workflows; payment processing, funds custody and regulated financial services stay with providers."
+    },
+    {
+      "id": "M02",
+      "name": "Ambassador ticket distribution",
+      "original_function": "Provides authorised local ticket access.",
+      "status": "D",
+      "original_evidence": "D [B31]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S21",
+        "S26"
+      ],
+      "solo_translation": "Configure approved client accounts, check-in information or operating workflows; payment processing, funds custody and regulated financial services stay with providers."
+    },
+    {
+      "id": "M03",
+      "name": "Admission scanning and wristbands",
+      "original_function": "Validates entry and identity/permissions.",
+      "status": "D",
+      "original_evidence": "D: tickets and wristbands required; scanner vendor unverified. [B12]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S21",
+        "S26"
+      ],
+      "solo_translation": "Configure approved client accounts, check-in information or operating workflows; payment processing, funds custody and regulated financial services stay with providers."
+    },
+    {
+      "id": "M04",
+      "name": "Cashless payments and top-up support",
+      "original_function": "Processes onsite purchases and balances.",
+      "status": "D",
+      "original_evidence": "D [B10]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S21",
+        "S26"
+      ],
+      "solo_translation": "Configure approved client accounts, check-in information or operating workflows; payment processing, funds custody and regulated financial services stay with providers."
+    },
+    {
+      "id": "M05",
+      "name": "Cashless refunds and reconciliation",
+      "original_function": "Returns unused balances and reconciles transactions.",
+      "status": "D",
+      "original_evidence": "D [B14]",
+      "disposition": "supporting_slice",
+      "related_offers": [
+        "S21",
+        "S26"
+      ],
+      "solo_translation": "Configure approved client accounts, check-in information or operating workflows; payment processing, funds custody and regulated financial services stay with providers."
+    },
+    {
+      "id": "M06",
+      "name": "ATM services and cash logistics",
+      "original_function": "Provides cash withdrawal and machine support.",
+      "status": "D",
+      "original_evidence": "D: ATMs advertised; banking provider unknown. [B10]",
+      "disposition": "not_selected",
+      "related_offers": [],
+      "solo_translation": "ATM provision and cash logistics require financial/security infrastructure and are not a selected solo starter offer."
+    },
+    {
+      "id": "M07",
+      "name": "Public app development",
+      "original_function": "Maps, schedules, notifications and booking access.",
+      "status": "D",
+      "original_evidence": "D [B30]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S21",
+        "S06"
+      ],
+      "solo_translation": "Configure a modest approved website, booking tool or operating dashboard on client-owned systems."
+    },
+    {
+      "id": "M08",
+      "name": "Crew app and operational software",
+      "original_function": "Supports scheduling, roles and communication.",
+      "status": "D",
+      "original_evidence": "D [B30]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S21",
+        "S06"
+      ],
+      "solo_translation": "Configure a modest approved website, booking tool or operating dashboard on client-owned systems."
+    },
+    {
+      "id": "M09",
+      "name": "Website hosting and maintenance",
+      "original_function": "Operates digital public information.",
+      "status": "D",
+      "original_evidence": "D: named host in policy. [B30]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S21",
+        "S06"
+      ],
+      "solo_translation": "Configure a modest approved website, booking tool or operating dashboard on client-owned systems."
+    },
+    {
+      "id": "M10",
+      "name": "Booking software",
+      "original_function": "Handles therapy appointments.",
+      "status": "D",
+      "original_evidence": "D: SimplyBook.me disclosure. [B30]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S21",
+        "S06"
+      ],
+      "solo_translation": "Configure a modest approved website, booking tool or operating dashboard on client-owned systems."
+    },
+    {
+      "id": "M11",
+      "name": "Production connectivity and local networks",
+      "original_function": "Connects operational devices where required.",
+      "status": "I",
+      "original_evidence": "I: digital operations; **not evidence of attendee Wi-Fi**. [B30]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S10",
+        "S21"
+      ],
+      "solo_translation": "Client connectivity/radio suppliers provide infrastructure and licensed systems; a small approved configuration or communications plan is adjacent support."
+    },
+    {
+      "id": "M12",
+      "name": "Radio hire and communications planning",
+      "original_function": "Provides field-team voice communications.",
+      "status": "I",
+      "original_evidence": "I: plausible operational solution; supplier unverified. [B14]",
+      "disposition": "client_partner",
+      "related_offers": [
+        "S10",
+        "S21"
+      ],
+      "solo_translation": "Client connectivity/radio suppliers provide infrastructure and licensed systems; a small approved configuration or communications plan is adjacent support."
+    },
+    {
+      "id": "M13",
+      "name": "Cybersecurity and data protection",
+      "original_function": "Protects services and handles data rights.",
+      "status": "D",
+      "original_evidence": "D: policy and DPO functions; external firm unverified. [B30]",
+      "disposition": "specialist_variant",
+      "related_offers": [
+        "S21"
+      ],
+      "solo_translation": "Offer competent account/system hygiene within a defined scope; legal data-protection advice, formal audits and penetration testing require separate authority/competence."
+    },
+    {
+      "id": "M14",
+      "name": "Photography, official drone filming and editing",
+      "original_function": "Documents events and creates media.",
+      "status": "D",
+      "original_evidence": "D [B10] [B39]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S22"
+      ],
+      "solo_translation": "Phone/camera photography and editing are selected. Licensed drone work is a separately commissioned specialist service, not a purchased starter aircraft."
+    },
+    {
+      "id": "M15",
+      "name": "Graphic design, maps and signage",
+      "original_function": "Creates identity and navigational materials.",
+      "status": "D",
+      "original_evidence": "D: official map and site artwork. [B49]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S24",
+        "S23"
+      ],
+      "solo_translation": "Create a map, sign or printed-information design; the client funds physical printing and installation."
+    },
+    {
+      "id": "M16",
+      "name": "Printing and physical information displays",
+      "original_function": "Produces maps, boards and programme information.",
+      "status": "I",
+      "original_evidence": "I: printed outputs documented; printer unknown. [B49]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S24",
+        "S23"
+      ],
+      "solo_translation": "Create a map, sign or printed-information design; the client funds physical printing and installation."
+    },
+    {
+      "id": "M17",
+      "name": "Newsletter/editorial and community communications",
+      "original_function": "Publishes updates and maintains community contact.",
+      "status": "D",
+      "original_evidence": "D [B30] [B14]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S26"
+      ],
+      "solo_translation": "Prepare one client-approved editorial or newsletter package with consent and rights handled appropriately."
+    },
+    {
+      "id": "M18",
+      "name": "Music recording, mastering and media publishing",
+      "original_function": "Produces festival-related audio/media.",
+      "status": "I",
+      "original_evidence": "I: performance/media ecosystem; full rights and production roster unknown. [B39]",
+      "disposition": "focused_service",
+      "related_offers": [
+        "S29"
+      ],
+      "solo_translation": "Edit or master a bounded recording using existing licensed tools and client-provided material."
+    }
+  ]
+}

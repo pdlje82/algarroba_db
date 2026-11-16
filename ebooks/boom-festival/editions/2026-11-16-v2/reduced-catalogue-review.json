@@ -1,0 +1,333 @@
+{
+  "reviewed": 40,
+  "cards": [
+    {
+      "id": "O01",
+      "title": "Water audits, metering, leak detection and nonagricultural plumbing",
+      "related_solo_offers": [
+        "S11",
+        "S13"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O02",
+      "title": "Precision irrigation, agricultural sensors and solar-pump services",
+      "related_solo_offers": [
+        "S12"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O03",
+      "title": "Low-water sanitation, showers and wastewater maintenance",
+      "related_solo_offers": [
+        "S13"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O04",
+      "title": "Mobile battery/solar equipment rental and energy engineering",
+      "related_solo_offers": [
+        "S05"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O05",
+      "title": "Electrical installation, maintenance and efficient lighting",
+      "related_solo_offers": [
+        "S05",
+        "S07"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O06",
+      "title": "Carpentry, modular market stalls, shade and furniture",
+      "related_solo_offers": [
+        "S02",
+        "S03",
+        "S17"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O07",
+      "title": "Natural building, masonry and heritage-compatible construction",
+      "related_solo_offers": [
+        "S01"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O08",
+      "title": "Reusable infrastructure rental, repair and materials recovery",
+      "related_solo_offers": [
+        "S04"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O09",
+      "title": "Waste separation, collection coordination and circular services",
+      "related_solo_offers": [
+        "S14"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O10",
+      "title": "Composting services and permitted soil-amendment production",
+      "related_solo_offers": [
+        "S14"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O11",
+      "title": "Native planting stock, nursery production and plant supply",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O12",
+      "title": "Restoration, soil protection and forestry-service contracting",
+      "related_solo_offers": [
+        "S16"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O13",
+      "title": "Regenerative market gardening and local food production",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O14",
+      "title": "Agrifood processing, preservation and product marketing",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O15",
+      "title": "Agricultural logistics, input distribution and auxiliary services",
+      "related_solo_offers": [
+        "S25"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O16",
+      "title": "Village grocery, mixed retail and local-product distribution",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O17",
+      "title": "Rural catering, community meals and hospitality",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O18",
+      "title": "Cafe, chai/refreshment venue and social meeting space",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O19",
+      "title": "Mobile repair and village multiservice routes",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O20",
+      "title": "Clothing, jewellery and craft manufacture/repair",
+      "related_solo_offers": [
+        "S03",
+        "S18"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O21",
+      "title": "Sculpture, public art, spatial design and creative fabrication",
+      "related_solo_offers": [
+        "S01",
+        "S02",
+        "S09",
+        "S19",
+        "S24"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O22",
+      "title": "Sound, lighting and projection service business",
+      "related_solo_offers": [
+        "S07",
+        "S08",
+        "S09",
+        "S10"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O23",
+      "title": "Cultural production, performances and workshops",
+      "related_solo_offers": [
+        "S10",
+        "S20",
+        "S25",
+        "S26",
+        "S29",
+        "S30",
+        "S31"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O24",
+      "title": "Rural IT, apps, connectivity support and digital operations",
+      "related_solo_offers": [
+        "S04",
+        "S06",
+        "S13",
+        "S21",
+        "S22",
+        "S25",
+        "S31"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O25",
+      "title": "Local e-commerce, product photography and digital promotion",
+      "related_solo_offers": [
+        "S22",
+        "S23",
+        "S24",
+        "S26",
+        "S28",
+        "S29"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O26",
+      "title": "Nature/cultural guides, walking routes and visitor experiences",
+      "related_solo_offers": [
+        "S27"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O27",
+      "title": "Rural accommodation, small retreats and prepared camping",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O28",
+      "title": "Wellbeing, movement and nonclinical therapy services",
+      "related_solo_offers": [
+        "S20"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O29",
+      "title": "Bicycle, mobility-aid and small-equipment repair",
+      "related_solo_offers": [
+        "S17"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O30",
+      "title": "Accessibility adaptations and inclusive visitor mobility",
+      "related_solo_offers": [
+        "S24"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O31",
+      "title": "Children's activities, family education and licensed care adaptations",
+      "related_solo_offers": [
+        "S20"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O32",
+      "title": "Qualified health, first aid and psychosocial support",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O33",
+      "title": "Coworking, creative workspaces and practical learning businesses",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "O34",
+      "title": "Environmental measurement, water/carbon footprints and technical consultancy",
+      "related_solo_offers": [
+        "S01",
+        "S05",
+        "S06",
+        "S11",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S28",
+        "S31"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "O35",
+      "title": "Hardware, tool repair and construction-service supply",
+      "related_solo_offers": [
+        "S17"
+      ],
+      "disposition": "Reframed as scoped service tasks; original capital-heavy operating model is not carried forward"
+    },
+    {
+      "id": "P01",
+      "title": "Public resource-efficiency demonstration or service",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "P02",
+      "title": "Rural natural/cultural heritage restoration and interpretation",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "P03",
+      "title": "Community culture, family/youth services and inclusion",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "P04",
+      "title": "Accessible public spaces and community-service equipment",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    },
+    {
+      "id": "P05",
+      "title": "Stewardship, volunteering, information and participation programmes",
+      "related_solo_offers": [],
+      "disposition": "Reviewed as a potential client/partner or outside-scope operation; no matching broad startup is retained"
+    }
+  ]
+}

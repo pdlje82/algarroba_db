@@ -2,6 +2,25 @@
 
 This folder holds educational publications derived from the Algarroba knowledge graph and its source documents. Keep these publications here, separate from the evidence library in `doc_library/`. A primer explains the evidence; it does not become a new scientific or legal source for the graph.
 
+## Boom Festival: business functions and AL20 opportunities
+
+The current [Small Starts, Useful Work — Solo Business Ideas from Boom Festival to Almería](boom-festival/editions/2026-11-16-v2/edition-notes.md) replaces the broader living-economy edition. All 222 Boom roles were reviewed to develop 31 focused solo offers using existing skills, client resources and modest additional equipment. Detailed conditions are collected in the final chapter.
+
+Length: 12 chapters, 7,823 words, approximately 54 minutes at 145 words per minute.
+
+- [Focused EPUB for ElevenReader](boom-festival/editions/2026-11-16-v2/al20-funding-opportunities-v2.epub)
+- [Listening HTML](boom-festival/editions/2026-11-16-v2/listening.html)
+- [Focused offers and complete source-review companion](boom-festival/editions/2026-11-16-v2/reference-companion.html)
+
+The [16 November 2026 edition of Boom Festival and Rural Enterprise](boom-festival/editions/2026-11-16/edition-notes.md) covers 222 ecosystem functions and all 40 commercial or public/nonprofit opportunity cards in 29 listening chapters.
+
+- [EPUB for ElevenReader](boom-festival/editions/2026-11-16/boom-festival-al20.epub)
+- [Listening HTML](boom-festival/editions/2026-11-16/listening.html)
+- [Separate complete reference companion](boom-festival/editions/2026-11-16/reference-companion.html)
+- [Both Markdown research reports in the library](../doc_library/Boom%20Festival/README.md)
+
+The EPUB uses prose for narration and keeps evidence tables and page citations in the companion. Its 15,444 words take approximately 1 hour 47 minutes at 145 words per minute. It contains no recorded audio; ElevenReader import and playback have not been tested.
+
 
 ## Sixteen programmes and funding branches: the broad primer
 

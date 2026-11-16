@@ -1,0 +1,1101 @@
+{
+  "title": "Small Starts, Useful Work",
+  "subtitle": "Solo Business Ideas from Boom Festival to Almería",
+  "date": "2026-11-16",
+  "revision": "solo-work",
+  "source_reports": [
+    {
+      "path": "doc_library/Boom Festival/BOOM-001 - Boom Festival - Business and Supplier Taxonomy - 2026-11-16.md",
+      "sha256": "4762a34852e2a8788b4a6c9ccfecb2571f0fb991467cd37093b60259874e36e6"
+    },
+    {
+      "path": "doc_library/Boom Festival/BOOM-002 - AL20 - Boom Inspired Opportunity Catalogue - 2026-11-16.md",
+      "sha256": "f79303399d804d23fe6934604397f0b8c8bd208d08ea71c4c8f2d48ab4ddb851"
+    }
+  ],
+  "opportunities": [
+    {
+      "id": "S01",
+      "title": "A scoped engineering or drawing package",
+      "chapter": 2,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O07",
+        "O21",
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one agreed drawing set, parts schedule and handover",
+      "asset_access": "existing computer and appropriate existing or project-funded design software",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O07": "**NPL49 p. 397**, **NPL3 p. 395**, **NPL38 p. 396**; **L2, OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Private heritage-tourism activity may also support OE2.2; public heritage works are P02, **3.5**.",
+        "O21": "**NPL40/44 p. 396**, **NPL3 p. 395** for genuine heritage work; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Heritage-tourism use can support OE2.2 p. 411.",
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "B01",
+        "B02",
+        "B03",
+        "B04",
+        "B05",
+        "B06",
+        "B08",
+        "B09",
+        "B10",
+        "B11",
+        "B12",
+        "B13",
+        "B16",
+        "B17",
+        "B18",
+        "B19",
+        "B20",
+        "B21",
+        "B22",
+        "B23",
+        "B25",
+        "B26",
+        "B27",
+        "B29",
+        "B30",
+        "F08",
+        "F09",
+        "F10",
+        "F11",
+        "F12",
+        "F13",
+        "F14",
+        "H11",
+        "I15"
+      ]
+    },
+    {
+      "id": "S02",
+      "title": "A reusable booth or display commission",
+      "chapter": 2,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O06",
+        "O21"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 200,
+      "first_paid_output": "one counter or display design and a client-funded prototype",
+      "asset_access": "basic hand tools; client purchases materials and fabrication access",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O06": "**direct carpentry NPL49 p. 397**, manufacturing **NPL44 p. 396**, circularity **NPL12 p. 395**; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**.",
+        "O21": "**NPL40/44 p. 396**, **NPL3 p. 395** for genuine heritage work; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Heritage-tourism use can support OE2.2 p. 411."
+      },
+      "boom_role_ids": [
+        "B01",
+        "B04",
+        "B06",
+        "B07",
+        "B08",
+        "B09",
+        "B16",
+        "B17",
+        "B18",
+        "B25",
+        "B29",
+        "B30",
+        "C12",
+        "C15"
+      ]
+    },
+    {
+      "id": "S03",
+      "title": "A textile pattern or cover repair",
+      "chapter": 2,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O06",
+        "O20"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 150,
+      "first_paid_output": "one measured fabric panel, cutting pattern or agreed cover repair",
+      "asset_access": "existing or client-provided sewing access; sample materials only",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O06": "**direct carpentry NPL49 p. 397**, manufacturing **NPL44 p. 396**, circularity **NPL12 p. 395**; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**.",
+        "O20": "direct sector categories, adapted products: **NPL44 p. 396**, **NPL36 p. 396**, **NPL45 p. 397**; **L2, OE2.3 p. 412** for manufacture/creative activity or **OE2.1 p. 409** for local retail; **2.6 or 2.7 p. 437 (G / S)**."
+      },
+      "boom_role_ids": [
+        "B14",
+        "B15",
+        "C13"
+      ]
+    },
+    {
+      "id": "S04",
+      "title": "A reuse and equipment register",
+      "chapter": 2,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O08",
+        "O24"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one labelled stock register and return or dismantling schedule",
+      "asset_access": "existing phone and computer; client owns all stock and storage",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O08": "**direct NPL12 p. 395**, **NPL44 p. 396**; **L2, OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**; logic p. 488.",
+        "O24": "**NPL31 p. 396**, **NPL7 p. 395**, **NPL44/46 pp. 396-397** as relevant; **L2, OE2.3 p. 412**, with proximity OE2.1 p. 409 where justified; **2.6 or 2.7 p. 437 (G / S)**."
+      },
+      "boom_role_ids": [
+        "B24",
+        "B28",
+        "C17",
+        "G03",
+        "G04",
+        "G06",
+        "G07",
+        "G08",
+        "G09",
+        "J10",
+        "K01",
+        "K02",
+        "K03",
+        "K04",
+        "K05",
+        "K06"
+      ]
+    },
+    {
+      "id": "S05",
+      "title": "A small solar and load-planning brief",
+      "chapter": 3,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O04",
+        "O05",
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one client load schedule, sizing comparison and installer briefing",
+      "asset_access": "existing computer; client-funded technical review and hardware",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O04": "adapted technology within **NPL24/28 p. 396**, climate **NPL8 p. 395**; **L2, OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**, logic p. 488.",
+        "O05": "**direct NPL49 p. 397**, **NPL24/31 p. 396** where relevant; **L2, OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**; logic p. 487.",
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "C14",
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05",
+        "E06",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E12",
+        "E13",
+        "E14"
+      ]
+    },
+    {
+      "id": "S06",
+      "title": "A monitoring dashboard for one system",
+      "chapter": 3,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O24",
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 150,
+      "first_paid_output": "one working dashboard using agreed client data",
+      "asset_access": "client-owned meters or an optional low-cost demonstration sensor",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O24": "**NPL31 p. 396**, **NPL7 p. 395**, **NPL44/46 pp. 396-397** as relevant; **L2, OE2.3 p. 412**, with proximity OE2.1 p. 409 where justified; **2.6 or 2.7 p. 437 (G / S)**.",
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "E02",
+        "E03",
+        "E15",
+        "F06",
+        "F22",
+        "M07",
+        "M08",
+        "M09",
+        "M10"
+      ]
+    },
+    {
+      "id": "S07",
+      "title": "A lighting design and programming day",
+      "chapter": 3,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O22",
+        "O05"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one zone lighting plot, fixture schedule and operator handover",
+      "asset_access": "client or rental-provider fixtures, controls and distribution",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O22": "adapted equipment services for **NPL40/44 p. 396**, **OE2.1 p. 409 / OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, logic pp. 487-488.",
+        "O05": "**direct NPL49 p. 397**, **NPL24/31 p. 396** where relevant; **L2, OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**; logic p. 487."
+      },
+      "boom_role_ids": [
+        "C14",
+        "E06",
+        "E12",
+        "E13",
+        "H01",
+        "H03",
+        "H05",
+        "H06",
+        "H07",
+        "H08",
+        "H09",
+        "H10"
+      ]
+    },
+    {
+      "id": "S08",
+      "title": "A sound plan or operator day",
+      "chapter": 4,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O22"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one venue setup plan or booked operation day",
+      "asset_access": "client console, loudspeakers and backline; project-funded specialist measurements",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O22": "adapted equipment services for **NPL40/44 p. 396**, **OE2.1 p. 409 / OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, logic pp. 487-488."
+      },
+      "boom_role_ids": [
+        "H01",
+        "H02",
+        "H03",
+        "H04",
+        "H05",
+        "H06",
+        "H07",
+        "H08",
+        "H09",
+        "H10",
+        "H12"
+      ]
+    },
+    {
+      "id": "S09",
+      "title": "A projection or visual-content package",
+      "chapter": 4,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O22",
+        "O21"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one short visual sequence and playback handover",
+      "asset_access": "existing computer; client-owned projector and licensed playback tools",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O22": "adapted equipment services for **NPL40/44 p. 396**, **OE2.1 p. 409 / OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, logic pp. 487-488.",
+        "O21": "**NPL40/44 p. 396**, **NPL3 p. 395** for genuine heritage work; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Heritage-tourism use can support OE2.2 p. 411."
+      },
+      "boom_role_ids": [
+        "H01",
+        "H03",
+        "H05",
+        "H06",
+        "H07",
+        "H08",
+        "H09",
+        "H10",
+        "I10"
+      ]
+    },
+    {
+      "id": "S10",
+      "title": "A stage-running and artist technical pack",
+      "chapter": 4,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O23",
+        "O22"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one cue sheet, technical schedule and agreed running assignment",
+      "asset_access": "existing computer and phone; client-owned communication equipment",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O23": "**direct NPL27/40 p. 396**, **NPL14/15 p. 395** where educational; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**.",
+        "O22": "adapted equipment services for **NPL40/44 p. 396**, **OE2.1 p. 409 / OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, logic pp. 487-488."
+      },
+      "boom_role_ids": [
+        "A01",
+        "A02",
+        "A03",
+        "A07",
+        "A08",
+        "A09",
+        "B10",
+        "B11",
+        "B12",
+        "B13",
+        "H04",
+        "H12",
+        "H13",
+        "I02",
+        "J02",
+        "J05",
+        "L02",
+        "L12",
+        "L13",
+        "M11",
+        "M12"
+      ]
+    },
+    {
+      "id": "S11",
+      "title": "A water-use baseline for one property",
+      "chapter": 5,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O01",
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one meter log, simple consumption analysis and improvement brief",
+      "asset_access": "client readings and bills; project-funded specialist checks",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O01": "direct water/trade needs **NPL1 p. 395, NPL49 p. 397**; **L2, OE2.1 p. 409**, with technical/green **OE2.3 p. 412** as justified; **2.6 or 2.7 p. 437 (G / S)**. Logic pp. 487-489.",
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D05",
+        "D06",
+        "D07",
+        "D08",
+        "D09",
+        "D10",
+        "D11",
+        "F01",
+        "F02",
+        "F03",
+        "F04",
+        "F05",
+        "F06"
+      ]
+    },
+    {
+      "id": "S12",
+      "title": "An irrigation monitoring assignment",
+      "chapter": 5,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O02"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 150,
+      "first_paid_output": "one farm monitoring plan, data review and seasonal handover",
+      "asset_access": "client-owned irrigation and sensors; hired or client-funded instruments",
+      "funding_classification": "L1 / 1.11 assessment for predominantly agricultural service; not the generic L2 / 2.7 route",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O02": "**NPL1/2/4 p. 395**, **OE1.1 p. 404**, **L1.11 p. 428 (F)** for a service firm. An owner investing in its own production may instead need **1.7**. EDLL p. 408 restricts some transversal features to auxiliary roles in the agricultural value chain."
+      },
+      "boom_role_ids": [
+        "E04",
+        "E11",
+        "F19"
+      ]
+    },
+    {
+      "id": "S13",
+      "title": "A maintenance guide for an existing operator",
+      "chapter": 5,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O01",
+        "O03",
+        "O24",
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one approved asset list, operating guide and service calendar",
+      "asset_access": "client manuals and professional input; existing computer",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O01": "direct water/trade needs **NPL1 p. 395, NPL49 p. 397**; **L2, OE2.1 p. 409**, with technical/green **OE2.3 p. 412** as justified; **2.6 or 2.7 p. 437 (G / S)**. Logic pp. 487-489.",
+        "O03": "adapted solution to **NPL1 p. 395**, **NPL31 p. 396**, **NPL49 p. 397**; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**. For a public service installation see P01/P04.",
+        "O24": "**NPL31 p. 396**, **NPL7 p. 395**, **NPL44/46 pp. 396-397** as relevant; **L2, OE2.3 p. 412**, with proximity OE2.1 p. 409 where justified; **2.6 or 2.7 p. 437 (G / S)**.",
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "A10",
+        "D12",
+        "D13",
+        "D14",
+        "D15",
+        "D16",
+        "E05",
+        "E07",
+        "E08",
+        "F02",
+        "F03",
+        "F04",
+        "F05",
+        "F07",
+        "F08",
+        "F09",
+        "F10",
+        "F11",
+        "F12",
+        "F13",
+        "F14",
+        "F15",
+        "F16",
+        "F17",
+        "F18",
+        "F19",
+        "F20",
+        "F21",
+        "F22",
+        "H11",
+        "I07",
+        "K01",
+        "K02",
+        "K03",
+        "K04",
+        "K05",
+        "K06",
+        "K12",
+        "L02",
+        "L12",
+        "L13"
+      ]
+    },
+    {
+      "id": "S14",
+      "title": "A sorting-station and resource-flow plan",
+      "chapter": 5,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O09",
+        "O10",
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one site waste-flow map, signs and staff briefing",
+      "asset_access": "client bins and collection contracts; client-funded printing",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O09": "**NPL12 p. 395**, **NPL28/31 p. 396**; **L2, OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**. Public infrastructure/service improvements may need **N / 3.6** rather than a private award.",
+        "O10": "**NPL12 p. 395**, **NPL28 p. 396**, with soil **NPL4 p. 395**; **L2, OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)** for a nonagricultural circular business. Classification may change for an agricultural/forestry production or support operation (F).",
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "D19",
+        "D20",
+        "E09",
+        "E10",
+        "F15",
+        "F17",
+        "F18",
+        "F20",
+        "F21",
+        "G01",
+        "G02",
+        "G03",
+        "G04",
+        "G05",
+        "G06",
+        "G08",
+        "G09"
+      ]
+    },
+    {
+      "id": "S15",
+      "title": "A practical resource-efficiency report",
+      "chapter": 5,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one bounded baseline, improvement comparison and follow-up",
+      "asset_access": "client records; optional project-funded instrument hire",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D05",
+        "D06",
+        "D07",
+        "D08",
+        "D09",
+        "D10",
+        "D11",
+        "D18",
+        "G10",
+        "G11",
+        "G16",
+        "G17",
+        "G18",
+        "G19"
+      ]
+    },
+    {
+      "id": "S16",
+      "title": "A planting layout and aftercare record",
+      "chapter": 6,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O12",
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one small-site layout, planting schedule and photo-monitoring record",
+      "asset_access": "client buys plants, permissions and labour; existing phone and computer",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "Planting consultancy is a service proposal; nursery/holding production categories do not transfer.",
+      "exact_source_routes": {
+        "O12": "**NPL3/4/8 p. 395**, **OE1.2 p. 406 / 1.11 p. 428 (F)** for a qualifying commercial forestry-service investment; or **OE2.3 p. 412 / 2.6 (G)** for a genuinely nonagricultural technical-service operation. Actual nonproductive heritage restoration is **OE3.3 p. 418 / 3.5 p. 445 (N)**, logic p. 494.",
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "G12",
+        "G13",
+        "G14",
+        "G15",
+        "G16",
+        "G17",
+        "G18",
+        "G19"
+      ]
+    },
+    {
+      "id": "S17",
+      "title": "A small repair appointment",
+      "chapter": 6,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O29",
+        "O06",
+        "O35"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 250,
+      "first_paid_output": "one furniture, bicycle or suitable hand-tool repair",
+      "asset_access": "existing basic toolkit; customer-funded parts and suitable work location",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O29": "**NPL48 p. 397**, **NPL23/35/42 p. 396** where applicable; **OE2.1 p. 409 / OE2.2 p. 411; L2.6 or 2.7 p. 437 (G / S)**.",
+        "O06": "**direct carpentry NPL49 p. 397**, manufacturing **NPL44 p. 396**, circularity **NPL12 p. 395**; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**.",
+        "O35": "**direct NPL48/49 p. 397**, **NPL36 p. 396; OE2.1 p. 409; L2.6 or 2.7 p. 437 (G / S)**. Farm-input-dominant supply may need **1.11/F**."
+      },
+      "boom_role_ids": [
+        "B07",
+        "G07",
+        "J12",
+        "J13"
+      ]
+    },
+    {
+      "id": "S18",
+      "title": "A made-to-order craft or repair",
+      "chapter": 7,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O20"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 200,
+      "first_paid_output": "one small custom item or repair with client-approved materials",
+      "asset_access": "existing or shared making tools; paid-order materials",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O20": "direct sector categories, adapted products: **NPL44 p. 396**, **NPL36 p. 396**, **NPL45 p. 397**; **L2, OE2.3 p. 412** for manufacture/creative activity or **OE2.1 p. 409** for local retail; **2.6 or 2.7 p. 437 (G / S)**."
+      },
+      "boom_role_ids": [
+        "C03",
+        "C04",
+        "C05",
+        "C07",
+        "C08",
+        "C09"
+      ]
+    },
+    {
+      "id": "S19",
+      "title": "A small art or interpretation commission",
+      "chapter": 7,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O21"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 200,
+      "first_paid_output": "one artwork, mural section or interpretation design",
+      "asset_access": "client-funded fabrication, installation and specialist review as applicable",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O21": "**NPL40/44 p. 396**, **NPL3 p. 395** for genuine heritage work; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Heritage-tourism use can support OE2.2 p. 411."
+      },
+      "boom_role_ids": [
+        "B06",
+        "B08",
+        "B09",
+        "B17",
+        "B18",
+        "C10",
+        "C11",
+        "I03",
+        "I04",
+        "I05",
+        "I06",
+        "I07",
+        "I15"
+      ]
+    },
+    {
+      "id": "S20",
+      "title": "A practical workshop or guided session",
+      "chapter": 7,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O23",
+        "O28",
+        "O31"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one prepared session in the founder’s established skill",
+      "asset_access": "client venue and existing materials; project-funded consumables",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O23": "**direct NPL27/40 p. 396**, **NPL14/15 p. 395** where educational; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**.",
+        "O28": "adapted proximity/leisure service within **NPL40 p. 396**, potentially **NPL14 p. 395** only for an appropriately qualified health service; **OE2.1 p. 409 / OE2.2 p. 411** for a tourism component; **L2.6 or 2.7 p. 437 (G / S)**.",
+        "O31": "**direct NPL14/17 p. 395**, **NPL27/40 p. 396; OE2.1 p. 409; L2.6 or 2.7 p. 437 (G / S)**, logic p. 486."
+      },
+      "boom_role_ids": [
+        "G05",
+        "G13",
+        "G14",
+        "G15",
+        "I09",
+        "I11",
+        "I12",
+        "I14",
+        "I16"
+      ]
+    },
+    {
+      "id": "S21",
+      "title": "A booking or operating tool setup",
+      "chapter": 8,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O24"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one configured appointment, stock or team-information workflow",
+      "asset_access": "client-owned accounts and existing computer",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O24": "**NPL31 p. 396**, **NPL7 p. 395**, **NPL44/46 pp. 396-397** as relevant; **L2, OE2.3 p. 412**, with proximity OE2.1 p. 409 where justified; **2.6 or 2.7 p. 437 (G / S)**."
+      },
+      "boom_role_ids": [
+        "C18",
+        "J10",
+        "K01",
+        "K02",
+        "K03",
+        "K04",
+        "K05",
+        "K06",
+        "K08",
+        "K09",
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M07",
+        "M08",
+        "M09",
+        "M10",
+        "M11",
+        "M12",
+        "M13"
+      ]
+    },
+    {
+      "id": "S22",
+      "title": "A photo or short-video assignment",
+      "chapter": 8,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O25",
+        "O24"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one agreed set of images or short edited sequence",
+      "asset_access": "existing phone or camera; client-funded specialist shooting if needed",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O25": "**direct NPL45 p. 397**, **NPL36 p. 396**, **NPL11 p. 395** for agrifood promotion; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Agriculture-dominant sector support may instead be **1.11/F**.",
+        "O24": "**NPL31 p. 396**, **NPL7 p. 395**, **NPL44/46 pp. 396-397** as relevant; **L2, OE2.3 p. 412**, with proximity OE2.1 p. 409 where justified; **2.6 or 2.7 p. 437 (G / S)**."
+      },
+      "boom_role_ids": [
+        "I10",
+        "M14"
+      ]
+    },
+    {
+      "id": "S23",
+      "title": "A product catalogue and ordering page",
+      "chapter": 8,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O25"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one small approved catalogue and working enquiry or ordering process",
+      "asset_access": "client stock, platform account and paid subscriptions",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O25": "**direct NPL45 p. 397**, **NPL36 p. 396**, **NPL11 p. 395** for agrifood promotion; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Agriculture-dominant sector support may instead be **1.11/F**."
+      },
+      "boom_role_ids": [
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07",
+        "C08",
+        "C09",
+        "C10",
+        "C11",
+        "C16",
+        "C18",
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D05",
+        "D06",
+        "D07",
+        "D08",
+        "D09",
+        "D10",
+        "D11",
+        "M15",
+        "M16"
+      ]
+    },
+    {
+      "id": "S24",
+      "title": "A map and accessible-information pack",
+      "chapter": 9,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O30",
+        "O21",
+        "O25"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one visitor map, information sheet and sign artwork",
+      "asset_access": "client-approved access information and client-funded printing",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O30": "**direct NPL23/38 p. 396**, **NPL49 p. 397**, **OE2.1 p. 409 / OE2.2 p. 411; L2.6 or 2.7 p. 437 (G / S)**; public service assets may be **3.6 p. 445 (N)**.",
+        "O21": "**NPL40/44 p. 396**, **NPL3 p. 395** for genuine heritage work; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Heritage-tourism use can support OE2.2 p. 411.",
+        "O25": "**direct NPL45 p. 397**, **NPL36 p. 396**, **NPL11 p. 395** for agrifood promotion; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Agriculture-dominant sector support may instead be **1.11/F**."
+      },
+      "boom_role_ids": [
+        "G01",
+        "G02",
+        "K10",
+        "K11",
+        "M15",
+        "M16"
+      ]
+    },
+    {
+      "id": "S25",
+      "title": "A delivery or visit schedule",
+      "chapter": 9,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O23",
+        "O24",
+        "O15"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one coordinated set of slots, contacts and tracking records",
+      "asset_access": "client carriers, vehicles and assets; existing phone and computer",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "An agriculture-dominant dispatch service instead requires L1 classification.",
+      "exact_source_routes": {
+        "O23": "**direct NPL27/40 p. 396**, **NPL14/15 p. 395** where educational; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**.",
+        "O24": "**NPL31 p. 396**, **NPL7 p. 395**, **NPL44/46 pp. 396-397** as relevant; **L2, OE2.3 p. 412**, with proximity OE2.1 p. 409 where justified; **2.6 or 2.7 p. 437 (G / S)**.",
+        "O15": "**OE1.1 p. 404; L1.11 p. 428 (F)**, supporting NPL2/11/13 p. 395. **Innovation aspect 12, p. 401** expressly identifies agricultural logistics/auxiliary services, excluding Berja and Dalías for that innovation designation."
+      },
+      "boom_role_ids": [
+        "A01",
+        "A02",
+        "A03",
+        "A07",
+        "A08",
+        "A09",
+        "B19",
+        "B20",
+        "B21",
+        "B22",
+        "B23",
+        "B26",
+        "B27",
+        "C01",
+        "C02",
+        "C17",
+        "D12",
+        "D13",
+        "D14",
+        "D15",
+        "J01",
+        "J02",
+        "J03",
+        "J04",
+        "J05",
+        "J06",
+        "J07",
+        "J08",
+        "J09",
+        "J11"
+      ]
+    },
+    {
+      "id": "S26",
+      "title": "A cultural communications and admin pack",
+      "chapter": 9,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O23",
+        "O25"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one approved briefing, newsletter or multilingual information pack",
+      "asset_access": "client-approved content and existing communication tools",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O23": "**direct NPL27/40 p. 396**, **NPL14/15 p. 395** where educational; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**.",
+        "O25": "**direct NPL45 p. 397**, **NPL36 p. 396**, **NPL11 p. 395** for agrifood promotion; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Agriculture-dominant sector support may instead be **1.11/F**."
+      },
+      "boom_role_ids": [
+        "A01",
+        "A02",
+        "A03",
+        "A07",
+        "A08",
+        "A09",
+        "A10",
+        "A11",
+        "C01",
+        "C02",
+        "C10",
+        "C11",
+        "I02",
+        "K07",
+        "K08",
+        "K09",
+        "L02",
+        "L12",
+        "L13",
+        "M01",
+        "M02",
+        "M03",
+        "M04",
+        "M05",
+        "M17"
+      ]
+    },
+    {
+      "id": "S27",
+      "title": "A visitor-information or guiding assignment",
+      "chapter": 9,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O26"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one information product or appropriately qualified local guiding session",
+      "asset_access": "existing local expertise; client venue and service partners",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O26": "**direct NPL3/5/18 p. 395, NPL42 p. 396; OE2.2 p. 411; L2.6 or 2.7 p. 437 (G / S)**; logic pp. 487-488. **Innovation aspects 9/10 p. 400** cover integrated Camino Mozárabe services and tourism themes involving cooperation."
+      },
+      "boom_role_ids": [
+        "J01",
+        "J03",
+        "J04",
+        "J06",
+        "J07",
+        "J08",
+        "J09",
+        "J11",
+        "K01",
+        "K02",
+        "K03",
+        "K04",
+        "K05",
+        "K06",
+        "K07"
+      ]
+    },
+    {
+      "id": "S28",
+      "title": "A menu or supplier-information pack",
+      "chapter": 8,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O25",
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one approved menu, ingredient-data or supplier-information presentation",
+      "asset_access": "client-verified food information and client-owned kitchen",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O25": "**direct NPL45 p. 397**, **NPL36 p. 396**, **NPL11 p. 395** for agrifood promotion; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Agriculture-dominant sector support may instead be **1.11/F**.",
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "C06",
+        "C16",
+        "D01",
+        "D02",
+        "D03",
+        "D04",
+        "D05",
+        "D06",
+        "D07",
+        "D08",
+        "D09",
+        "D10",
+        "D11",
+        "D16",
+        "D17",
+        "D18"
+      ]
+    },
+    {
+      "id": "S29",
+      "title": "An audio edit or publishing package",
+      "chapter": 7,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O23",
+        "O25"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one edited recording with agreed delivery formats",
+      "asset_access": "existing computer and licensed tools; client recordings or project-funded venue",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O23": "**direct NPL27/40 p. 396**, **NPL14/15 p. 395** where educational; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**.",
+        "O25": "**direct NPL45 p. 397**, **NPL36 p. 396**, **NPL11 p. 395** for agrifood promotion; **L2, OE2.3 p. 412 / OE2.1 p. 409; 2.6 or 2.7 p. 437 (G / S)**. Agriculture-dominant sector support may instead be **1.11/F**."
+      },
+      "boom_role_ids": [
+        "M18"
+      ]
+    },
+    {
+      "id": "S30",
+      "title": "A live performance booking",
+      "chapter": 7,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O23"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 100,
+      "first_paid_output": "one agreed musical or performance set",
+      "asset_access": "existing skill and instrument or client-provided backline and sound",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O23": "**direct NPL27/40 p. 396**, **NPL14/15 p. 395** where educational; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**."
+      },
+      "boom_role_ids": [
+        "I01",
+        "I08"
+      ]
+    },
+    {
+      "id": "S31",
+      "title": "A feedback survey and useful summary",
+      "chapter": 9,
+      "status": "proposed solo adaptation",
+      "source_cards": [
+        "O23",
+        "O24",
+        "O34"
+      ],
+      "extra_equipment_before_first_order_ceiling_eur": 50,
+      "first_paid_output": "one bounded survey, response summary and action brief",
+      "asset_access": "client contacts and approved survey tools; existing computer",
+      "funding_classification": "Candidate L2 / 2.7 for an eligible new full-time self-employed founder; actual operation and profile need assessment",
+      "classification_note": "The scoped service is an adaptation, not automatic eligibility inherited from its client or from equipment ownership.",
+      "exact_source_routes": {
+        "O23": "**direct NPL27/40 p. 396**, **NPL14/15 p. 395** where educational; **L2, OE2.1 p. 409 / OE2.3 p. 412; 2.6 or 2.7 p. 437 (G / S)**.",
+        "O24": "**NPL31 p. 396**, **NPL7 p. 395**, **NPL44/46 pp. 396-397** as relevant; **L2, OE2.3 p. 412**, with proximity OE2.1 p. 409 where justified; **2.6 or 2.7 p. 437 (G / S)**.",
+        "O34": "**NPL1/8/12 p. 395**, **OE2.3 p. 412; L2.6 or 2.7 p. 437 (G / S)**, or **1.11/F** for predominantly agricultural/forestry support."
+      },
+      "boom_role_ids": [
+        "A12",
+        "G10",
+        "G11"
+      ]
+    }
+  ],
+  "premise": "Alternative offers for one coherent founder practice, not 31 companies or cumulative asset purchases",
+  "budget_basis": "Illustrative incremental equipment/sample ceilings using existing skills, computer, phone and basic tools; not full startup costs or supplier quotations",
+  "budget_ceiling_eur": 300,
+  "source_roles_reviewed": 222
+}

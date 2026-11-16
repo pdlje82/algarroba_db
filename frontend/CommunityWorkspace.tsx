@@ -5,10 +5,11 @@ import {SourcePanel} from './SourcePanel';
 import {CitationLinks} from './CitationLinks';
 import {groupDomain} from './organization';
 import {PHASES, PARAMETERS, type Phase, type Parameter, type PlantDraft, type PlanSave, type StageStatus, evidenceProblem, fieldKey, fieldText, newPlantDraft, parameterLabel, phaseLabel, plantDraftDirty, plantPlanData, previewField, sourceTitles, stageStatus} from './communityPlan';
+import {initialCommunityPlant} from './irrigationAttachment';
 import './communityWorkspace.css';
 
 type Props = {
-  community: Community; catalog: Catalog; save: PlanSave; refresh: () => Promise<Catalog | null>;
+  initialPlantId?: string; community: Community; catalog: Catalog; save: PlanSave; refresh: () => Promise<Catalog | null>;
   close: () => void; manage?: () => void; copy: () => void;
   busy: boolean; error: string; status: string;
   undo: () => Promise<Catalog | null>; redo: () => Promise<Catalog | null>; canUndo: boolean; canRedo: boolean;
@@ -22,9 +23,9 @@ export function FriendlyRefs({refs,catalog,open}: {refs: Ref[];catalog: Catalog;
   return <CitationLinks refs={refs} catalog={catalog} open={open} friendly/>;
 }
 
-export function CommunityWorkspace({community:g,catalog:c,save,refresh,close,manage,copy,busy:mutationBusy,error,status,undo,redo,canUndo,canRedo,researchContext,taskCreated}:Props) {
-  const [base,setBase]=useState<CommunityPlant|null>(g.plants[0] || null);
-  const [draft,setDraft]=useState<PlantDraft|null>(g.plants[0] ? newPlantDraft(g.plants[0]) : null);
+export function CommunityWorkspace({initialPlantId,community:g,catalog:c,save,refresh,close,manage,copy,busy:mutationBusy,error,status,undo,redo,canUndo,canRedo,researchContext,taskCreated}:Props) {
+  const [base,setBase]=useState<CommunityPlant|null>(()=>initialCommunityPlant(g,initialPlantId));
+  const [draft,setDraft]=useState<PlantDraft|null>(()=>{const p=initialCommunityPlant(g,initialPlantId);return p?newPlantDraft(p):null;});
   const [revision,setRevision]=useState(c.revision),[phase,setPhase]=useState<Phase>('settlement'),[parameter,setParameter]=useState<Parameter>('amount');
   const [evidenceId,setEvidenceId]=useState<string|null>(null),[reviewed,setReviewed]=useState(false),[rationale,setRationale]=useState('');
   const [source,setSource]=useState<Ref|null>(null),[nodeId,setNodeId]=useState<string|null>(null),[research,setResearch]=useState(false),[settings,setSettings]=useState(false);

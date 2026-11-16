@@ -30,6 +30,7 @@ import {
   CARD_HEIGHT,
   CARD_GAP,
 } from "./compactLayout.ts";
+import {irrigationAttachment, IRRIGATION_FOOTER_HEIGHT, type IrrigationAttachment} from './irrigationAttachment.ts';
 export { CARD_WIDTH, CARD_HEIGHT } from "./compactLayout.ts";
 export const PLANE_GAP = 1560;
 export type SceneCard = {
@@ -41,6 +42,7 @@ export type SceneCard = {
   members: string[];
   outOfDomain?: boolean;
   matchingDomainCount?: number;
+  irrigation?: IrrigationAttachment;
 };
 export type SceneLink = {
   id: string;
@@ -250,6 +252,15 @@ export function buildScene(
     });
     representative.set(id, id);
   }
+  const community = v.scope === 'group' ? c.communities?.find(g => g.id === s.groupId) : undefined;
+  if (community) for (const card of cards) {
+    const plant = community.plants.find(p => p.topic_id === card.id);
+    if (plant && card.record.kind === 'species') {
+      card.irrigation = irrigationAttachment(community.id, plant);
+      card.height += IRRIGATION_FOOTER_HEIGHT;
+    }
+  }
+  const rowHeight = Math.max(CARD_HEIGHT, ...cards.map(card => card.height));
   const priorCardOrder=[...cards];
   let numberOrderChanged=false;
   if (!orderedGroup && v.scope!=='overview') {
@@ -354,11 +365,14 @@ export function buildScene(
   // Translate old saved grids in memory and retain their geometry alias/offset.
   const circle=v.scope==='neighbors' && centre && cards.some(card=>card.id===centre) ?
     (s.pendingDomain&&complete?retainedRelationshipArc(cards,links,centre,s.positions):null)||relationshipCircle(cards,links,centre,aspect) : null;
-  const vertical = orderedGroup ? cards.map((_,i)=>({x:0,y:(i-(cards.length-1)/2)*(CARD_HEIGHT+CARD_GAP)})) : null;
+  const vertical = orderedGroup ? cards.map((_,i)=>({x:0,y:(i-(cards.length-1)/2)*(rowHeight+CARD_GAP)})) : null;
   const orderedPositions = vertical && Object.fromEntries(cards.map((card,i)=>[card.id,vertical[i]]));
   const fundingOrderMatches=!numberOrderChanged || complete && saved.every((p,i)=>!i||p!.y>saved[i-1]!.y+.01||Math.abs(p!.y-saved[i-1]!.y)<.01&&p!.x>=saved[i-1]!.x);
-  const preserve=complete && (s.pendingDomain || (vertical ? samePositions(cards,s.positions,orderedPositions!) : circle ? samePositions(cards,s.positions,circle.positions) : hasCompactGridPositions(saved) && fundingOrderMatches));
-  const grid=vertical || (circle ? null : compactGrid(cards.length,aspect,CARD_WIDTH,CARD_HEIGHT).points);
+  const footprintsFit = !community || !complete || cards.every((card,i) => cards.slice(i+1).every((other,j) =>
+    Math.abs(saved[i]!.x-saved[i+j+1]!.x) >= (card.width+other.width)/2+CARD_GAP-.01 ||
+    Math.abs(saved[i]!.y-saved[i+j+1]!.y) >= (card.height+other.height)/2+CARD_GAP-.01));
+  const preserve=complete && footprintsFit && (s.pendingDomain || (vertical ? samePositions(cards,s.positions,orderedPositions!) : circle ? samePositions(cards,s.positions,circle.positions) : hasCompactGridPositions(saved,CARD_WIDTH,rowHeight) && fundingOrderMatches));
+  const grid=vertical || (circle ? null : compactGrid(cards.length,aspect,CARD_WIDTH,rowHeight).points);
   const positions:Record<string,Point>={};
   cards.forEach((card,i)=>{
     card.position={...(preserve?saved[i]:circle?circle.positions[card.id]:grid![i])};

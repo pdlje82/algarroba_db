@@ -1,0 +1,27 @@
+{
+  "date": "2026-11-16",
+  "operation": "New authored Boom sanitation research; documentary accession only",
+  "report": {
+    "id": "BOOM-003",
+    "path": "doc_library/Boom Festival/BOOM-003 - Boom Festival - Compost Sanitation Design and Operators - 2026-11-16.md",
+    "bytes": 9515,
+    "sha256": "ee57c7e7f287df02d036fd8bce47aab85490ee90a019deaa779e93ca15f8b8d7"
+  },
+  "source_pdf": {
+    "url": "https://yourope.org/wp-content/uploads/2025/12/report-efc-6-evora-2025-yourope.pdf",
+    "research_path": "research/boom-sanitation-20261116/yourope-efc6-2025.pdf",
+    "sha256": "9494a156136593eae7a169d9c5bce63eda0c7e101863b3ab71c7e07ecbdb7df2",
+    "pages": 45,
+    "relevant_pdf_page": 38,
+    "printed_page": 36,
+    "visual_review": true
+  },
+  "graph_ingestion": false,
+  "source_registration": false,
+  "ebook_regenerated": false,
+  "ownership_inventory_changed": false,
+  "metadata_changes": [
+    "Appended BOOM-003 catalogue entry",
+    "Added Boom folder index link"
+  ]
+}

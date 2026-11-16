@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-16",
+  "operation": "User-requested document-library save and listening publication",
+  "new_files": [
+    {
+      "id": "BOOM-001",
+      "source_path": "C:\\Users\\JanEngelke\\OneDrive - Volateq GmbH\\Documents\\ChatGPT\\KNowledge Graphs\\output\\Boom_Festival_Business_Supplier_Taxonomy.md",
+      "source_sha256": "87bf8009f74ede848b5166034adf46ca735da1eb22b40edcf70e4a9d088fea9f",
+      "library_path": "doc_library/Boom Festival/BOOM-001 - Boom Festival - Business and Supplier Taxonomy - 2026-11-16.md",
+      "sha256": "4762a34852e2a8788b4a6c9ccfecb2571f0fb991467cd37093b60259874e36e6",
+      "bytes": 55146,
+      "editorial_changes": [
+        "Sibling Markdown links updated for permanent library filenames."
+      ],
+      "content_preservation": "All original prose, tables, evidence labels, source URLs and PDF locators retained.",
+      "kind": "assistant-authored research synthesis; not a primary scientific or legal source",
+      "graph_source_registration": false,
+      "knowledge_ingestion": false
+    },
+    {
+      "id": "BOOM-002",
+      "source_path": "C:\\Users\\JanEngelke\\OneDrive - Volateq GmbH\\Documents\\ChatGPT\\KNowledge Graphs\\output\\AL20_Boom_Inspired_Opportunity_Catalogue.md",
+      "source_sha256": "55c3fe8fc46652ef8dd65f7af1fd5f42a4a88622543be02f8a0ddc15a69e6d04",
+      "library_path": "doc_library/Boom Festival/BOOM-002 - AL20 - Boom Inspired Opportunity Catalogue - 2026-11-16.md",
+      "sha256": "f79303399d804d23fe6934604397f0b8c8bd208d08ea71c4c8f2d48ab4ddb851",
+      "bytes": 73595,
+      "editorial_changes": [
+        "Sibling Markdown links updated for permanent library filenames."
+      ],
+      "content_preservation": "All original prose, tables, evidence labels, source URLs and PDF locators retained.",
+      "kind": "assistant-authored research synthesis; not a primary scientific or legal source",
+      "graph_source_registration": false,
+      "knowledge_ingestion": false
+    }
+  ],
+  "new_folder_metadata": "doc_library/Boom Festival/README.md",
+  "catalog_change": "Added BOOM group and dated accession section; earlier catalogue content retained.",
+  "graph_ingestion_performed": false,
+  "source_registration_performed": false,
+  "original_ownership_inventory_modified": false
+}

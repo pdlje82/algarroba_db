@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-16",
+  "operation": "Authored waste-processing evidence review and original technical poster; documentary accession only",
+  "artifacts": [
+    {
+      "id": "BOOM-004",
+      "path": "doc_library/Boom Festival/BOOM-004 - Boom Festival - Waste Handling and Maturation Evidence - 2026-11-16.md",
+      "bytes": 11436,
+      "sha256": "3ad36b87c984bd6ee16946037f69606ad8ef504e4533c37cca25c697a411bbf9"
+    },
+    {
+      "id": "BOOM-005",
+      "path": "doc_library/Boom Festival/BOOM-005 - Boom Sanitation Process Poster - 2026-11-16.pdf",
+      "bytes": 51212,
+      "sha256": "c8dd3e17f3e5bc3512379811321c0f04d0b8c8986e02068a73a4cc47c6d12d39"
+    },
+    {
+      "id": "BOOM-005",
+      "path": "doc_library/Boom Festival/BOOM-005 - Boom Sanitation Process Poster - 2026-11-16.svg",
+      "bytes": 26063,
+      "sha256": "b7647e0711317beab0ce3d24ab0b2c10d3ac517566de37b72922872139b3282b"
+    },
+    {
+      "id": "BOOM-005",
+      "path": "doc_library/Boom Festival/BOOM-005 - Boom Sanitation Process Poster - 2026-11-16.png",
+      "bytes": 1045400,
+      "sha256": "eb9255805e7f593ddf68e43fc1e2016d463d90335478e4a66e38a0a39ca312d1"
+    }
+  ],
+  "poster": {
+    "format": "A2 portrait",
+    "pages": 1,
+    "png_dpi": 300,
+    "source_links": 7,
+    "visual_review": true,
+    "drawing": "Original functional schematic; not to scale"
+  },
+  "graph_ingestion": false,
+  "source_registration": false,
+  "ebook_regenerated": false,
+  "ownership_inventory_changed": false,
+  "metadata_changes": [
+    "Appended BOOM-004/005 catalogue entries",
+    "Appended Boom folder index section"
+  ],
+  "evidence_boundaries": [
+    "2013 official period is historical",
+    "2014 forklift report is attendee evidence",
+    "Current liquid routing and release conditions remain unverified",
+    "WHO publication page supports general risk framework; inaccessible PDFs not claimed read"
+  ],
+  "research_folder": "research/boom-sanitation-processing-20261116"
+}

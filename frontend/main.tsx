@@ -651,6 +651,13 @@ function App() {
     const action = groupOpeningAction(state, card.record, card.members);
     if (action) dispatch(action);
   };
+  const openPlantIrrigation = (communityId: string, plantId: string) => {
+    const community = catalog?.communities.find(g => g.id === communityId);
+    if (!community?.plants.some(p => p.topic_id === plantId)) {
+      setError('This community plant is unavailable. Refresh the graph and select an existing member.'); return;
+    }
+    openEditor({kind:'community', id:communityId, plantId});
+  };
   const topicButton = (id: string) => {
     const t = catalog?.topics.find((t) => t.id === id);
     return (
@@ -993,6 +1000,7 @@ function App() {
                       restore={restore}
                       onSelect={select}
                       onOpenGroup={openGroup}
+                      onOpenIrrigation={openPlantIrrigation}
                       busy={loading}
                       baseLayer={state.scope === "overview"}
                       onCloseLayer={closeGraphLayer}
@@ -1156,6 +1164,12 @@ function App() {
                           ))}
                         </div>
                       )}
+                      {c.irrigation && <button className="irrigation-card-action" disabled={c.outOfDomain}
+                        aria-label={`Edit irrigation lifecycle for ${c.record.label}`}
+                        onClick={() => openPlantIrrigation(c.irrigation!.communityId, c.irrigation!.plantId)}>
+                        <strong>Plant irrigation lifecycle · {c.irrigation.label}</strong>
+                        <span>{c.irrigation.phases.map(p => `${p.label}: ${p.amount}`).join(' / ')} · L/plant/event</span>
+                      </button>}
                       {c.record.displayGroup && (
                         <button
                           disabled={c.outOfDomain}

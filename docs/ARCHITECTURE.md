@@ -108,6 +108,16 @@ accept `review:ecosystem|technology|funding`, returning current pending IDs with
 These derived scopes never enter stored group definitions or editor destinations. Older saved
 views normalize in memory against the current catalog; working community workflows stay intact.
 
+## Community irrigation attachments
+
+Individual species cards in a community membership layer have a blue lifecycle footer. The scene
+derives its four-phase summary from that community's saved plant plan; the footer is a display
+action, never a topic, factual edge, route step or extra visible-topic count. Card footprints include
+the footer for packing, layer bounds and Fit. Its separately pooled plane shares layer movement,
+depth and occlusion; only foreground, in-domain attachments are clickable. The accessible topic
+list offers the same action. Opening passes both community and plant identity into the Evidence
+desk, preserving graph history/camera. Successful saves refresh the summary; drafts do not.
+
 ## Navigation tree and topic visibility
 
 `navigationTree.ts` projects canonical roots, transparent containers, direct/shared memberships,

@@ -6,7 +6,7 @@ export function orderFundingNumbers<T>(items:T[], label:(item:T)=>string, fundin
   let next=0;
   return items.map(item=>code(item)?numbered[next++]:item);
 }
-export type EditorTarget = {kind: 'group' | 'community'; id: string | null; sourceId?: string};
+export type EditorTarget = {kind: 'group' | 'community'; id: string | null; sourceId?: string; plantId?: string};
 export function editorTarget(id: string | null | undefined, catalog: Catalog | null): EditorTarget | null {
   if (!id || !catalog) return null;
   if (catalog.communities.some(g => g.id === id)) return {kind: 'community', id};

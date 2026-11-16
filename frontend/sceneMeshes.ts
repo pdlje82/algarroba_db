@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { palettes, type Theme } from "./appearance.ts";
 import type { SceneCard } from "./scene";
+import {IRRIGATION_FOOTER_HEIGHT} from "./irrigationAttachment.ts";
 import { topicNames } from "./speciesNames.ts";
 function texture(canvas: HTMLCanvasElement) {
   const t = new THREE.CanvasTexture(canvas);
@@ -98,6 +99,32 @@ export function connectionTextMesh(lines: string[], width: number, height: numbe
   lines.forEach((line,i)=>ctx.fillText(line,canvas.width/2,canvas.height/2+(i-(lines.length-1)/2)*72,canvas.width-30));
   return new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map:texture(canvas),side:THREE.DoubleSide}));
 }
+/** A separate plane makes the footer independently clickable without changing topic identity. */
+export function irrigationMesh(card: SceneCard, theme: Theme) {
+  if (!card.irrigation) throw new Error('Irrigation attachment data is required.');
+  const p = palettes[theme].water, summary = card.irrigation;
+  const canvas = document.createElement('canvas'); canvas.width = 702; canvas.height = 120;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = p.background; ctx.fillRect(0, 0, 702, 120);
+  ctx.strokeStyle = p.border; ctx.lineWidth = 4; ctx.strokeRect(2, 2, 698, 116);
+  ctx.fillStyle = p.text; ctx.font = 'bold 26px Segoe UI';
+  ctx.fillText('Plant irrigation lifecycle', 16, 29, 370);
+  ctx.textAlign = 'right'; ctx.font = '23px Segoe UI';
+  ctx.fillText(summary.label, 686, 29, 290); ctx.textAlign = 'left';
+  summary.phases.forEach((phase, i) => {
+    const x = 14 + i * 171;
+    ctx.fillStyle = phase.state === 'configured' ? p.configuredBg : phase.state === 'partial' ? p.partialBg : p.inactiveBg;
+    ctx.fillRect(x, 42, 161, 42);
+    ctx.fillStyle = phase.state === 'configured' ? p.configured : phase.state === 'partial' ? p.partial : p.muted;
+    ctx.font = 'bold 25px Segoe UI'; ctx.fillText(`${phase.shortLabel}: ${phase.amount}`, x + 8, 71, 145);
+  });
+  ctx.font = '20px Segoe UI'; ctx.fillStyle = p.muted;
+  ctx.fillText('N · Nursery   Set · Settlement   Sum · Summer   Sup · Support', 16, 107, 505);
+  ctx.textAlign = 'right'; ctx.fillText('L/plant/event', 686, 107, 160);
+  return new THREE.Mesh(new THREE.PlaneGeometry(card.width, IRRIGATION_FOOTER_HEIGHT),
+    new THREE.MeshBasicMaterial({map:texture(canvas), side:THREE.DoubleSide}));
+}
+
 // CPU image cache is bounded by the shipped collection; GPU textures belong to each mesh.
 const thumbnails = new Map<string, Promise<HTMLImageElement>>();
 function thumbnail(url: string) {

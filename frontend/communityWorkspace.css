@@ -1,12 +1,12 @@
 .community-workspace {
-  --bg:#f8f3e9;--panel:#fffdf7;--raised:#ffffff;--text:#30332c;--muted:#69675d;--line:#cfc5b4;
-  --accent:#a94e35;--accent-text:#803e2a;--soft:#f4e5db;--forest:#20482f;--forest-text:#ffffff;--sage:#e7eddf;
+  --bg:#f0f5f8;--panel:#f8fbfd;--raised:#ffffff;--text:#203a49;--muted:#536978;--line:#b8ccd7;
+  --accent:#315c70;--accent-text:#244b60;--soft:#dfedf5;--forest:#315c70;--forest-text:#ffffff;--sage:#e3eef0;
   --water:#315c70;--water-bg:#e3eef0;--warning:#80580f;--warning-bg:#f7eacb;
   position:fixed;inset:0;z-index:55;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif;
 }
 html[data-theme=dark] .community-workspace {
-  --bg:#23211f;--panel:#302d29;--raised:#403b34;--text:#f3eee4;--muted:#c4b9a8;--line:#746b5e;
-  --accent:#efab89;--accent-text:#f2bda2;--soft:#4b332a;--forest:#bdd1a8;--forest-text:#1b2b21;--sage:#293e31;
+  --bg:#172731;--panel:#233a46;--raised:#2c4655;--text:#e1edf4;--muted:#b8cbd7;--line:#617f92;
+  --accent:#b7d7e5;--accent-text:#d5ebf7;--soft:#304e60;--forest:#b7d7e5;--forest-text:#172731;--sage:#263c46;
   --water:#b7d7e5;--water-bg:#263c46;--warning:#ebcb8c;--warning-bg:#44351c;
 }
 .community-workspace button,.community-workspace input,.community-workspace textarea,.community-workspace select{background:var(--raised);border-color:var(--line);color:var(--text);font:inherit;border-radius:8px}
@@ -100,3 +100,8 @@ html[data-theme=dark] .desk-wordmark{filter:brightness(0) invert(1)}
 @media(max-width:600px){.desk-header{gap:10px}.desk-heading h1{font-size:22px}.desk-brand .desk-symbol{display:none}.desk-wordmark{width:105px;height:38px}.desk-heading{min-width:150px}.desk-header-actions button{font-size:11px;padding:7px}.desk-body{display:block}.desk-plants{position:static;min-height:0;padding:14px;display:flex;gap:7px;flex-wrap:wrap}.desk-plants h2{width:100%;margin:0 0 4px}.desk-plants>button{width:auto;margin:0;padding:8px;min-height:40px}.desk-plants>button img,.desk-plants>button small{display:none}.desk-plants .desk-add{margin-top:0}.desk-plants>details{width:100%;margin-top:5px}.desk-main{padding:22px 15px}.desk-guidance{padding:24px 15px}.desk-plant-heading h2{font-size:27px}.desk-parameter{padding:14px}.desk-footer>div:last-child{width:100%;justify-content:flex-end}.desk-footer small{font-size:11px;max-height:42px;overflow:auto}.desk-toolbar>span{font-size:11px}.desk-toolbar>div{gap:5px}.desk-toolbar button{font-size:11px}.desk-overlay{padding:12px}.desk-dialog{padding:21px}.desk-comparison-wrap{margin-top:16px}}
 @media(pointer:coarse){.community-workspace button,.desk-toolbar button,.community-workspace button.desk-text-link{min-height:44px}.community-workspace :is(input:not([type=checkbox]),textarea,select){font-size:16px}}
 @media(max-width:900px){.desk-scroll-hint{display:block}.community-workspace button.desk-mobile-back{display:block;margin-bottom:15px}}
+
+.visible-topics button.irrigation-card-action{display:block;width:100%;text-align:left;background:#e3eef0;color:#315c70;border:1px solid #7d9eaf;border-radius:4px;padding:10px;margin-top:7px}
+.irrigation-card-action strong,.irrigation-card-action span{display:block}.irrigation-card-action span{font-size:12px;margin-top:4px}
+.visible-topics button.irrigation-card-action:focus-visible{outline:3px solid #287e91;outline-offset:3px}
+html[data-theme=dark] .visible-topics button.irrigation-card-action{background:#263c46;color:#b7d7e5;border-color:#668da2}

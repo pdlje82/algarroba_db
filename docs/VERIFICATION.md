@@ -1,5 +1,33 @@
 # Verification, acceptance history and documentation map
 
+## Community irrigation attachments and blue Evidence desk — 16 November 2026
+
+Each individual species card inside a community membership layer now has a flat blue lifecycle
+footer. It summarizes that community's saved Nursery / Settlement / Summer maintenance / Support
+doses, labels partial configuration, and distinguishes zero, unset and inactive phases. Clicking
+the footer or its accessible Visible topics action opens the existing Evidence desk with that
+community and plant selected. The footer is a pooled display plane, not a factual node or edge.
+Packing, frame/Fit bounds and older saved layouts reserve its complete height. The editor uses
+blue surfaces and accents in both themes; existing evidence/adoption and save semantics remain.
+
+Checks: **109 frontend tests**, **111 backend tests passed, 1 skipped**, production build and
+**25 isolated Edge browser checks** passed. Six new unit regressions cover summary semantics,
+selected-member validation, community-specific identity, saved-summary refresh, bounds/packing
+and legacy preview clearance. Browser checks cover real 3D body/footer picking, direct selection
+of non-first members, accessible keyboard entry, cancel/draft/save/reload, companion isolation,
+both themes' text contrast, phase keyboard controls and tablet/phone containment. Screenshots were
+visually inspected. Existing backend deprecation and bundle-size advisories remain.
+
+The accepted SQLite remains revision 63 with SHA-256
+`721eb41338426d0628d0d0861fa32fb3df6f34a7bf7de50e10c3bc47bd958414`.
+The one browser plan save occurred only in the isolated QA copy; source facts and immutable
+evidence there stayed unchanged. GET verification confirmed the live app serves the exact checked
+build. Reports, screenshots and repeatable helpers are in `research/irrigation-attachments-20261116/`.
+To repeat, start `.venv/Scripts/python.exe research/irrigation-attachments-20261116/qa.py --reset`
+with no previous QA server running, then run
+`node --experimental-strip-types research/irrigation-attachments-20261116/browser.mjs` in another
+terminal. The helper uses a separate snapshot on port 8791; the browser rejects other projects.
+
 ## Smooth sidebar dragging — 16 November 2026
 
 Both resize handles now preview CSS/ARIA once per animation frame without publishing per-pixel

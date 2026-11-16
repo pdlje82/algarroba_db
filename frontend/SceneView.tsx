@@ -13,12 +13,14 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { type Scene, PLANE_GAP, isInteractiveRecord, sceneFrame } from "./scene";
 import {
   cardMesh,
+  irrigationMesh,
   textMesh,
   connectionTextMesh,
   disposeTree,
   hoverFrameGeometry,
   SceneMeshPool,
 } from "./sceneMeshes";
+import {IRRIGATION_FOOTER_HEIGHT} from "./irrigationAttachment.ts";
 import { palettes, type Theme } from "./appearance";
 import { layerPoint, viewAngles, BACKGROUND_BRIGHTNESS, DRAG_SENSITIVITY } from "./interactions";
 import { controlIsOccluded, projectControlOccluders } from "./layerControls";
@@ -42,6 +44,7 @@ type Props = {
   restore: number;
   onSelect: (record: any) => void;
   onOpenGroup: (record: any) => void;
+  onOpenIrrigation: (communityId: string, plantId: string) => void;
   busy: boolean;
   resizing?: boolean;
   baseLayer: boolean;
@@ -278,17 +281,18 @@ export const SceneView = forwardRef<SceneHandle, Props>(
           const opened = historical && !!scene.openedCardIds?.includes(c.id);
           const selected = opened || (!historical && !c.outOfDomain && (props.selected === c.id || props.additions.includes(c.id)));
           const pending = !historical && props.pending.includes(c.id);
+          const footerHeight = c.irrigation ? IRRIGATION_FOOTER_HEIGHT : 0;
           const mesh = pool.acquire(
             JSON.stringify([scene.key, historical, 'card', c.id]),
             JSON.stringify([c.record, c.width, c.height, c.outOfDomain, c.matchingDomainCount, props.theme, selected, pending]),
             () => cardMesh(
-            c,
+            {...c, height:c.height-footerHeight},
             props.theme,
             selected,
             pending,
             ),
           );
-          mesh.position.set(c.position.x, -c.position.y, 6);
+          mesh.position.set(c.position.x, -c.position.y + footerHeight/2, 6);
           mesh.material.color.set(0xffffff);
           if ((historical && !opened) || (!historical && c.outOfDomain))
             (mesh.material as THREE.MeshBasicMaterial).color.multiplyScalar(
@@ -299,7 +303,7 @@ export const SceneView = forwardRef<SceneHandle, Props>(
             mesh.userData.interactive = isInteractiveRecord(scene, c.id);
             if (mesh.userData.interactive && !mesh.userData.hoverOutline) {
               const outline = new THREE.Mesh(
-                hoverFrameGeometry(c.width, c.height),
+                hoverFrameGeometry(c.width, c.height-footerHeight),
                 new THREE.MeshBasicMaterial({
                   color: p.active,
                   side: THREE.DoubleSide,
@@ -314,6 +318,23 @@ export const SceneView = forwardRef<SceneHandle, Props>(
           }
           layer.add(mesh);
           surfaces.push(mesh);
+          if (c.irrigation) {
+            const footer = pool.acquire(JSON.stringify([scene.key, historical, 'irrigation', c.id]),
+              JSON.stringify([c.irrigation, c.width, props.theme]), () => irrigationMesh(c, props.theme));
+            footer.position.set(c.position.x, -c.position.y-(c.height-footerHeight)/2, 6);
+            footer.material.color.set(0xffffff);
+            if ((historical && !opened) || (!historical && c.outOfDomain)) footer.material.color.multiplyScalar(BACKGROUND_BRIGHTNESS);
+            footer.userData.irrigation = c.irrigation;
+            footer.userData.record = c.record;
+            footer.userData.interactive = !historical && isInteractiveRecord(scene, c.id);
+            if (footer.userData.interactive && !footer.userData.hoverOutline) {
+              const outline = new THREE.Mesh(hoverFrameGeometry(c.width, footerHeight),
+                new THREE.MeshBasicMaterial({color:p.water.hover, side:THREE.DoubleSide}));
+              outline.position.z=-0.2; outline.visible=false; footer.add(outline); footer.userData.hoverOutline=outline;
+            }
+            if (!historical) selectable.push(footer);
+            layer.add(footer); surfaces.push(footer);
+          }
         }
         const cards = new Map(scene.cards.map((c) => [c.id, c]));
         for (const e of scene.links) {
@@ -904,6 +925,12 @@ export const SceneView = forwardRef<SceneHandle, Props>(
       }
       if (live.current.busy) return;
       const hit = hitAt(e.clientX, e.clientY);
+      if (hit?.userData.interactive && hit.userData.irrigation) {
+        nodeClick.current = null;
+        const {communityId, plantId} = hit.userData.irrigation;
+        live.current.onOpenIrrigation(communityId, plantId);
+        return;
+      }
       if (hit?.userData.interactive) {
         const id = hit.userData.record.id,
           layerKey = live.current.scene.key;
