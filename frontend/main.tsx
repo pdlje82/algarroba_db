@@ -1,5 +1,6 @@
 import React, {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -372,12 +373,18 @@ function App() {
     const el = canvas.current;
     if (!el) return;
     const observer = new ResizeObserver(() => {
+      if (el.closest('[data-sidebar-resizing]')) return;
       const r = el.getBoundingClientRect();
       if(r.width>0&&r.height>0)setAspect(r.width/r.height);
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, [!!catalog]);
+  useLayoutEffect(() => {
+    if (sidebar.resizing) return;
+    const r = canvas.current?.getBoundingClientRect();
+    if (r && r.width > 0 && r.height > 0) setAspect(r.width / r.height);
+  }, [sidebar.resizing]);
   useEffect(() => {
     const save = () => {
       if (ready.current) void saveBrowserSession(snapshot());
@@ -434,7 +441,7 @@ function App() {
     entries[h.index]={...current,positions:scene.positions,layerOffsets:{...current.layerOffsets,[scene.key]:scene.offset}};
     const next={entries,index:h.index};publish(next);persist(next);
   },[scene?.signature,view,state.centre]);
-  const graphHistoryKey = JSON.stringify(
+  const graphHistoryKey = useMemo(() => JSON.stringify(
     history.entries.map((s) => [
       s.scope,
       s.centre,
@@ -452,7 +459,7 @@ function App() {
       s.openedFrom,
       s.layerRoot,
     ]),
-  );
+  ), [history.entries]);
   const previous = useMemo(
     () =>
       catalog
@@ -665,7 +672,7 @@ function App() {
       </main>
     );
   return (
-    <div className={"app-shell sidebar-shell" + (sidebar.resizing ? " is-resizing" : "")} style={{"--inspector-width": sidebar.width + "px"} as React.CSSProperties}>
+    <div ref={sidebar.shellRef} className={"app-shell sidebar-shell" + (sidebar.resizing ? " is-resizing" : "")} style={{"--navigation-width": sidebar.navigationWidth + "px", "--inspector-width": sidebar.width + "px"} as React.CSSProperties}>
       <header className="masthead">
         <button
           className="brand"
@@ -739,8 +746,10 @@ function App() {
           </details>
           </div>
         </aside>
+        <div className="navigation-divider" {...sidebar.navigationSeparator}/>
         <main className="main-workspace">
           <div className="panel-controls"><button className="navigation-open" aria-controls="knowledge-navigation" aria-expanded={sidebar.navigationOpen} onClick={sidebar.showNavigation}>☰ Navigation</button><button hidden={sidebar.inspectorOpen} aria-controls="topic-inspector" onClick={sidebar.showInspector}>Show details</button></div>
+          {sidebar.preferenceError && <p role="status">{sidebar.preferenceError}</p>}
           <section className="controls" aria-label="Exploration controls">
             <label>
               Centre
@@ -972,6 +981,7 @@ function App() {
                   <GraphBoundary onError={setError}>
                     <SceneView
                       ref={graph}
+                      resizing={sidebar.resizing}
                       scene={scene}
                       previous={previous}
                       theme={appearance.theme}
@@ -1004,7 +1014,7 @@ function App() {
                       }}
                       onClear={() => setSelected(null)}
                       onPose={(p) => {
-                        if (!ready.current || loading || !scene) return;
+                        if (!ready.current || loading || !scene || sidebar.resizing) return;
                         const h = historyRef.current,
                           entries = [...h.entries];
                         entries[h.index] = { ...entries[h.index], camera: p,positions:scene.positions };

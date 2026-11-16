@@ -1,0 +1,33 @@
+{
+  "archive_crc": "pass",
+  "first_uncompressed_mimetype": "pass",
+  "xml_documents_parsed": 17,
+  "manifest_spine_nav": "pass",
+  "internal_epub_links_checked": 58,
+  "unique_ids": "pass",
+  "manuscript_epub_html_text_parity": "pass",
+  "narration_blocks": 331,
+  "chapter_count": 12,
+  "html_local_links": "pass",
+  "narration_citation_and_truncation_screen": "pass",
+  "word_count_including_title": 15299,
+  "chapter_word_counts": [
+    1177,
+    1164,
+    1386,
+    1159,
+    1185,
+    1134,
+    1264,
+    1580,
+    1673,
+    1250,
+    1123,
+    1177
+  ],
+  "estimated_minutes_at_145_wpm": 105.5,
+  "epub_bytes": 52468,
+  "epubcheck": "Not run: Java/EPUBCheck unavailable",
+  "elevenreader_import": "Not performed",
+  "audio_generation": "Not performed"
+}

@@ -4,7 +4,7 @@ import {initialState, reduceExploration, isInPlaceAction, query, commitHistory} 
 import {buildScene} from '../frontend/scene.ts';
 import {migrate, reconcileIdentities} from '../frontend/migration.ts';
 import {navigationTree, filterNavigation, inclusion} from '../frontend/navigationTree.ts';
-import {inspectorLimits, inspectorWidth} from '../frontend/sidebarLayout.ts';
+import {DEFAULT_NAVIGATION_WIDTH, inspectorLimits, inspectorWidth, navigationLimits, navigationWidth} from '../frontend/sidebarLayout.ts';
 import {ROOT_GROUPS} from '../frontend/types.ts';
 
 const topic=(id,label=id)=>({id,label,kind:'programme',domain:'funding',group_id:'programmes',aliases:[id+' alias']});
@@ -90,4 +90,22 @@ test('inspector clamps only its rendered width and has deterministic desktop and
   assert.deepEqual(inspectorLimits(1600),{min:300,max:670});assert.deepEqual(inspectorLimits(2400),{min:300,max:720});
   assert.deepEqual(inspectorLimits(1000),{min:300,max:500});
   assert.equal(inspectorWidth(650,1200),470);assert.equal(inspectorWidth(650,1600),650);assert.equal(inspectorWidth(200,1600),300);
+});
+
+test('navigation width stays within desktop bounds while retaining an unclamped preference',()=>{
+  assert.equal(DEFAULT_NAVIGATION_WIDTH,260);
+  assert.deepEqual(navigationLimits(1200),{min:220,max:480});
+  assert.deepEqual(navigationLimits(1600),{min:220,max:600});
+  assert.equal(navigationWidth(100,1600),220);
+  assert.equal(navigationWidth(800,1600),600);
+  const preferred=580;
+  assert.equal(navigationWidth(preferred,1200),480);
+  assert.equal(navigationWidth(preferred,1600),580);
+});
+
+test('inspector limits account for the rendered navigation width only on desktop',()=>{
+  assert.deepEqual(inspectorLimits(1200,480),{min:300,max:360});
+  assert.equal(inspectorWidth(650,1600,600),500);
+  assert.equal(inspectorWidth(650,2400,600),650);
+  assert.deepEqual(inspectorLimits(1000,600),{min:300,max:500});
 });

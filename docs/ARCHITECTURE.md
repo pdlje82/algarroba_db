@@ -23,6 +23,8 @@ to Fit and layer bounds. Selection, zoom and turn do not change arc geometry.
 The connection-layer frame matches the current graph canvas proportions. Shared
 sceneFrame bounds drive its border, title and Fit. Resizing reflows topics and labels into
 upper/lower ellipse arcs whose card footprint follows the graph canvas aspect ratio.
+During a sidebar pointer drag the canvas resizes live while card/label positions remain stable;
+release performs the final aspect-aware layout and Fit once. Window resizing retains live reflow.
 Manual Centre selection and Show connected topics use the same layout. Grow the ellipse
 until cards and labels fit, retaining their original dimensions. Larger labels are placed first, with intermediate spoke
 positions and size-aware secondary callouts. Semantic layer keys preserve offsets, closing and opening-source
@@ -134,13 +136,25 @@ snapshots, funding review summaries and source-coverage scope are independent of
 Displayed/hidden layer totals are separate. Entirely hidden views have an explicit reset action.
 Visibility commits preserve layer offsets and camera orientation, repack and Fit.
 
-Both sidebars fill the height beneath the app header. The desktop tree is 260 px; the inspector
-starts at 360 px, with an 8 px pointer/keyboard divider, minimum 300 px and maximum min(720 px,
-half the width remaining after the tree). Browser preferences store the desired width and expansion
+Both sidebars fill the height beneath the app header. The desktop tree starts at 260 px and resizes
+between 220 px and min(600 px, 40% of the viewport). The inspector starts at 360 px, with minimum
+300 px and maximum min(720 px, half the width remaining after the rendered tree). Each has an 8 px
+pointer/keyboard divider: arrows adjust 20 px, Home/End reach the limits, Escape cancels a drag and
+double-click restores its default width. Browser preferences store each desired width and expansion
 outside history; temporary viewport clamps do not overwrite the preference. Divider release fits
-the graph after responsive ellipse reflow; double-click restores default width. The heading,
+the graph after responsive ellipse reflow. Pointer samples update CSS/ARIA at most once per frame,
+without publishing React width state, positions/history or storage writes. Release commits the
+preferred width; Escape, pointer cancellation and viewport changes restore the accepted widths.
+Missing browser preferences use the declared initial widths; invalid/unavailable preferences and
+failed writes have a visible status message and can be replaced by an explicit resize.
+The renderer keeps currently visible card and text meshes keyed by content/theme/selection;
+layout changes reuse their textures, while removed/replaced resources release GPU and image
+listeners. Canvas size updates line resolution and layer frames without rebuilding cards.
+Hover/control projection skips unchanged camera/scene/pointer state and pauses during a drag.
+The heading,
 connection action and tabs stay above independently scrolling content. Inspection reopens the panel.
-At 850–1199 px navigation is a drawer; below 850 px both panels are exclusive drawers with Escape,
+Below 1200 px the tree divider is hidden. At 850–1199 px navigation is a drawer; below 850 px
+both panels are exclusive drawers with Escape,
 focus containment and background isolation. Opaque light/dark colours follow the irrigation editor.
 
 ## Funding navigation and project context

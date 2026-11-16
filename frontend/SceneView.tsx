@@ -17,6 +17,7 @@ import {
   connectionTextMesh,
   disposeTree,
   hoverFrameGeometry,
+  SceneMeshPool,
 } from "./sceneMeshes";
 import { palettes, type Theme } from "./appearance";
 import { layerPoint, viewAngles, BACKGROUND_BRIGHTNESS, DRAG_SENSITIVITY } from "./interactions";
@@ -42,6 +43,7 @@ type Props = {
   onSelect: (record: any) => void;
   onOpenGroup: (record: any) => void;
   busy: boolean;
+  resizing?: boolean;
   baseLayer: boolean;
   onCloseLayer: (key: string) => void;
   domainUpdatePending: boolean;
@@ -82,6 +84,9 @@ export const SceneView = forwardRef<SceneHandle, Props>(
       } | null>(null),
       layerLabels = useRef<THREE.Object3D[]>([]),
       opaqueSurfaces = useRef<THREE.Mesh<THREE.PlaneGeometry>[]>([]),
+      meshPool = useRef(new SceneMeshPool()),
+      layerFrames = useRef<{scene: Scene; background?: THREE.Mesh<THREE.PlaneGeometry>; border: THREE.LineLoop; title: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>}[]>([]),
+      overlayVersion = useRef(0),
       closeButtons = useRef(new Map<string, HTMLButtonElement>()),
       updateButton = useRef<HTMLButtonElement | null>(null),
       layerDrag = useRef<{
@@ -193,12 +198,18 @@ export const SceneView = forwardRef<SceneHandle, Props>(
     }));
     useEffect(() => {
       const el = host.current!;
+      let frame = 0;
       const observer = new ResizeObserver(() => {
-        const r = el.getBoundingClientRect();
-        setSize({ width: Math.max(1, r.width), height: Math.max(1, r.height) });
+        if (frame) return;
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          const r = el.getBoundingClientRect();
+          const width = Math.max(1, r.width), height = Math.max(1, r.height);
+          setSize(previous => previous.width === width && previous.height === height ? previous : {width, height});
+        });
       });
       observer.observe(el);
-      return () => observer.disconnect();
+      return () => {observer.disconnect(); cancelAnimationFrame(frame);};
     }, []);
     useEffect(() => {
       let timer = setTimeout(() => setReady(true), 30);
@@ -235,7 +246,7 @@ export const SceneView = forwardRef<SceneHandle, Props>(
       const changed = () => {
         clearTimeout(cameraTimer.current);
         cameraTimer.current = setTimeout(() => {
-          if (layerDrag.current || rotationDrag.current) return;
+          if (layerDrag.current || rotationDrag.current || live.current.resizing) return;
           const p = pose();
           if (p) live.current.onPose(p);
         }, 100);
@@ -254,6 +265,9 @@ export const SceneView = forwardRef<SceneHandle, Props>(
         selectable: THREE.Object3D[] = [],
         labels: THREE.Object3D[] = [],
         surfaces: THREE.Mesh<THREE.PlaneGeometry>[] = [];
+      const pool = meshPool.current;
+      pool.begin();
+      const frames: typeof layerFrames.current = [];
       const p = palettes[props.theme];
       const render = (scene: Scene, z: number, historical: boolean) => {
         const layer = new THREE.Group();
@@ -262,15 +276,20 @@ export const SceneView = forwardRef<SceneHandle, Props>(
         group.add(layer);
         for (const c of scene.cards) {
           const opened = historical && !!scene.openedCardIds?.includes(c.id);
-          const mesh = cardMesh(
+          const selected = opened || (!historical && !c.outOfDomain && (props.selected === c.id || props.additions.includes(c.id)));
+          const pending = !historical && props.pending.includes(c.id);
+          const mesh = pool.acquire(
+            JSON.stringify([scene.key, historical, 'card', c.id]),
+            JSON.stringify([c.record, c.width, c.height, c.outOfDomain, c.matchingDomainCount, props.theme, selected, pending]),
+            () => cardMesh(
             c,
             props.theme,
-            opened ||
-              (!historical &&
-                !c.outOfDomain &&
-                (props.selected === c.id || props.additions.includes(c.id))),
-            !historical && props.pending.includes(c.id),
+            selected,
+            pending,
+            ),
           );
+          mesh.position.set(c.position.x, -c.position.y, 6);
+          mesh.material.color.set(0xffffff);
           if ((historical && !opened) || (!historical && c.outOfDomain))
             (mesh.material as THREE.MeshBasicMaterial).color.multiplyScalar(
               BACKGROUND_BRIGHTNESS,
@@ -278,7 +297,7 @@ export const SceneView = forwardRef<SceneHandle, Props>(
           if (!historical) {
             mesh.userData.record = c.record;
             mesh.userData.interactive = isInteractiveRecord(scene, c.id);
-            if (mesh.userData.interactive) {
+            if (mesh.userData.interactive && !mesh.userData.hoverOutline) {
               const outline = new THREE.Mesh(
                 hoverFrameGeometry(c.width, c.height),
                 new THREE.MeshBasicMaterial({
@@ -345,15 +364,13 @@ export const SceneView = forwardRef<SceneHandle, Props>(
             selectable.push(line);
             if (e.centreSpoke || active || e.record.kind === "route") {
               const placement=e.labelPlacement;
-              const label = placement ? connectionTextMesh(placement.lines,placement.width,placement.height,props.theme) : textMesh(
-                e.record.label,
-                props.theme,
-                Math.min(
-                  310,
-                  Math.max(140, (e.record.label?.length || 15) * 7),
-                ),
-                32,
+              const width = Math.min(310, Math.max(140, (e.record.label?.length || 15) * 7));
+              const label = pool.acquire(
+                JSON.stringify([scene.key, historical, 'edge-label', e.id]),
+                JSON.stringify([placement?.lines, placement?.width, placement?.height, e.record.label, width, props.theme]),
+                () => placement ? connectionTextMesh(placement.lines,placement.width,placement.height,props.theme) : textMesh(e.record.label, props.theme, width, 32),
               );
+              label.material.color.set(0xffffff);
               label.position.copy(start.clone().lerp(end, 0.5));
               if(placement)label.position.set(placement.position.x,-placement.position.y,3);
               label.position.z = 3;
@@ -389,10 +406,11 @@ export const SceneView = forwardRef<SceneHandle, Props>(
         }
         if (scene.cards.length) {
           const {minX,maxX,minY,maxY}=sceneFrame(scene,size.width/size.height);
+          let background: THREE.Mesh<THREE.PlaneGeometry> | undefined;
           if (!historical) {
             // The full layer surface softens previous views through the gaps.
             // Keep it behind foreground content without masking the depth buffer.
-            const background = new THREE.Mesh(
+            background = new THREE.Mesh(
               new THREE.PlaneGeometry(maxX - minX, maxY - minY),
               new THREE.MeshBasicMaterial({
                 color: p.canvas,
@@ -424,13 +442,15 @@ export const SceneView = forwardRef<SceneHandle, Props>(
               }),
             );
           layer.add(border);
-          const title = textMesh(
-            (historical ? "Previous view · " : "") + scene.label,
-            props.theme,
-            Math.min(700, maxX - minX),
-            44,
-            historical ? p.canvas : p.layerLabel,
+          const titleText = (historical ? "Previous view · " : "") + scene.label;
+          const titleWidth = Math.min(700, maxX - minX);
+          const title = pool.acquire(
+            JSON.stringify([scene.key, historical, 'title']),
+            JSON.stringify([titleText, props.theme, titleWidth, historical]),
+            () => textMesh(titleText, props.theme, titleWidth, 44, historical ? p.canvas : p.layerLabel),
           );
+          title.scale.set(1, 1, 1);
+          title.material.color.set(0xffffff);
           title.position.set((minX + maxX) / 2, maxY + 35, 2);
           if (historical)
             (title.material as THREE.MeshBasicMaterial).color.multiplyScalar(
@@ -441,6 +461,7 @@ export const SceneView = forwardRef<SceneHandle, Props>(
           labels.push(title);
           layer.add(title);
           surfaces.push(title);
+          frames.push({scene, background, border, title});
         }
         if (!historical) {
           // Composite the backplate before foreground content in the same queue.
@@ -463,6 +484,7 @@ export const SceneView = forwardRef<SceneHandle, Props>(
           render(scene, -(props.previous.length - i) * PLANE_GAP, true),
         );
       render(props.scene, 0, false);
+      pool.end();
       if (root.current) {
         v.g.scene().remove(root.current);
         disposeTree(root.current);
@@ -472,13 +494,17 @@ export const SceneView = forwardRef<SceneHandle, Props>(
       pick.current = selectable;
       layerLabels.current = labels;
       opaqueSurfaces.current = surfaces;
+      layerFrames.current = frames;
+      overlayVersion.current++;
       return () => {
         setHovered(null);
         if (layerDrag.current?.layer.parent === group) finishLayerDrag(false);
         v.g.scene().remove(group);
+        pool.detach();
         disposeTree(group);
         if (root.current === group) root.current = null;
         if (opaqueSurfaces.current === surfaces) opaqueSurfaces.current = [];
+        if (layerFrames.current === frames) layerFrames.current = [];
       };
     }, [
       ready,
@@ -489,9 +515,31 @@ export const SceneView = forwardRef<SceneHandle, Props>(
       props.activeEdges.join("|"),
       props.pending.join("|"),
       props.additions.join("|"),
-      size.width,
-      size.height,
     ]);
+    useEffect(() => {
+      if (!ready) return;
+      root.current?.traverse(object => {
+        const material = (object as THREE.Mesh).material;
+        for (const value of Array.isArray(material) ? material : material ? [material] : []) {
+          if (value instanceof LineMaterial) value.resolution.set(size.width, size.height);
+        }
+      });
+      for (const {scene, background, border, title} of layerFrames.current) {
+        const {minX, maxX, minY, maxY} = sceneFrame(scene, size.width / size.height);
+        if (background) {
+          background.scale.set((maxX - minX) / background.geometry.parameters.width, (maxY - minY) / background.geometry.parameters.height, 1);
+          background.position.set((minX + maxX) / 2, (minY + maxY) / 2, -1);
+        }
+        const positions = border.geometry.getAttribute('position');
+        [[minX,minY], [maxX,minY], [maxX,maxY], [minX,maxY]].forEach(([x,y], index) => positions.setXYZ(index, x, y, 0));
+        positions.needsUpdate = true;
+        border.geometry.computeBoundingSphere();
+        title.scale.x = Math.min(700, maxX - minX) / title.geometry.parameters.width;
+        title.position.set((minX + maxX) / 2, maxY + 35, 2);
+      }
+      overlayVersion.current++;
+    }, [ready, size.width, size.height, props.scene, props.previous]);
+    useEffect(() => () => meshPool.current.dispose(), []);
     useEffect(() => {
       if (!ready) return;
       const v = get();
@@ -508,9 +556,31 @@ export const SceneView = forwardRef<SceneHandle, Props>(
     useEffect(() => {
       if (!ready) return;
       let frame = 0;
+      let lastState: number[] = [];
       const positionButtons = () => {
         const v = get();
         if (v) {
+          const position = v.camera.position, rotation = v.camera.quaternion;
+          const point = hoverPointer.current;
+          const currentState = [overlayVersion.current, position.x, position.y, position.z,
+            rotation.x, rotation.y, rotation.z, rotation.w, ...v.camera.projectionMatrix.elements,
+            point?.x ?? -1, point?.y ?? -1, live.current.busy ? 1 : 0,
+            live.current.domainUpdatePending ? 1 : 0, live.current.resizing ? 1 : 0,
+            pointer.current ? 1 : 0];
+          if (live.current.resizing) {
+            setHovered(null);
+            // The sidebar owns the pointer; hide controls until their final placement is known.
+            for (const control of closeButtons.current.values()) control.style.visibility = 'hidden';
+            if (updateButton.current) updateButton.current.style.visibility = 'hidden';
+            lastState = [];
+            frame = requestAnimationFrame(positionButtons);
+            return;
+          }
+          if (currentState.length === lastState.length && currentState.every((value, index) => value === lastState[index])) {
+            frame = requestAnimationFrame(positionButtons);
+            return;
+          }
+          lastState = currentState;
           v.camera.updateMatrixWorld();
           root.current?.updateMatrixWorld(true);
           const occluders = projectControlOccluders(
@@ -533,7 +603,7 @@ export const SceneView = forwardRef<SceneHandle, Props>(
             const width = (label as THREE.Mesh<THREE.PlaneGeometry>).geometry
               .parameters.width;
             const world = label.localToWorld(
-              new THREE.Vector3(width / 2 + 18, 0, 0),
+              new THREE.Vector3(width / 2 + 18 / label.scale.x, 0, 0),
             );
             const point = world.clone().project(v.camera);
             const x = ((point.x + 1) * size.width) / 2,
@@ -621,7 +691,7 @@ export const SceneView = forwardRef<SceneHandle, Props>(
       hovered.current = next;
     };
     const refreshHover = () => {
-      if (layerDrag.current || rotationDrag.current) return;
+      if (layerDrag.current || rotationDrag.current || live.current.resizing) return;
       const point = hoverPointer.current;
       if (!point || pointer.current || live.current.busy) {
         setHovered(null);
@@ -667,6 +737,7 @@ export const SceneView = forwardRef<SceneHandle, Props>(
       const next = { x: d.layer.position.x, y: d.layer.position.y };
       if (!commit)
         d.layer.position.set(d.offset.x, d.offset.y, d.layer.position.z);
+      overlayVersion.current++;
       const v = get();
       if (v) v.controls.enabled = d.controlsEnabled;
       if (host.current?.hasPointerCapture(d.pointerId))
@@ -791,7 +862,6 @@ export const SceneView = forwardRef<SceneHandle, Props>(
       }
       const d = layerDrag.current;
       if (!d) {
-        if (!e.buttons) refreshHover();
         return;
       }
       if (e.pointerId !== d.pointerId) return;
@@ -819,6 +889,7 @@ export const SceneView = forwardRef<SceneHandle, Props>(
         d.layer.position.z,
       );
       d.layer.updateMatrixWorld(true);
+      overlayVersion.current++;
     };
     const onPointerUp = (e: React.PointerEvent) => {
       const from = pointer.current;

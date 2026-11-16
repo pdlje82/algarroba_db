@@ -19,6 +19,7 @@ source evidence. Changing an idea flags its earlier funding assessments for revi
 | Maintain imports and evidence | [Maintenance procedure](#knowledge-ownership-and-maintenance-procedure) and [import contract](imports/CONTRACT.md) |
 | Understand graph behavior and persistence | [Architecture](docs/ARCHITECTURE.md) |
 | Edit groups, communities and irrigation decisions | [Community planning and Evidence desk](docs/COMMUNITY_PLANNING.md) |
+| Create a funding listening primer for ElevenReader | [E-book authoring prompt and source map](ebooks/README.md) |
 | Verify sources/media, backups and recovery | [Sources and media](docs/SOURCES_AND_MEDIA.md) |
 | Run checks or find historical acceptance records | [Verification and documentation map](docs/VERIFICATION.md) |
 | Maintain this project with Codex | [Project instructions](AGENTS.md) |

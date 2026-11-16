@@ -1,5 +1,103 @@
 # Verification, acceptance history and documentation map
 
+## Smooth sidebar dragging — 16 November 2026
+
+Both resize handles now preview CSS/ARIA once per animation frame without publishing per-pixel
+React state, history or browser-storage writes. The canvas resizes live with stable card/label
+positions; release commits the width, calculates the final ellipse and Fits. The renderer updates
+line resolution and layer frames in place and reuses visible card/text meshes across layout
+changes. Removed/replaced resources release textures and image listeners. Idle hover/overlay
+work skips unchanged camera/scene/pointer state and pauses during sidebar dragging.
+
+Checks: **103 frontend tests**, **111 backend tests passed, 1 skipped**, production build and
+**34 general resize browser checks** passed, plus dense performance and interaction scenarios.
+Four new unit regressions cover resource reuse, replacement/removal disposal, bounded visible
+ownership and failed replacement preserving accepted resources. Dense scenarios check topology,
+history, camera direction, final collision-free layout, hover/picking, themes and cancellation.
+
+The same headless Edge scenario used 22 real topics, 52 factual connections and two previous
+layers, with 36 pointer samples per handle. Before optimization, each drag created 2,380 card
+canvases and its 95th-percentile frame gap was about 616 ms (left) / 666 ms (right). Afterward,
+both were about 17 ms, with zero card-canvas creation or storage writes during dragging and one
+width-preference write on release. Final graph reflow has a short settling cost on release;
+these are measured test-machine results, not a frame-rate guarantee for every device.
+
+The accepted SQLite hash and revision 63 remain unchanged. GET verification confirmed the live
+app serves the checked build. Existing backend deprecation and bundle-size advisories remain.
+Reports, screenshots and the isolated helper are in `research/sidebar-performance-20261116/`.
+To repeat, start `.venv/Scripts/python.exe research/sidebar-performance-20261116/qa.py`, then run
+`node --experimental-strip-types tests/sidebar-performance-browser.mjs --optimized` and
+`node --experimental-strip-types tests/sidebar-performance-interactions.mjs` in another terminal.
+Both browser scripts use port 8790, reject the accepted project and block API writes.
+
+## Resizable navigation tree — 16 November 2026
+
+The left desktop tree now has its own 8 px drag/keyboard divider, a persistent preferred width,
+220 px minimum and maximum min(600 px, 40% of the viewport). Arrows adjust 20 px, Home/End reach
+the bounds, Escape or pointer cancellation restores the starting width, and double-click restores
+260 px. The inspector clamp uses the rendered tree width. Resizing preserves responsive graph
+reflow/refitting and the existing tablet/phone drawers; width preferences stay outside history.
+
+Checks: **99 frontend tests**, **111 backend tests passed, 1 skipped**, production build and
+**34 isolated Edge browser checks** passed. Browser checks cover both resize directions, pointer
+and keyboard bounds, cancellation, reload persistence, viewport preference restoration, fractional
+ARIA limits, inspector collapse/reopen, graph reflow and tablet/phone drawers. No browser errors
+or backend mutations occurred. Existing backend deprecation and bundle-size advisories remain.
+The accepted revision remains 62 and the SQLite SHA-256 is unchanged. GET checks confirmed the
+live app serves the exact checked index, JavaScript and CSS. Browser report and screenshots are
+in `research/navigation-resize-20261116/`.
+
+To repeat, run `.venv/Scripts/python.exe research/navigation-resize-20261116/qa.py`, then
+`node tests/navigation-resize-browser.mjs` in another terminal. The helper uses a separate SQLite
+snapshot on port 8789; the browser script rejects the accepted project and blocks API writes.
+The backend suite was also run with `KGB_DATABASE` pointing to an isolated test-import store.
+
+## Sixteen-branch funding landscape primer — 14 November 2026
+
+Completed the separate `ebooks/funding-landscape/editions/2026-11-14/` publication:
+20 chapters, 13,002 words, EPUB 3, matching HTML/text and a separate reference companion.
+All 16 live Funding structure branches map to substantive chapters. General explanations
+connect programme motivation with rural-heritage restoration and drone irrigation across phases.
+
+Archive/XML/manifest/spine/navigation checks and 90 internal links passed. Calibre opened
+the book and its complete extracted text matched the manuscript. Desktop/mobile/dark HTML
+checks passed. Accepted SQLite, the original primer EPUB and 41 cited-source hashes stayed
+unchanged. EPUBCheck, ElevenReader import/playback and audio generation were not performed.
+See the edition notes and JSON validation records. No application code or accepted data changed.
+
+
+## Completed funding listening edition — 14 November 2026
+
+Completed books/funding-primer/editions/2026-11-14/: twelve chapters, 15,299 words,
+EPUB 3 and matching HTML/text, plus a separate source/checklist companion. The book explains
+EU–Spain–Andalusia–AL20 roles, programme motivation and conditional fit to the four recorded
+ideas, with detailed AL20 budgets, history, heritage, payment and newcomer evidence.
+
+Archive/XML/manifest/spine/navigation/link checks passed; Calibre independently opened the
+EPUB and its entire text matched the manuscript fallback. Desktop/mobile/dark HTML checks
+and visual previews passed. EPUBCheck and ElevenReader import/playback were not run.
+The accepted SQLite hash, 17 baseline library PDF hashes and 22 used-source hashes remained
+unchanged. No app code or accepted knowledge changed; no app rebuild/tests were needed.
+See the edition notes and JSON validation records for exact checks, scope and limitations.
+
+
+## Funding audio-primer authoring package — 14 November 2026
+
+Created `ebooks/README.md` and `ebooks/funding-primer/` with a reusable creation prompt and a
+source/question map. This is an authoring package, not a generated book or knowledge intake.
+The prompt requests a decision-led English listening edition, EPUB/HTML, a separate citation
+companion, and a substantial AL20 history/heritage/newcomer-capability case study. It distinguishes
+formal requirements, selection points, capacity evidence and unsupported claims about local access.
+
+Scoped read-only inspection found graph revision 62, 64 funding reviews and four project ideas.
+All 16 mapped PDF paths and source-ID/filename pairs were checked. Official ElevenReader format
+and length guidance was checked and linked; app limits must be rechecked when authoring an edition.
+Documentation links/structure were validated. Accepted SQLite bytes and mapped source PDF bytes
+were unchanged by file creation. No full graph export, source registration, application code change,
+app rebuild or test-suite run was needed. Earlier listening-material cleanup remains intact;
+new derivative publications belong in `ebooks/`, outside `doc_library/`.
+
+
 ## Tree guides and blue accents — 12 November 2026
 
 Added continuous parent/child branch guides, terminating last-child elbows and stronger inspected

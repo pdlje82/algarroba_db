@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import {mkdirSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+
+const out = fileURLToPath(new URL('../research/navigation-resize-20261116/', import.meta.url));
+const base = 'http://127.0.0.1:8789';
+const health = await (await fetch(base + '/api/health')).json();
+assert.equal(health.application, 'algarroba-knowledge-browser');
+assert.notEqual(health.project.replaceAll('\\', '/').replace(/\/$/, ''), 'C:/Users/JanEngelke/git_private/algarroba_db', 'Use the isolated QA project');
+mkdirSync(out, {recursive: true});
+const {chromium} = await import(pathToFileURL(process.env.KGB_PLAYWRIGHT_MODULE || 'C:/Users/JanEngelke/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs').href);
+const browser = await chromium.launch({channel: 'msedge', headless: true});
+const page = await browser.newPage({viewport: {width: 1600, height: 1100}, reducedMotion: 'reduce'});
+page.setDefaultTimeout(20000);
+const checks = [], errors = [], forbiddenRequests = [];
+page.on('pageerror', e => errors.push(e.message));
+await page.route('**/api/**', async route => {
+  const request = route.request();
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) {
+    forbiddenRequests.push(request.method() + ' ' + request.url());
+    return route.abort('blockedbyclient');
+  }
+  await route.continue();
+});
+const check = (name, condition = true) => {assert.ok(condition, name); checks.push(name); console.log('PASS', name);};
+const idle = async () => {
+  await page.locator('.graph-canvas canvas').waitFor();
+  await page.locator('.loading').waitFor({state: 'hidden'});
+  await page.waitForTimeout(350);
+};
+const settle = () => page.waitForTimeout(350);
+const width = async selector => Math.round((await page.locator(selector).boundingBox()).width);
+const preferred = () => page.evaluate(() => Number(localStorage.getItem('kgb:navigation:width:v1')));
+const nav = () => page.getByRole('separator', {name: 'Resize knowledge navigation', exact: true});
+const inspector = () => page.getByRole('separator', {name: 'Resize topic inspector', exact: true});
+const key = async (separator, value) => {await separator.focus(); await page.keyboard.press(value); await settle();};
+const beginDrag = async (separator, delta) => {
+  const box = await separator.boundingBox(); assert.ok(box, 'Resize handle has bounds');
+  const x = box.x + box.width / 2, y = box.y + Math.min(box.height / 2, 250);
+  await separator.evaluate(el => el.addEventListener('pointerdown', event => {el.dataset.qaPointer = String(event.pointerId);}, {once: true}));
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + delta, y, {steps: 8}); await settle();
+};
+const drag = async (separator, delta) => {await beginDrag(separator, delta); await page.mouse.up(); await settle();};
+let failure;
+try {
+  await page.goto(base); await idle();
+  check('Desktop starts with 260 px navigation and 360 px inspector', await width('.sidebar') === 260 && await width('.inspector') === 360);
+  check('Navigation exposes accessible orientation, target and width range', await nav().getAttribute('aria-orientation') === 'vertical' && await nav().getAttribute('aria-controls') === 'knowledge-navigation' && await nav().getAttribute('aria-valuemin') === '220' && await nav().getAttribute('aria-valuemax') === '600' && await nav().getAttribute('aria-valuenow') === '260');
+  const originalCanvas = await width('.canvas-wrap');
+  await drag(nav(), 180);
+  check('Dragging right widens the tree by the pointer delta', await width('.sidebar') === 440);
+  check('Navigation preference and aria value follow pointer resize', await preferred() === 440 && await nav().getAttribute('aria-valuenow') === '440');
+  check('Graph canvas reflows into the remaining workspace', Math.abs(await width('.canvas-wrap') - (originalCanvas - 180)) <= 2 && await width('.canvas-wrap') > 0);
+  await key(nav(), 'ArrowRight'); check('ArrowRight widens navigation by 20 px', await width('.sidebar') === 460);
+  await key(nav(), 'ArrowLeft'); check('ArrowLeft narrows navigation by 20 px', await width('.sidebar') === 440);
+  await page.reload(); await idle();
+  check('Navigation width survives reload', await width('.sidebar') === 440 && await preferred() === 440);
+  await beginDrag(nav(), 80); check('Active drag previews its changed width', await width('.sidebar') === 520);
+  await page.keyboard.press('Escape'); await page.mouse.up(); await settle();
+  check('Escape rolls back the interrupted drag and stored preference', await width('.sidebar') === 440 && await preferred() === 440 && !(await page.locator('.app-shell').getAttribute('class')).includes('is-resizing'));
+  await beginDrag(nav(), 60);
+  await nav().evaluate(el => el.dispatchEvent(new PointerEvent('pointercancel', {pointerId: Number(el.dataset.qaPointer), pointerType: 'mouse', bubbles: true})));
+  await page.mouse.up(); await settle();
+  check('Pointer cancellation restores the pre-drag width', await width('.sidebar') === 440 && await preferred() === 440);
+  await key(nav(), 'Home'); check('Home reaches the 220 px navigation minimum', await width('.sidebar') === 220);
+  await drag(nav(), -300); check('Pointer resizing clamps at the navigation minimum', await width('.sidebar') === 220);
+  await key(nav(), 'End'); check('End reaches the 600 px desktop maximum', await width('.sidebar') === 600);
+  await drag(nav(), 300); check('Pointer resizing clamps at the navigation maximum', await width('.sidebar') === 600);
+  await key(inspector(), 'End');
+  check('Inspector maximum uses the resized navigation width', await width('.inspector') === 500 && await inspector().getAttribute('aria-valuemax') === '500');
+  await page.setViewportSize({width: 1200, height: 1100}); await settle();
+  check('Narrow desktop clamps navigation to 40 percent and inspector to remaining half', await width('.sidebar') === 480 && await width('.inspector') === 360 && await nav().getAttribute('aria-valuemax') === '480');
+  check('Viewport clamps preserve the wider navigation preference', await preferred() === 600);
+  await page.setViewportSize({width: 1202, height: 1100}); await settle();
+  check('Fractional viewport limits announce the current width within the accessible range', Number(await nav().getAttribute('aria-valuenow')) <= Number(await nav().getAttribute('aria-valuemax')));
+  await page.setViewportSize({width: 1600, height: 1100}); await settle();
+  check('Expanding the viewport restores both preferred sidebar widths', await width('.sidebar') === 600 && await width('.inspector') === 500);
+  await nav().dblclick(); await settle();
+  check('Double-click restores the 260 px default', await width('.sidebar') === 260 && await preferred() === 260);
+  await inspector().dblclick(); await settle();
+  check('Existing inspector reset remains functional', await width('.inspector') === 360);
+  await page.getByRole('button', {name: 'Collapse topic inspector', exact: true}).click(); await settle();
+  const collapsedCanvas = await width('.canvas-wrap');
+  await drag(nav(), 120);
+  check('Left resize works with the inspector collapsed', !(await page.locator('.inspector').isVisible()) && await width('.sidebar') === 380 && Math.abs(await width('.canvas-wrap') - (collapsedCanvas - 120)) <= 2);
+  await page.getByRole('button', {name: 'Show details', exact: true}).click(); await settle();
+  check('Inspector reopens beside resized navigation without horizontal overflow', await width('.sidebar') === 380 && await width('.inspector') === 360 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({path: join(out, 'navigation-desktop.png')});
+  await page.setViewportSize({width: 1050, height: 900}); await settle();
+  check('Tablet hides the docked navigation and its resize handle', !(await page.locator('.sidebar').isVisible()) && !(await nav().isVisible()) && await page.locator('.inspector').isVisible());
+  check('Tablet inspector maximum excludes the hidden navigation', await inspector().getAttribute('aria-valuemax') === '525');
+  await page.getByRole('button', {name: '☰ Navigation', exact: true}).click(); await settle();
+  check('Tablet navigation remains a 320 px drawer with no resize handle', await width('.sidebar') === 320 && !(await nav().isVisible()));
+  await page.keyboard.press('Escape'); await settle();
+  check('Escape still closes the tablet drawer', !(await page.locator('.sidebar').isVisible()));
+  await page.setViewportSize({width: 390, height: 844}); await settle();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', {name: '☰ Navigation', exact: true}).click(); await settle();
+  check('Phone navigation opens as an exclusive drawer', await page.getByRole('dialog', {name: 'Knowledge navigation panel'}).isVisible() && !(await page.locator('.inspector').isVisible()) && !(await nav().isVisible()));
+  check('Phone navigation retains its existing drawer width and no page overflow', await width('.sidebar') === 320 && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({path: join(out, 'navigation-phone.png')});
+  await page.keyboard.press('Escape'); await settle();
+  await page.getByRole('button', {name: 'Show details', exact: true}).click(); await settle();
+  check('Phone details drawer opens without either resize handle', await page.locator('.inspector').isVisible() && !(await page.locator('.sidebar').isVisible()) && !(await nav().isVisible()) && !(await inspector().isVisible()));
+  await page.keyboard.press('Escape'); await page.setViewportSize({width: 1600, height: 1100}); await settle();
+  check('Returning from phone restores the desktop navigation preference', await width('.sidebar') === 380 && await preferred() === 380 && await nav().isVisible());
+  await nav().dblclick(); await settle();
+  check('Resizing leaves the graph canvas live and the app free of page errors', await page.locator('.graph-canvas canvas').isVisible() && await width('.canvas-wrap') > 0 && errors.length === 0);
+  check('Browser verification issues no backend mutations', forbiddenRequests.length === 0);
+} catch (error) {
+  failure = {message: error.message, stack: error.stack};
+  try {await page.screenshot({path: join(out, 'navigation-failure.png')});} catch {}
+} finally {
+  const report = {status: failure ? 'failed' : 'passed', base, health, checks, errors, forbiddenRequests, failure};
+  writeFileSync(join(out, 'navigation-resize-results.json'), JSON.stringify(report, null, 2) + '\n');
+  await Promise.race([browser.close(), new Promise(resolve => setTimeout(resolve, 2000))]);
+}
+if (failure) console.error(failure.stack); else console.log(`${checks.length} navigation resize checks passed`);
+process.exit(failure ? 1 : 0);

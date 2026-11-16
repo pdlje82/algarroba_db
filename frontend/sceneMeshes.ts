@@ -276,3 +276,46 @@ export function disposeTree(root: THREE.Object3D) {
     }
   });
 }
+
+/** Own only the currently displayed card/label meshes, independent of their positions. */
+export class SceneMeshPool {
+  private entries = new Map<string, { signature: string; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> }>();
+  private used = new Set<string>();
+
+  begin() { this.used.clear(); }
+
+  acquire(key: string, signature: string, create: () => THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>) {
+    this.used.add(key);
+    const entry = this.entries.get(key);
+    if (entry?.signature === signature) return entry.mesh;
+    // A failed replacement must leave the last usable resource owned and intact.
+    const mesh = create();
+    if (entry) {
+      entry.mesh.removeFromParent();
+      disposeTree(entry.mesh);
+    }
+    this.entries.set(key, { signature, mesh });
+    return mesh;
+  }
+
+  /** Scene cleanup releases lines/frames; these meshes remain owned by the pool. */
+  detach() {
+    for (const {mesh} of this.entries.values()) mesh.removeFromParent();
+  }
+
+  end() {
+    for (const [key, {mesh}] of this.entries) {
+      if (this.used.has(key)) continue;
+      mesh.removeFromParent();
+      disposeTree(mesh);
+      this.entries.delete(key);
+    }
+  }
+
+  dispose() {
+    this.detach();
+    for (const {mesh} of this.entries.values()) disposeTree(mesh);
+    this.entries.clear();
+    this.used.clear();
+  }
+}
