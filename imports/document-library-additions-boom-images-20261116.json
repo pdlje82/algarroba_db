@@ -1,0 +1,1157 @@
+{
+  "date": "2026-11-16",
+  "operation": "User-requested illustrated revision of BOOM-004 and accession of attributed source-image companions",
+  "report": {
+    "id": "BOOM-004",
+    "path": "doc_library/Boom Festival/BOOM-004 - Boom Festival - Waste Handling and Maturation Evidence - 2026-11-16.md",
+    "previous_sha256": "3ad36b87c984bd6ee16946037f69606ad8ef504e4533c37cca25c697a411bbf9",
+    "sha256": "baf560c15e2b7c60a7b88e14c72f01a31fa590ada42f240bf1405a99676c9f12",
+    "bytes": 139528
+  },
+  "source_images": 220,
+  "source_image_urls": 222,
+  "researched_pages": 14,
+  "display_wrappers": 5,
+  "media_manifest": {
+    "path": "doc_library/Boom Festival/images/boom-sanitation/manifest.json",
+    "sha256": "115d745dc155103d36c4a99a250c4a84b92c793262da754f7a0b29339fcb331a"
+  },
+  "added_files": [
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-001-compost_toilet_full.1200x0-is.png",
+      "bytes": 555766,
+      "sha256": "198abadfeb9237f7f9178b30451c471455a4b64c1c886318b1b3c887d161658e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-002-bf_25_filipe_patrocinio_archive_extra247_1.webp",
+      "bytes": 619288,
+      "sha256": "2bd6c1e7ea4a4363578806eac758740722e75fc02160f78e1a735fd68ccff023"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-003-site_water.550x0-is.png",
+      "bytes": 76369,
+      "sha256": "2d027bd09ff65822c5480c57244f420a2f2f1e4756fedf2d9594ef535e7c86ed"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-004-boomloo_trailer.792x0-is.jpg",
+      "bytes": 206632,
+      "sha256": "a329e5d64c66647502bb6f4d69eab522077f247f31204b2fc1d0eac50695062f"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-005-dark-display.svg",
+      "bytes": 28795,
+      "sha256": "83030b10d7615a2a1c5b081b3e958ea47efd731124e67a3d1547f10bf813f2dd"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-005-toilets.png",
+      "bytes": 21238,
+      "sha256": "b6a53dea23a4391b5fc0229645682f264f45670ef8c60cb1cd93eec6dea782d9"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-006-dark-display.svg",
+      "bytes": 20974,
+      "sha256": "796bf51c73b310573268a2c38983ed809959a37865014e36f1bf00df4b566127"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-006-food.png",
+      "bytes": 15375,
+      "sha256": "c2a393a0e80047d6bcd5da138cd3027bc6df6781a117fd2c3b384d1f28432716"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-007-soil.576x0-is.png",
+      "bytes": 41383,
+      "sha256": "a6afe0224139d740b9076fdeec6c66712710c3c820071e4341f63baadfd9510d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-008-cups.png",
+      "bytes": 10986,
+      "sha256": "6e6de9226aeb6ae7d0468b1886a17714437a99aaef843538bed1ccfeaf6099ea"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-008-dark-display.svg",
+      "bytes": 15101,
+      "sha256": "17274bb944890d0097c619d5a317b1d9a74a9365708a606fdf29a506fc52e65b"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-009-dark-display.svg",
+      "bytes": 19139,
+      "sha256": "87ff3a72d26a5a2e49d557880b0b8b0bd8e26cd3d8037c98553cc39538e651d1"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-009-tableware.png",
+      "bytes": 14009,
+      "sha256": "ced6cedc4506a489ed4550eae6367eb40832a695a8c9db3e515912ec8b2eb520"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-010-waste.500x0-is.png",
+      "bytes": 63770,
+      "sha256": "881886dcd53e06450b22ea853f8fb3303e3f1bd69b57f24c0b8bfcbc1a8d1578"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-011-bus.png",
+      "bytes": 15884,
+      "sha256": "8aafb8b3abd8b1b8887bc5bcc9e91de16af4cd98ad5ed4ac7f4a3800a0c0101e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-011-dark-display.svg",
+      "bytes": 21641,
+      "sha256": "f3a9a712c54e9db7f5889470bb639f92be1c29fd27a16ce5bb8ed86e07b34a6c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-012-bf_25_filipe_patrocinio_18.webp",
+      "bytes": 976650,
+      "sha256": "d18783c47813196a4c118717b7c06b5c63905d8f9702dd2ccba9aba70f6f0c46"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-013-savethedrop.448x0-is.png",
+      "bytes": 65625,
+      "sha256": "cdfa8bf56050ef24891cadcc1f4c4f302ea17b3dca540eb1e1bfdd9a27867195"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-014-bf22_filipe_patrocinio_img_001.webp",
+      "bytes": 612076,
+      "sha256": "64ce2c280bc23835716054968ad1b0fef6319dab631f66cc14095a6bc8b17540"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-015-card_2_4x.506x0-is.png",
+      "bytes": 52495,
+      "sha256": "4095c2b8aa15fa1cca91d5d3312105bbecc11b24fb7b6f9aa934a0bb7ca17234"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-016-card_card_3.506x0-is.png",
+      "bytes": 87223,
+      "sha256": "ed1ef940286a96a4ee74eaa69a725d9b0bb7487411766e41c03a22aab50d7534"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-017-card_card_4_4-1.506x0-is.png",
+      "bytes": 40845,
+      "sha256": "72f5d68e39c854abdfc75191d4c2769374f0ed2f1a2fad79cea67a8db7b301c8"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-018-card_card_6_1.506x0-is.png",
+      "bytes": 43396,
+      "sha256": "dcffd7f03bbd907b54c18021b542ffb53d50041bbfd049747ef38808d58a1492"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-019-card_card_7_3.506x0-is.png",
+      "bytes": 44857,
+      "sha256": "2cde8ba19454f84879b5e11d1a528b21e6580152fda0bec5c9ce5262b0d1ccf6"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-021-feeback_infographics_card_8.506x0-is.png",
+      "bytes": 30213,
+      "sha256": "916467df827ad1bbc72893aac0bae3ef60652f19744c57312215de8c0f82e4cd"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-022-feeback_infographics_card_9.506x0-is.png",
+      "bytes": 35290,
+      "sha256": "62a02fcb032a3384684a912eed70447922bb7d1d36aab9e1d5461ec7fb601d39"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-023-feeback_infographics_card_10.506x0-is.png",
+      "bytes": 31271,
+      "sha256": "366673e69eaa0760ef64c692fd6290af08cb4a414df01930d38c4c0bd57ac8ee"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-024-card_card_11_1.506x0-is.png",
+      "bytes": 27680,
+      "sha256": "6a7ecb2be84584162a350f3a4f9325281cf1e2a2a0bc352370815efbc3dc3710"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-025-card_card_12.506x0-is.png",
+      "bytes": 14653,
+      "sha256": "8dae0b1cef94a22d2e91c030fc236b2fe6636b0c5372a98d57bba02f70e5899c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-026-card_card13.506x0-is.png",
+      "bytes": 11797,
+      "sha256": "46bd6d1d2896a3cc9dd11e4be209f8faa96b45370189b1bf274f14185b630dee"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-027-card_card_14_1.506x0-is.png",
+      "bytes": 36326,
+      "sha256": "0e809a331cc7d324b0637bf21663863b7a51b6094210664165dd1582c4f19ab9"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-028-card_card_15_1.506x0-is.png",
+      "bytes": 86581,
+      "sha256": "8481fa4c0fee47a10133d8a4fb6ece474db0b56cc9c340dc3de4bdd26a3d5396"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-029-card_card_16.506x0-is.png",
+      "bytes": 114736,
+      "sha256": "c7ce4a1cc6b3aa74e9b1fc200d573f7419b52b3ebbbb3c446e26c30a7a3c2dba"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-030-card_card_17_1.506x0-is.png",
+      "bytes": 70233,
+      "sha256": "1cb7cdc0380b14e398c89137b8a9a60a89cc6f2231202fe64dda86ebdfed1d9a"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-031-card_card_18_1-1.506x0-is.png",
+      "bytes": 105802,
+      "sha256": "3cb860ad23b2dfc6fbcf3e8feec1267c47737640c53f3084ec675427f9add96e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-032-card_card_19_1.506x0-is.png",
+      "bytes": 84835,
+      "sha256": "12be6e6ea611a4107d572da65c29324592d2a0652af5abb015f3964bdbe5c1cf"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-033-082-bf2014-jakob-kolar-wm-4255_1_1.webp",
+      "bytes": 951232,
+      "sha256": "3f57318f61c5b0f2566cf38f7e6426c25559619755fd5c760cf9fd5f375f11b6"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-034-boom-fevereiro-090.jpg",
+      "bytes": 782176,
+      "sha256": "c947086d92d4b21245205761af2b8a4a34d46e792fd0242fabb2ac438dd160d5"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-035-drytoilets_infografs.png",
+      "bytes": 329830,
+      "sha256": "d47aab467964177bb26d058907ccbb3f805c051db1078f5739574ab73c662dba"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-036-IMG_1406.jpg",
+      "bytes": 359596,
+      "sha256": "aafed0fae4274aa0fc5595fd418ca499bd63c0718041ab96b0fd9473208e04fc"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-037-IMG_1420.jpg",
+      "bytes": 322360,
+      "sha256": "bae774bef9a408b7ea9b5666c2c1391720a3933d1bdcb6ab9f71a93f15c24855"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-038-IMG_1440.jpg",
+      "bytes": 688056,
+      "sha256": "75bcac86a8ea6cf90a96415db8e2d80473afb05d5a0b23d05dcc251ffb926bab"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-039-IMG_1442.jpg",
+      "bytes": 749007,
+      "sha256": "3d15e8f50be98d85fc143d628848296a27dd6b48af0c5909f3d275e954b4afa1"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-040-IMG_1470.jpg",
+      "bytes": 399507,
+      "sha256": "033f3ba3f32aafbaccc3bdd20eb6a7150c82b75b7c701e4ee1b473850fbad889"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-041-IMG_1542.jpg",
+      "bytes": 351677,
+      "sha256": "74e39b45dbb274cf6c8a79b723a65a0b6daf6224810f35817bc359c4e188cfc8"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-042-IMG_1543.jpg",
+      "bytes": 494011,
+      "sha256": "9e2217b498f6e9bf336c1798d46f6caa7931f3455bc68701cd50bde80de6a7a9"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-043-IMG_1544.jpg",
+      "bytes": 646853,
+      "sha256": "78a9911a3dc295d9b31fc96a6e52a5e9fb060b0ab780b10f890a241533f94bdd"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-044-IMG_1397.jpg",
+      "bytes": 411505,
+      "sha256": "7350e445730b1383416a277eb84692e1794df8d48cceabcc64734831d3a76bd5"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-045-IMG_1411.jpg",
+      "bytes": 455450,
+      "sha256": "fa4865955ec4f4e4e3382271289eb02b933af42cb2c85255fa680b9efac61f7c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-046-IMG_1419.jpg",
+      "bytes": 682348,
+      "sha256": "e3259e779c72dbd0cd6b7ab485a9b28c0dab16e96557c4f504af2c5545fb9fd3"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-047-P1020627.jpg",
+      "bytes": 122099,
+      "sha256": "157dcd2470e59ac2fe270211753803243676ce4b24fb4171106cc2cbf566487d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-048-P1020717.jpg",
+      "bytes": 101423,
+      "sha256": "eca07cd752797da629ec54385d28295db7cda4148f70a74ad762d463c4985a1c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-049-IMG_1522.jpg",
+      "bytes": 827593,
+      "sha256": "376a0ebd69ed30faff9aad9ed9686fd598cd670b837b3fd009bb1b03d3adc343"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-050-IMG_1526.jpg",
+      "bytes": 883618,
+      "sha256": "a42a5a4b08ca3ba52ab6e01e71456b168b2387d5dd670b30b8f70fc4482a5327"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-051-IMG_1528.jpg",
+      "bytes": 649130,
+      "sha256": "981b53ffbf3bde3a179937f7a2ae1ca059f18baabb2a0de889eda60c6f185053"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-052-IMG_1529.jpg",
+      "bytes": 773052,
+      "sha256": "18d1b63f53f5b77a5ce1e06d900263409d6fab5ff4126831464bd5ca9174f428"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-053-P1020716.jpg",
+      "bytes": 120459,
+      "sha256": "af2c5da43bf61ee839d051baf47c6059cbff40749dd4fe51661cdee4ace7c0cb"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-054-P1020718.jpg",
+      "bytes": 110132,
+      "sha256": "d57523b9282124ecd912aa7934921874fca2b74b852c3ea6d5c243fdad10cd08"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-055-P1020719.jpg",
+      "bytes": 111398,
+      "sha256": "605b811ef123fafbc44e372be0a1dc57e8cc3f40f322d7ea9f3728edc74c68a6"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-056-IMG_1516.jpg",
+      "bytes": 526040,
+      "sha256": "12673c03ca5865e0a07114167a145fffc799b6481cf1255ab8d20a464c4b96c0"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-057-IMG_1513.jpg",
+      "bytes": 285960,
+      "sha256": "2f15cc10255ea8155428f805c325eda5d332af73d6c3edf251f7879329191202"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-058-IMG_1514.jpg",
+      "bytes": 256180,
+      "sha256": "3fa56066661a264b9975b2b6629a324bd364889554e1b00d3f21cc7e3df85ea1"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-059-IMG_1401.jpg",
+      "bytes": 408718,
+      "sha256": "13403439c5b4a2d1cdca73b491272f918b3ea601decc833ff3f2237c53739d5b"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-060-P1020622.jpg",
+      "bytes": 93352,
+      "sha256": "84d45e028964fc68ab01ae8a1e400e970b019fa69e860461168501447aa2d137"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-061-IMG_1519.jpg",
+      "bytes": 246947,
+      "sha256": "a5bea84a5d9ee804dcefc6f816305f50bacfb34ee51fb21f945a65be47dca766"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-062-P1020624.jpg",
+      "bytes": 72926,
+      "sha256": "9e40b906279d2552a942427c493373fadbf8d88b05cd63e0fbcbc65759d5001a"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-063-IMG_1518.jpg",
+      "bytes": 366084,
+      "sha256": "99c89bd7d8fee1e572d74b5a5d397eeb266a233995efe1b6e55667d7882a3610"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-064-IMG_1524.jpg",
+      "bytes": 682827,
+      "sha256": "c59fb9e79db8ba126cc9bd35c0a78de5432534cbd1ce143f75539bef03eba578"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-065-IMG_1531.jpg",
+      "bytes": 604414,
+      "sha256": "3bc371581bc473aa75b86761a36e43723ad46cdce147e65b192f565e11d3f63f"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-066-IMG_1532.jpg",
+      "bytes": 788659,
+      "sha256": "6d9cd4d2f2a8a94dd43370e0dc82279f9bd02a06e1f1ec2a8ffe26f490e17266"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-067-P1020638.jpg",
+      "bytes": 106408,
+      "sha256": "edf71441e57c5d65c1365b73b040816d89057cc6752d6434b870c50e3d473bbf"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-068-P1020639.jpg",
+      "bytes": 116098,
+      "sha256": "37cbc3ba9a4943ae85255e3fbe1f4bd9cee72e7536dcd353fc35ef56a6f4bfa0"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-069-P1020640.jpg",
+      "bytes": 109768,
+      "sha256": "fe9f20828d2c9a79260df45ee8487070929faf681096bf29c8a233e57fb834bc"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-070-P1020637.jpg",
+      "bytes": 139123,
+      "sha256": "2c6092c07f76ffcc4ba63c47243638747d71260cec45e67fb0c2ee3cd32fd0f3"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-071-IMG_1441.jpg",
+      "bytes": 550528,
+      "sha256": "662029290ea1530040ab6129766ef93e9522463eb2060e3640fdc54b5d81c994"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-072-IMG_1482.jpg",
+      "bytes": 438211,
+      "sha256": "a86ae38855a4c8a83c766ed71c05f410b5a86fdff4ac108401a1d97e0063ead7"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-073-IMG_1484.jpg",
+      "bytes": 506115,
+      "sha256": "1f2993964d77fee9872dc8299920008e5b8e76890fbc099a641414949d78dece"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-074-IMG_1486.jpg",
+      "bytes": 415868,
+      "sha256": "9ab2cfd13abc74c46815ad34d1c05bd06429bfd2c543e51e1fed3271d1bd419c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-075-IMG_1488.jpg",
+      "bytes": 336333,
+      "sha256": "25c79bf135b4e9a4be18502f055fc9f33e3fe5f78c86f9b19adc31cca5d282f9"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-076-P1020657.jpg",
+      "bytes": 92642,
+      "sha256": "822d3281b6d1768d048adf80f772ea96bed687dc983688379215e73e507e3bc1"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-077-IMG_1490.jpg",
+      "bytes": 373875,
+      "sha256": "082129358c837f6d6f20eb08052adaa561e85705224a0727dcc578a8d5f8f08b"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-078-IMG_1501.jpg",
+      "bytes": 353730,
+      "sha256": "a8def29a2a287e07cc547facb47ddeecb6a2c778bdd4eb9b3fcbe430492978a4"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-079-P1020649.jpg",
+      "bytes": 96644,
+      "sha256": "cd30883294f5093de66bf2e5a18f4cb471b6b41fc7a417ea3d183df29bce415b"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-080-P1020693.jpg",
+      "bytes": 45187,
+      "sha256": "7ba3793055e644db361c353b36e585d3fdc5fd163e97cb7d0261c662e688c3ac"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-081-P1020696.jpg",
+      "bytes": 59371,
+      "sha256": "33c771983a6235ab1d1ab1da7117239f1e775e0fc70b0f068fe0fde6408b68a1"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-082-IMG_1425.jpg",
+      "bytes": 640586,
+      "sha256": "bc310d0f2515261f410da322a97917c1c447085e82bd4c903d400a173bebfd5e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-083-IMG_1438.jpg",
+      "bytes": 745446,
+      "sha256": "bf786e3f379534399bea26bec163dfeaa72f542fe1b2f2c29019f0ee59f5c54f"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-084-IMG_1439.jpg",
+      "bytes": 826986,
+      "sha256": "6b49e78f44a7a17125e16554586295fd09c92cd3a883d76377ed5cf756e8727c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-085-IMG_1444.jpg",
+      "bytes": 716621,
+      "sha256": "ed3c838b241652c475f33a44cbad911995c9a17abf8a80767cc59cb7e49b414c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-086-IMG_1493.jpg",
+      "bytes": 575179,
+      "sha256": "9e13f8c2da905539d72a62b61e9da29eb912f9dc1512d76bd010fdd3376f011d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-087-IMG_1530.jpg",
+      "bytes": 740236,
+      "sha256": "669e5358dd8a4b77ec9308306fecaacbebf7f6b6594cad41e712ec127d81a3e3"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-088-P1020636.jpg",
+      "bytes": 145957,
+      "sha256": "2021e3fa703c9942fd82925e2ed76383c290628d3c364e2dc5d51835d37804b9"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-089-P1020687.jpg",
+      "bytes": 126245,
+      "sha256": "add85be4bb858c6fe80983af169e12722357c3769d34ebda2f91f87feaa93bbf"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-090-IMG_1430.jpg",
+      "bytes": 705545,
+      "sha256": "dd5926596d43b00fbde931d929e4e26cf1fe8e6680e31779c7492f02a020b0b7"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-091-P1020631.jpg",
+      "bytes": 127059,
+      "sha256": "938dc6c7e5eb135ef659926bffbb1faebf1f797b5adb301af1592ef34cf25c33"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-092-P1020668.jpg",
+      "bytes": 94382,
+      "sha256": "86a96b7187fa62df16a64bddafa8381c607cafbdf1e38c6286a5f512ea472110"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-093-P1020654.jpg",
+      "bytes": 104751,
+      "sha256": "34b5b2b4f6758a25f8a4352b466b95bd78f116067d71ce6066d30d02f5214665"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-094-IMG_1471.jpg",
+      "bytes": 333873,
+      "sha256": "ede2ccafa5e1432c991c809061f1981351fe2f4a543821dd541e8e0901e4f6d1"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-095-P1020663.jpg",
+      "bytes": 95156,
+      "sha256": "4b7565d91f57d68d29f3931066900e0aea7a159a9ec83acc7ab2bb081e9de024"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-096-P1020630.jpg",
+      "bytes": 78723,
+      "sha256": "35847fea1ee9f47f9897b7d0c85da14725a747e7dcd7a1fac3f09e530c698c38"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-097-IMG_1480.jpg",
+      "bytes": 260695,
+      "sha256": "0cc2e8852928b05c11c6cc1297bf16fedadb5801cf06dda56293a4ada5153d1e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-098-IMG_1503.jpg",
+      "bytes": 346676,
+      "sha256": "f643c1b49bf2f291ddc120be60e9d0d1afcae8651a4597ba9a2a007b459b6af9"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-099-P1020676.jpg",
+      "bytes": 92503,
+      "sha256": "6a1a3071d8051ef7b59a5dd118ccb3053db9eedf3fda37864b4ca05a0e0ac628"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-100-P1020677.jpg",
+      "bytes": 101836,
+      "sha256": "236de2ccc3618500f610823e522c3d5963fb36597904543233f12ed3869e5992"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-101-IMG_1466.jpg",
+      "bytes": 323062,
+      "sha256": "631bb83378407974e7ca448bee9187cf2b747b612a87f1396a1676b1a306c059"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-102-IMG_1429.jpg",
+      "bytes": 360296,
+      "sha256": "b2b0f109731beaf41542cac6e05a9306f3cb7e0f9645a80672bb85278a72b06a"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-103-IMG_1437.jpg",
+      "bytes": 301483,
+      "sha256": "e6d14d68124460909fc339f729c086427a8f2e0b93ac4df31901abd2289906ab"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-104-IMG_1460.jpg",
+      "bytes": 202992,
+      "sha256": "f10e55b6bc0b0520120a0b77c59ef73a1351fa8a098337fb2bc5ffa748708987"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-105-IMG_1468.jpg",
+      "bytes": 438509,
+      "sha256": "1fef2a934ec2d85449f0214063d9501e84ef27c3240841ad002653bf91563877"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-106-IMG_1467.jpg",
+      "bytes": 374939,
+      "sha256": "002f1e922330c7cd3bdfa3f1fcc85fc3fa7cdea4fbe47dde058fbb92239da4e8"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-107-P1020678.jpg",
+      "bytes": 75655,
+      "sha256": "11df836246a2a03a7928c25e28f459a37cb9c9d3eebad86e6b2e9729a245197c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-108-IMG_1434.jpg",
+      "bytes": 490543,
+      "sha256": "3c8e707d90ea01f42863c25257b20461cf1a81a7d40366377625091e28fd3602"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-109-P1020688.jpg",
+      "bytes": 101009,
+      "sha256": "03f5a8a761676fc320b449d5e68ca56dfd31b95c0050305825f41e50831c4152"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-110-P1020682.jpg",
+      "bytes": 93794,
+      "sha256": "4a314e01a9031b500706af97808b21436691693bb000ef3ad30e42994b6fc35f"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-111-P1020683.jpg",
+      "bytes": 86341,
+      "sha256": "2ec2aac80d58ebb04c286b2b4ccd1489ec7ed858c3797f54cfeca4fddc53481d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-112-P1020684.jpg",
+      "bytes": 102587,
+      "sha256": "fc3d1a8385f405eb03bc960dad91458a20e7cb5749102c2062f8e9deba8ef2db"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-113-P1020685.jpg",
+      "bytes": 88517,
+      "sha256": "70d7a9c9641d513d70c44cb40044133b967ee41f90affc6f0a8ade143271021c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-114-P1020671.jpg",
+      "bytes": 100648,
+      "sha256": "d56d1f55048b43a78662e9b676d8054d073fafabf5c6b2315931703983043dae"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-115-IMG_1475.jpg",
+      "bytes": 323048,
+      "sha256": "6eac5b66ff0c10ea8ec46232568df9af26c941836100e48c61c079422ea91bde"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-116-IMG_1476.jpg",
+      "bytes": 326270,
+      "sha256": "487e0ff1a584e206fe7430e17a71158ec1d374ae957b5b919c297ce2acea2699"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-117-Boom-Dance-Temple2010.jpg",
+      "bytes": 78121,
+      "sha256": "4cc2401c3883ab2c1a66d584e7dad4cef1d27ff03684a93d6c94bf332b5c1fb5"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-118-dance-temple-2008.jpg",
+      "bytes": 13264,
+      "sha256": "ac878a6c7bcbb9760aa29e4324edf091a476f273aa8da5041034516e5cf1057a"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-119-temple-2012.png",
+      "bytes": 1821596,
+      "sha256": "417dcba01a7db99140937911d0a5175d1bee026b0fcb048c7c5c5df687cae1ba"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-120-P1020700.jpg",
+      "bytes": 83055,
+      "sha256": "e9907be0d5dd3772fddb66f52085592e106da0c1f258ed1e93a12ffa4ea7a42e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-121-P1020702.jpg",
+      "bytes": 79999,
+      "sha256": "b855252aedc01fb5fe5aa0c0b14d20181f94540b62cbe6a2ddb9b5a6f884e3b7"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-122-P1020680.jpg",
+      "bytes": 87431,
+      "sha256": "b3744a1662426ddbfb86d9c2659277b52b6df0f2de6fc68f041750054a5bd77f"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-123-IMG_1477.jpg",
+      "bytes": 285394,
+      "sha256": "38cf5d84ab64d36f412ec6d8a71b04954489d9cd9cbbc6c3bd24dc78edd87d25"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-124-IMG_1452.jpg",
+      "bytes": 316508,
+      "sha256": "46d98fd23cee3830a209115496a5c051c776369cd6d8064f51bc8bdb91ae5803"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-125-P1020642.jpg",
+      "bytes": 84070,
+      "sha256": "109af263279ead89b592dc9682d1b1d1c4941d006b14e23a4e2bbd2fa5fd1e7f"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-126-P1020641.jpg",
+      "bytes": 111440,
+      "sha256": "467e47878baa234acb25e174c7f8b9941eb5d6825630c0cea5d0a3fa9fbfb9f7"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-127-IMG_1570.jpg",
+      "bytes": 215271,
+      "sha256": "f72be1a01eef9a1a054da76660d05ebb02df4fb4a387b9e60415192ddeb2ade6"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-128-P1020644.jpg",
+      "bytes": 89871,
+      "sha256": "81241035cb3a0da031fb23873848123d352436c27552b31e1fee36a41e5caca2"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-129-P1020695.jpg",
+      "bytes": 82606,
+      "sha256": "4aea82f89a43c9b1653ebe1bd6cf268fb554556be10f60915885c530f6cf20bb"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-130-P1020658.jpg",
+      "bytes": 92423,
+      "sha256": "420569506a526519202dc5aa9f6a707d9cadbd21aa555f26013e441ba75046a6"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-131-P1020659.jpg",
+      "bytes": 96197,
+      "sha256": "4feb9a938465376f4aaf0885980757df2ba073ae29ac79f3924f1160c65e3696"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-132-IMG_1533.jpg",
+      "bytes": 325249,
+      "sha256": "3ed22be3fc59bba69c255cd2790bb78e4f85ea90825d86503408c57e1402e988"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-133-IMG_1535.jpg",
+      "bytes": 390789,
+      "sha256": "1d34c01a5f221ea4883cee6e420b3b688b97819ef0ae352f80ff04e48678b272"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-134-IMG_1534.jpg",
+      "bytes": 315189,
+      "sha256": "b50d840c437a7a508f18c610a53f83838684f33aa118e04424883b70d9b3a202"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-135-IMG_1536.jpg",
+      "bytes": 329916,
+      "sha256": "5874617c63c940a57482e21b1149c4c33e65013a7b30697966cd0ba8a21af281"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-136-IMG_1537.jpg",
+      "bytes": 430484,
+      "sha256": "1da5506b2d6c399998dc2cc0f2931d00396d8f4f8dff00c4b6989723062be344"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-137-IMG_1538.jpg",
+      "bytes": 618135,
+      "sha256": "3d1e6dc553ded8d4cd3f00af438a4db27d3b5e2303da01d400fe9ec28ff9ff48"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-138-IMG_1539-edited.png",
+      "bytes": 318584,
+      "sha256": "629eb70d7131ab2f0a942447283831ef410de8fba6fcf25b4541919b5a5eac1a"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-139-IMG_1540.jpg",
+      "bytes": 340686,
+      "sha256": "66088ed49617ad13f5c1674e367985b71ad54c6176817372e90ba5f90175ad6c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-140-IMG_1541.jpg",
+      "bytes": 294374,
+      "sha256": "a56c3b0a1942af53d509ec4ec678a47baf6db7db0722610d3d95ca6afcf6df02"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-141-P1020660.jpg",
+      "bytes": 72532,
+      "sha256": "271704f6ff621e824f045b6aff0a1ef0b4061c96206aaddc94472cffa26190b1"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-142-IMG_1457.jpg",
+      "bytes": 472251,
+      "sha256": "5e73f0c932cf8776477c85ffc05b682fcbc5d7507f5e119440948e4b6fd2f383"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-143-IMG_1458.jpg",
+      "bytes": 351869,
+      "sha256": "d15bc9f292269f9ca9bd15d4bba80f405e4e801aa5607a1a274c4eb82fe4426b"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-144-IMG_1459.jpg",
+      "bytes": 375459,
+      "sha256": "8e3b612404373a3eac21d2b0bf3aa8a24977d0f0e59acacabb8d1ffaffd2d804"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-145-P1020666.jpg",
+      "bytes": 109590,
+      "sha256": "4d1b38cb6443e9f61ce42be736ba2690505e923a419dfb0f124989bf33fa68bb"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-146-IMG_1523.jpg",
+      "bytes": 715437,
+      "sha256": "ce2684b09d86c82f4ab4ec674244b296dc17a0826fb85c5a847dbea4e9e9e09d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-147-P1020643.jpg",
+      "bytes": 84209,
+      "sha256": "62f597aeb3af01accfa0cdb8da1eeffd9631f9a7b5cb4e4dac95d046578396d9"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-148-P1020650.jpg",
+      "bytes": 97032,
+      "sha256": "e8248cc263349db562abc224c34521e7a7abe81e8be276725044d0bfea04996d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-149-P1020651.jpg",
+      "bytes": 87895,
+      "sha256": "4959002b204147913c014244bde9f25bea6da51c62f06228a8adb11c61b4a760"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-150-P1020652.jpg",
+      "bytes": 92280,
+      "sha256": "87dc53613a723e47b23b0635719db9be5e0a25997301b865f11081d214109811"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-151-P1020662.jpg",
+      "bytes": 100863,
+      "sha256": "ee25b3a3c701c52bfacd75b96809f1919beb488aced93fd9c314daa5435efd1e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-152-IMG_1547.jpg",
+      "bytes": 152547,
+      "sha256": "c0b731876f52f93d514b7c65aebc56b58140193092d331537aac42e7419e9889"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-153-IMG_1433.jpg",
+      "bytes": 594725,
+      "sha256": "fe25f03e1de7bef5267e475bcc277af16a94e9ca4e8bdac0a2c6aeb8f9d9627e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-154-P1020653.jpg",
+      "bytes": 126493,
+      "sha256": "80c9628d65f70a255fe0bb3baa68290f3c3f281226508014c79455a37e5ae192"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-155-IMG_1418.jpg",
+      "bytes": 507211,
+      "sha256": "ad87631a5eb29444bfedbc45c7aa2c7e5d63872339fadd8f025cffd93425dd5e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-156-IMG_1545.jpg",
+      "bytes": 186918,
+      "sha256": "ec3ab6660a69552d3f8b176951802f7773262b963f29776c0300536e60cd935d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-157-IMG_1432.jpg",
+      "bytes": 298091,
+      "sha256": "6c6dcb2f2917d53c9938c15e71b6db431cd4f1ac967cc5e749fc76394c4e6c1c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-158-IMG_1521.jpg",
+      "bytes": 456584,
+      "sha256": "8881787fb3f9eed2acb2d8f28a168d71655486b525fab5e47e663dfd9e40ee26"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-159-IMG_1421.jpg",
+      "bytes": 408372,
+      "sha256": "75234d4d65b2bd9c84684973bb1fbb325761b33d083f22c4a4471356e463fe90"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-160-IMG_1569.jpg",
+      "bytes": 467673,
+      "sha256": "adbeb26f7c166a8378e02492e290c86240387885a5f7aec075c07b499627a0ab"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-161-Gemini_Generated_Image_yca87pyca87pyca8.jpg",
+      "bytes": 407127,
+      "sha256": "2a906d39a053a72f96f2df738c898c7e87db50a955d27c5a2ca18cb9da44bf23"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-162-1.jpg",
+      "bytes": 136026,
+      "sha256": "271680e4238c631d6775a8287b8e6fa82e3264a2f8af93b82f0cdf952f18d141"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-163-17.jpg",
+      "bytes": 79529,
+      "sha256": "41dd392ce652539114dd5f7dde7995bfc2aac5a5e30b4d6e02394c59f74e57b2"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-164-7bb4f423-7b1a-420e-ad51-cc176c742019.jpg",
+      "bytes": 343712,
+      "sha256": "7d8bfd9ea5eba1b5842f2133bb87b179f149a6591e2ffe61eeb9e4467959dfd0"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-165-18.jpg",
+      "bytes": 113249,
+      "sha256": "abcba7b23c7c54ba336763bfe04a05513adb5f386b0e103c0ca7d885a18327b7"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-166-20.jpg",
+      "bytes": 137362,
+      "sha256": "d5fefa244153eb005f2f0a942290b6929020d5fcc88933d24031be47d896b625"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-167-2.jpg",
+      "bytes": 99567,
+      "sha256": "fb4676399837b79ce7abffd52cc7f3b8de9b5ff1f196f47ea06c7a5be5607e12"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-168-Gemini_Generated_Image_rx7ogarx7ogarx7o.jpg",
+      "bytes": 491612,
+      "sha256": "0729c7ce0e7342e40c2371febab386ee057c28f23e0cf6ad72ef0bed05f24b18"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-169-Gemini_Generated_Image_f0hneff0hneff0hn.jpg",
+      "bytes": 468701,
+      "sha256": "0ad538a818046a121f444b2d38849a2b1f6f22b19ddcf9ec044677223e83ca8e"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-170-0a10fe14-375b-4ac6-ab80-7f6e321cbe22.jpg",
+      "bytes": 447425,
+      "sha256": "1cd5820e5f5aaadee6bfb3a76b4a63533e9ab0b9e81b5322d99cdf32415ad5cf"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-171-Gemini_Generated_Image_r8n7ixr8n7ixr8n7.jpg",
+      "bytes": 401557,
+      "sha256": "de0508888dc2f5cc5cedad23c3b768832466e54a2c9a7e144f5e70dca49461d2"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-172-Gemini_Generated_Image_19kbea19kbea19kb.jpg",
+      "bytes": 397752,
+      "sha256": "10d62c94583349e90115ac0fabfa322d9e561a1ab843bc0e8bfe0832d6034905"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-173-10.jpg",
+      "bytes": 159901,
+      "sha256": "8555eb387b4a0a299fb5ebf4f61427359c422093f5ddeb7ccf860018617cfeaa"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-174-9.jpg",
+      "bytes": 139337,
+      "sha256": "da3517578b55ddee961ab8f868c2031cead9a3d3e446851ebe79fa305b591bb5"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-175-Compost-toilet-cycle.jpg",
+      "bytes": 284047,
+      "sha256": "973430139e608b993ae1f8d73cb7dd01937480f35d54e03caf74aff801225bf5"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-176-21.jpg",
+      "bytes": 131223,
+      "sha256": "7a6b81bdd63382ccf8ce185c16a5ed5c589e2431dbe452d1f9b9e72015ec69ab"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-177-16.jpg",
+      "bytes": 69240,
+      "sha256": "c076f839174df39546308496e7f67dd6d67af9e39c441e293142dfe809213c1c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-178-23.jpg",
+      "bytes": 97316,
+      "sha256": "d0a941e3c788b91f4a6d9244199c804cc1606ce820874d5091f317c4ed21bfe3"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-179-22.jpg",
+      "bytes": 64068,
+      "sha256": "18e7772ba505c451d36f2cbbcf0d8a0bcaf9d3060c3940931fb18f0877241b11"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-180-f6773139-c6b3-4376-94e4-2aded74674fd.jpg",
+      "bytes": 428891,
+      "sha256": "92630f5278b6a838e31455ecff17a6e8b2808de2da1a4cfe2a558e598a729b2f"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-181-25.jpg",
+      "bytes": 80973,
+      "sha256": "60b32fe777870471cbf8e2a2cea6f3ec7194a9c6de6709b6f7a612e22a6d50b1"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-182-Gemini_Generated_Image_pr07pjpr07pjpr07.jpg",
+      "bytes": 387310,
+      "sha256": "fd8ca9404d9a9b10c6da092686d9345e49fc24791e7fdb43270f0880ae71c55b"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-183-content.jpg",
+      "bytes": 14751,
+      "sha256": "4c26aa99db29b3b3e9dd1e5651d5e45fea15aa132c9a3fa9c79bad4e32e7f4d0"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-184-Boomloo40.jpg",
+      "bytes": 747682,
+      "sha256": "8a1375aeb72b201cd46f61cc6ad8fd17677635936f8a635ca23e5cd3edb9c930"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-185-CICLO_BOOMLOO_2.png",
+      "bytes": 138462,
+      "sha256": "60b973923d8535bac97374f5cc09e26f438ab6425f96e282a48c7f4b838207d8"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-186-BLOO_TECNOLOGIA-2x.png",
+      "bytes": 57084,
+      "sha256": "8e6bb3a2cc9f440082015a06136661c980e1135698e88febaec17fc31f518927"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-187-Boomloo41.jpg",
+      "bytes": 381218,
+      "sha256": "05ddac53d9e59d59e5c5caa951afbdbd44af6967cdd330b78c42faa4f9b70f93"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-188-Boomloo12.jpg",
+      "bytes": 554342,
+      "sha256": "be72ec02a06db5a6b3acd38d5057167350b1516e5301e20d6bf1356b837bb55f"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-189-BLOO_TRAILER-2x.png",
+      "bytes": 96864,
+      "sha256": "4728c7a75b755f5e78216a35150b8dec8081109206a18c5b1816967eb159947a"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-190-BLOO_DUPLO-2x.png",
+      "bytes": 20205,
+      "sha256": "c216b79b285039c80feee0989819a5d8e336baf25fd5864a6ba58ef7cafc7c83"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-191-BLOO_INIDIVIDUAL-2x.png",
+      "bytes": 15050,
+      "sha256": "0befa02b9e88acb6df64222db82e348d436c23abcf3841030ab7620ad2d5a881"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-192-DSC1535_tonemapped-2-scaled.jpg",
+      "bytes": 1105197,
+      "sha256": "2c1fc3d07b4eee6064c77dee51d54c8f35fccb22915e60c3ffd7a3ecc0ba91e0"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-193-bf_25_filipe_patrocinio_archive_extra73.jpg",
+      "bytes": 2602424,
+      "sha256": "9a237ee63e7d3306164343bc98ffc96e958519ae64c8ae199b1c8e53d8f24c0c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-194-WC_BL1-scaled.jpg",
+      "bytes": 659405,
+      "sha256": "ed1f160a1d53ac46cf080cf822eaa8d940fa76270691232aa564c2c4b308e476"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-195-Boomloo19.jpg",
+      "bytes": 697200,
+      "sha256": "c2bde21ba0b59dd39dcb6e637c7379f66b88343a1ba0757c73ccb7b58854ee4d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-196-Boomloo36.jpg",
+      "bytes": 655204,
+      "sha256": "8b3fe956c4f26c7c1d904a96c8c2b0cf861e09981bbba78a69e4dbb621bc0088"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-197-Boomloo34.jpg",
+      "bytes": 657076,
+      "sha256": "ae016a6aee8ae246fa4280142485eb8d7bf2bc2bc25b2ef39f8912bbabc72f08"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-198-BoomLoo_DSC1610_tonemapped.jpg",
+      "bytes": 580719,
+      "sha256": "91dc3a24797c01690dc496c8ec4b33ba20e361705129ab3c5383aa46a729a5a5"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-199-Boomloo33.jpg",
+      "bytes": 722052,
+      "sha256": "378a967fe4fd1cc26bcfefa1dd714f1344358b213c7440647c9c7fa37a320f78"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-200-Boomloo44.jpg",
+      "bytes": 562022,
+      "sha256": "3d0bb23f3100c9ec4aea28bd515a152c22e8dacb97d80ea93acfc1ef1b4c4be5"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-201-Boomloo5.jpg",
+      "bytes": 580388,
+      "sha256": "96437caac6ea70c7ad0eeeeb93e9592e2e838c99a010634f62f866685925160b"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-202-BOOMLOO_WC_BL4.jpg",
+      "bytes": 796626,
+      "sha256": "1eae47cba625053334e013296aa27d946929faffefc60d084e681e2261bb6dc7"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-203-Boomloo25.jpg",
+      "bytes": 781474,
+      "sha256": "11546b5c1f650eff922db84dd279bc808e0d8c6f37fdd2939a407178a06fdca3"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-204-BoomLoo_2025_07_09_BF_Production_First_Selection_DBrooks_HighRes-11.jpg",
+      "bytes": 670321,
+      "sha256": "22cade1ed84fc33d91622d803b30f4dca67e71c7c0d53e7ce784bc0cf526c2db"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-205-bf_25_filipe_patrocinio_archive_extra56-1.jpg",
+      "bytes": 3031818,
+      "sha256": "1a32a7861e2c03bb342a55b0c54602532f0bc0d756d0303625baa027d216fd0d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-207-bf_25_filipe_patrocinio_archive_extra114-1_edit.jpg",
+      "bytes": 987062,
+      "sha256": "44a20fc210ae5691571416d9162b3c213d897f6cd1d880b71a330b668b0fdf41"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-208-BoomLoo_AerealShot.jpg",
+      "bytes": 726046,
+      "sha256": "2f0d1e6cbce9da088d9f396532e0eab47580fade3f05730cca34d89d13095fad"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-209-BoomLoo_DanceTemple.jpg",
+      "bytes": 485713,
+      "sha256": "bb4da81080810cd701632d97c19585b6aa58872901bac790190b2dc3e08c8542"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-210-BoomLoo_Night.jpg",
+      "bytes": 326965,
+      "sha256": "9794a832133b4fd8bed4a61a66c8622f3c338f0cbef6af277d2322fbfe3d0de1"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-211-bf_25_filipe_patrocinio_archive_extra70.jpg",
+      "bytes": 2926889,
+      "sha256": "187d33f36852c1c40b84aaab61793eb952e217e6908c06f0b59d832b0a822b4a"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-212-AGF_2025-.png",
+      "bytes": 174652,
+      "sha256": "07f5cbb62758ff0b63b16de5e1298ba807f8177bdc5db73643b90b3723a65b71"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-213-AGF_Water_2024-.png",
+      "bytes": 91813,
+      "sha256": "9eb6c6838d7e9f7ea4070aa884c2dbd2c5a58d45e17c8463f3279616cfbdc47c"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-214-AGF_2023_2-.png",
+      "bytes": 172869,
+      "sha256": "ccd99c0c0e1a7ef73dbc2dbd378881f3aab8dec1f0c5e66cc3bd32a92437e112"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-215-AGF_2022-.png",
+      "bytes": 30237,
+      "sha256": "3ee316b86480989e99377c7260c7ae0c0f8ff6e3e1f49d2177f668ec3c2030c3"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-216-AGF_GreenerCreative_2018-.png",
+      "bytes": 47267,
+      "sha256": "1bfb01d42a0b3a71c2baf28d89c8b496a5ced2a0cea98bc46589f2ff0d5e328d"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-217-AGF_Inspiration_2012-.png",
+      "bytes": 36207,
+      "sha256": "af9ec4cdf14be432d3311814333b323aa1cd99b930e22191dec14ebc048e700b"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-218-AGF_2012-.png",
+      "bytes": 56722,
+      "sha256": "755a58f13e49a3e2b57dc0ddf98829bdf36bd7c734d7dc96aba2340716c1fe98"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-219-AGF_2010-.png",
+      "bytes": 47706,
+      "sha256": "27e5488ecad1b5e081aa1efcb5d4034b8f1c18d4785d67f78f7d21cc6c5f4be2"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-220-AGF_2008-.png",
+      "bytes": 58188,
+      "sha256": "28857788a7b3f96205a533bfaf50d9c6dd63944c4dba35f311219bb2610f1923"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-221-BF25_christophe_renodeyn-19.jpg",
+      "bytes": 455019,
+      "sha256": "c88825d8b89f0629ac75c35745cdc889ecbd74bc9fdbb46f99215f4707ba91b5"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/img-222-unnamed.jpg",
+      "bytes": 342577,
+      "sha256": "c7e1f5ba467c81c98d7e4979946f2301d43e2410eddcb4553f8d4c1b75193ab9"
+    },
+    {
+      "path": "doc_library/Boom Festival/images/boom-sanitation/manifest.json",
+      "bytes": 362758,
+      "sha256": "115d745dc155103d36c4a99a250c4a84b92c793262da754f7a0b29339fcb331a"
+    }
+  ],
+  "graph_ingestion": false,
+  "source_registration": false,
+  "ebook_regenerated": false,
+  "poster_changed": false,
+  "historical_ownership_inventory_changed": false,
+  "prior_report_preserved_at": "research/boom-sanitation-images-20261116/BOOM-004-before.md"
+}
