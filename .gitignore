@@ -6,6 +6,7 @@ data/
 backups/
 research/
 __pycache__/
+*.pyc
 .pytest_cache/
 test-results/
 playwright-report/
