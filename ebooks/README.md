@@ -2,6 +2,19 @@
 
 This folder holds educational publications derived from the Algarroba knowledge graph and its source documents. Keep these publications here, separate from the evidence library in `doc_library/`. A primer explains the evidence; it does not become a new scientific or legal source for the graph.
 
+## Dghoumes acacia restoration
+
+[The Desert Beyond the Planting Row](wadi-nucleation/editions/2026-12-01-v2/edition-notes.md)
+asks whether a planting can become a self-renewing population. Eight chapters follow the evidence
+from wadi-bank geometry through natural recruitment, canopy soils, weather models and tree carbon.
+Ten teaching diagrams and all five original study figures appear beside their explanations.
+
+- [Illustrated EPUB](wadi-nucleation/editions/2026-12-01-v2/The%20Desert%20Beyond%20the%20Planting%20Row.epub)
+- [Chaptered audiobook](wadi-nucleation/editions/2026-12-01-v2/The%20Desert%20Beyond%20the%20Planting%20Row.m4b) with 31 minutes and 42 seconds of locally generated narration
+- [Plain-text narration](wadi-nucleation/editions/2026-12-01-v2/The%20Desert%20Beyond%20the%20Planting%20Row%20-%20Narration.txt)
+
+Earlier edition: [Where the Desert Grows Back](wadi-nucleation/editions/2026-12-01/edition-notes.md).
+
 ## Boom Festival: business functions and AL20 opportunities
 
 The current [Small Starts, Useful Work — Solo Business Ideas from Boom Festival to Almería](boom-festival/editions/2026-11-16-v2/edition-notes.md) replaces the broader living-economy edition. All 222 Boom roles were reviewed to develop 31 focused solo offers using existing skills, client resources and modest additional equipment. Detailed conditions are collected in the final chapter.
