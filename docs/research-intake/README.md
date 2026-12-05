@@ -2,6 +2,14 @@
 
 The scheduled briefing supplies candidate research to the Algarroba knowledge database. The handoff can travel through a draft pull request in [pdlje82/algarroba_db](https://github.com/pdlje82/algarroba_db) or directly from the briefing chat. The local curator reviews the original evidence and applies an approved import using the existing database workflow.
 
+## GitHub Actions pilot
+
+The [Dryland restoration intake pilot](../../.github/workflows/dryland-intake-pilot.yml) replays one public paper from the 17 November 2026 briefing. The [fixed review packet](dryland-restoration-pilot.md) gives retries identical evidence bytes. Codex checks the metadata against the cited primary records. On a pull request, the workflow runs its staging and replay tests with read access.
+
+After the workflow is on the default branch, open **Actions → Dryland restoration intake pilot → Run workflow** on `main`. The online check uses the repository Actions secret `OPENAI_API_KEY`. A run with **publish_draft** cleared leaves the packet in the run artifact. The packet is also available if source verification fails. Select **publish_draft** to open or reuse the single-packet draft after verification. GitHub must allow the repository’s Actions token to create pull requests for that option. An identical replay returns the same draft. A conflicting, closed or reviewed draft requires human resolution.
+
+The evidence packet stays pending until the local reviewer completes the steps below. Pass the artifact or the evidence draft’s Markdown to the existing intake in `research-results`, `preview-only` mode and reconcile it against the live library and SQLite revision before considering approval.
+
 ## Addendum for the existing scheduled task
 
 Copy the text below onto the current task instructions. Keep its title, cadence, timezone, research scope and briefing format.
