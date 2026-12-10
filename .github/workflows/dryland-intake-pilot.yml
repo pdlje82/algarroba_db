@@ -1,0 +1,114 @@
+name: Dryland restoration intake pilot
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/dryland-intake-pilot.yml
+      - docs/research-intake/**
+      - scripts/dryland_pilot.py
+      - tests/test_dryland_pilot.py
+  workflow_dispatch:
+    inputs:
+      publish_draft:
+        description: Open or reuse the pilot draft pull request after source verification
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check packet staging and replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test the pilot publisher
+        run: python3 -m unittest discover -s tests -p test_dryland_pilot.py -v
+
+  verify-source:
+    name: Verify the historical source with Codex
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'pdlje82/algarroba_db'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare the public review packet
+        run: git show HEAD:docs/research-intake/dryland-restoration-pilot.md > "$RUNNER_TEMP/2026-11-17.md"
+      - name: Retain the packet for local review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dryland-review-packet
+          path: ${{ runner.temp }}/2026-11-17.md
+          if-no-files-found: error
+      - name: Check the OpenAI API key is configured
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "Configure the repository Actions secret OPENAI_API_KEY. The candidate packet is available as an artifact."
+            exit 1
+          fi
+      - name: Verify DOI, title, edition and PDF link
+        uses: openai/codex-action@54e817e77767f274e7e9ceb9da755fb5c62ce25d # v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          permission-profile: ':read-only'
+          prompt-file: docs/research-intake/dryland-verification-prompt.md
+          output-schema-file: docs/research-intake/dryland-verification.schema.json
+          output-file: ${{ runner.temp }}/dryland-verification.json
+          codex-args: '["--search"]'
+      - name: Require authoritative metadata support before publication
+        run: |
+          python3 - "$RUNNER_TEMP/dryland-verification.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          fields = ("doi", "title", "edition", "repository_pdf")
+          pending = [field for field in fields if result.get(field) != "verified"]
+          if pending:
+              raise SystemExit(
+                  f"Source needs review ({', '.join(pending)}). "
+                  "See the verification step and use the candidate packet from the run artifact."
+              )
+          print("The cited sources support the DOI, title, edition and repository PDF link.")
+          PY
+
+  draft:
+    name: Stage the single packet for local review
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_draft
+    needs: verify-source
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: dryland-review-packet-2026-11-17
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dryland-review-packet
+          path: ${{ runner.temp }}/dryland-review-packet
+      - name: Create or reuse a draft pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          python3 scripts/dryland_pilot.py --repository "$GITHUB_REPOSITORY" \
+            --packet "$RUNNER_TEMP/dryland-review-packet/2026-11-17.md"

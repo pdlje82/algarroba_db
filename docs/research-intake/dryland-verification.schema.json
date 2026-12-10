@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "properties": {
+    "doi": {
+      "type": "string",
+      "enum": [
+        "verified",
+        "unavailable",
+        "conflict"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "enum": [
+        "verified",
+        "unavailable",
+        "conflict"
+      ]
+    },
+    "edition": {
+      "type": "string",
+      "enum": [
+        "verified",
+        "unavailable",
+        "conflict"
+      ]
+    },
+    "repository_pdf": {
+      "type": "string",
+      "enum": [
+        "verified",
+        "unavailable",
+        "conflict"
+      ]
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "doi",
+    "title",
+    "edition",
+    "repository_pdf",
+    "notes"
+  ],
+  "additionalProperties": false
+}
