@@ -1,0 +1,2127 @@
+{
+  "batch_id": "dghoumes-vachellia-70614-20261201-v1",
+  "summary": "Focused intake of Dabbebi and Chaieb’s Dghoumes acacia nucleation study.",
+  "base_revision": 64,
+  "sources": [
+    {
+      "id": "KGB-SRC-0172",
+      "title": "From planted nuclei toward self-reinforcing recovery: 25 years of Vachellia tortilis-mediated restoration in the Tunisian Sahara",
+      "filename": "FOREST-006 - Dabbebi and Chaieb - Dghoumes Vachellia Nucleation - 2026.pdf",
+      "managed_path": "sources/dghoumes-research-20261201T085429Z/FOREST-006 - Dabbebi and Chaieb - Dghoumes Vachellia Nucleation - 2026.pdf",
+      "sha256": "b3db65313f17e6f06583e45092e2b709c8424d4997c74e8ac0686381db8a5531",
+      "issuer": "Restoration Ecology / Wiley",
+      "author": "Mohammad Dabbebi and Mohamed Chaieb",
+      "publication_date": "2026-11-16",
+      "url": "https://onlinelibrary.wiley.com/doi/full/10.1111/rec.70614",
+      "doi": "https://doi.org/10.1111/rec.70614",
+      "kind": "pdf",
+      "pdf_pages": 12,
+      "initial_pdf_page_ranges": [
+        [
+          1,
+          12
+        ]
+      ],
+      "page_labels": {
+        "1": "Abstract, practice recommendations and article license",
+        "2": "Nucleation hypotheses, study setting and planting history",
+        "3": "Location map, tree inventory and soil sampling",
+        "4": "Vapor pressure deficit, sapling scaling and spatial methods",
+        "5": "Soil and climate models, carbon methods and census totals",
+        "6": "Regeneration ratios, spatial results and climate model results",
+        "7": "Recruitment hotspot map and tree carbon results",
+        "8": "Soil chemistry table and multivariate plot",
+        "9": "Tree carbon table, spatial interpretation and canopy soil development",
+        "10": "Climate interpretation, evidence limits and next measurements",
+        "11": "Literature cited, first part",
+        "12": "Literature cited and supporting-information contents"
+      },
+      "catalogue_code": "FOREST-006",
+      "license": "CC BY 4.0",
+      "retrieved_on": "2026-12-01",
+      "download_url": "https://onlinelibrary.wiley.com/doi/pdfdirect/10.1111/rec.70614"
+    }
+  ],
+  "topics": [
+    {
+      "id": "dghoumes-vachellia-nucleation-study",
+      "label": "Dghoumes acacia nucleation study",
+      "kind": "study",
+      "domain": "ecosystem",
+      "group_id": "restoration-methods",
+      "description": "This published single-site observational study examined whether plantings of the native Vachellia tortilis subsp. raddiana were followed by natural recruitment and soil enrichment in fenced, hyperarid Dghoumes National Park in Tunisia. Planting began in 1995. The first phase set trees in rows along channels that carry storm runoff. A second phase planted saplings through 2018. Manual watering was limited to cooler months in the first two years, and the project used no chemical fertilizer. A winter 2019 census found 1,068 trees, including 558 natural saplings, 291 planted saplings and 219 planted reproductive adults. Natural saplings clustered, and the chance that a censused sapling was of natural origin fell with distance from an adult. Canopy soil was richer than open soil, and reproductive adults held about 80% of estimated aboveground tree carbon. Climate added little demonstrable predictive value beyond recruitment year. Original stocking and survival, causal mechanisms, soil carbon stocks and reproductive maturity of the natural cohort remain unresolved. The evaluation was published in 2026 using the 2019 census and historical records.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Population Structure and Regeneration",
+          "label": "2019 census and totals by planting origin",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Population Structure and Regeneration, continued",
+          "label": "2019 reproductive adults and regeneration ratios",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns",
+          "label": "Typical distances, long tails and natural-origin odds",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Soil Fertility and Stoichiometry; Table 1",
+          "label": "Canopy and open-soil nutrients and carbon concentrations",
+          "page": 8
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Climatic Correlates of Sapling Origin",
+          "label": "Weather model comparison after the recruitment-year trend",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Carbon Allocation; Table 2",
+          "label": "Estimated carbon by age group and spatial scale",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ],
+      "aliases": [
+        "Dabbebi and Chaieb 2026",
+        "10.1111/rec.70614"
+      ],
+      "place_ids": [
+        "dghoumes-national-park"
+      ],
+      "dates": [
+        {
+          "value": "2019",
+          "meaning": "census"
+        },
+        {
+          "value": "2026-11-16",
+          "meaning": "publication"
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-national-park",
+      "label": "Dghoumes National Park",
+      "kind": "place",
+      "domain": "ecosystem",
+      "group_id": "places",
+      "description": "A fenced protected area near Tozeur in southwestern Tunisia. It covers approximately 8,000 hectares with a salt-tolerant southern zone bordering Chott el Djerid, a central sedimentary plain crossed by ephemeral wadis and a northern escarpment. Nearby Tozeur station averaged about 80 mm annual rainfall over 1995–2019, and the reported aridity index was about 0.04. The park was formally established in 2010. The perimeter fence excluded uncontrolled livestock grazing, while native large wildlife was reintroduced from the late 1990s.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        }
+      ]
+    },
+    {
+      "id": "vachellia-tortilis-raddiana",
+      "label": "Vachellia tortilis subsp. raddiana",
+      "kind": "species",
+      "domain": "ecosystem",
+      "group_id": "species",
+      "description": "The native drought-adapted legume reported for Dghoumes from stock sourced in Bou Hedma National Park. Mature planted trees supplied a plausible local seed source. The authors describe nitrogen fixation and root redistribution of water among possible mechanisms for canopy-associated soil enrichment. They measured soil properties and tree positions at Dghoumes. The respective contributions of these mechanisms remain open.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Pedogenic Effects and Soil Reorganization",
+          "label": "Possible soil feedbacks and wadi sediment effects",
+          "page": 9
+        }
+      ],
+      "scientific_name": "Vachellia tortilis subsp. raddiana",
+      "aliases": [
+        "Vachellia tortilis ssp. raddiana",
+        "Acacia tortilis subsp. raddiana"
+      ]
+    },
+    {
+      "id": "ephemeral-wadi",
+      "label": "Ephemeral wadi",
+      "kind": "habitat",
+      "domain": "ecosystem",
+      "group_id": "habitats",
+      "description": "A dryland drainage channel that may carry water briefly after rainfall and remain dry between events. Channels cross the central plain at Dghoumes. Early planting followed their banks, where runoff and sediment can create different conditions from the surrounding open ground. The Dghoumes study did not track waterborne seed dispersal.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Pedogenic Effects and Soil Reorganization",
+          "label": "Possible soil feedbacks and wadi sediment effects",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ],
+      "aliases": [
+        "ephemeral channel",
+        "storm-flow channel",
+        "seasonally dry drainage"
+      ]
+    },
+    {
+      "id": "applied-nucleation",
+      "label": "Applied nucleation",
+      "kind": "method",
+      "domain": "ecosystem",
+      "group_id": "restoration-methods",
+      "description": "A restoration strategy that establishes a limited set of planted individuals or clusters as starting points from which new vegetation can establish naturally. Seed sources and favourable local conditions can reinforce establishment. At Dghoumes, wadi-bank rows of planted acacias supplied the initial structure, with natural recruitment forming patches around surviving reproductive trees. Cluster geometry also reflects where seeds can move and where seedlings already find suitable conditions. The observed pattern leaves those explanations entangled.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns; Figure 3",
+          "label": "Recruitment hotspots and surviving adult planting rows",
+          "page": 7
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Evidence Consistent With Nucleation-Driven Recovery",
+          "label": "Alternative explanations and unknown replacement",
+          "page": 9
+        }
+      ],
+      "aliases": [
+        "spatial nucleation",
+        "planted nuclei"
+      ]
+    },
+    {
+      "id": "canopy-fertility-island",
+      "label": "Canopy fertility islands",
+      "kind": "condition",
+      "domain": "ecosystem",
+      "group_id": "habitats",
+      "description": "Small, relatively nutrient-rich patches associated with tree or shrub cover. Leaf and fine-root inputs, nitrogen fixation and sediment capture can help differentiate soil under a canopy from nearby open soil. Changes in soil formation or properties are called pedogenic effects. At Dghoumes, natural-canopy samples fell between open and planted-canopy samples for most measured chemical properties. Canopy age and initial site differences could contribute to this pattern.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Soil Fertility and Stoichiometry; Table 1",
+          "label": "Canopy and open-soil nutrients and carbon concentrations",
+          "page": 8
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Pedogenic Effects and Soil Reorganization",
+          "label": "Possible soil feedbacks and wadi sediment effects",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ],
+      "aliases": [
+        "pedogenic effects",
+        "soil islands of fertility",
+        "plant-soil feedback"
+      ]
+    },
+    {
+      "id": "vapor-pressure-deficit",
+      "label": "Vapor pressure deficit",
+      "kind": "condition",
+      "domain": "ecosystem",
+      "group_id": "habitats",
+      "description": "The difference between how much water-vapour pressure would saturate air at a given temperature and the vapour pressure it actually has, usually expressed in kilopascals. A higher deficit generally raises atmospheric demand for evaporation and transpiration, subject to plant responses. It measures the drying demand of the air. Dghoumes used daily mean temperature and relative humidity from a station about 41 km away and summarized the deficit by season. Saplings from the same recruitment year shared the same climate value.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Climate Data and Derived Climatic Covariates",
+          "label": "Tozeur weather-station measurements and distance",
+          "page": 3
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Climate Data and Derived Climatic Covariates, continued; equations 2–3",
+          "label": "Water-demand calculation and seasonal summaries",
+          "page": 4
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Climate Models",
+          "label": "Sapling-origin models and the eleven shared weather years",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Climatic Correlates of Sapling Origin",
+          "label": "Weather model comparison after the recruitment-year trend",
+          "page": 6
+        }
+      ],
+      "aliases": [
+        "VPD",
+        "vapour pressure deficit",
+        "atmospheric drying demand"
+      ]
+    },
+    {
+      "id": "aboveground-tree-carbon",
+      "label": "Aboveground tree biomass and carbon estimates",
+      "kind": "method",
+      "domain": "technology",
+      "group_id": "monitoring",
+      "description": "An allometric equation estimates dry tree mass above the ground from dimensions and a wood-density value. Multiplying that estimated biomass by a chosen carbon fraction estimates carbon held in aboveground tissues. The Dghoumes authors used a pantropical equation, a wood density of 0.65 g/cm³, a default carbon fraction of 0.47 and basal diameter instead of diameter at breast height. The basal substitution likely raises absolute estimates. The estimates compare cohorts. Area-wide density also depends on the selected footprint. Soil carbon concentration is a separate measurement.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon-Related Comparisons; equations 4–5",
+          "label": "Diameter, height and assumptions in estimated tree carbon",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon Density Calculation",
+          "label": "Patch buffers, landscape hull and soil carbon concentration",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Carbon Allocation; Table 2",
+          "label": "Estimated carbon by age group and spatial scale",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ],
+      "aliases": [
+        "AGB",
+        "AGC",
+        "tree biomass allometry"
+      ]
+    },
+    {
+      "id": "dghoumes-wadi-bank-planting",
+      "label": "Dghoumes wadi-bank planting arrangement",
+      "kind": "activity",
+      "domain": "ecosystem",
+      "group_id": "restoration-methods",
+      "description": "The 1995–2007 phase planted acacias in rows along wadi banks. In the 2019 inventory the 219 adult reproductive trees preserved the row signature, and density mapping showed natural recruitment hotspots nearby. The 2019 census recorded 291 planted saplings from the 2008–2018 phase. Watering was manual and restricted to cooler months in the first two years. Exact original tree counts, spacing and survival records were unavailable.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Population Structure and Regeneration, continued",
+          "label": "2019 reproductive adults and regeneration ratios",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns; Figure 3",
+          "label": "Recruitment hotspots and surviving adult planting rows",
+          "page": 7
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Evidence Consistent With Nucleation-Driven Recovery",
+          "label": "Alternative explanations and unknown replacement",
+          "page": 9
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "dghoumes-study-site",
+      "source": "dghoumes-vachellia-nucleation-study",
+      "target": "dghoumes-national-park",
+      "label": "evaluated in",
+      "explanation": "The 2019 census and soil sampling took place in Dghoumes National Park.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Dendrometric Inventory and Regeneration Assessment; equation 1",
+          "label": "Tree census, ages and regeneration denominator",
+          "page": 3
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Soil Sampling and Laboratory Analyses",
+          "label": "Canopy and open-area mineral-soil sampling",
+          "page": 3
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-study-species",
+      "source": "dghoumes-vachellia-nucleation-study",
+      "target": "vachellia-tortilis-raddiana",
+      "label": "evaluates recruitment of",
+      "explanation": "The study followed planted and naturally recruited trees of the reported Saharan acacia taxon.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Population Structure and Regeneration, continued",
+          "label": "2019 reproductive adults and regeneration ratios",
+          "page": 6
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-study-restoration",
+      "source": "dghoumes-vachellia-nucleation-study",
+      "target": "restoration",
+      "label": "evaluates dryland recovery",
+      "explanation": "The hyperarid case tests whether a managed tree planting was followed by natural recruitment and localized soil improvement.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Population Structure and Regeneration, continued",
+          "label": "2019 reproductive adults and regeneration ratios",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Soil Fertility and Stoichiometry; Table 1",
+          "label": "Canopy and open-soil nutrients and carbon concentrations",
+          "page": 8
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-study-nucleation",
+      "source": "dghoumes-vachellia-nucleation-study",
+      "target": "applied-nucleation",
+      "label": "tests evidence for",
+      "explanation": "The authors interpreted mapped recruitment and canopy soil differences as consistent with nucleation, alongside viable alternatives.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns; Figure 3",
+          "label": "Recruitment hotspots and surviving adult planting rows",
+          "page": 7
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Evidence Consistent With Nucleation-Driven Recovery",
+          "label": "Alternative explanations and unknown replacement",
+          "page": 9
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-study-rows",
+      "source": "dghoumes-vachellia-nucleation-study",
+      "target": "dghoumes-wadi-bank-planting",
+      "label": "documents planting design",
+      "explanation": "Adult positions retain the linear first-phase pattern shown in the paper’s recruitment map.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns; Figure 3",
+          "label": "Recruitment hotspots and surviving adult planting rows",
+          "page": 7
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-rows-wadi",
+      "source": "dghoumes-wadi-bank-planting",
+      "target": "ephemeral-wadi",
+      "label": "follows banks of",
+      "explanation": "The first planting phase used the banks of ephemeral channels as a spatial template.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns; Figure 3",
+          "label": "Recruitment hotspots and surviving adult planting rows",
+          "page": 7
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-wadi-runoff",
+      "source": "ephemeral-wadi",
+      "target": "runoff",
+      "label": "routes surface flow",
+      "explanation": "Dghoumes wadi banks and Andalusian runoff-harvesting sites are useful hydrological comparisons. The carob method uses built capture and infiltration structures, which the Dghoumes paper does not document as its planting treatment.",
+      "basis": "curated",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "FOREST-002",
+          "page": 131,
+          "locator": "5.6.2 Modelo MR2 → Objetivos y descripción",
+          "label": "Carob MR2: capture and infiltration of runoff"
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-wadi-nijar",
+      "source": "ephemeral-wadi",
+      "target": "nijar-fluvial-restoration",
+      "label": "compare dryland channels",
+      "explanation": "Níjar’s assigned rambla works are comparable as interventions on dryland watercourses. The documented Andalusian brief concerns rehabilitation, conveyance and native planting, and provides no test of the Dghoumes cluster results.",
+      "basis": "curated",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0024",
+          "page": 8,
+          "locator": "Resuelvo 3",
+          "label": "Níjar assignment: restoration in 56 ramblas"
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-nucleation-patches",
+      "source": "applied-nucleation",
+      "target": "low-density-patches",
+      "label": "compare clustered planting",
+      "explanation": "Both approaches focus trees in selected locations. Carob MR2 guidance specifies hydrological structures and planting densities. The Dghoumes case used wadi-bank rows and cannot supply comparable original spacing or test carob performance.",
+      "basis": "curated",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns; Figure 3",
+          "label": "Recruitment hotspots and surviving adult planting rows",
+          "page": 7
+        },
+        {
+          "source_id": "FOREST-002",
+          "page": 132,
+          "locator": "5.6.2 Modelo MR2 → Establecimiento",
+          "label": "Carob MR2: dendritic patches and hydrological structures"
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-study-fertility",
+      "source": "dghoumes-vachellia-nucleation-study",
+      "target": "canopy-fertility-island",
+      "label": "measures canopy soil differences",
+      "explanation": "The fixed-depth composites compared open soil with canopy soil in natural and planted stands, yielding a strong local contrast.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Soil Sampling and Laboratory Analyses",
+          "label": "Canopy and open-area mineral-soil sampling",
+          "page": 3
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Soil Fertility and Stoichiometry; Table 1",
+          "label": "Canopy and open-soil nutrients and carbon concentrations",
+          "page": 8
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Pedogenic Effects and Soil Reorganization",
+          "label": "Possible soil feedbacks and wadi sediment effects",
+          "page": 9
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-canopy-nucleation",
+      "source": "canopy-fertility-island",
+      "target": "applied-nucleation",
+      "label": "potentially reinforces establishment",
+      "explanation": "Fertility islands and suitable microsites are proposed parts of a plant–soil feedback. The observational comparison leaves canopy age and initial wadi-bank differences unresolved.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Pedogenic Effects and Soil Reorganization",
+          "label": "Possible soil feedbacks and wadi sediment effects",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-study-vpd",
+      "source": "dghoumes-vachellia-nucleation-study",
+      "target": "vapor-pressure-deficit",
+      "label": "compares climate predictors",
+      "explanation": "The study compared wet-season vapor pressure deficit with wet-season temperature, in both cases with autumn rainfall and spatial context.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Climate Data and Derived Climatic Covariates, continued; equations 2–3",
+          "label": "Water-demand calculation and seasonal summaries",
+          "page": 4
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Climate Models",
+          "label": "Sapling-origin models and the eleven shared weather years",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Climatic Correlates of Sapling Origin",
+          "label": "Weather model comparison after the recruitment-year trend",
+          "page": 6
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-study-carbon",
+      "source": "dghoumes-vachellia-nucleation-study",
+      "target": "aboveground-tree-carbon",
+      "label": "estimates tree carbon with",
+      "explanation": "The authors estimated aboveground carbon for the three cohort classes and compared landscape and recruitment-patch footprints.",
+      "basis": "source",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon-Related Comparisons; equations 4–5",
+          "label": "Diameter, height and assumptions in estimated tree carbon",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon Density Calculation",
+          "label": "Patch buffers, landscape hull and soil carbon concentration",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Carbon Allocation; Table 2",
+          "label": "Estimated carbon by age group and spatial scale",
+          "page": 9
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-study-monitoring",
+      "source": "dghoumes-vachellia-nucleation-study",
+      "target": "monitoring",
+      "label": "illustrates repeated observation needs",
+      "explanation": "The Dghoumes cohort map and LIFE NIEBLAS fixed-transect guidance both preserve the distinction between spontaneous vegetation and planting. Their different variables, methods and sites limit direct numerical comparison.",
+      "basis": "curated",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Dendrometric Inventory and Regeneration Assessment; equation 1",
+          "label": "Tree census, ages and regeneration denominator",
+          "page": 3
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Implications for Practice",
+          "label": "Protection and five-year repeat-census recommendations",
+          "page": 1
+        },
+        {
+          "source_id": "IRR-003",
+          "page": 84,
+          "locator": "II Habitat restoration → Vegetation characterization",
+          "label": "LIFE NIEBLAS: measure spontaneous and planted vegetation"
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-compare-maysara-taxon",
+      "source": "vachellia-tortilis-raddiana",
+      "target": "acacia-menaqua",
+      "label": "compare reported acacia taxa",
+      "explanation": "Dghoumes reports the raddiana subspecies. Maysara reports Acacia tortilis without a subspecies and measured a distinct early establishment intervention. The records retain separate identities and outcomes.",
+      "basis": "curated",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "IRR-005",
+          "page": 79,
+          "locator": "5.3 Maysara → 5.3.1 Monitoring data",
+          "label": "Maysara fall planting: Acacia tortilis and initial water"
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-compare-nitrogen-fixation",
+      "source": "vachellia-tortilis-raddiana",
+      "target": "nitrogen-fixation",
+      "label": "reported ability to fix nitrogen",
+      "explanation": "The Dghoumes authors describe the acacia as able to fix nitrogen, while the Andalusian handbook reports that carob cannot. The Dghoumes soil comparison measured nitrate-N concentration and did not apportion its sources.",
+      "basis": "curated",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Introduction",
+          "label": "Nucleation and the nurse-tree hypothesis",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Soil Sampling and Laboratory Analyses",
+          "label": "Canopy and open-area mineral-soil sampling",
+          "page": 3
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Pedogenic Effects and Soil Reorganization",
+          "label": "Possible soil feedbacks and wadi sediment effects",
+          "page": 9
+        },
+        {
+          "source_id": "FOREST-002",
+          "page": 20,
+          "locator": "El algarrobo en Andalucía → ecología del algarrobo",
+          "label": "Carob: limit on biological nitrogen fixation"
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "dghoumes-cohorts",
+      "label": "Natural saplings outnumbered surviving planted trees",
+      "text": "The 2019 census found 558 natural saplings, 291 planted saplings and 219 planted reproductive adults. The natural sapling count was 255% of reproductive adults and 109% of all 510 surviving planted trees. These are ratios of standing counts. The original planting total and eventual replacement are unknown.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "vachellia-tortilis-raddiana"
+      ],
+      "kind": "finding",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Population Structure and Regeneration",
+          "label": "2019 census and totals by planting origin",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Population Structure and Regeneration, continued",
+          "label": "2019 reproductive adults and regeneration ratios",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Dendrometric Inventory and Regeneration Assessment; equation 1",
+          "label": "Tree census, ages and regeneration denominator",
+          "page": 3
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Evidence Consistent With Nucleation-Driven Recovery",
+          "label": "Alternative explanations and unknown replacement",
+          "page": 9
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-spatial-signal",
+      "label": "Natural saplings clustered near planted reproductive trees",
+      "text": "The edge-corrected Clark–Evans ratio of natural-sapling nearest-neighbour distances to expected random distances was 0.22. The bias-reduced model for distance to the nearest adult gave natural-origin odds 0.436 times as large per one standard-deviation increase, with a 95% interval of 0.348–0.527. The farthest recorded natural sapling was 1,614 m away and the 99th percentile was 845 m. These are observed survey distances. Planting layout, seed dispersal and shared microsite suitability could each contribute.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "applied-nucleation",
+        "dghoumes-wadi-bank-planting"
+      ],
+      "kind": "finding",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Spatial Nucleation",
+          "label": "Nearest-adult distance and aggregation analysis",
+          "page": 4
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns",
+          "label": "Typical distances, long tails and natural-origin odds",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns; Figure 3",
+          "label": "Recruitment hotspots and surviving adult planting rows",
+          "page": 7
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Evidence Consistent With Nucleation-Driven Recovery",
+          "label": "Alternative explanations and unknown replacement",
+          "page": 9
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-distance-distributions",
+      "label": "A long distance tail separated means more than medians",
+      "text": "Natural and planted saplings averaged 94.8 and 491.9 m from the nearest adult, respectively. The medians were 47.8 and 45.2 m, and the rank comparison did not reach the statistical threshold used by the authors (p = 0.07). The longest recorded planted distance was 2,116 m. The plantings served as a design-shaped comparison cohort rather than a randomized control.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "dghoumes-wadi-bank-planting"
+      ],
+      "kind": "finding",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns",
+          "label": "Typical distances, long tails and natural-origin odds",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Evidence Consistent With Nucleation-Driven Recovery",
+          "label": "Alternative explanations and unknown replacement",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-height-allometry",
+      "label": "Natural saplings had a steeper height–diameter relationship",
+      "text": "In the fitted power curves, height scaled with basal diameter to the power 0.743 in the naturally regenerated group and 0.528 in the planted group. This compares shapes and sizes across individuals in a single census. Shade and site history are candidate explanations. The steepness is not a measured annual growth rate.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "vachellia-tortilis-raddiana"
+      ],
+      "kind": "finding",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Sapling Allometry; equations 6–7",
+          "label": "Height-to-diameter scaling in the two sapling groups",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Evidence Consistent With Nucleation-Driven Recovery",
+          "label": "Alternative explanations and unknown replacement",
+          "page": 9
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-soil-chemistry",
+      "label": "Canopy mineral soil contained more nutrients and organic carbon",
+      "text": "In the top 30 cm of mineral soil, the open/natural-canopy/planted-canopy averages were 2.67/21.17/37.09 mg nitrate-N per kg, 1.35/7.28/12.31 mg Olsen P per kg, 20.83/45.29/130.36 mg exchangeable K per kg, and 0.23/1.35/2.00% organic matter. Organic carbon concentrations were 0.13/0.93/1.37%. The mean pH values were 6.64/7.15/7.47 with no significant difference between canopy groups. Each group had ten composite samples. Bulk density was unmeasured, so the organic carbon numbers describe concentrations in these microsites.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "canopy-fertility-island"
+      ],
+      "kind": "finding",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Soil Sampling and Laboratory Analyses",
+          "label": "Canopy and open-area mineral-soil sampling",
+          "page": 3
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Soil Fertility and Stoichiometry; Table 1",
+          "label": "Canopy and open-soil nutrients and carbon concentrations",
+          "page": 8
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon Density Calculation",
+          "label": "Patch buffers, landscape hull and soil carbon concentration",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-soil-pattern",
+      "label": "Several soil properties separated the canopy and open-sample groups",
+      "text": "The combined fertility index adds standardized nitrate-N, Olsen phosphorus, exchangeable potassium and organic matter. The average index was −4.54 for open soil, −0.09 for natural canopies and 4.63 for planted canopies. Overall chemical profiles differed in location and variability, with the planted plots most variable. Nutrient ratios also differed. These patterns are compatible with soil development beneath canopies and differences in site or age.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "canopy-fertility-island"
+      ],
+      "kind": "finding",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Soil Fertility and Stoichiometry",
+          "label": "Fertility index and relative nutrient composition",
+          "page": 4
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Soil Fertility and Stoichiometry; Table 1",
+          "label": "Canopy and open-soil nutrients and carbon concentrations",
+          "page": 8
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Soil Fertility and Stoichiometry; Figure 4",
+          "label": "Separation and variability of the three soil groups",
+          "page": 8
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Pedogenic Effects and Soil Reorganization",
+          "label": "Possible soil feedbacks and wadi sediment effects",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-weather",
+      "label": "Year and tree locations outweighed the tested climate formulations",
+      "text": "Generalized additive models fit flexible curves for sapling origin and initially favoured the vapor-pressure-deficit formulation over temperature with autumn rain. The 849 saplings shared only 11 yearly climate profiles. Year-held-out prediction was similar, and models accounting for shared recruitment year and the year trend found no clear added improvement from either pair of climate predictors (likelihood-ratio p = 0.056 for VPD with rain, p = 0.083 for temperature with rain, and bootstrap p = 0.21 for the VPD formulation). A positive autumn-rain association remains exploratory. The outcome was origin among observed saplings, so year also reflects planting effort and the monitoring window.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "vapor-pressure-deficit",
+        "monitoring"
+      ],
+      "kind": "finding",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Climate Models",
+          "label": "Sapling-origin models and the eleven shared weather years",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Climatic Correlates of Sapling Origin",
+          "label": "Weather model comparison after the recruitment-year trend",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Climatic Filtering and the Role of Vapor Pressure Deficit",
+          "label": "An exploratory autumn-rain association",
+          "page": 10
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-carbon",
+      "label": "Mature trees held most of the estimated aboveground carbon",
+      "text": "The 219 reproductive adults made up 20.5% of all censused trees and held 79.8% of the estimated 12.4 Mg of aboveground carbon. The average calculated carbon per tree was 45.04 kg for adults, 5.14 kg for planted saplings and 1.80 kg for naturally regenerated saplings. An 868-hectare bounding hull gave 0.014 Mg C per hectare. A union of 50-m circles centred on natural saplings gave 95 hectares containing 11.31 Mg C in all censused trees inside, or 0.119 Mg C per hectare. These are illustrative stock densities with different footprints and numerators. The study did not estimate roots or soil stocks.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "aboveground-tree-carbon",
+        "applied-nucleation"
+      ],
+      "kind": "finding",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon-Related Comparisons; equations 4–5",
+          "label": "Diameter, height and assumptions in estimated tree carbon",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon Density Calculation",
+          "label": "Patch buffers, landscape hull and soil carbon concentration",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Carbon Allocation",
+          "label": "Carbon totals inside the sapling patches and landscape hull",
+          "page": 7
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Carbon Allocation; Table 2",
+          "label": "Estimated carbon by age group and spatial scale",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-protection-guidance",
+      "label": "Protect established nuclei and follow the natural cohort",
+      "text": "The authors propose protecting reproductive trees and canopy microsites from uncontrolled grazing, while retaining opportunities for native animal dispersal. Five-year repeat censuses could test whether naturally established trees enter reproductive classes and whether patches join. Seed tracking, soil bulk density and measurement of other species would resolve additional questions. No site-level cost analysis establishes the proposed savings from shifting away from planting.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "applied-nucleation",
+        "monitoring"
+      ],
+      "kind": "recommendation",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Implications for Practice",
+          "label": "Protection and five-year repeat-census recommendations",
+          "page": 1
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    }
+  ],
+  "unresolved": [
+    {
+      "id": "dghoumes-original-planting",
+      "text": "The original number planted, exact layout and spacing, initial losses, and site-level costs were unavailable. Seek planting records before estimating survival, planting density or cost savings.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "dghoumes-wadi-bank-planting"
+      ],
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Evidence Consistent With Nucleation-Driven Recovery",
+          "label": "Alternative explanations and unknown replacement",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-self-replacement-and-spread",
+      "text": "Measure sapling transition to reproductive maturity and later recruitment, test seed movement by water and animals, and distinguish establishment microsites from seed supply using repeat censuses and targeted movement or establishment data.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "applied-nucleation"
+      ],
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Evidence Consistent With Nucleation-Driven Recovery",
+          "label": "Alternative explanations and unknown replacement",
+          "page": 9
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Implications for Practice",
+          "label": "Protection and five-year repeat-census recommendations",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-soil-and-tree-carbon-stock",
+      "text": "Compare canopy patches with matched bank and open controls over time. Measure mineral-soil bulk density and verify a local woody-biomass allometry before inferring soil stocks, root stocks or absolute carbon accumulation.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "canopy-fertility-island",
+        "aboveground-tree-carbon"
+      ],
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon-Related Comparisons; equations 4–5",
+          "label": "Diameter, height and assumptions in estimated tree carbon",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon Density Calculation",
+          "label": "Patch buffers, landscape hull and soil carbon concentration",
+          "page": 5
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-weather-effect",
+      "text": "Additional repeated censuses, on-site weather or moisture, and planting effort and demographic exposure by year would help test whether the autumn-rain association reflects climate separately from time and management.",
+      "topic_ids": [
+        "dghoumes-vachellia-nucleation-study",
+        "vapor-pressure-deficit"
+      ],
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Climatic Correlates of Sapling Origin",
+          "label": "Weather model comparison after the recruitment-year trend",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Climatic Filtering and the Role of Vapor Pressure Deficit",
+          "label": "An exploratory autumn-rain association",
+          "page": 10
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ]
+    },
+    {
+      "id": "dghoumes-transfer-to-almeria",
+      "text": "Dghoumes provides a comparison for native microsite-focused restoration. A local field design would be needed to test geometry, species performance and landscape persistence in Almería. Review the site hydrology and planting constraints before any field transfer.",
+      "topic_ids": [
+        "applied-nucleation",
+        "low-density-patches",
+        "nijar-fluvial-restoration"
+      ],
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        },
+        {
+          "source_id": "FOREST-002",
+          "page": 132,
+          "locator": "5.6.2 Modelo MR2 → Establecimiento",
+          "label": "Carob MR2: dendritic patches and hydrological structures"
+        },
+        {
+          "source_id": "KGB-SRC-0024",
+          "page": 8,
+          "locator": "Resuelvo 3",
+          "label": "Níjar assignment: restoration in 56 ramblas"
+        }
+      ]
+    }
+  ],
+  "browse_groups": [
+    {
+      "id": "browse:species-catalogue",
+      "label": "Species catalogue",
+      "parent_id": "ecosystem:species",
+      "anchor_topic_id": null,
+      "user_created": false,
+      "members": [
+        {
+          "topic_id": "acacia-menaqua",
+          "role": "primary"
+        },
+        {
+          "topic_id": "aleppo-pine",
+          "role": "primary"
+        },
+        {
+          "topic_id": "almond",
+          "role": "primary"
+        },
+        {
+          "topic_id": "almond-menaqua",
+          "role": "primary"
+        },
+        {
+          "topic_id": "carob",
+          "role": "primary"
+        },
+        {
+          "topic_id": "chamaespartium-source",
+          "role": "primary"
+        },
+        {
+          "topic_id": "cistus-crispus",
+          "role": "primary"
+        },
+        {
+          "topic_id": "cistus-ladanifer",
+          "role": "primary"
+        },
+        {
+          "topic_id": "citrus",
+          "role": "primary"
+        },
+        {
+          "topic_id": "cork-oak",
+          "role": "primary"
+        },
+        {
+          "topic_id": "dorycnium-pentaphyllum",
+          "role": "primary"
+        },
+        {
+          "topic_id": "dwarf-palm",
+          "role": "primary"
+        },
+        {
+          "topic_id": "ephedra-fragilis",
+          "role": "primary"
+        },
+        {
+          "topic_id": "erica-australis",
+          "role": "primary"
+        },
+        {
+          "topic_id": "erica-scoparia",
+          "role": "primary"
+        },
+        {
+          "topic_id": "esparto",
+          "role": "primary"
+        },
+        {
+          "topic_id": "fig",
+          "role": "primary"
+        },
+        {
+          "topic_id": "holm-oak",
+          "role": "primary"
+        },
+        {
+          "topic_id": "holm-oak-rotundifolia",
+          "role": "primary"
+        },
+        {
+          "topic_id": "kermes-oak",
+          "role": "primary"
+        },
+        {
+          "topic_id": "lavandula-stoechas",
+          "role": "primary"
+        },
+        {
+          "topic_id": "lavatera-maritima-source",
+          "role": "primary"
+        },
+        {
+          "topic_id": "lycium-intricatum",
+          "role": "primary"
+        },
+        {
+          "topic_id": "maritime-pine",
+          "role": "primary"
+        },
+        {
+          "topic_id": "mastic",
+          "role": "primary"
+        },
+        {
+          "topic_id": "maytenus-senegalensis",
+          "role": "primary"
+        },
+        {
+          "topic_id": "myrtle",
+          "role": "primary"
+        },
+        {
+          "topic_id": "oleander",
+          "role": "primary"
+        },
+        {
+          "topic_id": "olive",
+          "role": "primary"
+        },
+        {
+          "topic_id": "osyris-quadripartita",
+          "role": "primary"
+        },
+        {
+          "topic_id": "periploca-laevigata",
+          "role": "primary"
+        },
+        {
+          "topic_id": "phillyrea-angustifolia",
+          "role": "primary"
+        },
+        {
+          "topic_id": "phillyrea-latifolia",
+          "role": "primary"
+        },
+        {
+          "topic_id": "pine-menaqua",
+          "role": "primary"
+        },
+        {
+          "topic_id": "populus-alba",
+          "role": "primary"
+        },
+        {
+          "topic_id": "retama-sphaerocarpa",
+          "role": "primary"
+        },
+        {
+          "topic_id": "rhamnus-alaternus",
+          "role": "primary"
+        },
+        {
+          "topic_id": "rhamnus-lycioides",
+          "role": "primary"
+        },
+        {
+          "topic_id": "rosemary",
+          "role": "primary"
+        },
+        {
+          "topic_id": "rosmarinus-eriocalyx",
+          "role": "primary"
+        },
+        {
+          "topic_id": "salsola-webbii",
+          "role": "primary"
+        },
+        {
+          "topic_id": "stone-pine",
+          "role": "primary"
+        },
+        {
+          "topic_id": "tamarix",
+          "role": "primary"
+        },
+        {
+          "topic_id": "terebinth",
+          "role": "primary"
+        },
+        {
+          "topic_id": "tetraclinis-articulata",
+          "role": "primary"
+        },
+        {
+          "topic_id": "thymelaea-hirsuta",
+          "role": "primary"
+        },
+        {
+          "topic_id": "thymus-hyemalis",
+          "role": "primary"
+        },
+        {
+          "topic_id": "tripudium-ravennae-source",
+          "role": "primary"
+        },
+        {
+          "topic_id": "whitania-frutescens-source",
+          "role": "primary"
+        },
+        {
+          "topic_id": "wild-olive",
+          "role": "primary"
+        },
+        {
+          "topic_id": "withania-somnifera",
+          "role": "primary"
+        },
+        {
+          "topic_id": "ziziphus-lotus",
+          "role": "primary"
+        },
+        {
+          "topic_id": "honey-mesquite",
+          "role": "primary"
+        },
+        {
+          "topic_id": "basil-ocimum-basilicum",
+          "role": "primary"
+        },
+        {
+          "topic_id": "cercocarpus-ledifolius",
+          "role": "primary"
+        },
+        {
+          "topic_id": "rhus-glabra",
+          "role": "primary"
+        },
+        {
+          "topic_id": "pinus-edulis",
+          "role": "primary"
+        },
+        {
+          "topic_id": "atriplex-canescens",
+          "role": "primary"
+        },
+        {
+          "topic_id": "purshia-tridentata",
+          "role": "primary"
+        },
+        {
+          "topic_id": "vachellia-tortilis-raddiana",
+          "role": "primary"
+        }
+      ],
+      "maintenance_rule": "Graph-wide source-backed organization. General concepts have one canonical home and shared project references; project-specific context stays below its project. Preserve factual IDs, source conditions and full metadata. Catalogues contain genuine peers. Uncertain placement is reported as Needs organization, never inferred from a shared PDF. Folder membership is not a factual relationship.",
+      "description": "Search the recorded species and source-specific plant concepts. Preserve unknown names, source spellings, genus-only records and taxonomic distinctions; inclusion does not imply co-occurrence or a planting recommendation.",
+      "source_refs": [],
+      "member_layout": "grid",
+      "presentation": "hierarchy",
+      "catalogue": true
+    },
+    {
+      "id": "browse:habitat-types",
+      "label": "Habitats & site conditions",
+      "parent_id": "ecosystem:habitats",
+      "anchor_topic_id": null,
+      "user_created": false,
+      "members": [
+        {
+          "topic_id": "coastal-rocky-scrub",
+          "role": "primary"
+        },
+        {
+          "topic_id": "mediterranean-dryland",
+          "role": "primary"
+        },
+        {
+          "topic_id": "semi-arid-shrubland",
+          "role": "primary"
+        },
+        {
+          "topic_id": "natural-heritage",
+          "role": "primary"
+        },
+        {
+          "topic_id": "ephemeral-wadi",
+          "role": "primary"
+        }
+      ],
+      "maintenance_rule": "Keep broad ecological settings here. Place named vegetation types and source-described plant associations in Plant communities or its specific subfolders; do not duplicate that catalogue here. Detailed soil, climate and establishment constraints retain their existing homes under Site & establishment conditions. Preserve topic identities and source context; folder membership is not ecological evidence.",
+      "description": "Broad ecological settings and the environments in which plants occur. For vegetation associations and plants reported together, open Plant communities. For detailed soil, climate and planting constraints, open Site & establishment conditions.",
+      "source_refs": [],
+      "member_layout": "grid",
+      "presentation": "hierarchy",
+      "catalogue": true,
+      "navigation": "normal"
+    },
+    {
+      "id": "browse:climate-exposure",
+      "label": "Climate and exposure",
+      "parent_id": "browse:site-conditions",
+      "anchor_topic_id": null,
+      "user_created": false,
+      "members": [
+        {
+          "topic_id": "climate-resilience",
+          "role": "primary"
+        },
+        {
+          "topic_id": "fog-exposure",
+          "role": "primary"
+        },
+        {
+          "topic_id": "frost-risk",
+          "role": "primary"
+        },
+        {
+          "topic_id": "summer-drought",
+          "role": "primary"
+        },
+        {
+          "topic_id": "vapor-pressure-deficit",
+          "role": "primary"
+        }
+      ],
+      "maintenance_rule": "Graph-wide source-backed organization. General concepts have one canonical home and shared project references; project-specific context stays below its project. Preserve factual IDs, source conditions and full metadata. Catalogues contain genuine peers. Uncertain placement is reported as Needs organization, never inferred from a shared PDF. Folder membership is not a factual relationship.",
+      "description": "Browse the existing records by their documented role. Each topic retains its source wording, evidence, dates and applicability; these navigation categories add no scientific or eligibility claim.",
+      "source_refs": [],
+      "member_layout": "grid",
+      "presentation": "hierarchy",
+      "catalogue": false
+    },
+    {
+      "id": "browse:soil-water-conditions",
+      "label": "Soil and water conditions",
+      "parent_id": "browse:site-conditions",
+      "anchor_topic_id": null,
+      "user_created": false,
+      "members": [
+        {
+          "topic_id": "cover-types",
+          "role": "primary"
+        },
+        {
+          "topic_id": "establishment-water",
+          "role": "primary"
+        },
+        {
+          "topic_id": "poor-sandy-soil",
+          "role": "primary"
+        },
+        {
+          "topic_id": "runoff",
+          "role": "primary"
+        },
+        {
+          "topic_id": "soil-depth",
+          "role": "primary"
+        },
+        {
+          "topic_id": "soil-erosion",
+          "role": "primary"
+        },
+        {
+          "topic_id": "soil-infiltration",
+          "role": "primary"
+        },
+        {
+          "topic_id": "soil-salinity",
+          "role": "primary"
+        },
+        {
+          "topic_id": "soil-water-retention",
+          "role": "primary"
+        },
+        {
+          "topic_id": "well-drained-soil",
+          "role": "primary"
+        },
+        {
+          "topic_id": "canopy-fertility-island",
+          "role": "primary"
+        }
+      ],
+      "maintenance_rule": "Graph-wide source-backed organization. General concepts have one canonical home and shared project references; project-specific context stays below its project. Preserve factual IDs, source conditions and full metadata. Catalogues contain genuine peers. Uncertain placement is reported as Needs organization, never inferred from a shared PDF. Folder membership is not a factual relationship.",
+      "description": "Browse the existing records by their documented role. Each topic retains its source wording, evidence, dates and applicability; these navigation categories add no scientific or eligibility claim.",
+      "source_refs": [],
+      "member_layout": "grid",
+      "presentation": "hierarchy",
+      "catalogue": true
+    },
+    {
+      "id": "browse:restoration-models",
+      "label": "Restoration models",
+      "parent_id": "ecosystem:restoration-methods",
+      "anchor_topic_id": "restoration",
+      "user_created": false,
+      "members": [
+        {
+          "topic_id": "carob-restoration-mr1",
+          "role": "primary"
+        },
+        {
+          "topic_id": "carob-oasification",
+          "role": "primary"
+        },
+        {
+          "topic_id": "carob-diversification-mr3",
+          "role": "primary"
+        },
+        {
+          "topic_id": "encinar-restoration",
+          "role": "primary"
+        },
+        {
+          "topic_id": "applied-nucleation",
+          "role": "primary"
+        }
+      ],
+      "maintenance_rule": "Graph-wide source-backed organization. General concepts have one canonical home and shared project references; project-specific context stays below its project. Preserve factual IDs, source conditions and full metadata. Catalogues contain genuine peers. Uncertain placement is reported as Needs organization, never inferred from a shared PDF. Folder membership is not a factual relationship.",
+      "description": "Browse the existing records by their documented role. Each topic retains its source wording, evidence, dates and applicability; these navigation categories add no scientific or eligibility claim.",
+      "source_refs": [],
+      "member_layout": "grid",
+      "presentation": "hierarchy",
+      "catalogue": false,
+      "navigation": "normal"
+    },
+    {
+      "id": "browse:local-restoration-projects",
+      "label": "Projects, trials and case studies",
+      "parent_id": "ecosystem:restoration-methods",
+      "anchor_topic_id": null,
+      "user_created": false,
+      "members": [
+        {
+          "topic_id": "andarax-restoration-2023",
+          "role": "primary"
+        },
+        {
+          "topic_id": "nijar-fluvial-restoration",
+          "role": "primary"
+        },
+        {
+          "topic_id": "nijar-environmental-supervision",
+          "role": "shared"
+        },
+        {
+          "topic_id": "nijar-native-plant-supply",
+          "role": "shared"
+        },
+        {
+          "topic_id": "life-nieblas",
+          "role": "primary"
+        },
+        {
+          "topic_id": "cocoon-jordan-lebanon-project",
+          "role": "primary"
+        },
+        {
+          "topic_id": "gea-gador-reforestation-2018-2019",
+          "role": "primary"
+        },
+        {
+          "topic_id": "dghoumes-vachellia-nucleation-study",
+          "role": "primary"
+        }
+      ],
+      "maintenance_rule": "Keep each project and documentary stage distinct. Add confirmed designs, procurement, implementation and measured outcomes without converting plans into results. Preserve exact places and dates.",
+      "description": "Explore documented restoration projects and planting assessments, then compare the observational carob cases. Each project’s About summary distinguishes purpose, methods, results, conditions and status. Procurement records describe proposed or assigned work; recorded trial outcomes retain their actual setting and follow-up. Case studies describe observed practice rather than controlled experiments.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0013",
+          "page": 1,
+          "locator": "Datos del expediente",
+          "label": "Andarax: works purpose, municipalities, duration and tender budget"
+        },
+        {
+          "source_id": "KGB-SRC-0013",
+          "page": 2,
+          "locator": "2. Objeto del contrato",
+          "label": "Andarax: flood-risk reduction and native fluvial restoration"
+        },
+        {
+          "source_id": "KGB-SRC-0024",
+          "page": 8,
+          "locator": "Níjar: assigned works scope",
+          "label": "Níjar: assigned works scope"
+        },
+        {
+          "source_id": "KGB-SRC-0025",
+          "page": 5,
+          "locator": "Níjar: separate supervision purpose",
+          "label": "Níjar: separate supervision purpose"
+        },
+        {
+          "source_id": "KGB-SRC-0026",
+          "page": 1,
+          "locator": "Níjar: later plant-supply specification",
+          "label": "Níjar: later plant-supply specification"
+        }
+      ],
+      "member_layout": "grid",
+      "presentation": "hierarchy",
+      "catalogue": false,
+      "navigation": "normal"
+    },
+    {
+      "id": "browse:vegetation-measurement-methods",
+      "label": "Vegetation measurement",
+      "parent_id": "browse:monitoring-methods",
+      "anchor_topic_id": "vegetation-characterization",
+      "members": [
+        {
+          "topic_id": "aboveground-tree-carbon",
+          "role": "primary"
+        },
+        {
+          "topic_id": "point-transects",
+          "role": "shared"
+        }
+      ],
+      "maintenance_rule": "Keep general measurements here with their scope and distinct outputs. Preserve field methods and source-specific calibration limits.",
+      "description": "Compare field measurements of vegetation structure and cover with model-based estimates of dry tree mass and carbon. The LIFE NIEBLAS manual covers cover characterization. Dghoumes compares carbon estimates among tree cohorts using measured dimensions and stated model assumptions.",
+      "source_refs": [
+        {
+          "source_id": "IRR-003",
+          "page": 84,
+          "locator": "II Habitat restoration → Vegetation characterization",
+          "label": "LIFE NIEBLAS: measure spontaneous and planted vegetation"
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Statistical Analyses → Carbon-Related Comparisons; equations 4–5",
+          "label": "Diameter, height and assumptions in estimated tree carbon",
+          "page": 5
+        }
+      ],
+      "presentation": "hierarchy"
+    },
+    {
+      "id": "browse:dghoumes-nucleation-study",
+      "label": "Dghoumes acacia nucleation · Study",
+      "parent_id": "browse:local-restoration-projects",
+      "anchor_topic_id": "dghoumes-vachellia-nucleation-study",
+      "members": [],
+      "maintenance_rule": "Keep study-specific geography and design distinct from reusable methods. Preserve the 2019 cohort conditions and quantitative limits.",
+      "description": "Start with About for the study design and the 2019 census. Open Planting and species for the wadi-bank rows and Study location for the park. Open Measurements and findings for the soil comparison, weather analysis and tree carbon estimates. The evidence supports a long-term pattern of recruitment near mature trees, with causal and transfer questions still open.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns; Figure 3",
+          "label": "Recruitment hotspots and surviving adult planting rows",
+          "page": 7
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Soil Fertility and Stoichiometry; Table 1",
+          "label": "Canopy and open-soil nutrients and carbon concentrations",
+          "page": 8
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ],
+      "presentation": "hierarchy"
+    },
+    {
+      "id": "browse:dghoumes-planting",
+      "label": "Planting and species",
+      "parent_id": "browse:dghoumes-nucleation-study",
+      "anchor_topic_id": null,
+      "members": [
+        {
+          "topic_id": "dghoumes-wadi-bank-planting",
+          "role": "primary"
+        },
+        {
+          "topic_id": "applied-nucleation",
+          "role": "shared"
+        },
+        {
+          "topic_id": "vachellia-tortilis-raddiana",
+          "role": "shared"
+        }
+      ],
+      "maintenance_rule": "Keep study-specific geography and design distinct from reusable methods. Preserve the 2019 cohort conditions and quantitative limits.",
+      "description": "The park’s storm-flow channels shaped the first planting rows. Compare the Dghoumes arrangement with the general concept of applied nucleation and follow the associated species record to the differently documented Maysara acacia.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Spatial Nucleation Patterns; Figure 3",
+          "label": "Recruitment hotspots and surviving adult planting rows",
+          "page": 7
+        }
+      ],
+      "presentation": "hierarchy"
+    },
+    {
+      "id": "browse:dghoumes-site",
+      "label": "Study location",
+      "parent_id": "browse:dghoumes-nucleation-study",
+      "anchor_topic_id": null,
+      "members": [
+        {
+          "topic_id": "dghoumes-national-park",
+          "role": "primary"
+        },
+        {
+          "topic_id": "ephemeral-wadi",
+          "role": "shared"
+        }
+      ],
+      "maintenance_rule": "Keep study-specific geography and design distinct from reusable methods. Preserve the 2019 cohort conditions and quantitative limits.",
+      "description": "Find the protected park’s location, terrain and the channels along its central plain. Water flow and initial site differences matter when comparing planted and open locations.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Study Area",
+          "label": "Dghoumes location, terrain and hyperaridity",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Methods → Planting and Management History",
+          "label": "Wadi-bank rows, planting phases and early watering",
+          "page": 2
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Discussion → Carbon Concentration and the Restoration Value of Mature Nuclei",
+          "label": "Single-site, canopy-age and carbon estimation limits",
+          "page": 10
+        }
+      ],
+      "presentation": "hierarchy"
+    },
+    {
+      "id": "browse:dghoumes-evaluation",
+      "label": "Measurements and findings",
+      "parent_id": "browse:dghoumes-nucleation-study",
+      "anchor_topic_id": null,
+      "members": [
+        {
+          "topic_id": "canopy-fertility-island",
+          "role": "shared"
+        },
+        {
+          "topic_id": "vapor-pressure-deficit",
+          "role": "shared"
+        },
+        {
+          "topic_id": "aboveground-tree-carbon",
+          "role": "shared"
+        },
+        {
+          "topic_id": "monitoring",
+          "role": "shared"
+        }
+      ],
+      "maintenance_rule": "Keep study-specific geography and design distinct from reusable methods. Preserve the 2019 cohort conditions and quantitative limits.",
+      "description": "Natural recruitment, local soil chemistry and the carbon estimates address different features of recovery. The weather models use shared annual predictors. About and the findings give the study’s actual observations, counts and limitations.",
+      "source_refs": [
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Population Structure and Regeneration, continued",
+          "label": "2019 reproductive adults and regeneration ratios",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Soil Fertility and Stoichiometry; Table 1",
+          "label": "Canopy and open-soil nutrients and carbon concentrations",
+          "page": 8
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Climatic Correlates of Sapling Origin",
+          "label": "Weather model comparison after the recruitment-year trend",
+          "page": 6
+        },
+        {
+          "source_id": "KGB-SRC-0172",
+          "locator": "Results → Carbon Allocation; Table 2",
+          "label": "Estimated carbon by age group and spatial scale",
+          "page": 9
+        }
+      ],
+      "presentation": "hierarchy"
+    }
+  ],
+  "coverage": [
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 1,
+      "status": "inspected",
+      "note": "Checked bibliographic identity, open-access license, abstract counts and practice recommendations."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 2,
+      "status": "inspected",
+      "note": "Reviewed nurse-tree hypotheses, documented provenance, site terrain and weather, fencing, wildlife reintroduction and planting history."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 3,
+      "status": "inspected",
+      "note": "Visually checked Figure 1 and read inventory, ground-level stem measurement, regeneration denominator, three soil-sampling groups and weather-source description."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 4,
+      "status": "inspected",
+      "note": "Visually checked equation typesetting and Figure 2. Reviewed climate aggregates, sapling scaling, spatial statistics and the soil fertility index."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 5,
+      "status": "inspected",
+      "note": "Reviewed soil multivariate analysis, climate-model validation, tree biomass and carbon assumptions, study footprints and start of census results."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 6,
+      "status": "inspected",
+      "note": "Reviewed cohort composition, height–diameter scaling, distance results, canopy soil differences and annual climate-model results."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 7,
+      "status": "inspected",
+      "note": "Visually checked Figure 3’s wadi-bank rows and hotspots. Reviewed adult stock allocation and patch versus landscape numerators."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 8,
+      "status": "inspected",
+      "note": "Visually checked Table 1 and Figure 4. Verified nutrient units, organic carbon values, canopy category means and multivariate variability."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 9,
+      "status": "inspected",
+      "note": "Visually checked Table 2. Reviewed evidence for and alternatives to nucleation, uncertainty about replacement, possible soil feedbacks and weather discussion."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 10,
+      "status": "inspected",
+      "note": "Reviewed alternative explanations, carbon and temporal inference limits, cost comparison context, future observations, permits and supplementary data availability."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 11,
+      "status": "inspected",
+      "note": "Reviewed reference list for the provenance of methodology and comparative studies. The bibliography is not registered as a set of independently inspected sources."
+    },
+    {
+      "source_id": "KGB-SRC-0172",
+      "page": 12,
+      "status": "inspected",
+      "note": "Reviewed remaining references and the listing of two online supplements. The supplements are separately delivered files outside the publisher PDF pagination."
+    }
+  ]
+}
