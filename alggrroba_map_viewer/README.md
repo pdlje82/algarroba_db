@@ -168,6 +168,10 @@ clear-fill windows overall. The second pair focuses on windows with a
 Sentinel-2 acquisition. The reports use Landsat quality flags only.
 [USGS Landsat quality flags](https://www.usgs.gov/landsat-missions/landsat-collection-2-quality-assessment-bands)
 
+If a Landsat quality file is unavailable, the comparison checks for a NASA
+HLS L30 quality mask from the same Landsat acquisition. The CSV names
+the mask used for each date. [NASA HLS quality masks](https://hls.gsfc.nasa.gov/data-products/)
+
 The map catalog is available at `/api/archives` and
 `/api/archives/<area-id>` on the local server. GeoTIFF values and clipping
 geometry retain coordinates, units, bands, NoData and source provenance.

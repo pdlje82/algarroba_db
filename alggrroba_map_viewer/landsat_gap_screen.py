@@ -2,6 +2,7 @@
 
 import csv
 from contextlib import closing
+from datetime import datetime, timedelta
 from hashlib import sha256
 import json
 import os
@@ -14,22 +15,28 @@ import numpy as np
 from osgeo import gdal
 
 from archive import read_manifest, readonly
-from geodata import ANALYSIS_CRS, NODATA, make_raster, subset_grid
+from geodata import ANALYSIS_CRS, NODATA, lonlat_bounds, make_raster, subset_grid
 from ndvi_composite import open_values, valid_pixels
-from ndvi_extra_screen import CHECKPOINT, bounded_results, clear_sentinel, decode_mask, encode_mask, read_quality, unpacked, window_groups
+from ndvi_extra_screen import (
+    CHECKPOINT, bounded_results, clear_sentinel, decode_mask, encode_mask,
+    read_quality, unpacked, window_groups,
+)
 from ndvi_extras import LANDSAT_CHECKPOINTS, LANDSAT_FILES, PROGRESS_NAME, REPORT_DIR
 from ndvi_fill import observations, signature
 from regional import fetch
 from satellite_import import START, start_gap_fill, write_record
-from satellite_inventory import PLANETARY, inventory
+from satellite_inventory import PLANETARY, inventory, pages
 from satellite_progress import log_message
 
 METHOD = "landsat-qa-pixel-v1"
 WORKERS = 6
 CELL_KM2 = .0009
+QA_PIXEL = "Landsat Collection 2 QA_PIXEL"
+FMASK = "NASA HLS L30 Fmask"
 REPORT_COLUMNS = (
     "date", "window_start", "window_end", "sentinel_reference", "sentinel_gap_cells_30m",
-    "landsat_clear_gap_cells_30m", "landsat_clear_gap_km2", "landsat_pct_of_gap", "landsat_scenes", "assessment",
+    "landsat_clear_gap_cells_30m", "landsat_clear_gap_km2", "landsat_pct_of_gap", "landsat_scenes",
+    "quality_mask", "assessment",
 )
 
 
@@ -58,18 +65,49 @@ def clear_quality(quality):
     return ((quality & 0x3f) == 0) & ((quality & 0x40) != 0)
 
 
+def clear_hls(signer, item, grid):
+    stamp = datetime.fromisoformat(item["properties"]["datetime"])
+    delta = timedelta(minutes=2)
+    body = {"collections": ["hls2-l30"], "bbox": lonlat_bounds(grid["bounds"]),
+            "datetime": f"{(stamp - delta).isoformat()}/{(stamp + delta).isoformat()}", "limit": 50}
+    original = item["id"].split("_")
+    clear = np.zeros_like(grid["mask"])
+    granules = []
+    for granule in pages(PLANETARY + "/stac/v1/search", body):
+        if granule["properties"]["platform"] != item["properties"]["platform"]:
+            continue
+        signed = signer.sign(granule["assets"]["Fmask"]["href"])
+        with gdal.Open("/vsicurl/" + signed) as source:
+            products = (source.GetMetadataItem("LANDSAT_PRODUCT_ID") or "").split(";")
+            inputs = [product.strip().split("_") for product in products]
+            if not any(product[:1] == original[:1] and product[2:4] == original[2:4] for product in inputs):
+                continue
+            aligned = gdal.Warp("", source, format="MEM", dstSRS=f"EPSG:{ANALYSIS_CRS}", outputBounds=grid["bounds"],
+                                width=grid["width"], height=grid["height"], dstNodata=255, resampleAlg="near")
+            quality = aligned.ReadAsArray()
+        clear |= (quality & 0x1f) == 0
+        granules.append(granule["id"])
+    if not granules:
+        raise RuntimeError("The catalogue has no verified HLS quality mask for this acquisition.")
+    return clear, granules
+
+
 def clear_landsat(signer, item, grid):
+    gdal.PushErrorHandler("CPLQuietErrorHandler")
     try:
-        signed = signer.sign(item["assets"]["qa_pixel"]["href"])
-        gdal.PushErrorHandler("CPLQuietErrorHandler")
         try:
+            signed = signer.sign(item["assets"]["qa_pixel"]["href"])
             quality = read_quality(signed, grid, landsat=True)
-        finally:
-            gdal.PopErrorHandler()
-        return clear_quality(quality) & grid["mask"]
+            return clear_quality(quality) & grid["mask"], [item["id"]], QA_PIXEL
+        except (OSError, RuntimeError, ValueError, KeyError):
+            clear, granules = clear_hls(signer, item, grid)
+            log_message(f"Used NASA HLS Fmask for {item['id']}.")
+            return clear & grid["mask"], granules, FMASK
     except (OSError, RuntimeError, ValueError, KeyError):
         # GDAL's original error can contain the signed address.
-        raise RuntimeError(f"Could not read Landsat QA_PIXEL for {item['id']}.") from None
+        raise RuntimeError(f"Could not read the Landsat quality mask for {item['id']}.") from None
+    finally:
+        gdal.PopErrorHandler()
 
 
 def saved_gaps(root, frames, source_grid, grid):
@@ -109,21 +147,27 @@ def assess_window(root, signer, source_grid, grid, entry):
     records, failures = [], []
     for day, items in dates.items():
         cells = 0
+        scene_ids = []
+        methods = set()
         try:
             if cropped is not None:
                 clip_index, clip = cropped
                 day_clear = np.zeros_like(clip["mask"])
                 for item in items:
-                    day_clear |= clear_landsat(signer, item, clip)
+                    clear, ids, method = clear_landsat(signer, item, clip)
+                    day_clear |= clear
+                    scene_ids.extend(ids)
+                    methods.add(method)
                 combined[clip_index] |= day_clear
                 cells = int(np.count_nonzero(day_clear))
         except RuntimeError as error:
             failures.append(day)
             log_message(str(error))
             continue
-        records.append(dict(zip(REPORT_COLUMNS, (day, *key, basis, gap_cells, cells, round(CELL_KM2 * cells, 4),
-                                                  round(100 * cells / gap_cells, 2) if gap_cells else 0,
-                                                  " ".join(item["id"] for item in items)))))
+        records.append(dict(zip(REPORT_COLUMNS[:-1], (day, *key, basis, gap_cells, cells, round(CELL_KM2 * cells, 4),
+                                                      round(100 * cells / gap_cells, 2) if gap_cells else 0,
+                                                      " ".join(dict.fromkeys(scene_ids)),
+                                                      " and ".join(sorted(methods)) or "no Sentinel-2 gap"))))
     return key, {"input": fingerprint, "basis": basis, "records": records, "failures": failures,
                  "gaps": encode_mask(gaps), "clear": encode_mask(combined)}
 
@@ -169,7 +213,7 @@ def publish_report(directory, records, counts, grid, through, partial):
                                      "Sentinel-2 acquisition windows with clear Landsat in gaps"],
                               units=["windows"] * 4, nodata=65535)
         dataset.SetMetadata({"START_DATE": str(START), "END_DATE": str(through), "PARTIAL": str(partial).upper(),
-                             "SOURCE": "Landsat 8 and 9 Collection 2 Level-2 QA_PIXEL via Microsoft Planetary Computer",
+                             "SOURCE": "Landsat 8 and 9 QA_PIXEL or NASA HLS L30 Fmask via Microsoft Planetary Computer",
                              "SAMPLING": "30 m cell centres, one count per twice-weekly window"})
         output = gdal.Translate(str(tif_temp), dataset, format="COG",
                                 creationOptions=["COMPRESS=ZSTD", "PREDICTOR=STANDARD", "OVERVIEWS=NONE"])
@@ -234,7 +278,9 @@ def assess_landsat(root, through, base, writer, windows, known, grid, landsat_gr
                        landsatCoveredKm2=round(CELL_KM2 * np.count_nonzero(totals[1]), 2))
         partial = not final or count != len(catalogue)
         checked = {row["date"] for row in records}
-        report = [dict(row, assessment="checked") for row in records]
+        report = [dict(row, assessment="checked",
+                       quality_mask=row.get("quality_mask", QA_PIXEL if row["sentinel_gap_cells_30m"] else "no Sentinel-2 gap"))
+                  for row in records]
         report.extend(row for day, row in unresolved.items() if day not in checked)
         publish_report(directory, report, totals, landsat_grid, through, partial)
         write_record(progress_path, current)
