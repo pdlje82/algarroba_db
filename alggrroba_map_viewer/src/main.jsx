@@ -69,7 +69,7 @@ function Station({ layer, go }) {
   );
 }
 
-function GapQuality({ policy, quality }) {
+function GapQuality({ policy, quality, showDataAge }) {
   const classes = quality && [
     ["Observed that day", quality.observed],
     [`Earlier, up to ${policy.freshDays} days`, quality.carried],
@@ -80,7 +80,7 @@ function GapQuality({ policy, quality }) {
   return <>
     {classes && <dl className="gap-quality" aria-label="Pixel sources">
       {classes.map(([label, pixels, color]) => <div key={label}>
-        <dt>{color && <i style={{ backgroundColor: color }} />}{label}</dt>
+        <dt>{showDataAge && color && <i style={{ backgroundColor: color }} />}{label}</dt>
         <dd>{(100 * pixels / quality.areaPixels).toFixed(1)}%</dd>
       </div>)}
     </dl>}
@@ -88,15 +88,18 @@ function GapQuality({ policy, quality }) {
   </>;
 }
 
-function GapMapKey({ policy, quality }) {
+function GapMapKey({ policy, quality, showDataAge }) {
   if (!policy || !quality || !(quality.seeded || quality.stale)) return null;
+  const percent = (count) => (100 * count / quality.areaPixels).toFixed(1) + "%";
   return <div className="gap-map-key">
-    {quality.seeded > 0 && <span><i style={{ backgroundColor: policy.seedColor }} />Later seed</span>}
-    {quality.stale > 0 && <span><i style={{ backgroundColor: policy.staleColor }} />Over {policy.freshDays} days old</span>}
+    {quality.seeded > 0 && <span>{showDataAge && <i style={{ backgroundColor: policy.seedColor }} />}
+      {percent(quality.seeded)} from later dates</span>}
+    {quality.stale > 0 && <span>{showDataAge && <i style={{ backgroundColor: policy.staleColor }} />}
+      {percent(quality.stale)} over {policy.freshDays} days old</span>}
   </div>;
 }
 
-function Legend({ archiveId, layer, entry, point, go }) {
+function Legend({ archiveId, layer, entry, point, go, showDataAge }) {
   const values = entry?.frame?.values || layer.values;
   const download = "/api/archives/" + archiveId + "/values/" + layer.id + (entry?.frame?.asset ? "/" + entry.frame.asset : "");
   const sourceUrl = entry?.frame?.sourceUrl || layer.sourceUrl;
@@ -112,7 +115,7 @@ function Legend({ archiveId, layer, entry, point, go }) {
         </ul>
       )}
       <p>{layer.note}</p>
-      {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} />}
+      {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />}
       {layer.kind === "station" && <Station layer={layer} go={go} />}
       {values && <p className="retained"><a href={download} download>Download analysis data</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
       {point && <p className="coordinates">{point.lat.toFixed(5)}° N, {Math.abs(point.lng).toFixed(5)}° {point.lng < 0 ? "W" : "E"}</p>}
@@ -150,6 +153,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const [range, setRange] = useState({ from: "", through: "" });
   const [compare, setCompare] = useState(false);
   const [opacity, setOpacity] = useState(96);
+  const [showDataAge, setShowDataAge] = useState(false);
   const [fps, setFps] = useState(4);
   const [loop, setLoop] = useState(true);
   const [point, setPoint] = useState(null);
@@ -251,14 +255,14 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     if (!leftMap || !compare) return;
     const controller = new AbortController();
     const frame = dateChoices.find((item) => frameChoice(item) === pinned) || dateChoices[0];
-    leftMap.stage(frame, controller.signal).then(async (commit) => {
+    leftMap.stage(frame, controller.signal, { showDataAge }).then(async (commit) => {
       controller.signal.throwIfAborted();
       await commit();
       controller.signal.throwIfAborted();
       setPinnedVisible(frame);
     }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
-  }, [leftMap, compare, pinned, dateChoices]);
+  }, [leftMap, compare, pinned, dateChoices, showDataAge]);
 
   useEffect(() => {
     if (!mainMap || !fast || first < 0) return;
@@ -271,7 +275,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
 
     async function play() {
       const frames = series.filter((item) => item.status !== "unprepared").map((item) => item.frame);
-      const cache = await mainMap.cachePlayback(frames, signal, (done, total) => setCacheProgress({ done, total }));
+      const cache = await mainMap.cachePlayback(frames, signal, (done, total) => setCacheProgress({ done, total }), showDataAge);
       signal.throwIfAborted();
       setCacheProgress(null);
       await playCachedTimeline(cache, series, start, { fps, loop, signal, baseAsset: mainMap.baseAsset,
@@ -299,7 +303,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       mainMap.pauseCachedPlayback();
       setCacheProgress(null);
     };
-  }, [mainMap, fast, first, series, fps, loop]);
+  }, [mainMap, fast, first, series, fps, loop, showDataAge]);
 
   useEffect(() => {
     if (!mainMap || fast) return;
@@ -332,7 +336,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     const buffering = setTimeout(() => setLoading(true), delay + (playing ? 400 : 200));
     const buffered = upcomingFrames(series, next, loop, playing ? 3 : 2);
     Promise.all([
-      mainMap.stage(series[next].frame, signal, buffered),
+      mainMap.stage(series[next].frame, signal, { upcoming: buffered, showDataAge }),
       delay ? wait(delay, signal) : Promise.resolve(),
     ]).then(async ([commit]) => {
       signal.throwIfAborted();
@@ -354,7 +358,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       controller.abort();
       clearTimeout(buffering);
     };
-  }, [series, first, following, wanted, playing, mainMap, fps, loop, fast]);
+  }, [series, first, following, wanted, playing, mainMap, fps, loop, fast, showDataAge]);
 
   function chooseLayer(id) {
     setPlaying(false);
@@ -422,7 +426,8 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
             </section>
           ))}
         </div>
-        <Legend archiveId={archiveId} layer={layer} entry={entry} point={point} go={() => mainMap?.bookmark(layer.position, 14)} />
+        <Legend archiveId={archiveId} layer={layer} entry={entry} point={point} showDataAge={showDataAge}
+          go={() => mainMap?.bookmark(layer.position, 14)} />
       </aside>
 
       <main className="viewer">
@@ -435,6 +440,13 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
             {manifest.contextMap && <label className="map-context">
               <input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} />
               Show surrounding map
+            </label>}
+            {layer.gapFill && <label className="map-context">
+              <input type="checkbox" checked={showDataAge} onChange={(event) => {
+                setShowDataAge(event.target.checked);
+                if (position >= 0) seek(position);
+              }} />
+              Show observation age
             </label>}
             <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>
             <button className={compare ? "active" : ""} onClick={() => setCompare(!compare)} aria-pressed={compare} disabled={dateChoices.length < 2}>Compare dates</button>
@@ -461,7 +473,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
               {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
               <strong data-testid="display-date">{shown}</strong>
               <div className="capture-note" data-testid="capture-note">{frameDescription(entry, layer)}</div>
-              <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} />
+              <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
             </div>
             {cacheProgress && <div className="map-status" role="status">
               <span>Preparing {cacheProgress.done.toLocaleString()} of {cacheProgress.total.toLocaleString()} maps for this view…</span>

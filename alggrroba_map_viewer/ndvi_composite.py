@@ -18,7 +18,10 @@ from geodata import (
     ANALYSIS_CRS, DISPLAY_CRS, NDVI, NODATA, encode_display_tiles, geometry_bounds, keep_values, lonlat_bounds,
     make_raster, ramp_legend, subset_grid, transform_geometry,
 )
-from ndvi_fill import COMMAND, FRESH_DAYS, LAYER, PREVIEW_ARCHIVE, PREVIEW_PREFIX, SEED_DAYS, observation_key, observations, signature
+from ndvi_fill import (
+    COLORS_PER_AGE, COMMAND, FRESH_DAYS, LAYER, PREVIEW_ARCHIVE, PREVIEW_PREFIX, SEED_DAYS,
+    gap_fill_note, observation_key, observations, signature,
+)
 from ndvi_extras import with_extra_observations
 from regional import STAC, candidates, coverage_score, grid_for, mosaic, normalized_difference
 from satellite_import import START
@@ -173,14 +176,14 @@ def color_tiles(grid, values, dates, day):
     valid = dates != NODATA
     bins = np.zeros(values.shape, dtype=np.uint8)
     stops, colors = zip(*NDVI)
-    anchors = np.linspace(1, 85, len(stops))
+    anchors = np.linspace(1, COLORS_PER_AGE, len(stops))
     rgb = np.array([ImageColor.getrgb(color) for color in colors])
-    normal = np.stack([np.interp(np.arange(1, 86), anchors, component) for component in rgb.T], axis=1)
+    normal = np.stack([np.interp(np.arange(1, COLORS_PER_AGE + 1), anchors, component) for component in rgb.T], axis=1)
     palette = np.rint(np.vstack(((0, 0, 0), normal, normal * .65 + np.array(SEED_TINT) * .35,
                                 normal * .28 + np.array(STALE_TINT) * .72))).astype(np.uint8).tobytes()
     bins[valid] = np.rint(np.interp(values[valid], stops, anchors)).astype(np.uint8)
-    bins[dates > day] += 85
-    bins[valid & (dates < day - FRESH_DAYS)] += 170
+    bins[dates > day] += COLORS_PER_AGE
+    bins[valid & (dates < day - FRESH_DAYS)] += 2 * COLORS_PER_AGE
     source = make_raster(grid["bounds"], bins, nodata=0)
 
     def paint(extent, width, height):
@@ -221,13 +224,9 @@ def build_composite(root, target, *, preview=False):
         if len(prepared) == len(source):
             limit = base["end"]
         coverage = [[start, min(limit, end)] for start, end in original.get("coverage", []) if start <= limit]
-        notes = (f"Same-day clear pixels replace earlier values. Blue tint marks later dates used to seed the starting map. "
-                 f"Muted colours mark earlier values older than {FRESH_DAYS} days.")
-        if preview:
-            notes = "Preview from saved captures. Nearby scenes are checked for the full build. " + notes
         derived = layer(LAYER, "Greenness · Gap-filled NDVI", GROUP_VEGETATION, "satellite", prepared,
                         "Copernicus Sentinel-2 via Earth Search", STAC, resolution="10 m",
-                        legend=ramp_legend(NDVI), note=notes, coverage=coverage)
+                        legend=ramp_legend(NDVI), note=gap_fill_note(preview), coverage=coverage)
         derived["gapFill"] = {"freshDays": FRESH_DAYS, "seedDays": SEED_DAYS, "seed": seed,
                               "seedColor": SEED_TINT_LABEL, "staleColor": STALE_TINT_LABEL}
         return {key: base[key] for key in ("title", "bounds", "boundary", "start", "end")} | {

@@ -41,12 +41,12 @@ function frameRequest(asset) {
   return location.origin + "/playback-cache/" + encodeURIComponent(asset);
 }
 
-async function composeFrame(view, frame, prefix, signal) {
+async function composeFrame(view, frame, tileUrl, signal) {
   const canvas = new OffscreenCanvas(view.width, view.height);
   const context = canvas.getContext("2d");
   context.imageSmoothingEnabled = false;
   await Promise.all(viewportTiles(view, frame).map(async ({ z, x, y, destination }) => {
-    const response = await fetch(`${prefix}/${frame.asset}/${z}/${x}/${y}`, { cache: "force-cache", signal });
+    const response = await fetch(tileUrl(frame, z, x, y), { cache: "force-cache", signal });
     if (!response.ok) throw new Error("A map tile could not be cached. Retry playback.");
     const bitmap = await createImageBitmap(await response.blob());
     try {
@@ -61,9 +61,9 @@ async function composeFrame(view, frame, prefix, signal) {
 }
 
 export class PlaybackCache {
-  constructor(view, prefix) {
+  constructor(view, tileUrl) {
     this.view = view;
-    this.prefix = prefix;
+    this.tileUrl = tileUrl;
     this.assets = new Set();
     this.memory = new Map();
     this.memoryBytes = 0;
@@ -85,7 +85,7 @@ export class PlaybackCache {
     await Promise.all(Array.from({ length: Math.min(4, pending.length) }, async () => {
       for (const frame of queue) {
         signal.throwIfAborted();
-        const blob = await composeFrame(this.view, frame, this.prefix, signal);
+        const blob = await composeFrame(this.view, frame, this.tileUrl, signal);
         signal.throwIfAborted();
         if (storage && await storage.put(frameRequest(frame.asset), new Response(blob)).then(() => true, () => false)) {
           this.assets.add(frame.asset);

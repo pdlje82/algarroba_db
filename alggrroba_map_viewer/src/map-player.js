@@ -3,6 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { PlaybackCache, rasterView } from "./playback-cache.js";
 
 const backgroundColor = "#1c2623";
+const tileGrid = "{z}/{x}/{y}";
 
 function outsideBoundary(boundary) {
   const world = [[-180, -85.05], [180, -85.05], [180, 85.05], [-180, 85.05], [-180, -85.05]];
@@ -20,10 +21,15 @@ function outsideBoundary(boundary) {
   };
 }
 
-function tileSource(archiveId, revision, frame) {
+function tileUrl(archiveId, revision, frame, coords, showDataAge) {
+  const palette = frame.gapQuality && !showDataAge ? "?palette=ndvi" : "";
+  return `${location.origin}/api/archives/${archiveId}/tiles/${revision}/${frame.asset}/${coords}${palette}`;
+}
+
+function tileSource(frame, url) {
   return {
     type: "raster",
-    tiles: [location.origin + "/api/archives/" + archiveId + "/tiles/" + revision + "/" + frame.asset + "/{z}/{x}/{y}"],
+    tiles: [url],
     minzoom: frame.minZoom,
     maxzoom: frame.maxZoom,
     tileSize: 256,
@@ -72,7 +78,7 @@ export class MapPlayer {
         version: 8,
         transition: { duration: 0, delay: 0 },
         sources: {
-          base: tileSource(archiveId, manifest.revision, base),
+          base: tileSource(base, tileUrl(archiveId, manifest.revision, base, tileGrid, false)),
           study: { type: "geojson", data: { type: "Feature", properties: {}, geometry: manifest.boundary }, attribution: "IGN / CNIG" },
           ...(clipped && { outside: { type: "geojson", data: outsideBoundary(manifest.boundary) } }),
           ...(preview && { previous: { type: "geojson", data: { type: "Feature", properties: {}, geometry: preview.previous } } }),
@@ -157,22 +163,22 @@ export class MapPlayer {
     });
   }
 
-  retire({ id, asset }) {
-    this.observations.delete(asset);
+  retire({ id, url }) {
+    this.observations.delete(url);
     if (this.map.getLayer(id)) this.map.removeLayer(id);
     if (this.map.getSource(id)) this.map.removeSource(id);
   }
 
-  prepare(frame) {
+  prepare(frame, url) {
     if (!frame || frame.asset === this.baseAsset) return null;
-    const saved = this.observations.get(frame.asset);
+    const saved = this.observations.get(url);
     if (saved && (!saved.error || saved === this.current)) return saved;
     if (saved) this.retire(saved);
     const id = "observation-" + ++this.serial;
-    const observation = { id, asset: frame.asset, viewport: null, error: null };
-    this.observations.set(frame.asset, observation);
+    const observation = { id, url, viewport: null, error: null };
+    this.observations.set(url, observation);
     try {
-      this.map.addSource(id, tileSource(this.archiveId, this.manifest.revision, frame));
+      this.map.addSource(id, tileSource(frame, url));
       // Keep the layer in the style so its tiles load while its pixels are hidden.
       this.map.addLayer(raster(id, id, 0), this.manifest.contextMap ? "outside-study" : "study-outline");
     } catch (error) {
@@ -211,19 +217,22 @@ export class MapPlayer {
     });
   }
 
-  async stage(frame, signal, upcoming = []) {
+  async stage(frame, signal, { upcoming = [], showDataAge = false } = {}) {
     await this.ready;
     signal.throwIfAborted();
     if (this.closed) throw new DOMException("Map closed", "AbortError");
-    const keep = new Set([this.current?.asset, frame?.asset, ...upcoming.map((item) => item.asset)]);
+    const template = (item) => item && tileUrl(this.archiveId, this.manifest.revision, item, tileGrid, showDataAge);
+    const url = template(frame);
+    const buffer = upcoming.map((item) => ({ frame: item, url: template(item) }));
+    const keep = new Set([this.current?.url, url, ...buffer.map((item) => item.url)]);
     for (const observation of this.observations.values()) {
-      if (!keep.has(observation.asset)) this.retire(observation);
+      if (!keep.has(observation.url)) this.retire(observation);
     }
 
-    const next = this.prepare(frame);
+    const next = this.prepare(frame, url);
     if (next && next !== this.current) await this.waitForTiles(next, signal);
     signal.throwIfAborted();
-    for (const item of upcoming) this.prepare(item);
+    for (const item of buffer) this.prepare(item.frame, item.url);
 
     return async () => {
       signal.throwIfAborted();
@@ -245,7 +254,7 @@ export class MapPlayer {
     };
   }
 
-  async cachePlayback(frames, signal, progress) {
+  async cachePlayback(frames, signal, progress, showDataAge) {
     await this.ready;
     signal.throwIfAborted();
     const map = this.map;
@@ -254,10 +263,11 @@ export class MapPlayer {
     const corners = geographic.map((point) => maplibregl.MercatorCoordinate.fromLngLat(point));
     const overview = map.cameraForBounds(this.manifest.bounds, { padding: 62 })?.zoom ?? 7;
     const view = rasterView(corners, map.getZoom(), Math.max(overview, map.getMinZoom()), window.devicePixelRatio || 1);
+    if (showDataAge) view.key += "-age";
     if (this.playbackCache?.closed || this.playbackCache?.view.key !== view.key) {
       this.playbackCache?.dispose();
       this.playbackCache = new PlaybackCache(view,
-        `${location.origin}/api/archives/${this.archiveId}/tiles/${this.manifest.revision}`);
+        (frame, z, x, y) => tileUrl(this.archiveId, this.manifest.revision, frame, `${z}/${x}/${y}`, showDataAge));
     }
     const cache = this.playbackCache;
     await cache.prepare(frames.filter((frame) => frame?.asset !== this.baseAsset), signal, progress);

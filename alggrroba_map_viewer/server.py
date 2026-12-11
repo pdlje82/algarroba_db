@@ -21,12 +21,15 @@ from andarax_boundary import compatible_boundary
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, readonly
 from import_products import LAYER_CATALOG
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
-from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX, published_product
+from ndvi_fill import (
+    ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX,
+    gap_fill_note, published_product, remove_age_tint,
+)
 from satellite_import import AREAS, import_status, products_for, save_product_preferences, start_extra_ndvi, start_gap_fill, start_import
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/9"
+VIEWER_SERVER = "AlgarrobaMapViewer/10"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -103,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
     def json(self, status, payload):
         self.respond(status, json.dumps(payload, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
-    def get_tile(self, archive_id, revision, asset, coords):
+    def get_tile(self, archive_id, revision, asset, coords, *, ndvi_colors=False):
         if not TOKEN.fullmatch(asset) or not TOKEN.fullmatch(revision):
             self.json(404, {"error": "Unknown map asset."})
             return
@@ -128,7 +131,10 @@ class Handler(BaseHTTPRequestHandler):
             if row is None and not connection.execute("SELECT 1 FROM assets WHERE id=?", (asset,)).fetchone():
                 self.json(404, {"error": "The map asset is unavailable."})
                 return
-        self.respond(200, row[1] if row else TRANSPARENT, row[0] if row else "image/png", CACHE_TILES)
+        mime, tile = row if row else ("image/png", TRANSPARENT)
+        if ndvi_colors and filename in (NDVI_ARCHIVE, PREVIEW_ARCHIVE) and mime == "image/png":
+            tile = remove_age_tint(tile)
+        self.respond(200, tile, mime, CACHE_TILES)
 
     def values(self, path, layer_id, asset=None):
         manifest = read_manifest(path)
@@ -167,7 +173,8 @@ class Handler(BaseHTTPRequestHandler):
         if host not in ("127.0.0.1", "localhost"):
             self.json(403, {"error": "Open the viewer on this computer."})
             return
-        path = unquote(urlsplit(self.path).path)
+        url = urlsplit(self.path)
+        path = unquote(url.path)
         if area := IMPORT_ENDPOINTS.get(path):
             self.json(200, {**import_status(self.server.archives, area=area), "token": self.server.import_token})
             return
@@ -189,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
                             manifest["layerCatalog"] = LAYER_CATALOG
                             product = published_product(self.server.archives)
                             if product and compatible_boundary(manifest, product):
-                                manifest["layers"].append(product["layers"][0])
+                                manifest["layers"].append({**product["layers"][0], "note": gap_fill_note(product.get("preview"))})
                                 manifest["defaultLayer"] = NDVI_FILLED
                                 manifest["dataRevision"] = manifest["revision"]
                                 manifest["gapFillRevision"] = product["revision"]
@@ -215,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.values(archive_path, *tail[1:])
                         return
                     if len(tail) == 6 and tail[0] == "tiles" and all(c.isascii() and c.isdecimal() and len(c) <= 8 for c in tail[3:]):
-                        self.get_tile(archive_id, tail[1], tail[2], tail[3:])
+                        self.get_tile(archive_id, tail[1], tail[2], tail[3:], ndvi_colors=url.query == "palette=ndvi")
                         return
             self.json(404, {"error": "Map archive or route not found."})
             return

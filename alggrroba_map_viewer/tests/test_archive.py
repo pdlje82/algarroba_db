@@ -2,6 +2,7 @@ import contextlib
 from datetime import date
 import json
 from pathlib import Path
+from struct import pack
 import sys
 import tempfile
 import threading
@@ -10,6 +11,7 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from zlib import compress, crc32
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -140,6 +142,18 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(window_counts(path, read_manifest(path), date(2017, 1, 9), ("ndvi",))["checkedWindows"], 3)
 
     def test_gap_filled_ndvi_has_separate_tiles_and_values_in_the_same_map_area(self):
+        def chunk(kind, data):
+            payload = kind + data
+            return pack(">I", len(data)) + payload + pack(">I", crc32(payload))
+
+        def tile(palette):
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", pack(">IIBBBBB", 4, 1, 8, 3, 0, 0, 0))
+                    + chunk(b"PLTE", b"\0\0\0" + palette) + chunk(b"tRNS", b"\0")
+                    + chunk(b"IDAT", compress(bytes([0, 0, 50, 135, 220]))) + chunk(b"IEND", b""))
+
+        vegetation = bytes([148, 172, 100]) * 85
+        tinted = tile(vegetation + bytes([140, 173, 140]) * 85 + bytes([159, 164, 137]) * 85)
+        natural = tile(vegetation * 3)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             asset = "ndvi-filled-test"
@@ -153,15 +167,15 @@ class ArchiveTests(unittest.TestCase):
             preview.update(revision="preview-1", base=NDVI_FILLED, preview=True)
             preview["layers"][0].update(id=NDVI_FILLED, kind="satellite")
 
-            def save(path, manifest):
+            def save(path, manifest, content=TRANSPARENT):
                 with ArchiveWriter(path) as writer:
                     name = manifest["layers"][0]["frames"][0]["asset"]
                     with writer.write_asset(name, {"asset": name}) as add:
-                        add([(7, 62, 49, "image/png", TRANSPARENT)])
+                        add([(7, 62, 49, "image/png", content)])
                     writer.publish(manifest)
 
             save(root / "andarax.sqlite", original)
-            save(root / PREVIEW_ARCHIVE, preview)
+            save(root / PREVIEW_ARCHIVE, preview, tinted)
             (root / "values").mkdir()
             (root / "values" / "test.tif").write_bytes(b"NDVI and source days")
             with MapServer(0, root, root) as server:
@@ -173,18 +187,23 @@ class ArchiveTests(unittest.TestCase):
                         self.assertEqual([area["id"] for area in json.load(response)["archives"]], ["andarax"])
                     with urlopen(endpoint + "/andarax", timeout=3) as response:
                         self.assertEqual(json.load(response)["gapFillRevision"], "preview-1")
-                    save(root / NDVI_ARCHIVE, filled)
+                    save(root / NDVI_ARCHIVE, filled, tinted)
                     with urlopen(endpoint + "/andarax", timeout=3) as response:
                         opened = json.load(response)
                     self.assertEqual(opened["defaultLayer"], NDVI_FILLED)
                     self.assertEqual((opened["dataRevision"], opened["gapFillRevision"]), ("test-1", "gap-1"))
                     self.assertEqual([layer["id"] for layer in opened["layers"]], ["map", NDVI_FILLED])
-                    with urlopen(f"{endpoint}/andarax/tiles/{opened['revision']}/{asset}/7/62/49", timeout=3) as response:
+                    filled_tile = f"{endpoint}/andarax/tiles/{opened['revision']}/{asset}/7/62/49"
+                    with urlopen(filled_tile, timeout=3) as response:
+                        self.assertEqual(response.read(), tinted)
+                    with urlopen(filled_tile + "?palette=ndvi", timeout=3) as response:
+                        self.assertEqual(response.read(), natural)
+                    with urlopen(filled_tile.replace("/62/49", "/62/50") + "?palette=ndvi", timeout=3) as response:
                         self.assertEqual(response.read(), TRANSPARENT)
                     with urlopen(f"{endpoint}/andarax/values/{NDVI_FILLED}/{asset}", timeout=3) as response:
                         self.assertEqual(response.read(), b"NDVI and source days")
-                    with urlopen(f"{endpoint}/andarax/tiles/test-1-preview-1/{preview_asset}/7/62/49", timeout=3) as response:
-                        self.assertEqual(response.read(), TRANSPARENT)
+                    with urlopen(f"{endpoint}/andarax/tiles/test-1-preview-1/{preview_asset}/7/62/49?palette=ndvi", timeout=3) as response:
+                        self.assertEqual(response.read(), natural)
                 finally:
                     server.shutdown()
                     thread.join()

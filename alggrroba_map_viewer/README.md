@@ -140,11 +140,13 @@ approved 10 m grid. The first map fills holes from saved observations within
 45 days of its date. If substantial holes remain, the preparation checks
 other Sentinel-2 dates in the same interval and reads bands only where clear
 pixels can help. A local preview is available while supplemental scenes
-are being checked. The seed can use at most eight additional dates. A blue tint
-identifies cells seeded from a later date. Each subsequent clear observation
-replaces the corresponding pixel. Otherwise the previous value and its
-source date carry forward. Colours are muted when the source date is over
-45 days older than the map date. Pixels without a usable observation stay empty.
+are being checked. The seed can use at most eight additional dates. Each
+subsequent clear observation replaces the corresponding pixel. Otherwise
+the previous value and its source date carry forward. The viewer uses
+regular NDVI colors during playback and displays the share of older
+observations. **Show observation age** tints observations over 45 days old
+gray and later observations used for the start blue. Pixels without a
+usable observation stay empty.
 
 The original **Greenness · NDVI** shows each individual capture. The
 gap-filled analytical GeoTIFF has an NDVI band and a source-day band in days
