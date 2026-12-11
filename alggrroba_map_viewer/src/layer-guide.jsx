@@ -18,7 +18,7 @@ const guides = {
     "IGN / CNIG raster topographic maps",
     "The map combines contours, roads, paths, waterways and place names.",
     "The viewer caches map tiles for offline use and clips them to the selected study outline where available.",
-    "Orient yourself and identify the features beneath the satellite layers.",
+    "Orient yourself and identify features while viewing the satellite layers.",
     "IGN topography at 1:25,000 gives finer cartographic detail in Andarax. Aerial photographs show the landscape during specific surveys.",
   ),
   "topography-wide": description(
@@ -31,7 +31,7 @@ const guides = {
   mtn25: description(
     "IGN / CNIG Mapa Topográfico Nacional at 1:25,000",
     "IGN renders the national topographic data with paths, place names, contours and shaded terrain.",
-    "The viewer saves a 4 m extract as offline tiles. Selecting it also sets the reference map under other layers.",
+    "The viewer saves a 4 m extract as offline tiles. You can overlay it on the active data layer and adjust its opacity.",
     "Zoom in to trace local paths, ravines and contour lines around places such as Serbalillo and Terque.",
     "The standard topographic map provides a regional overview. Aerial imagery helps identify visible features in a particular campaign.",
   ),
@@ -187,17 +187,34 @@ function guideFor(layer) {
     "Read the layer alongside its legend and source information.", null);
 }
 
-function LayerGuide({ detail, id, activeFrame, keepOpen, closeLater }) {
+function LayerGuide({ detail, id, activeFrame, reference, updateReference, keepOpen, closeLater }) {
   const { item, anchor } = detail;
   const guide = guideFor(item);
+  const opacity = useRef(null);
+  useEffect(() => {
+    if (detail.pinned) opacity.current?.focus({ preventScroll: true });
+  }, [detail.pinned, item.id]);
   const width = Math.min(415, window.innerWidth - 24);
   const left = Math.max(12, Math.min(anchor.right + 8, window.innerWidth - width - 12));
-  const top = Math.max(12, Math.min(anchor.top, window.innerHeight - 325));
+  const mapArea = detail.trigger.closest(".workspace")?.querySelector(".maps")?.getBoundingClientRect();
+  const upper = Math.max(12, (mapArea?.top ?? 0) + 8);
+  const lower = Math.max(upper + 80, Math.min(window.innerHeight - 12, (mapArea?.bottom ?? window.innerHeight) - 8));
+  const top = Math.max(upper, Math.min(anchor.top, lower - (reference ? 385 : 325)));
   const scenes = activeFrame?.sourceIds?.filter((scene) => typeof scene === "string" && !scene.includes("/"));
   return createPortal(
-    <div id={id} role="tooltip" className="layer-help" style={{ width, left, top, maxHeight: window.innerHeight - top - 12 }}
-      onPointerEnter={keepOpen} onPointerLeave={closeLater}>
-      <strong>{item.title}</strong>
+    <div id={id} role={reference ? "dialog" : "tooltip"} aria-labelledby={reference ? id + "-title" : undefined}
+      className="layer-help" style={{ width, left, top, maxHeight: lower - top }}
+      onPointerEnter={keepOpen} onPointerLeave={closeLater} onBlur={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) closeLater();
+      }}>
+      <strong id={id + "-title"}>{item.title}</strong>
+      {reference && <label className="reference-opacity">
+        <span>Opacity</span>
+        <input ref={opacity} type="range" min="0" max="100" value={reference.opacity}
+          aria-label={item.title + " opacity"} aria-valuetext={reference.opacity + "%"}
+          onChange={(event) => updateReference(item.id, { opacity: Number(event.target.value) })} />
+        <output>{reference.opacity}%</output>
+      </label>}
       <dl>
         {[
           ["Source data", guide.source],
@@ -215,32 +232,47 @@ function LayerGuide({ detail, id, activeFrame, keepOpen, closeLater }) {
     </div>, document.body);
 }
 
-export function LayerList({ groups, selected, activeFrame, chooseLayer }) {
+export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference }) {
   const [detail, setDetail] = useState(null);
   const timer = useRef(null);
+  const returnFocus = useRef(null);
   const id = useId();
   function keepOpen() {
     clearTimeout(timer.current);
   }
   function hide() {
     keepOpen();
+    returnFocus.current = null;
     setDetail(null);
   }
-  function show(event, item) {
-    if (event.pointerType === "touch") return;
+  function show(event, item, pinned = false) {
+    if (!pinned && (event.pointerType === "touch" || detail?.pinned)) return;
     keepOpen();
-    const trigger = event.currentTarget;
-    setDetail({ item, trigger, anchor: trigger.getBoundingClientRect() });
+    const trigger = event.currentTarget.closest(".reference-layer") ?? event.currentTarget;
+    returnFocus.current = pinned ? event.currentTarget : null;
+    setDetail({ item, trigger, pinned, anchor: trigger.getBoundingClientRect() });
   }
   function closeLater() {
     keepOpen();
-    timer.current = setTimeout(() => setDetail(null), 180);
+    if (detail?.pinned) return;
+    timer.current = setTimeout(() => {
+      if (!document.activeElement?.closest(".layer-help")) setDetail(null);
+    }, 180);
   }
 
   useEffect(() => {
     const escape = (event) => {
       if (event.key !== "Escape") return;
       clearTimeout(timer.current);
+      const trigger = returnFocus.current;
+      returnFocus.current = null;
+      setDetail(null);
+      trigger?.focus();
+    };
+    const dismissOutside = (event) => {
+      if (!returnFocus.current || event.target.closest?.(".layer-help")
+        || returnFocus.current.closest(".reference-layer").contains(event.target)) return;
+      returnFocus.current = null;
       setDetail(null);
     };
     const positionHelp = (event) => {
@@ -255,11 +287,13 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer }) {
     window.addEventListener("keydown", escape);
     window.addEventListener("scroll", positionHelp, true);
     window.addEventListener("resize", positionHelp);
+    document.addEventListener("pointerdown", dismissOutside);
     return () => {
       clearTimeout(timer.current);
       window.removeEventListener("keydown", escape);
       window.removeEventListener("scroll", positionHelp, true);
       window.removeEventListener("resize", positionHelp);
+      document.removeEventListener("pointerdown", dismissOutside);
     };
   }, []);
 
@@ -267,21 +301,41 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer }) {
     {groups.map(([group, items]) => (
       <section key={group} className="layer-group">
         <h3>{group}</h3>
-        {items.map((item) => (
-          <button key={item.id} className={"layer-button " + (selected === item.id ? "selected" : "")}
-            aria-pressed={item.kind ? selected === item.id : undefined} aria-disabled={!item.kind || undefined}
-            aria-describedby={detail?.item.id === item.id ? id : undefined}
-            onPointerEnter={(event) => show(event, item)} onPointerLeave={closeLater}
-            onFocus={(event) => show(event, item)} onBlur={hide}
-            onClick={() => { if (item.kind) { hide(); chooseLayer(item.id); } }}>
-            <span className={"layer-mark " + (item.kind || "unavailable")} aria-hidden="true" />
-            <span>{item.title}</span>
-            {!item.kind && <span className="layer-availability">Not imported</span>}
-          </button>
-        ))}
+        {items.map((item) => {
+          const reference = references[item.id];
+          if (reference) return (
+            <div key={item.id} className="reference-layer" onPointerEnter={(event) => show(event, item)} onPointerLeave={closeLater}>
+              <button className={"layer-button" + (reference.enabled ? " selected" : "")}
+                role="switch" aria-checked={reference.enabled} onFocus={(event) => show(event, item)}
+                onBlur={closeLater} onClick={() => updateReference(item.id, { enabled: !reference.enabled })}>
+                <span>{item.title}</span>
+                <span className="reference-switch" aria-hidden="true" />
+              </button>
+              <button className="reference-details" aria-label={item.title + " details"} aria-haspopup="dialog"
+                aria-expanded={detail?.item.id === item.id} aria-controls={detail?.item.id === item.id ? id : undefined}
+                onClick={(event) => {
+                  if (detail?.pinned && detail.item.id === item.id) hide();
+                  else show(event, item, true);
+                }}>ⓘ</button>
+            </div>
+          );
+          return (
+            <button key={item.id} className={"layer-button " + (selected === item.id ? "selected" : "")}
+              aria-pressed={item.kind ? selected === item.id : undefined} aria-disabled={!item.kind || undefined}
+              aria-describedby={detail?.item.id === item.id ? id : undefined}
+              onPointerEnter={(event) => show(event, item)} onPointerLeave={closeLater}
+              onFocus={(event) => show(event, item)} onBlur={() => { if (detail?.item.id === item.id) hide(); }}
+              onClick={() => { if (item.kind) { hide(); chooseLayer(item.id); } }}>
+              <span className={"layer-mark " + (item.kind || "unavailable")} aria-hidden="true" />
+              <span>{item.title}</span>
+              {!item.kind && <span className="layer-availability">Not imported</span>}
+            </button>
+          );
+        })}
       </section>
     ))}
     {detail && <LayerGuide detail={detail} id={id} activeFrame={selected === detail.item.id ? activeFrame : null}
+      reference={references[detail.item.id]} updateReference={updateReference}
       keepOpen={keepOpen} closeLater={closeLater} />}
   </div>;
 }

@@ -21,6 +21,7 @@ import webbrowser
 from andarax_boundary import compatible_boundary
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, readonly
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
+from map_notes import read_notes, store_note
 from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, ready_reference
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
 from ndvi_fill import (
@@ -37,7 +38,7 @@ from satellite_import import (
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/13"
+VIEWER_SERVER = "AlgarrobaMapViewer/14"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -47,6 +48,7 @@ TRANSPARENT = base64.b64decode(
     'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA6AwBPAABo9vSmwAAAABJRU5ErkJggg=='
 )
 CACHE_TILES = "public, max-age=31536000, immutable"
+NOTES_ENDPOINT = "/api/map-notes"
 IMPORT_ENDPOINTS = {f"/api/import/{area}": area for area in AREAS}
 PREFERENCES_ENDPOINTS = {path + "/selection": area for path, area in IMPORT_ENDPOINTS.items()}
 GAP_FILL_ENDPOINT = "/api/import/andarax/gap-fill"
@@ -223,6 +225,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         path = unquote(url.path)
+        if path == NOTES_ENDPOINT:
+            self.json(200, {"notes": read_notes(self.server.archives), "token": self.server.import_token})
+            return
         if area := IMPORT_ENDPOINTS.get(path):
             self.json(200, {**import_status(self.server.archives, area=area), "token": self.server.import_token})
             return
@@ -301,13 +306,32 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
+    def update_notes(self, length):
+        if not length or self.headers.get_content_type() != "application/json":
+            self.close_connection = True
+            self.json(400, {"error": "Provide the map note as JSON."})
+            return
+        try:
+            changed = json.loads(self.rfile.read(length))
+            notes = store_note(self.server.archives, changed)
+            self.json(200, {"notes": notes, "token": self.server.import_token})
+        except ConnectionError:
+            return
+        except (UnicodeError, ValueError) as error:
+            self.json(400, {"error": str(error)})
+        except PreparationBusy:
+            self.json(409, {"error": "Map notes are being saved in another window. Try again."})
+        except (OSError, KeyError) as error:
+            self.json(500, {"error": f"Cannot save the map notes. {error}"})
+
     def do_POST(self):
+        notes = self.path == NOTES_ENDPOINT
         preferences = self.path in PREFERENCES_ENDPOINTS
         fill_gaps = self.path == GAP_FILL_ENDPOINT
         extra_ndvi = self.path == EXTRA_NDVI_ENDPOINT
         area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
         series_source = SERIES_ENDPOINTS.get(self.path)
-        if not area and not (fill_gaps or extra_ndvi or series_source):
+        if not (area or notes or fill_gaps or extra_ndvi or series_source):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
             return
@@ -317,12 +341,17 @@ class Handler(BaseHTTPRequestHandler):
         if (host not in local_hosts or self.headers.get("Origin") != "http://" + host
                 or not secrets.compare_digest(token, self.server.import_token.encode())):
             self.close_connection = True
-            self.json(403, {"error": "Start the import from the local viewer."})
+            self.json(403, {"error": "Save map notes from the local viewer." if notes else "Start the import from the local viewer."})
             return
         length = self.headers.get("Content-Length", "0")
-        if self.headers.get("Transfer-Encoding") or not length.isascii() or not length.isdecimal() or len(length) > 4 or int(length) > 2048:
+        limit = 64_000 if notes else 2048
+        if (self.headers.get("Transfer-Encoding") or not length.isascii() or not length.isdecimal()
+                or len(length) > len(str(limit)) or int(length) > limit):
             self.close_connection = True
-            self.json(400, {"error": "Invalid map import options."})
+            self.json(400, {"error": "Invalid map note size." if notes else "Invalid map import options."})
+            return
+        if notes:
+            self.update_notes(int(length))
             return
         products = None
         if int(length):

@@ -4,6 +4,19 @@ import { PlaybackCache, rasterView } from "./playback-cache.js";
 
 const backgroundColor = "#1c2623";
 const tileGrid = "{z}/{x}/{y}";
+const noteSource = "map-notes";
+const noteLayers = [
+  { id: "region-fill", type: "fill", source: noteSource, filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "fill-color": "#63d8d1", "fill-opacity": 0.18 } },
+  { id: "region-outline", type: "line", source: noteSource, filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "line-color": "#78eee5", "line-width": 2.4 } },
+  { id: "region-draft", type: "line", source: noteSource, filter: ["==", ["geometry-type"], "LineString"],
+    paint: { "line-color": "#b6fff4", "line-width": 2.2, "line-dasharray": [2, 1.5] } },
+  { id: "map-note-corners", type: "circle", source: noteSource,
+    filter: ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "draft"], true]],
+    paint: { "circle-color": ["case", ["==", ["get", "marker"], true], "#f2c463", "#b6fff4"],
+      "circle-radius": 4.5, "circle-stroke-width": 1.8, "circle-stroke-color": "#202820" } },
+];
 
 function outsideBoundary(boundary) {
   const world = [[-180, -85.05], [180, -85.05], [180, 85.05], [-180, 85.05], [-180, -85.05]];
@@ -44,7 +57,7 @@ function raster(id, source, opacity) {
 }
 
 export class MapPlayer {
-  constructor(node, archiveId, manifest, { camera, referenceId = manifest.base, onMove, onViewportChange, onPoint, onError }) {
+  constructor(node, archiveId, manifest, { camera, references, onMove, onViewportChange, onPoint, onError }) {
     this.archiveId = archiveId;
     this.manifest = manifest;
     this.opacity = 0.96;
@@ -56,18 +69,16 @@ export class MapPlayer {
     this.observations = new Map();
     this.viewport = 0;
     this.closed = false;
-    const base = manifest.layers.find((layer) => layer.id === referenceId).frames[0];
+    const overlays = references.map((layer) => ({ id: "reference-" + layer.id, frame: layer.frames[0] }));
     const preview = manifest.boundaryPreview;
     const southSlope = preview?.southSlope;
     const clipped = manifest.contextMap;
-    this.baseAsset = base.asset;
+    this.observationBefore = overlays[0]?.id ?? (preview ? "draft-area" : clipped ? "outside-study" : "study-outline");
     const map = new maplibregl.Map({
       container: node,
-      bounds: manifest.bounds,
-      fitBoundsOptions: { padding: 62, duration: 0 },
+      ...(camera ?? { bounds: manifest.bounds, fitBoundsOptions: { padding: 62, duration: 0 } }),
       minZoom: 7,
       maxZoom: 18,
-      ...(camera || {}),
       dragRotate: false,
       pitchWithRotate: false,
       attributionControl: false,
@@ -78,15 +89,17 @@ export class MapPlayer {
         version: 8,
         transition: { duration: 0, delay: 0 },
         sources: {
-          base: tileSource(base, tileUrl(archiveId, manifest.revision, base, tileGrid, false)),
+          ...Object.fromEntries(overlays.map(({ id, frame }) =>
+            [id, tileSource(frame, tileUrl(archiveId, manifest.revision, frame, tileGrid, false))])),
           study: { type: "geojson", data: { type: "Feature", properties: {}, geometry: manifest.boundary }, attribution: "IGN / CNIG" },
+          [noteSource]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           ...(clipped && { outside: { type: "geojson", data: outsideBoundary(manifest.boundary) } }),
           ...(preview && { previous: { type: "geojson", data: { type: "Feature", properties: {}, geometry: preview.previous } } }),
           ...(southSlope && { slopes: { type: "geojson", data: { type: "Feature", properties: {}, geometry: southSlope } } }),
         },
         layers: [
           { id: "background", type: "background", paint: { "background-color": backgroundColor } },
-          raster("reference", "base", 1),
+          ...overlays.map(({ id }) => ({ ...raster(id, id, 0), layout: { visibility: "none" } })),
           ...(preview ? [
             { id: "draft-area", type: "fill", source: "study", paint: { "fill-color": "#dfad4b", "fill-opacity": 0.16 } },
             ...(southSlope ? [{ id: "draft-slopes", type: "fill", source: "slopes",
@@ -102,6 +115,7 @@ export class MapPlayer {
             paint: preview ? { "line-color": "#985013", "line-width": 2.9 } :
               { "line-color": "#f8e4ae", "line-width": 1.6, "line-opacity": 0.87, ...(!clipped && { "line-dasharray": [3, 2] }) },
           },
+          ...noteLayers,
         ],
       },
     });
@@ -150,6 +164,41 @@ export class MapPlayer {
     this.map.easeTo({ center: position, zoom, duration: 350 });
   }
 
+  locateNote({ geometry }) {
+    if (geometry.type === "Point") {
+      this.bookmark(geometry.coordinates, Math.max(14, this.map.getZoom()));
+      return;
+    }
+    const bounds = new maplibregl.LngLatBounds();
+    for (const point of geometry.coordinates[0]) bounds.extend(point);
+    this.map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 350 });
+  }
+
+  setNotes(notes, drawing) {
+    this.ready.then(() => {
+      if (this.closed) return;
+      this.map.getSource(noteSource).setData(notes);
+      this.map.getCanvas().classList.toggle("placing-map-note", drawing);
+      if (drawing) this.map.doubleClickZoom.disable();
+      else this.map.doubleClickZoom.enable();
+
+      const position = notes.features.find((feature) => feature.id === "marker")?.geometry.coordinates;
+      if (!position) {
+        this.noteMarker?.remove();
+        this.noteMarker = null;
+      } else if (this.noteMarker) {
+        this.noteMarker.setLngLat(position);
+      } else {
+        this.noteMarker = new maplibregl.Marker({ color: "#f2c463", scale: 0.8 });
+        const element = this.noteMarker.getElement();
+        element.classList.add("map-note-marker");
+        element.setAttribute("role", "img");
+        element.setAttribute("aria-label", "Saved point of interest");
+        this.noteMarker.setLngLat(position).addTo(this.map);
+      }
+    });
+  }
+
   setOpacity(opacity) {
     this.opacity = opacity;
     const visible = this.showingCache ? this.cachedLayer : this.current;
@@ -163,6 +212,17 @@ export class MapPlayer {
     });
   }
 
+  setReferenceOverlays(settings) {
+    this.ready.then(() => {
+      if (this.closed) return;
+      for (const [layer, { enabled, opacity }] of Object.entries(settings)) {
+        const id = "reference-" + layer;
+        this.map.setLayoutProperty(id, "visibility", enabled ? "visible" : "none");
+        this.map.setPaintProperty(id, "raster-opacity", opacity / 100);
+      }
+    });
+  }
+
   retire({ id, url }) {
     this.observations.delete(url);
     if (this.map.getLayer(id)) this.map.removeLayer(id);
@@ -170,7 +230,7 @@ export class MapPlayer {
   }
 
   prepare(frame, url) {
-    if (!frame || frame.asset === this.baseAsset) return null;
+    if (!frame) return null;
     const saved = this.observations.get(url);
     if (saved && (!saved.error || saved === this.current)) return saved;
     if (saved) this.retire(saved);
@@ -180,7 +240,7 @@ export class MapPlayer {
     try {
       this.map.addSource(id, tileSource(frame, url));
       // Keep the layer in the style so its tiles load while its pixels are hidden.
-      this.map.addLayer(raster(id, id, 0), this.manifest.contextMap ? "outside-study" : "study-outline");
+      this.map.addLayer(raster(id, id, 0), this.observationBefore);
     } catch (error) {
       this.retire(observation);
       throw error;
@@ -270,7 +330,7 @@ export class MapPlayer {
         (frame, z, x, y) => tileUrl(this.archiveId, this.manifest.revision, frame, `${z}/${x}/${y}`, showDataAge));
     }
     const cache = this.playbackCache;
-    await cache.prepare(frames.filter((frame) => frame?.asset !== this.baseAsset), signal, progress);
+    await cache.prepare(frames, signal, progress);
     return cache;
   }
 
@@ -291,7 +351,7 @@ export class MapPlayer {
       const next = { id, key: view.key, canvas, context, viewport: null, error: null };
       this.cachedLayer = next;
       this.map.addSource(id, { type: "canvas", canvas, animate: false, coordinates });
-      this.map.addLayer(raster(id, id, 0), this.manifest.contextMap ? "outside-study" : "study-outline");
+      this.map.addLayer(raster(id, id, 0), this.observationBefore);
       try {
         await this.waitForTiles(next, signal);
         signal.throwIfAborted();
@@ -342,6 +402,7 @@ export class MapPlayer {
 
   close() {
     this.closed = true;
+    this.noteMarker?.remove();
     this.playbackCache?.dispose();
     this.map.remove();
   }

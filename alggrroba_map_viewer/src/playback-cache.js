@@ -147,7 +147,7 @@ function waitUntil(time, signal) {
   });
 }
 
-export async function playCachedTimeline(cache, series, start, { fps, loop, signal, baseAsset, present }) {
+export async function playCachedTimeline(cache, series, start, { fps, loop, signal, present }) {
   const queue = [];
   const first = nextPlayableIndex(series, -1, 1);
   let next = start;
@@ -156,7 +156,7 @@ export async function playCachedTimeline(cache, series, start, { fps, loop, sign
     while (next >= 0 && queue.length < cache.lookAhead) {
       const index = next;
       const entry = series[index];
-      const frame = entry.frame?.asset === baseAsset ? null : entry.frame;
+      const frame = entry.frame;
       const asset = frame?.asset ?? null;
       const render = asset !== previousAsset;
       previousAsset = asset;

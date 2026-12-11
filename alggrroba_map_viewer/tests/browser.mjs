@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 import { hasSatelliteGaps, niceDate } from "../src/timeline.js";
+import { verifyMapNotes } from "./map-notes.mjs";
 import { verifyBufferedPlayback } from "./playback.mjs";
 
 const port = 18772;
@@ -175,7 +176,7 @@ try {
       assert.equal(headers.status, 200);
       assert.match(headers.headers.get("content-disposition"), /al20-land-cover.*\.gpkg/);
     }
-    await page.getByRole("button", { name: "Topographic map", exact: true }).click();
+    await page.getByRole("switch", { name: "Topographic map", exact: true }).check();
     if (region.layers.some((item) => item.id === "elevation")) {
       await page.getByRole("button", { name: "Elevation", exact: true }).click();
       await page.getByRole("link", { name: "Download analysis data" }).waitFor();
@@ -192,13 +193,13 @@ try {
     await catalog.getByText("Greenness · NDVI", { exact: true }).waitFor();
     const detailed = manifest.layers.find((layer) => layer.id === "mtn25");
     if (detailed) {
-      const row = catalog.getByRole("button", { name: detailed.title, exact: true });
+      const row = catalog.getByRole("switch", { name: detailed.title, exact: true });
       const tile = page.waitForResponse((response) =>
         response.url().includes("/andarax-mtn25-") && response.ok());
-      await row.click();
+      await row.check();
       await tile;
-      await page.getByRole("region", { name: "Legend and source" }).getByText(detailed.title, { exact: true }).waitFor();
       await catalog.getByRole("button", { name: "Greenness · NDVI", exact: true }).click();
+      assert.equal(await row.isChecked(), true, "reference overlays stay enabled while changing the data layer");
       await page.getByRole("region", { name: "Legend and source" }).getByRole("link", { name: /MTN25/ }).waitFor();
     }
     const unready = manifest.layerCatalog.filter((item) => !manifest.layers.some((ready) => ready.id === item.id));
@@ -237,6 +238,7 @@ try {
   }
   await page.close();
   await verifyBufferedPlayback(browser, origin);
+  await verifyMapNotes(browser, origin, python, folder);
   console.log("Verified offline reference maps, hover and keyboard layer guides, and buffered playback.");
 } finally {
   await browser?.close();

@@ -8,9 +8,11 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import time
 
 SCHEMA_VERSION = 1
 TOKEN = re.compile(r"[a-z0-9][a-z0-9_-]{0,95}", re.ASCII)
+MAP_NOTES = "map-notes.geojson"
 
 
 class PreparationBusy(RuntimeError):
@@ -41,6 +43,26 @@ def checksum(path):
         return file_digest(file, "sha256").hexdigest()
 
 
+def read_record(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return {}
+
+
+def write_record(path, payload):
+    pending = path.with_suffix(".tmp")
+    pending.write_text(json.dumps(payload), encoding="utf-8")
+    for attempt in range(3):
+        try:
+            pending.replace(path)
+            return
+        except PermissionError:
+            if attempt == 2:
+                raise
+            time.sleep(.04)
+
+
 def relocate_archive(source, target):
     """Copy the published archives and select their new location after verification."""
     source, target = source.resolve(), target.resolve()
@@ -57,6 +79,10 @@ def relocate_archive(source, target):
         if list(source.glob("*.partial")):
             raise ValueError(f"Complete the pending preparation in {source} before relocating it.")
         files = list(archives)
+        notes = source / MAP_NOTES
+        locks.enter_context(preparation_lock(notes))
+        if notes.is_file():
+            files.append(notes)
         for subdir in ("sources", "values"):
             files.extend(path for path in (source / subdir).rglob("*") if path.is_file())
         if any(not path.resolve().is_relative_to(source) for path in files):

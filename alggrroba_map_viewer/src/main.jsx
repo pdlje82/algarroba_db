@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ImportPanel } from "./import-panel.jsx";
 import { LayerList } from "./layer-guide.jsx";
+import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
 import { MapPlayer } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, niceDate, timeline, upcomingFrames } from "./timeline.js";
@@ -40,7 +41,7 @@ function layerGroups(manifest) {
     if (!groups.has(layer.group)) groups.set(layer.group, []);
     groups.get(layer.group).push(layer);
   }
-  const order = ["Vegetation and ecosystem condition", "Water, moisture and climate", "Landscape, terrain and soils", "Reference maps"];
+  const order = ["Reference maps", "Vegetation and ecosystem condition", "Water, moisture and climate", "Landscape, terrain and soils"];
   return [...groups].sort(([first], [second]) => order.indexOf(first) - order.indexOf(second));
 }
 
@@ -127,34 +128,36 @@ function MonthAndDay({ value, onChange }) {
   </>;
 }
 
-function Legend({ archiveId, layer, entry, point, go, showDataAge, reference }) {
-  const values = entry?.frame?.values || layer.values;
-  const download = "/api/archives/" + archiveId + "/values/" + layer.id + (entry?.frame?.asset ? "/" + entry.frame.asset : "");
-  const sourceUrl = entry?.frame?.sourceUrl || layer.sourceUrl;
+function Legend({ archiveId, layer, entry, point, go, showDataAge, references }) {
+  const values = entry?.frame?.values || layer?.values;
+  const download = layer && "/api/archives/" + archiveId + "/values/" + layer.id + (entry?.frame?.asset ? "/" + entry.frame.asset : "");
+  const sourceUrl = entry?.frame?.sourceUrl || layer?.sourceUrl;
+  if (!layer && !point && !references.length) return null;
   return (
     <section className="legend" aria-label="Legend and source">
-      <h3>{layer.title}</h3>
-      {layer.resolution && <p className="resolution">{layer.resolution} source grid</p>}
-      {layer.legend.length > 0 && (
-        <ul className={"legend-values " + (layer.legend.length <= 8 && /^\-?\d/.test(layer.legend[0].text) ? "numeric" : "")}>
-          {layer.legend.map(({ text, color }) => (
-            <li key={text}><span style={{ backgroundColor: color }} />{text}</li>
-          ))}
-        </ul>
-      )}
-      <p>{layer.note}</p>
-      {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />}
-      {layer.ndviSeries && <>
-        <NdviQuality quality={entry?.frame?.ndviQuality} />
-        <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>Download NDVI validation report</a></p>
+      {layer && <>
+        <h3>{layer.title}</h3>
+        {layer.resolution && <p className="resolution">{layer.resolution} source grid</p>}
+        {layer.legend.length > 0 && (
+          <ul className={"legend-values " + (layer.legend.length <= 8 && /^\-?\d/.test(layer.legend[0].text) ? "numeric" : "")}>
+            {layer.legend.map(({ text, color }) => (
+              <li key={text}><span style={{ backgroundColor: color }} />{text}</li>
+            ))}
+          </ul>
+        )}
+        <p>{layer.note}</p>
+        {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />}
+        {layer.ndviSeries && <>
+          <NdviQuality quality={entry?.frame?.ndviQuality} />
+          <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>Download NDVI validation report</a></p>
+        </>}
+        {layer.kind === "station" && <Station layer={layer} go={go} />}
+        {values && <p className="retained"><a href={download} download>Download analysis data</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
+        <a href={sourceUrl} target="_blank" rel="noreferrer">{layer.source} ↗</a>
       </>}
-      {layer.kind === "station" && <Station layer={layer} go={go} />}
-      {values && <p className="retained"><a href={download} download>Download analysis data</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
       {point && <p className="coordinates">{point.lat.toFixed(5)}° N, {Math.abs(point.lng).toFixed(5)}° {point.lng < 0 ? "W" : "E"}</p>}
-      <a href={sourceUrl} target="_blank" rel="noreferrer">{layer.source} ↗</a>
-      {reference?.id !== layer.id && reference?.referenceMap && (
-        <p>Reference map <a href={reference.sourceUrl} target="_blank" rel="noreferrer">{reference.source} ↗</a></p>
-      )}
+      {references.map((reference) => <p key={reference.id}>{reference.title} <a href={reference.sourceUrl}
+        target="_blank" rel="noreferrer">{reference.source} ↗</a></p>)}
     </section>
   );
 }
@@ -179,13 +182,19 @@ function BoundaryReview({ preview }) {
   </section>;
 }
 
-function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowContext }) {
+function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowContext, cameras }) {
+  const preferred = preferredLayers?.find((id) => manifest.layers.some((item) => item.id === id)) || manifest.defaultLayer;
+  const references = useMemo(() => manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
+    .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base)), [manifest]);
   const [layerId, setLayerId] = useState(() => {
-    const chosen = preferredLayers?.find((id) => manifest.layers.some((item) => item.id === id));
-    return chosen || manifest.defaultLayer || manifest.base;
+    const data = manifest.layers.filter((item) => item.group !== "Reference maps");
+    return data.find((item) => item.id === preferred)?.id ?? data[0]?.id;
   });
-  const [referenceId, setReferenceId] = useState(() =>
-    manifest.layers.find((item) => item.id === layerId && item.referenceMap)?.id || manifest.base);
+  const [referenceSettings, setReferenceSettings] = useState(() => {
+    const initiallyVisible = references.find((item) => item.id === preferred)?.id ?? (layerId ? null : manifest.base);
+    return Object.fromEntries(references.map(({ id }) =>
+      [id, { enabled: id === initiallyVisible, opacity: layerId ? 35 : 100 }]));
+  });
   const [cadenceChoice, setCadenceChoice] = useState(null);
   const [filter, setFilter] = useState("all");
   const [monthDay, setMonthDay] = useState("05-01");
@@ -206,22 +215,23 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const [wanted, setWanted] = useState(null);
   const [pinned, setPinned] = useState(null);
   const [pinnedVisible, setPinnedVisible] = useState(null);
-  const camera = useRef(null);
+  const notes = useMapNotes();
+  const noteClick = useRef(notes.click);
+  noteClick.current = notes.click;
   const lastPresentation = useRef(0);
   const maps = useRef({ main: null, left: null });
   const playbackPosition = useRef(null);
 
   const layer = manifest.layers.find((item) => item.id === layerId);
-  const reference = manifest.layers.find((item) => item.id === referenceId);
-  const satelliteGaps = hasSatelliteGaps(layer, manifest);
-  const cadence = cadenceChoice ?? (layer.ndviSeries ? "regular" : satelliteGaps || layer.gapFill || layer.hasSupplementalCaptures ? "captures" : "slots");
+  const satelliteGaps = layer && hasSatelliteGaps(layer, manifest);
+  const cadence = cadenceChoice ?? (layer?.ndviSeries ? "regular" : satelliteGaps || layer?.gapFill || layer?.hasSupplementalCaptures ? "captures" : "slots");
   const seasonalComparison = cadence === "same-season";
-  const series = useMemo(() => timeline(layer, manifest, { cadence, filter, monthDay, ...range }),
+  const series = useMemo(() => layer ? timeline(layer, manifest, { cadence, filter, monthDay, ...range }) : [],
     [layer, manifest, cadence, filter, monthDay, range]);
   const observed = useMemo(() => series.filter((entry) => entry.frame && entry.status !== "reused"), [series]);
   const groups = useMemo(() => layerGroups(manifest), [manifest]);
   const dateChoices = useMemo(() => {
-    const visible = seasonalComparison ? series.map((entry) => entry.frame) : layer.frames;
+    const visible = seasonalComparison ? series.map((entry) => entry.frame) : (layer?.frames ?? []);
     const choices = new Map(visible.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
     return [...choices.values()].sort((a, b) => a.captured.localeCompare(b.captured));
   }, [layer, seasonalComparison, series]);
@@ -241,10 +251,10 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
         let map;
         try {
           map = new MapPlayer(node, archiveId, manifest, {
-            camera: camera.current,
-            referenceId,
+            camera: cameras.get(archiveId),
+            references,
             onMove(next) {
-              camera.current = next;
+              cameras.set(archiveId, next);
               const other = maps.current[name === "main" ? "left" : "main"];
               other?.sync(next);
             },
@@ -255,13 +265,16 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
                 if (position >= 0) setWanted(position);
               }
             },
-            onPoint: setPoint,
+            onPoint(coordinate) {
+              if (!noteClick.current(coordinate)) setPoint(coordinate);
+            },
             onError: setError,
           });
         } catch (reason) {
           setError(reason.message);
           return;
         }
+        cameras.set(archiveId, map.camera());
         maps.current[name] = map;
         setMap(map);
         return () => {
@@ -272,7 +285,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       };
     }
     return { main: pane("main", setMainMap), left: pane("left", setLeftMap) };
-  }, [archiveId, manifest, referenceId]);
+  }, [archiveId, manifest, references, cameras]);
 
   useEffect(() => {
     setPlaying(false);
@@ -290,6 +303,17 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     mainMap?.setShowContext(showContext);
     leftMap?.setShowContext(showContext);
   }, [showContext, mainMap, leftMap]);
+
+  useEffect(() => {
+    mainMap?.setReferenceOverlays(referenceSettings);
+    leftMap?.setReferenceOverlays(referenceSettings);
+  }, [referenceSettings, mainMap, leftMap]);
+
+  const drawingNote = Boolean(notes.draft);
+  useEffect(() => {
+    mainMap?.setNotes(notes.overlay, drawingNote);
+    leftMap?.setNotes(notes.overlay, drawingNote);
+  }, [notes.overlay, drawingNote, mainMap, leftMap]);
 
   useEffect(() => {
     setPinned(null);
@@ -322,7 +346,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       const cache = await mainMap.cachePlayback(frames, signal, (done, total) => setCacheProgress({ done, total }), showDataAge);
       signal.throwIfAborted();
       setCacheProgress(null);
-      await playCachedTimeline(cache, series, start, { fps, loop, signal, baseAsset: mainMap.baseAsset,
+      await playCachedTimeline(cache, series, start, { fps, loop, signal,
         present: async (index, bitmap, render) => {
           if (render) await mainMap.showCached(cache, bitmap, signal);
           signal.throwIfAborted();
@@ -410,8 +434,11 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     setRange({ from: "", through: "" });
     setFilter("all");
     setCadenceChoice(null);
-    if (id === manifest.base || manifest.layers.find((item) => item.id === id)?.referenceMap) setReferenceId(id);
     setLayerId(id);
+  }
+
+  function updateReference(id, change) {
+    setReferenceSettings((current) => ({ ...current, [id]: { ...current[id], ...change } }));
   }
 
   function seek(index) {
@@ -440,16 +467,16 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     return () => window.removeEventListener("keydown", keyDown);
   });
 
-  const dynamic = layer.kind === "satellite" || layer.kind === "weather";
-  const playable = dynamic || layer.kind === "event";
-  const shown = entryTitle(entry, layer);
+  const dynamic = layer?.kind === "satellite" || layer?.kind === "weather";
+  const playable = dynamic || layer?.kind === "event";
+  const shown = layer && entryTitle(entry, layer);
   const onSlots = cadence === "slots" && filter === "all";
-  const calendarLabel = layer.ndviSeries ? "Three-day window" : onSlots ? "Playback date" : "Date";
-  const timelineCount = layer.ndviSeries
+  const calendarLabel = layer?.ndviSeries ? "Three-day window" : onSlots ? "Playback date" : "Date";
+  const timelineCount = layer?.ndviSeries
     ? `${series.length.toLocaleString()} ${seasonalComparison ? "years" : "windows"}`
-    : layer.kind === "satellite" && onSlots
+    : layer?.kind === "satellite" && onSlots
     ? `${series.length.toLocaleString()} slots · ${observed.length.toLocaleString()} captures`
-    : `${series.length.toLocaleString()} ${layer.kind === "satellite" ? "captures" : "dates"}`;
+    : `${series.length.toLocaleString()} ${layer?.kind === "satellite" ? "captures" : "dates"}`;
   const capturedYears = satelliteGaps ? new Set(layer.frames.map((frame) => frame.captured.slice(0, 4))).size : 0;
   const years = Number(manifest.end.slice(0, 4)) - Number(manifest.start.slice(0, 4)) + 1;
 
@@ -458,8 +485,10 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       <aside className="sidebar">
         {manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />}
         <h2>Map layers</h2>
-        <LayerList groups={groups} selected={layerId} activeFrame={entry?.frame} chooseLayer={chooseLayer} />
-        <Legend archiveId={archiveId} layer={layer} entry={entry} point={point} showDataAge={showDataAge} reference={reference}
+        <LayerList groups={groups} selected={layerId} activeFrame={entry?.frame} chooseLayer={chooseLayer}
+          references={referenceSettings} updateReference={updateReference} />
+        <Legend archiveId={archiveId} layer={layer} entry={entry} point={point} showDataAge={showDataAge}
+          references={references.filter((item) => referenceSettings[item.id].enabled)}
           go={() => mainMap?.bookmark(layer.position, 14)} />
       </aside>
 
@@ -468,20 +497,22 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
           <div className="map-tools-left">
             <button onClick={() => mainMap?.fit()}>Fit area</button>
             {manifest.bookmarks?.map((mark) => <button key={mark.label} onClick={() => mainMap?.bookmark(mark.position, mark.zoom)}>{mark.label}</button>)}
+            <MapNotesMenu notes={notes} begin={(kind) => { setPlaying(false); notes.begin(kind); }}
+              locate={(note) => mainMap?.locateNote(note)} />
           </div>
           {!manifest.boundaryPreview && <div className="map-tools-right">
             {manifest.contextMap && <label className="map-context">
               <input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} />
               Show surrounding map
             </label>}
-            {layer.gapFill && <label className="map-context">
+            {layer?.gapFill && <label className="map-context">
               <input type="checkbox" checked={showDataAge} onChange={(event) => {
                 setShowDataAge(event.target.checked);
                 if (position >= 0) seek(position);
               }} />
               Show observation age
             </label>}
-            <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>
+            {layer && <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>}
             <button className={compare ? "active" : ""} onClick={() => setCompare(!compare)} aria-pressed={compare} disabled={dateChoices.length < 2}>Compare dates</button>
           </div>}
         </div>
@@ -502,18 +533,19 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
           )}
           <section className="map-panel" aria-label="Playback map">
             <MapPane ariaLabel="Map" attach={attach.main} />
-            <div className={"map-label " + (entry?.status === "reused" ? "reused" : "")}>
+            {layer && <div className={"map-label " + (entry?.status === "reused" ? "reused" : "")}>
               {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
               <strong data-testid="display-date">{shown}</strong>
               <div className="capture-note" data-testid="capture-note">{frameDescription(entry, layer)}</div>
               <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
-            </div>
+            </div>}
             {cacheProgress && <div className="map-status" role="status">
               <span>Preparing {cacheProgress.done.toLocaleString()} of {cacheProgress.total.toLocaleString()} maps for this view…</span>
               <progress aria-label="Playback cache" value={cacheProgress.done} max={cacheProgress.total || 1} />
             </div>}
             {!cacheProgress && loading && <div className="map-status" role="status">{playing ? "Buffering the next map…" : "Loading map tiles"}</div>}
           </section>
+          <MapNoteEditor notes={notes} />
         </div>
 
         {error && <div className="error" role="alert">{error} <button onClick={() => seek(wanted ?? Math.max(position, 0))}>Retry date</button></div>}
@@ -580,6 +612,7 @@ function App() {
   const [showContext, setShowContext] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const cameras = useRef(new Map());
   const importArea = archiveId === "andarax" ? "andarax" : "al20";
   useEffect(() => {
     const controller = new AbortController();
@@ -636,7 +669,7 @@ function App() {
           <div className="coverage">{loaded.manifest.subtitle}</div>
           <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest}
             preferredLayers={loaded.id === importArea ? importedLayers : []}
-            showContext={showContext} setShowContext={setShowContext} />
+            showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} />
         </>
       )}
     </div>

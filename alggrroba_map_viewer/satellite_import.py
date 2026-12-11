@@ -13,7 +13,7 @@ from threading import Thread
 import time
 from uuid import uuid4
 
-from archive import preparation_active, preparation_lock, read_manifest, readonly
+from archive import preparation_active, preparation_lock, read_manifest, read_record, readonly, write_record
 from import_products import CATALOG, SATELLITE as LAYER_IDS, preparation_options, published_layers, satellite_checkpoint_keys, selected_products
 from ndvi_extras import (
     ARCHIVE as EXTRA_ARCHIVE, COMMAND as EXTRA_COMMAND, LANDSAT_FILES, LANDSAT_PROGRESS,
@@ -45,26 +45,6 @@ def weeks(start, end):
             yield first, day
             first = day + timedelta(days=1)
         day += timedelta(days=1)
-
-
-def read_record(path):
-    try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        return {}
-
-
-def write_record(path, payload):
-    pending = path.with_suffix(".tmp")
-    pending.write_text(json.dumps(payload), encoding="utf-8")
-    for attempt in range(3):
-        try:
-            pending.replace(path)
-            return
-        except PermissionError:
-            if attempt == 2:
-                raise
-            time.sleep(.04)
 
 
 def products_for(area, products=None, *, allow_empty=False):

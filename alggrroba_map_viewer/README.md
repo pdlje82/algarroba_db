@@ -18,6 +18,14 @@ month or season to compare actual acquisitions across years. Use **Download
 analysis data** to get the georeferenced values associated with the selection.
 Playback prepares upcoming frames for the current view and holds the last
 rendered map while a slow frame loads. The speed control sets the target frame rate.
+Switching layers keeps the current map center and zoom. **Fit area** returns
+to the full study area.
+
+Open **Map notes** to add a marker or draw a region of interest. Place the
+marker on the map and click **Save marker**. For a region, click around its
+boundary and click **Save ROI** to close the polygon. The viewer keeps one
+marker and one region in `map-notes.geojson` in the local map directory and
+restores both at startup.
 
 ## Prepare and update the maps
 
@@ -267,10 +275,10 @@ The map credits and source links are shown in the layer legend. Hover over
 a layer or focus it with the keyboard for its sources, pre-processing,
 viewer processing, intended use and comparison with related layers.
 
-**IGN topography · 1:25,000** is an additional offline reference for Andarax.
-Selecting it under **Reference maps** also uses it behind the greenness
-layers. Select **Topographic map** to switch back. Prepare the detailed
-reference on another local installation with
+Switch on each needed map under **Reference maps** to overlay it on the
+selected data layer. Open its details to adjust its own opacity. **IGN
+topography · 1:25,000** is an additional offline reference for Andarax.
+Prepare it on another local installation with
 `Prepare Maps.cmd andarax-mtn25`.
 [IGN / CNIG Mapa Topográfico Nacional](https://centrodedescargas.cnig.es/CentroDescargas/mtn25-raster)
 

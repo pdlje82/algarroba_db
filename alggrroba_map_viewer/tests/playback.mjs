@@ -17,14 +17,16 @@ function frame(asset, captured) {
 
 export async function verifyBufferedPlayback(browser, origin) {
   const page = await browser.newPage({ viewport: { width: 940, height: 660 } });
+  page.setDefaultTimeout(20_000);
   const base = { id: "topography", title: "Topographic map", group: "Reference maps", kind: "static", legend: [],
     frames: [frame("base", "")] };
+  const detailed = { ...base, id: "mtn25", title: "Detailed topography", frames: [frame("detail", "")] };
   const ndvi = { id: "ndvi", title: "Greenness · NDVI", group: "Vegetation and ecosystem condition", kind: "satellite", legend: [],
     gapFill: { freshDays: 45, staleColor: "#a4a198" },
     frames: [frame("red", "2017-01-02"), frame("green", "2017-01-05"), frame("purple", "2017-01-09")].map((entry) => ({
       ...entry, gapQuality: { observed: 20, carried: 0, seeded: 0, stale: 80, missing: 0, areaPixels: 100 },
     })) };
-  const manifest = { title: "Playback fixture", revision: "qa", base: base.id, defaultLayer: ndvi.id, layers: [base, ndvi],
+  const manifest = { title: "Playback fixture", revision: "qa", base: base.id, defaultLayer: ndvi.id, layers: [base, detailed, ndvi],
     start: "2017-01-01", end: "2017-01-09", coverage: [], bounds: [-2.8, 36.9, -2.5, 37.05],
     boundary: { type: "Polygon", coordinates: [[[-2.8, 36.9], [-2.5, 36.9], [-2.5, 37.05], [-2.8, 37.05], [-2.8, 36.9]]] } };
 
@@ -41,7 +43,7 @@ export async function verifyBufferedPlayback(browser, origin) {
     if (route.request().resourceType() === "fetch") cachedZooms.push(Number(path.split("/").at(-3)));
     requested.add(asset);
     if (asset === "red") await redDelay;
-    const color = asset !== "base" && !url.searchParams.has("palette") ? "muted" : asset;
+    const color = asset === "base" ? "base" : asset === "detail" ? "red" : !url.searchParams.has("palette") ? "muted" : asset;
     return route.fulfill({ contentType: "image/png", body: Buffer.from(png[color], "base64") });
   });
   await page.addInitScript(() => {
@@ -75,6 +77,29 @@ export async function verifyBufferedPlayback(browser, origin) {
     await page.goto(origin + "/?area=playback");
     await colorVisible(colors.purple);
     assert.ok(requested.has("red") && requested.has("green"), "the next two maps start loading before playback");
+    const topo = page.getByRole("switch", { name: "Topographic map", exact: true });
+    const detailSwitch = page.getByRole("switch", { name: "Detailed topography" });
+    const topoOpacity = page.getByRole("slider", { name: "Topographic map opacity" });
+    const detailedOpacity = page.getByRole("slider", { name: "Detailed topography opacity" });
+    await topo.check();
+    await topo.hover();
+    await topoOpacity.waitFor();
+    await page.getByRole("button", { name: "Topographic map details" }).click();
+    assert.ok(await topoOpacity.evaluate((input) => input === document.activeElement));
+    await topoOpacity.press("End");
+    await colorVisible(colors.base);
+    await topoOpacity.press("Escape");
+    await detailSwitch.check();
+    await page.getByRole("button", { name: "Detailed topography details" }).click();
+    await detailedOpacity.press("End");
+    await colorVisible(colors.red);
+    await detailedOpacity.press("Home");
+    await colorVisible(colors.base);
+    await detailedOpacity.press("Escape");
+    assert.ok(await topo.isChecked() && await detailSwitch.isChecked(), "both references are on independently");
+    await topo.uncheck();
+    await detailSwitch.uncheck();
+    await colorVisible(colors.purple);
     const firstSample = await page.evaluate(() => window.mapSamples.length - 1);
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await page.getByText("Buffering the next map…", { exact: true }).waitFor();
@@ -143,6 +168,10 @@ export async function verifyBufferedPlayback(browser, origin) {
     const fastPixel = await page.evaluate(() => window.mapSamples.at(-1));
     assert.ok([colors.purple, colors.red, colors.green].some((color) => near(fastPixel, color)),
       "cached playback returns to normal NDVI colors");
+    await topo.check();
+    await colorVisible(colors.base);
+    assert.equal(await page.getByRole("button", { name: "Pause", exact: true }).count(), 1);
+    await topo.uncheck();
     console.log(`Verified ${measured.toFixed(1)} fps cached playback and a higher-resolution zoom cache.`);
   } finally {
     releaseRed();
