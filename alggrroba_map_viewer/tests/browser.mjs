@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+import { chromium } from "playwright";
+
+const port = 18772;
+const origin = "http://127.0.0.1:" + port;
+const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? "../.venv/Scripts/python.exe" : "python");
+const server = spawn(python, ["server.py", "--port", String(port)], { stdio: "inherit", windowsHide: true });
+const folder = "test-results";
+await mkdir(folder, { recursive: true });
+
+let browser;
+try {
+  let reachable = false;
+  for (let i = 0; i < 40 && !reachable; i += 1) {
+    reachable = await fetch(origin + "/api/archives").then((result) => result.ok, () => false);
+    if (!reachable) await sleep(250);
+  }
+  assert.ok(reachable, "isolated viewer server is running");
+  const index = await fetch(origin + "/api/archives/alhama").then((result) => result.json());
+  assert.equal(index.layers.find((layer) => layer.id === "ndvi").frames.length, 42);
+  browser = await chromium.launch({ channel: "msedge", headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(20_000);
+  const external = [];
+  const failures = [];
+  let tiles = 0;
+  await page.route("**/*", (route) => {
+    const url = route.request().url();
+    if (url.startsWith(origin + "/") || url.startsWith("blob:") || url.startsWith("data:")) return route.continue();
+    external.push(url);
+    return route.abort();
+  });
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("response", (response) => {
+    if (response.status() === 200 && response.url().includes("/tiles/")) tiles += 1;
+    if (response.status() >= 400) failures.push(String(response.status()) + " " + response.url());
+  });
+  await page.goto(origin + "/");
+  await page.getByRole("combobox", { name: "Map area" }).selectOption("alhama");
+  const note = page.getByTestId("capture-note");
+  const date = page.getByTestId("display-date");
+  await note.filter({ hasText: "Captured 29 Oct 2026" }).waitFor();
+  assert.ok(tiles > 0, "observed map tiles loaded");
+  await page.screenshot({ path: folder + "/alhama.png" });
+
+  await page.getByRole("combobox", { name: "Season or month" }).selectOption("summer");
+  await note.filter({ hasText: "Captured 13 Jul 2026" }).waitFor();
+  await page.getByRole("button", { name: "Compare dates" }).click();
+  await page.getByText("Showing 2017-02-28").waitFor();
+  await page.getByRole("combobox", { name: "Reference date" }).selectOption("ndvi-2024-06-03");
+  await page.getByText("Showing 2024-06-03").waitFor();
+  assert.equal(await page.locator("canvas.maplibregl-canvas").count(), 2);
+  await page.getByRole("region", { name: "Playback map" }).getByRole("button", { name: "Zoom in" }).click();
+  await page.waitForFunction(() => {
+    const scales = [...document.querySelectorAll(".maplibregl-ctrl-scale")].map((element) => element.textContent);
+    return scales.length === 2 && scales[0] === scales[1];
+  });
+  await page.screenshot({ path: folder + "/compare-dates.png" });
+
+  await page.getByRole("button", { name: "Compare dates" }).click();
+  await page.getByRole("combobox", { name: "Season or month" }).selectOption("all");
+  await page.locator("input[aria-label='Start date']").fill("2017-03-02");
+  await page.locator("input[aria-label='End date']").fill("2017-03-09");
+  await note.filter({ hasText: "Reused from 28 Feb 2017" }).waitFor();
+  assert.match(await date.textContent(), /Mar 2017/);
+  const file = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
+  const value = await fetch(origin + file);
+  assert.equal(value.status, 200);
+  assert.match(value.headers.get("content-disposition"), /ndvi-2017-02-28.*\.tif/);
+  await value.body.cancel();
+
+  await page.getByRole("button", { name: "Rágol weather station" }).click();
+  await page.getByText("Station observations", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Find station on map" }).click();
+
+  await page.getByRole("button", { name: "Aerial photographs" }).click();
+  await page.getByTestId("display-date").filter({ hasText: "July 2022" }).waitFor();
+  await page.getByRole("button", { name: "Previous frame" }).click();
+  await page.getByTestId("display-date").filter({ hasText: "1956–57" }).waitFor();
+  const regional = await fetch(origin + "/api/archives/al20");
+  if (regional.ok) {
+    await page.getByRole("combobox", { name: "Map area" }).selectOption("al20");
+    await page.getByText(/AL20 · 32 municipalities/).waitFor();
+    const region = await regional.json();
+    assert.equal(region.boundaryValues.crs, "4326");
+    if (region.layers.some((item) => item.id === "ndvi")) {
+      await note.filter({ hasText: "Captured" }).waitFor();
+      assert.match(await note.textContent(), /valid/);
+    }
+    for (const [id, resolution] of [["rgb", "10 m"], ["ndmi", "20 m"]]) {
+      const satellite = region.layers.find((item) => item.id === id);
+      if (!satellite) continue;
+      assert.equal(satellite.resolution, resolution);
+      await page.getByRole("button", { name: satellite.title, exact: true }).click();
+      const valueLink = page.locator(`a[download][href*="/${id}-"]`);
+      await valueLink.waitFor();
+      const headers = await fetch(origin + await valueLink.getAttribute("href"), { method: "HEAD" });
+      assert.equal(headers.status, 200);
+      assert.match(headers.headers.get("content-disposition"), /\.tif/);
+    }
+    const rain = region.layers.find((item) => item.id === "pti-rain");
+    if (rain) {
+      await page.getByRole("button", { name: "Rainfall · PTI-grid", exact: true }).click();
+      await note.filter({ hasText: /3 days|4 days/ }).waitFor();
+      const weatherFile = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
+      const headers = await fetch(origin + weatherFile, { method: "HEAD" });
+      assert.equal(headers.status, 200);
+      assert.match(headers.headers.get("content-disposition"), /weather-pti.*csv/);
+      await page.getByRole("combobox", { name: "Timeline cadence" }).selectOption("daily");
+      await note.filter({ hasText: /^\d{4}-\d{2}-\d{2}$/ }).waitFor();
+      const observed = new Set();
+      const duplicate = rain.frames.find((item) => item.interval === "daily" &&
+        (observed.has(item.asset) ? true : (observed.add(item.asset), false)));
+      assert.ok(duplicate, "identical weather frames share a tile asset");
+      await page.getByRole("button", { name: "Compare dates" }).click();
+      await page.getByRole("combobox", { name: "Reference date" }).selectOption(duplicate.captured + "-daily");
+      await page.getByText("Showing " + duplicate.captured, { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Compare dates" }).click();
+    }
+    const landCover = region.layers.find((item) => item.id === "land-cover");
+    if (landCover) {
+      assert.deepEqual(landCover.frames.map((item) => item.captured.slice(0, 4)),
+        ["1956", "1977", "1984", "1999", "2003", "2007"]);
+      assert.deepEqual(landCover.frames.map((item) => item.values.column),
+        ["DES_UC56", "DES_UC77", "DES_UC84", "DES_UC99", "DES_UC03", "DES_UC07"]);
+      await page.getByRole("button", { name: "Land-cover surveys" }).click();
+      await date.filter({ hasText: /^2007$/ }).waitFor();
+      await page.getByRole("button", { name: "Previous frame" }).click();
+      await date.filter({ hasText: /^2003$/ }).waitFor();
+      const landCoverFile = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
+      const headers = await fetch(origin + landCoverFile, { method: "HEAD" });
+      assert.equal(headers.status, 200);
+      assert.match(headers.headers.get("content-disposition"), /al20-land-cover.*\.gpkg/);
+    }
+    await page.getByRole("button", { name: "Topographic map", exact: true }).click();
+    if (region.layers.some((item) => item.id === "elevation")) {
+      await page.getByRole("button", { name: "Elevation", exact: true }).click();
+      await page.getByRole("link", { name: "Download analysis data" }).waitFor();
+    }
+    await page.screenshot({ path: folder + "/al20.png" });
+  }
+  assert.deepEqual(failures, []);
+  assert.deepEqual(external, []);
+  console.log("Verified offline tiles, date comparison, repeated observations, and available analysis downloads.");
+} finally {
+  await browser?.close();
+  server.kill();
+}

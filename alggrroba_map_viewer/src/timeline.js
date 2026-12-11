@@ -1,0 +1,109 @@
+const DAY = 86_400_000;
+const toTime = (date) => Date.parse(date + "T00:00:00Z");
+const iso = (time) => new Date(time).toISOString().slice(0, 10);
+
+export function slots(start, end) {
+  const result = [];
+  let from = toTime(start);
+  for (let day = from; day <= toTime(end); day += DAY) {
+    const weekday = new Date(day).getUTCDay();
+    if (weekday === 1 || weekday === 4 || iso(day) === end) {
+      result.push({ start: iso(from), date: iso(day), partial: weekday !== 1 && weekday !== 4 });
+      from = day + DAY;
+    }
+  }
+  return result;
+}
+
+export function seasonalMatch(date, filter) {
+  if (filter === "all") return true;
+  const month = Number(date.slice(5, 7));
+  const groups = { winter: [12, 1, 2], spring: [3, 4, 5], summer: [6, 7, 8], autumn: [9, 10, 11] };
+  return groups[filter]?.includes(month) ?? month === Number(filter);
+}
+
+function captureEntry(frame) {
+  return { date: frame.captured, label: frame.label || frame.captured, frame, status: "observed" };
+}
+
+export function timeline(layer, manifest, { cadence = "slots", filter = "all", from = "", through = "" } = {}) {
+  const inRange = (date) => (!from || !date || date >= from) && (!through || !date || date <= through);
+  const observed = layer.frames.slice().sort((a, b) => a.captured.localeCompare(b.captured));
+  if (layer.kind === "static" || layer.kind === "station") {
+    return observed.map(captureEntry);
+  }
+  if (layer.kind === "event") return observed.filter((frame) => inRange(frame.captured)).map(captureEntry);
+  if (layer.kind === "weather") {
+    if (cadence === "daily" || filter !== "all") {
+      return observed.filter((frame) => frame.interval === "daily" && inRange(frame.captured) && seasonalMatch(frame.captured, filter)).map(captureEntry);
+    }
+    const byDate = new Map(observed.filter((frame) => frame.interval === "slot").map((frame) => [frame.captured, frame]));
+    return slots(manifest.start, manifest.end).filter((slot) => inRange(slot.date)).map((slot) => {
+      const frame = byDate.get(slot.date);
+      return { ...slot, frame, status: frame ? "observed" : "weather-gap" };
+    });
+  }
+  if (cadence === "captures" || filter !== "all") {
+    return observed.filter((frame) => inRange(frame.captured) && seasonalMatch(frame.captured, filter)).map(captureEntry);
+  }
+  let previous = null;
+  let cursor = 0;
+  let currentCoverage = null;
+  const output = [];
+  for (const slot of slots(manifest.start, manifest.end)) {
+    const coverage = (layer.coverage || manifest.coverage).find(([start, end]) => slot.date >= start && slot.date <= end);
+    if (coverage !== currentCoverage) previous = null;
+    currentCoverage = coverage;
+    let chosen = null;
+    while (cursor < observed.length && observed[cursor].captured <= slot.date) {
+      const candidate = observed[cursor++];
+      if (!coverage || candidate.captured < slot.start || candidate.captured < coverage[0]) continue;
+      const valid = candidate.selectionCoverage ?? candidate.coverage ?? 100;
+      if (valid < 50) continue;
+      if (chosen === null || valid >= (chosen.selectionCoverage ?? chosen.coverage ?? 100)) chosen = candidate;
+    }
+    if (!inRange(slot.date)) {
+      if (chosen) previous = chosen;
+      continue;
+    }
+    if (!coverage) {
+      output.push({ ...slot, frame: null, status: "unprepared" });
+      continue;
+    }
+    if (chosen) previous = chosen;
+    const age = previous ? (toTime(slot.date) - toTime(previous.captured)) / DAY : null;
+    output.push({
+      ...slot, age, frame: previous,
+      status: chosen ? "observed" : previous ? "reused" : "gap",
+    });
+  }
+  return output;
+}
+
+const dates = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export function niceDate(date) {
+  return date ? dates.format(new Date(toTime(date))) : "";
+}
+
+export function frameDescription(entry, layer) {
+  if (!entry) return "Choose dates with available maps";
+  if (entry.status === "unprepared") return "This interval is outside prepared satellite coverage";
+  if (entry.status === "weather-gap") return "Weather values are unavailable for this interval";
+  if (entry.status === "gap") return "Awaiting the first usable capture";
+  const { frame } = entry;
+  if (layer.kind === "satellite") {
+    const date = niceDate(frame.captured);
+    const coverage = Number.isFinite(frame.coverage) ? " · " + frame.coverage.toFixed(1) + "% valid" : "";
+    if (entry.status === "reused") return "Reused from " + date + " · " + entry.age + " days old" + coverage;
+    return "Captured " + date + coverage;
+  }
+  if (frame.interval === "slot") return niceDate(frame.start) + " to " + niceDate(frame.captured) + " · " + frame.days + " days";
+  return frame.label || layer.source;
+}
+
+export function entryTitle(entry, layer) {
+  if (!entry) return layer.title;
+  if (layer.kind === "event") return entry.label;
+  if (entry.date) return niceDate(entry.date);
+  return layer.title;
+}
