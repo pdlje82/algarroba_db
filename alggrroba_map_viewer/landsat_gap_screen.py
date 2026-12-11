@@ -29,7 +29,7 @@ WORKERS = 6
 CELL_KM2 = .0009
 REPORT_COLUMNS = (
     "date", "window_start", "window_end", "sentinel_reference", "sentinel_gap_cells_30m",
-    "landsat_clear_gap_cells_30m", "landsat_clear_gap_km2", "landsat_pct_of_gap", "landsat_scenes",
+    "landsat_clear_gap_cells_30m", "landsat_clear_gap_km2", "landsat_pct_of_gap", "landsat_scenes", "assessment",
 )
 
 
@@ -201,6 +201,7 @@ def assess_landsat(root, through, base, writer, windows, known, grid, landsat_gr
         known = window_groups({frame["captured"]: frame for frame in observations(latest)}, through)
     jobs = []
     records = []
+    unresolved = {}
     totals = np.zeros((4, *landsat_grid["mask"].shape), dtype=np.uint16)
     current.update(landsatTotal=len(catalogue), landsatChecked=0, landsatRetry=0, landsatPending=0)
 
@@ -208,7 +209,12 @@ def assess_landsat(root, through, base, writer, windows, known, grid, landsat_gr
         window_id = "/".join(key)
         sentinel = windows.get(key, {})
         survey = writer.checkpoint(CHECKPOINT, window_id) or {}
-        if len(sentinel) > 1 and not (survey.get("complete") and "remaining30" in survey):
+        blocked = len(sentinel) > 1 and not (survey.get("complete") and "remaining30" in survey)
+        for day, items in days.items():
+            unresolved[day] = {"date": day, "window_start": key[0], "window_end": key[1],
+                               "landsat_scenes": " ".join(item["id"] for item in items),
+                               "assessment": "awaiting Sentinel-2" if blocked else "queued"}
+        if blocked:
             current["landsatPending"] += len(days)
             continue
         saved = list(known.get(key, {}).values())
@@ -227,7 +233,10 @@ def assess_landsat(root, through, base, writer, windows, known, grid, landsat_gr
                        landsatEstimated=sum(row["sentinel_reference"] == "estimated Sentinel-2" for row in records),
                        landsatCoveredKm2=round(CELL_KM2 * np.count_nonzero(totals[1]), 2))
         partial = not final or count != len(catalogue)
-        publish_report(directory, records, totals, landsat_grid, through, partial)
+        checked = {row["date"] for row in records}
+        report = [dict(row, assessment="checked") for row in records]
+        report.extend(row for day, row in unresolved.items() if day not in checked)
+        publish_report(directory, report, totals, landsat_grid, through, partial)
         write_record(progress_path, current)
         log_message(f"{count:,}/{len(catalogue):,} Landsat dates checked. {current['landsatOpportunities']:,} can cover gaps.")
 
@@ -237,6 +246,8 @@ def assess_landsat(root, through, base, writer, windows, known, grid, landsat_gr
         writer.checkpoint(METHOD, "/".join(key), result)
         update_report(result, records, totals, landsat_grid)
         current["landsatRetry"] += len(result["failures"])
+        for day in result["failures"]:
+            unresolved[day]["assessment"] = "source to retry"
         if result.get("issue"):
             log_message(result["issue"])
         if index == 1 or index % 20 == 0:

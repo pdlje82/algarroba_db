@@ -398,7 +398,7 @@ def scene_assets(writer, captured, score, items, grids, region, requested, progr
         if need_rgb:
             progress.stage("Rendering natural colour")
             raw = reflectance_values(grid["bounds"], values, list(BANDS_10))
-            values_spec = keep_values(writer, ids["rgb"], raw)
+            values_spec = keep_values(writer.target, ids["rgb"], raw)
             render = np.clip(values[:3], 0, .30) / .30
             rgb = (np.sqrt(render) * 255).astype(np.uint8)
             rgba = np.concatenate((rgb, (mask * 255).astype(np.uint8)[None]))

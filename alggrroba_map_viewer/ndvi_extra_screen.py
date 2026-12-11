@@ -14,8 +14,8 @@ from osgeo import gdal, ogr
 from alhama import GROUP_VEGETATION, frame, layer
 from archive import ArchiveWriter, read_manifest
 from geodata import (
-    ANALYSIS_CRS, NDVI, NODATA, geometry_bounds, lonlat_bounds, make_raster, pack_raster,
-    ramp_legend, subset_grid, transform_geometry,
+    ANALYSIS_CRS, MIN_ZOOM, NDVI, NODATA, display_tiles, geometry_bounds, keep_values, lonlat_bounds,
+    make_raster, ramp_legend, raster_painter, subset_grid, transform_geometry,
 )
 from ndvi_composite import read_values, valid_pixels
 from ndvi_extras import PREFIX, PROGRESS_NAME, REPORT_DIR
@@ -208,24 +208,32 @@ def screen_window(root, grid, entry):
     return window, reference, covered, received, selected, outcomes, failures
 
 
-def save_observation(writer, grid, reference, entry):
+def prepare_observation(target, grid, reference, entry):
     day, items, cells, values = entry
     digest = sha256(cells.tobytes() + values.tobytes()).hexdigest()[:16]
     asset = f"{PREFIX}{day}-{digest}"
-    saved = writer.asset(asset)
-    if saved is not None:
-        return saved
     output = np.full(grid["mask"].shape, NODATA, dtype=np.float32)
     output.ravel()[cells] = values
     fraction = round(100 * len(cells) / np.count_nonzero(grid["mask"]), 2)
     sources = [item["id"] for item in items]
-    metadata = frame(day, day, coverage=fraction, selectionCoverage=fraction,
+    metadata = frame(day, day, asset=asset, minZoom=MIN_ZOOM, maxZoom=14, coverage=fraction, selectionCoverage=fraction,
                      supplemental=True, pixelsAdded=len(cells), referenceCapture=reference,
                      sourceIds=sources, acquisitionTimestamps=[item["properties"]["datetime"] for item in items],
                      sourceUrl=f"https://earth-search.aws.element84.com/v1/collections/{items[0]['collection']}/items/{sources[0]}")
     raster = make_raster(grid["bounds"], output, names=["NDVI"], units=["dimensionless"])
     _, clip = subset_grid(grid, valid_pixels(output))
-    return pack_raster(writer, asset, raster, metadata, lonlat_bounds(clip["bounds"]), 14, palette=NDVI)
+    metadata["values"] = keep_values(target, asset, raster)
+    tiles = list(display_tiles(lonlat_bounds(clip["bounds"]), metadata["maxZoom"], raster_painter(raster, NDVI)))
+    return metadata, tiles
+
+
+def prepare_window(root, target, grid, landsat_grid, entry):
+    key, reference, covered, accepted, selected, outcomes, failures = screen_window(root, grid, entry)
+    if shutil.disk_usage(root).free < 2 * 1024**3:
+        raise ValueError("Disk space is low. The finished supplemental captures are saved for resume.")
+    assets = [prepare_observation(target, grid, reference, entry) for entry in selected]
+    gaps = encode_mask(remaining_gaps(covered, grid, landsat_grid)) if not failures else None
+    return key, reference, accepted, assets, outcomes, failures, gaps
 
 
 def make_manifest(base, through, frames):
@@ -280,22 +288,27 @@ def build_extra_ndvi(root, target, through):
                 jobs.append((key, days, known.get(key, {}), state))
         jobs.sort(key=lambda job: (not bool(job[2]), job[0]))
         write_record(progress_path, current)
-        for index, result in enumerate(bounded_results(jobs, lambda entry: screen_window(root, grid, entry)), 1):
-            key, reference, covered, accepted, selected, outcomes, failures = result
-            if shutil.disk_usage(root).free < 2 * 1024**3:
-                raise ValueError("Disk space is low. The finished supplemental captures are saved for resume.")
-            accepted.extend(save_observation(writer, grid, reference, entry) for entry in selected)
+        prepare = lambda entry: prepare_window(root, target, grid, landsat_grid, entry)
+        for index, result in enumerate(bounded_results(jobs, prepare), 1):
+            key, reference, accepted, assets, outcomes, failures, gaps = result
+            for metadata, tiles in assets:
+                asset = metadata["asset"]
+                saved = writer.asset(asset)
+                if saved is None:
+                    with writer.write_asset(asset, metadata) as add:
+                        add(tiles)
+                accepted.append(saved or metadata)
             frames.update((frame["captured"], frame) for frame in accepted)
             state = {
                 "reference": reference, "frames": accepted, "outcomes": outcomes, "issues": failures,
                 "complete": not failures, "retry": max(0, len(extra[key]) - 1 - len(outcomes)),
                 "method": ALIGNMENT, "estimatedReference": not bool(known.get(key)),
             }
-            if not failures:
-                state["remaining30"] = encode_mask(remaining_gaps(covered, grid, landsat_grid))
+            if gaps is not None:
+                state["remaining30"] = gaps
             writer.checkpoint(CHECKPOINT, "/".join(key), state)
             account(state)
-            if selected or index % 8 == 0:
+            if assets or index % 8 == 0:
                 writer.publish(make_manifest(base, through, frames), verify=False)
                 write_record(progress_path, current)
                 log_message(f"{current['examined']:,}/{total:,} extra dates reviewed. {len(frames):,} additional captures saved.")

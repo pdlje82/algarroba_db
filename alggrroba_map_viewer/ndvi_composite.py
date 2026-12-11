@@ -146,7 +146,7 @@ def prepare_seed(writer, source, grid, region, progress, previous=None, *, downl
     seed = {"from": str(first), "through": str(last), "localPixels": local_pixels,
             "filledPixels": int(np.count_nonzero(dates != NODATA)), "areaPixels": total,
             "extraDates": supplemental, "warning": warning,
-            "values": keep_values(writer, f"ndvi-seed-{local_signature}", values_raster(grid, values, dates))}
+            "values": keep_values(writer.target, f"ndvi-seed-{local_signature}", values_raster(grid, values, dates))}
     if warning is None:
         writer.checkpoint("ndvi-seed", key, seed)
     log_message(f"Starting coverage {local_pixels / total:.1%} from saved maps, {seed['filledPixels'] / total:.1%} with supplements.")
@@ -259,7 +259,7 @@ def build_composite(root, target, *, preview=False):
                 spec = frame(captured, captured, coverage=round(100 * (1 - quality["missing"] / total), 2),
                              selectionCoverage=entry.get("selectionCoverage", entry.get("coverage", 100)),
                              sourceUrl=entry.get("sourceUrl", STAC), gapQuality=quality,
-                             values=keep_values(writer, asset, values_raster(grid, values, dates)))
+                             values=keep_values(writer.target, asset, values_raster(grid, values, dates)))
                 saved = encode_display_tiles(writer, asset, spec, region["bounds"], 14, color_tiles(grid, values, dates, day))
             prepared.append(saved)
             if index == 1 or index % 8 == 0:

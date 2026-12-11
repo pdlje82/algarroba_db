@@ -167,7 +167,7 @@ def subset_grid(grid, mask):
                     "width": right - left, "height": bottom - top, "mask": mask[subset]}
 
 
-def keep_values(writer, asset, dataset):
+def keep_values(archive, asset, dataset):
     """Use versioned, lossless GeoTIFFs for analysis independently of the visible map."""
     entries = []
     for index in range(1, dataset.RasterCount + 1):
@@ -186,8 +186,8 @@ def keep_values(writer, asset, dataset):
         band = dataset.GetRasterBand(index)
         for start in range(0, dataset.RasterYSize, 256):
             digest.update(band.ReadRaster(0, start, dataset.RasterXSize, min(256, dataset.RasterYSize - start)))
-    relative = Path("values") / writer.target.stem / f"{asset}-{digest.hexdigest()[:16]}.tif"
-    target = writer.target.parent / relative
+    relative = Path("values") / archive.stem / f"{asset}-{digest.hexdigest()[:16]}.tif"
+    target = archive.parent / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.is_file():
         with tempfile.NamedTemporaryFile(dir=target.parent, suffix=".tif", delete=False) as temp:
@@ -308,41 +308,43 @@ def webp_encoder():
     return encode
 
 
+def display_tiles(bounds, max_zoom, paint, *, imagery=False):
+    metres = geometry_bounds(transform_geometry(rectangle(bounds), 4326, DISPLAY_CRS))
+    encode_webp = webp_encoder() if imagery else None
+    for zoom in range(MIN_ZOOM, max_zoom + 1):
+        x0, y0, x1, y1, extent = tile_extent(metres, zoom)
+        image = paint(extent, (x1 - x0) * TILE_SIZE, (y1 - y0) * TILE_SIZE)
+        indexed = image.mode == "P" and image.info.get("transparency") == 0
+        if not indexed:
+            image = image.convert("RGBA")
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                left, top = (x - x0) * TILE_SIZE, (y - y0) * TILE_SIZE
+                tile = image.crop((left, top, left + TILE_SIZE, top + TILE_SIZE))
+                alpha = tile if indexed else tile.getchannel("A")
+                if not alpha.getbbox():
+                    continue
+                stream = BytesIO()
+                if imagery and not indexed and alpha.getextrema() == (255, 255):
+                    tile.convert("RGB").save(stream, format="JPEG", quality=87)
+                    mime = "image/jpeg"
+                elif imagery and not indexed:
+                    yield zoom, x, y, "image/webp", encode_webp(tile)
+                    continue
+                else:
+                    tile.save(stream, format="PNG", compress_level=2,
+                              **({"transparency": 0} if indexed else {}))
+                    mime = "image/png"
+                yield zoom, x, y, mime, stream.getvalue()
+
+
 def encode_display_tiles(writer, asset, spec, bounds, max_zoom, paint, *, imagery=False):
     saved = writer.asset(asset)
     if saved is not None:
         return saved
-    metres = geometry_bounds(transform_geometry(rectangle(bounds), 4326, DISPLAY_CRS))
     frame = {"asset": asset, "minZoom": MIN_ZOOM, "maxZoom": max_zoom, **spec}
-    encode_webp = webp_encoder() if imagery else None
     with writer.write_asset(asset, frame) as write_tiles:
-        for zoom in range(MIN_ZOOM, max_zoom + 1):
-            x0, y0, x1, y1, extent = tile_extent(metres, zoom)
-            image = paint(extent, (x1 - x0) * TILE_SIZE, (y1 - y0) * TILE_SIZE)
-            indexed = image.mode == "P" and image.info.get("transparency") == 0
-            if not indexed:
-                image = image.convert("RGBA")
-            def records():
-                for y in range(y0, y1):
-                    for x in range(x0, x1):
-                        left, top = (x - x0) * TILE_SIZE, (y - y0) * TILE_SIZE
-                        tile = image.crop((left, top, left + TILE_SIZE, top + TILE_SIZE))
-                        alpha = tile if indexed else tile.getchannel("A")
-                        if not alpha.getbbox():
-                            continue
-                        stream = BytesIO()
-                        if imagery and not indexed and alpha.getextrema() == (255, 255):
-                            tile.convert("RGB").save(stream, format="JPEG", quality=87)
-                            mime = "image/jpeg"
-                        elif imagery and not indexed:
-                            yield zoom, x, y, "image/webp", encode_webp(tile)
-                            continue
-                        else:
-                            tile.save(stream, format="PNG", compress_level=2,
-                                      **({"transparency": 0} if indexed else {}))
-                            mime = "image/png"
-                        yield zoom, x, y, mime, stream.getvalue()
-            write_tiles(records())
+        write_tiles(display_tiles(bounds, max_zoom, paint, imagery=imagery))
     return frame
 
 
@@ -352,7 +354,7 @@ def pack_raster(writer, asset, source, spec, bounds, max_zoom, *, palette=None, 
         return saved
     dataset = source if isinstance(source, gdal.Dataset) else gdal.Open(str(source))
     if retain:
-        spec = {**spec, "values": keep_values(writer, asset, dataset)}
+        spec = {**spec, "values": keep_values(writer.target, asset, dataset)}
     return encode_display_tiles(
         writer, asset, spec, bounds, max_zoom, raster_painter(dataset, palette, rgb=rgb), imagery=rgb,
     )
