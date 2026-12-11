@@ -141,6 +141,8 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .legend-values.numeric { display: flex; flex-wrap: wrap; gap: 6px 9px; }
 .legend-values.numeric li { font-variant-numeric: tabular-nums; }
 .legend .retained { color: #e2d4a6; }
+.ndvi-import-source + .ndvi-import-source { margin-top: 12px; }
+.ndvi-import-source progress { margin-bottom: 8px; }
 .gap-quality { display: grid; gap: 5px; margin: 10px 0; }
 .gap-quality div { display: flex; justify-content: space-between; gap: 6px; }
 .gap-quality dt { display: flex; align-items: center; gap: 5px; }

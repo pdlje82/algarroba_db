@@ -95,3 +95,21 @@ test("weather gaps cannot reuse the previous measured rainfall", () => {
   assert.equal(timeline(layer, manifest).find((item) => item.date === "2017-01-09").status, "weather-gap");
   assert.equal(timeline(layer, manifest, { cadence: "daily" })[0].frame, daily);
 });
+
+test("three-day NDVI keeps blank windows and matches the same calendar day across years", () => {
+  function window(periodStart, captured, periodEnd, coverage = 90) {
+    return { ...capture(captured, coverage), interval: "3-day", periodStart, periodEnd };
+  }
+  const layer = {
+    kind: "satellite", ndviSeries: { days: 3 },
+    frames: [window("2019-02-27", "2019-02-28", "2019-03-01"),
+      window("2020-02-28", "2020-02-29", "2020-03-01", 0),
+      window("2021-02-28", "2021-03-01", "2021-03-02")],
+  };
+  assert.equal(hasSatelliteGaps(layer, manifest), false);
+  assert.equal(timeline(layer, manifest).length, 3);
+  const matched = timeline(layer, manifest, { cadence: "same-season", monthDay: "02-29", from: "2020-01-01" });
+  assert.deepEqual(matched.map((entry) => entry.date), ["2020-02-29", "2021-02-28"]);
+  assert.match(frameDescription(matched[0], layer), /No supported NDVI/);
+  assert.equal(matched[1].frame.captured, "2021-03-01");
+});

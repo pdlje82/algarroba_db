@@ -99,6 +99,33 @@ function GapMapKey({ policy, quality, showDataAge }) {
   </div>;
 }
 
+function NdviQuality({ quality }) {
+  if (!quality) return null;
+  const classes = [["Observed in the window", quality.observed], ["Interpolated", quality.estimated], ["Missing", quality.missing]];
+  return <dl className="gap-quality" aria-label="NDVI pixel evidence">
+    {classes.map(([label, count]) => <div key={label}>
+      <dt>{label}</dt><dd>{(100 * count / quality.areaPixels).toFixed(1)}%</dd>
+    </div>)}
+  </dl>;
+}
+
+function MonthAndDay({ value, onChange }) {
+  const [month, day] = value.split("-").map(Number);
+  const daysIn = (number) => new Date(Date.UTC(2000, number, 0)).getUTCDate();
+  const part = (number) => String(number).padStart(2, "0");
+  return <>
+    <select aria-label="Comparison month" value={month} onChange={(event) => {
+      const next = Number(event.target.value);
+      onChange(part(next) + "-" + part(Math.min(day, daysIn(next))));
+    }}>
+      {monthOptions.map(([index, name]) => <option value={index} key={index}>{name}</option>)}
+    </select>
+    <select aria-label="Comparison day" value={day} onChange={(event) => onChange(part(month) + "-" + part(event.target.value))}>
+      {Array.from({ length: daysIn(month) }, (_, index) => <option key={index + 1}>{index + 1}</option>)}
+    </select>
+  </>;
+}
+
 function Legend({ archiveId, layer, entry, point, go, showDataAge }) {
   const values = entry?.frame?.values || layer.values;
   const download = "/api/archives/" + archiveId + "/values/" + layer.id + (entry?.frame?.asset ? "/" + entry.frame.asset : "");
@@ -116,6 +143,10 @@ function Legend({ archiveId, layer, entry, point, go, showDataAge }) {
       )}
       <p>{layer.note}</p>
       {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />}
+      {layer.ndviSeries && <>
+        <NdviQuality quality={entry?.frame?.ndviQuality} />
+        <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>Download NDVI validation report</a></p>
+      </>}
       {layer.kind === "station" && <Station layer={layer} go={go} />}
       {values && <p className="retained"><a href={download} download>Download analysis data</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
       {point && <p className="coordinates">{point.lat.toFixed(5)}° N, {Math.abs(point.lng).toFixed(5)}° {point.lng < 0 ? "W" : "E"}</p>}
@@ -129,6 +160,7 @@ function frameChoice(frame) {
 }
 
 function referenceLabel(frame) {
+  if (frame.interval === "3-day") return niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
   const date = frame.label || niceDate(frame.captured);
   return frame.interval === "slot" ? date + " · " + frame.days + " days" : date;
 }
@@ -150,6 +182,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   });
   const [cadenceChoice, setCadenceChoice] = useState(null);
   const [filter, setFilter] = useState("all");
+  const [monthDay, setMonthDay] = useState("05-01");
   const [range, setRange] = useState({ from: "", through: "" });
   const [compare, setCompare] = useState(false);
   const [opacity, setOpacity] = useState(96);
@@ -174,14 +207,18 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
 
   const layer = manifest.layers.find((item) => item.id === layerId);
   const satelliteGaps = hasSatelliteGaps(layer, manifest);
-  const cadence = cadenceChoice ?? (satelliteGaps || layer.gapFill || layer.hasSupplementalCaptures ? "captures" : "slots");
-  const series = useMemo(() => timeline(layer, manifest, { cadence, filter, ...range }), [layer, manifest, cadence, filter, range]);
+  const cadence = cadenceChoice ?? (layer.ndviSeries ? "regular" : satelliteGaps || layer.gapFill || layer.hasSupplementalCaptures ? "captures" : "slots");
+  const seasonalComparison = cadence === "same-season";
+  const series = useMemo(() => timeline(layer, manifest, { cadence, filter, monthDay, ...range }),
+    [layer, manifest, cadence, filter, monthDay, range]);
   const observed = useMemo(() => series.filter((entry) => entry.frame && entry.status !== "reused"), [series]);
   const groups = useMemo(() => layerGroups(manifest), [manifest]);
   const dateChoices = useMemo(() => {
-    const choices = new Map(layer.frames.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
+    const visible = seasonalComparison ? series.map((entry) => entry.frame) : layer.frames;
+    const choices = new Map(visible.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
     return [...choices.values()].sort((a, b) => a.captured.localeCompare(b.captured));
-  }, [layer]);
+  }, [layer, seasonalComparison, series]);
+  const referenceFrame = dateChoices.find((item) => frameChoice(item) === pinned) || dateChoices[0];
   const position = presented?.series === series ? presented.index : -1;
   const entry = series[position];
   const previous = nextPlayableIndex(series, position, -1);
@@ -254,15 +291,14 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   useEffect(() => {
     if (!leftMap || !compare) return;
     const controller = new AbortController();
-    const frame = dateChoices.find((item) => frameChoice(item) === pinned) || dateChoices[0];
-    leftMap.stage(frame, controller.signal, { showDataAge }).then(async (commit) => {
+    leftMap.stage(referenceFrame, controller.signal, { showDataAge }).then(async (commit) => {
       controller.signal.throwIfAborted();
       await commit();
       controller.signal.throwIfAborted();
-      setPinnedVisible(frame);
+      setPinnedVisible(referenceFrame);
     }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
-  }, [leftMap, compare, pinned, dateChoices, showDataAge]);
+  }, [leftMap, compare, referenceFrame, showDataAge]);
 
   useEffect(() => {
     if (!mainMap || !fast || first < 0) return;
@@ -399,8 +435,10 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const playable = dynamic || layer.kind === "event";
   const shown = entryTitle(entry, layer);
   const onSlots = cadence === "slots" && filter === "all";
-  const calendarLabel = onSlots ? "Playback date" : "Date";
-  const timelineCount = layer.kind === "satellite" && onSlots
+  const calendarLabel = layer.ndviSeries ? "Three-day window" : onSlots ? "Playback date" : "Date";
+  const timelineCount = layer.ndviSeries
+    ? `${series.length.toLocaleString()} ${seasonalComparison ? "years" : "windows"}`
+    : layer.kind === "satellite" && onSlots
     ? `${series.length.toLocaleString()} slots · ${observed.length.toLocaleString()} captures`
     : `${series.length.toLocaleString()} ${layer.kind === "satellite" ? "captures" : "dates"}`;
   const capturedYears = satelliteGaps ? new Set(layer.frames.map((frame) => frame.captured.slice(0, 4))).size : 0;
@@ -459,7 +497,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
               <MapPane ariaLabel="Reference map" attach={attach.left} />
               <div className="map-label reference">
                 <label>Reference date
-                  <select value={pinned || (dateChoices[0] ? frameChoice(dateChoices[0]) : "")} aria-label="Reference date" onChange={(event) => setPinned(event.target.value)}>
+                  <select value={referenceFrame ? frameChoice(referenceFrame) : ""} aria-label="Reference date" onChange={(event) => setPinned(event.target.value)}>
                     {dateChoices.map((frame) => <option value={frameChoice(frame)} key={frameChoice(frame)}>{referenceLabel(frame)}</option>)}
                   </select>
                 </label>
@@ -499,15 +537,25 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
               </label>
               {dynamic && (
                 <div className="filters">
-                  <select aria-label="Timeline cadence" value={filter === "all" ? cadence : layer.kind === "weather" ? "daily" : "captures"} disabled={filter !== "all"} onChange={(event) => setCadenceChoice(event.target.value)}>
-                    <option value="slots">Twice weekly</option>
-                    <option value={layer.kind === "weather" ? "daily" : "captures"}>{layer.kind === "weather" ? "Daily weather" : "Capture dates"}</option>
-                  </select>
-                  <select aria-label="Season or month" value={filter} onChange={(event) => setFilter(event.target.value)}>
+                  {layer.ndviSeries ? (
+                    <select aria-label="Timeline cadence" value={cadence} onChange={(event) => {
+                      if (event.target.value === "same-season" && entry?.date) setMonthDay(entry.date.slice(5));
+                      setCadenceChoice(event.target.value);
+                    }}>
+                      <option value="regular">Every three days</option>
+                      <option value="same-season">Same time each year</option>
+                    </select>
+                  ) : (
+                    <select aria-label="Timeline cadence" value={filter === "all" ? cadence : layer.kind === "weather" ? "daily" : "captures"} disabled={filter !== "all"} onChange={(event) => setCadenceChoice(event.target.value)}>
+                      <option value="slots">Twice weekly</option>
+                      <option value={layer.kind === "weather" ? "daily" : "captures"}>{layer.kind === "weather" ? "Daily weather" : "Capture dates"}</option>
+                    </select>
+                  )}
+                  {seasonalComparison ? <MonthAndDay value={monthDay} onChange={setMonthDay} /> : <select aria-label="Season or month" value={filter} onChange={(event) => setFilter(event.target.value)}>
                     <option value="all">All months</option>
                     {["winter", "spring", "summer", "autumn"].map((item) => <option value={item} key={item}>{item[0].toUpperCase() + item.slice(1)}</option>)}
                     {monthOptions.map(([value, name]) => <option value={value} key={value}>{name} across years</option>)}
-                  </select>
+                  </select>}
                 </div>
               )}
             </div>
@@ -581,6 +629,7 @@ function App() {
           {archives && <ImportPanel key={importArea} area={importArea}
             loadedRevision={loaded?.id === importArea ? loaded.manifest.dataRevision ?? loaded.manifest.revision : null}
             loadedGapRevision={loaded?.id === importArea ? loaded.manifest.gapFillRevision : null}
+            loadedSeries={loaded?.id === importArea ? loaded.manifest.ndviSeriesRevisions : null}
             loadMaps={(chosen) => { setArchiveId(importArea); setImportedLayers(chosen); setReload((value) => value + 1); }} />}
         </div>
       </header>

@@ -26,8 +26,22 @@ function captureEntry(frame) {
   return { date: frame.captured, label: frame.label || frame.captured, frame, status: "observed" };
 }
 
+function matchedSeason(frames, monthDay) {
+  if (frames.length === 0) return [];
+  const firstYear = Number(frames[0].periodStart.slice(0, 4));
+  const lastYear = Number(frames.at(-1).periodEnd.slice(0, 4));
+  const entries = [];
+  for (let year = firstYear; year <= lastYear; year++) {
+    let target = year + "-" + monthDay;
+    if (monthDay === "02-29" && iso(toTime(target)) !== target) target = year + "-02-28";
+    const frame = frames.find((entry) => entry.periodStart <= target && target <= entry.periodEnd);
+    if (frame) entries.push({ ...captureEntry(frame), date: target, comparison: true });
+  }
+  return entries;
+}
+
 export function hasSatelliteGaps(layer, manifest) {
-  return layer.kind === "satellite" && !(layer.coverage || manifest.coverage).some(
+  return layer.kind === "satellite" && !layer.ndviSeries && !(layer.coverage || manifest.coverage).some(
     ([start, end]) => start <= manifest.start && end >= manifest.end,
   );
 }
@@ -51,13 +65,17 @@ export function upcomingFrames(series, position, loop, limit) {
   return [...upcoming.values()];
 }
 
-export function timeline(layer, manifest, { cadence = "slots", filter = "all", from = "", through = "" } = {}) {
+export function timeline(layer, manifest, { cadence = "slots", filter = "all", from = "", through = "", monthDay = "05-01" } = {}) {
   const inRange = (date) => (!from || !date || date >= from) && (!through || !date || date <= through);
   const observed = layer.frames.slice().sort((a, b) => a.captured.localeCompare(b.captured));
   if (layer.kind === "static" || layer.kind === "station") {
     return observed.map(captureEntry);
   }
   if (layer.kind === "event") return observed.filter((frame) => inRange(frame.captured)).map(captureEntry);
+  if (layer.ndviSeries) {
+    if (cadence === "same-season") return matchedSeason(observed, monthDay).filter((entry) => inRange(entry.date));
+    return observed.filter((frame) => inRange(frame.captured) && seasonalMatch(frame.captured, filter)).map(captureEntry);
+  }
   if (layer.kind === "weather") {
     if (cadence === "daily" || filter !== "all") {
       return observed.filter((frame) => frame.interval === "daily" && inRange(frame.captured) && seasonalMatch(frame.captured, filter)).map(captureEntry);
@@ -115,6 +133,10 @@ export function frameDescription(entry, layer) {
   if (entry.status === "weather-gap") return "Weather values are unavailable for this interval";
   if (entry.status === "gap") return "Awaiting the first usable capture";
   const { frame } = entry;
+  if (layer.ndviSeries) {
+    const dates = niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
+    return frame.coverage ? dates + " · " + frame.coverage.toFixed(1) + "% coverage" : dates + " · No supported NDVI";
+  }
   if (layer.kind === "satellite") {
     const date = niceDate(frame.captured);
     if (frame.gapQuality) {

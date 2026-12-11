@@ -11,6 +11,8 @@ from import_products import AERIAL, SATELLITE, TERRAIN
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, COMMAND as EXTRA_COMMAND
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, PREVIEW_ARCHIVE as NDVI_PREVIEW
 
+from ndvi_series import COMMAND as SERIES_COMMAND, SOURCES as SERIES_SOURCES, TITLES as SERIES_TITLES, archive_name
+
 # The QGIS distribution is used only for data preparation.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -57,6 +59,11 @@ def main():
     supplemental = commands.add_parser(EXTRA_COMMAND, help="Screen additional Andarax Sentinel-2 dates and compare Landsat gaps")
     supplemental.add_argument("--through", type=iso_date, default=date.today())
 
+    series = commands.add_parser(SERIES_COMMAND, help="Build three-day NDVI with bounded interpolation")
+    series.add_argument("--source", choices=SERIES_SOURCES, default="saved")
+    series.add_argument("--start", type=iso_date)
+    series.add_argument("--through", type=iso_date, default=date.today())
+
     climate = commands.add_parser("weather-sources", help="Download available public CSIC daily weather subsets for AL20")
     climate.add_argument("--provider", action="append", choices=("pti", "era5-land"))
     climate.add_argument("--through", type=iso_date)
@@ -99,6 +106,8 @@ def main():
             filename = NDVI_PREVIEW if args.local_preview else NDVI_ARCHIVE
         elif args.command == EXTRA_COMMAND:
             filename = EXTRA_ARCHIVE
+        elif args.command == SERIES_COMMAND:
+            filename = archive_name(args.source)
         elif args.command == "andarax-boundary":
             filename = "andarax.sqlite"
         target = args.data_dir / filename
@@ -118,6 +127,9 @@ def main():
             elif args.command == NDVI_COMMAND:
                 from ndvi_composite import build_composite
                 build_composite(args.data_dir, target, preview=args.local_preview)
+            elif args.command == SERIES_COMMAND:
+                from ndvi_regular import build_series
+                build_series(args.data_dir, target, args.source, args.start, args.through, title=SERIES_TITLES[args.source])
             elif args.command == EXTRA_COMMAND:
                 from ndvi_extra_screen import build_extra_ndvi
                 build_extra_ndvi(args.data_dir, target, args.through)

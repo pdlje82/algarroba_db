@@ -21,6 +21,11 @@ from ndvi_extras import (
 )
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, observations, published_product, signature
 
+from ndvi_series import (
+    COMMAND as SERIES_COMMAND, MIRROR_START, REPORTS as SERIES_REPORTS, SOURCES as SERIES_SOURCES,
+    archive_name as series_archive, layer_id as series_layer, ready_series,
+)
+
 ROOT = Path(__file__).resolve().parent
 START = date(2017, 1, 1)
 AL20_HOLD = "al20-satellite.hold"
@@ -249,6 +254,39 @@ def extra_status(root):
     return {**progress, "state": state, "detail": detail, "reports": reports}
 
 
+def series_job_name(source):
+    return f"{SERIES_COMMAND}-{source}"
+
+
+def series_status(root, source, base):
+    job_path = root / f"{series_job_name(source)}-satellite-job.json"
+    job = read_record(job_path)
+    stored = read_record(root / SERIES_REPORTS / f"{source}-progress.json")
+    product = ready_series(root, source, base)
+    layer = product["layers"][0] if product else {}
+    online = source == "hls"
+    earthdata = online and bool(os.environ.get("EARTHDATA_TOKEN", "").strip())
+    if (job and job_is_running(job_path, job)) or preparation_active(root / series_archive(source)):
+        state = "running"
+    elif stored.get("state") in ("running", "failed"):
+        state = "failed"
+    elif product:
+        state = "complete"
+    else:
+        state = "idle"
+    logfile = tail(child_path(root, job.get("log"), ".log"))
+    result_path = child_path(root, job.get("result"), ".result.json")
+    if result_path and read_record(result_path).get("exitCode"):
+        state = "failed" if state != "running" else state
+    detail = stored.get("detail")
+    if state == "failed" and logfile and logfile[-1].startswith("Map preparation stopped"):
+        detail = logfile[-1][:280]
+    return {**stored, "state": state, "detail": detail, "layer": series_layer(source), "revision": product.get("revision"),
+            "frames": len(layer.get("frames", ())), "readyThrough": product.get("end"),
+            "available": bool(base) and (online or bool(observations(base))), "earthdata": earthdata,
+            "sourceStart": str(MIRROR_START if online and not earthdata else START)}
+
+
 def import_status(root, products=None, *, area="al20", through=None):
     root = root.resolve()
     requested = products_for(area, products)
@@ -304,18 +342,21 @@ def import_status(root, products=None, *, area="al20", through=None):
         status["revision"] = combined.get("revision")
         status["gapFill"] = gap_fill_status(root, combined)
         status["extraNdvi"] = extra_status(root)
+        status["ndviSeries"] = {source: series_status(root, source, combined) for source in SERIES_SOURCES}
     return status
 
 
-def launch_worker(root, job_path, through, products, area, *, gap_fill=False, extra_ndvi=False):
+def launch_worker(root, job_path, through, products, area, *, gap_fill=False, extra_ndvi=False, series_source=None):
     if os.name != "nt":
         raise ValueError("Starting the import here requires the Windows QGIS launcher.")
     run = str(date.today()) + "-" + uuid4().hex[:12]
     command = EXTRA_COMMAND if extra_ndvi else NDVI_COMMAND if gap_fill else area
-    prefix = f"{command}-satellite-{run}"
+    prefix = f"{series_job_name(series_source) if series_source else command}-satellite-{run}"
     logfile = root / f"{prefix}.log"
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     mode = ["--extra-ndvi"] if extra_ndvi else ["--gap-fill"] if gap_fill else []
+    if series_source:
+        mode = ["--series-source", series_source]
     with logfile.open("xb") as output:
         worker = subprocess.Popen([sys.executable, "-u", str(Path(__file__)), "--area", area, *mode,
                                    str(root), run, through, *products], cwd=ROOT, stdin=subprocess.DEVNULL,
@@ -366,16 +407,37 @@ def start_extra_ndvi(root, through=None):
         return status
 
 
-def run_import(root, run, through, products=None, *, area="al20", gap_fill=False, extra_ndvi=False):
+def start_series(root, source):
+    root = root.resolve()
+    path = root / "andarax.sqlite"
+    if not path.is_file():
+        raise ValueError("Prepare the approved Andarax study area first.")
+    base = with_extra_observations(root, read_manifest(path))
+    job_path = root / f"{series_job_name(source)}-satellite-job.json"
+    with preparation_lock(job_path):
+        status = series_status(root, source, base)
+        if not status["available"]:
+            raise ValueError("Import original NDVI observations before building from saved maps.")
+        if status["state"] != "running":
+            launch_worker(root, job_path, str(date.today()), (), "andarax", series_source=source)
+            status = series_status(root, source, base)
+        return status
+
+
+def run_import(root, run, through, products=None, *, area="al20", gap_fill=False, extra_ndvi=False, series_source=None):
     products = products_for(area, products)
     env = {**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "MAP_VIEWER_SATELLITE_RUN": run}
     cmd = os.environ.get("ComSpec", "C:/Windows/System32/cmd.exe")
     command = EXTRA_COMMAND if extra_ndvi else NDVI_COMMAND if gap_fill else area
+    if series_source:
+        command = SERIES_COMMAND
     launcher = [cmd, "/d", "/c", "call", "Prepare Maps.cmd", command]
     exit_code = 1
     try:
         options = []
-        if extra_ndvi:
+        if series_source:
+            options = ["--source", series_source, "--through", str(through)]
+        elif extra_ndvi:
             options = ["--through", str(through)]
         elif not gap_fill:
             print("Preparing selected products: " + ", ".join(products), flush=True)
@@ -399,7 +461,8 @@ def run_import(root, run, through, products=None, *, area="al20", gap_fill=False
     except OSError as error:
         print(f"Import stopped. {error}", flush=True)
     finally:
-        write_record(root / f"{command}-satellite-{run}.result.json", {"exitCode": exit_code})
+        job_name = series_job_name(series_source) if series_source else command
+        write_record(root / f"{job_name}-satellite-{run}.result.json", {"exitCode": exit_code})
     return exit_code
 
 
@@ -408,10 +471,11 @@ if __name__ == "__main__":
     parser.add_argument("--area", choices=AREAS, default="al20")
     parser.add_argument("--gap-fill", action="store_true")
     parser.add_argument("--extra-ndvi", action="store_true")
+    parser.add_argument("--series-source", choices=SERIES_SOURCES)
     parser.add_argument("root", type=Path)
     parser.add_argument("run")
     parser.add_argument("through", type=date.fromisoformat)
     parser.add_argument("products", nargs="*")
     args = parser.parse_args()
     sys.exit(run_import(args.root, args.run, args.through, args.products or None, area=args.area,
-                        gap_fill=args.gap_fill, extra_ndvi=args.extra_ndvi))
+                        gap_fill=args.gap_fill, extra_ndvi=args.extra_ndvi, series_source=args.series_source))

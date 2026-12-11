@@ -19,17 +19,23 @@ import webbrowser
 
 from andarax_boundary import compatible_boundary
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, readonly
-from import_products import LAYER_CATALOG
+from import_products import GROUP_VEGETATION, LAYER_CATALOG
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
 from ndvi_fill import (
     ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX,
     gap_fill_note, published_product, remove_age_tint,
 )
-from satellite_import import AREAS, import_status, products_for, save_product_preferences, start_extra_ndvi, start_gap_fill, start_import
+from ndvi_series import (
+    REPORTS as SERIES_REPORTS, SOURCES as SERIES_SOURCES, START as SERIES_START, TITLES as SERIES_TITLES,
+    archive_name as series_archive, layer_id as series_layer, ready_series, report_name, source_for_asset, source_for_layer,
+)
+from satellite_import import (
+    AREAS, import_status, products_for, save_product_preferences, start_extra_ndvi, start_gap_fill, start_import, start_series,
+)
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/10"
+VIEWER_SERVER = "AlgarrobaMapViewer/11"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -43,10 +49,40 @@ IMPORT_ENDPOINTS = {f"/api/import/{area}": area for area in AREAS}
 PREFERENCES_ENDPOINTS = {path + "/selection": area for path, area in IMPORT_ENDPOINTS.items()}
 GAP_FILL_ENDPOINT = "/api/import/andarax/gap-fill"
 EXTRA_NDVI_ENDPOINT = "/api/import/andarax/extra-ndvi"
+SERIES_ENDPOINTS = {f"/api/import/andarax/ndvi-series/{source}": source for source in SERIES_SOURCES}
 
 
 def filled_archive(asset):
     return PREVIEW_ARCHIVE if asset.startswith(PREVIEW_PREFIX) else NDVI_ARCHIVE
+
+
+def add_andarax_products(root, manifest):
+    manifest = with_extra_observations(root, manifest)
+    manifest["layerCatalog"] = LAYER_CATALOG + [
+        {"id": series_layer(source), "title": SERIES_TITLES[source], "group": GROUP_VEGETATION} for source in SERIES_SOURCES
+    ]
+    manifest["dataRevision"] = manifest["revision"]
+    product = published_product(root)
+    if product and compatible_boundary(manifest, product):
+        manifest["layers"].append({**product["layers"][0], "note": gap_fill_note(product.get("preview"))})
+        manifest["defaultLayer"] = NDVI_FILLED
+        manifest["gapFillRevision"] = product["revision"]
+        manifest["revision"] += "-" + product["revision"]
+    revisions = {}
+    selected = None
+    for source in SERIES_SOURCES:
+        series = ready_series(root, source, manifest)
+        if series:
+            layer = series["layers"][0]
+            manifest["layers"].append(layer)
+            revisions[source] = series["revision"]
+            manifest["revision"] += "-" + series["revision"]
+            if selected is None or series["start"] <= str(SERIES_START):
+                selected = layer["id"]
+    if selected:
+        manifest["defaultLayer"] = selected
+    manifest["ndviSeriesRevisions"] = revisions
+    return manifest
 
 
 class MapServer(ThreadingHTTPServer):
@@ -120,6 +156,8 @@ class Handler(BaseHTTPRequestHandler):
                 filename = EXTRA_ARCHIVE
             elif asset.startswith(NDVI_FILLED + "-"):
                 filename = filled_archive(asset)
+            elif source := source_for_asset(asset):
+                filename = series_archive(source)
         path = self.server.archives / filename
         if not path.is_file():
             self.json(404, {"error": "The map archive is unavailable."})
@@ -192,15 +230,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not tail:
                         manifest = read_manifest(archive_path)
                         if archive_id == "andarax":
-                            manifest = with_extra_observations(self.server.archives, manifest)
-                            manifest["layerCatalog"] = LAYER_CATALOG
-                            product = published_product(self.server.archives)
-                            if product and compatible_boundary(manifest, product):
-                                manifest["layers"].append({**product["layers"][0], "note": gap_fill_note(product.get("preview"))})
-                                manifest["defaultLayer"] = NDVI_FILLED
-                                manifest["dataRevision"] = manifest["revision"]
-                                manifest["gapFillRevision"] = product["revision"]
-                                manifest["revision"] += "-" + product["revision"]
+                            manifest = add_andarax_products(self.server.archives, manifest)
                         self.json(200, manifest)
                         return
                     if archive_id == "andarax" and len(tail) == 1 and tail[0] in LANDSAT_FILES:
@@ -208,6 +238,16 @@ class Handler(BaseHTTPRequestHandler):
                         if source.is_file():
                             self.download(source)
                             return
+                    if archive_id == "andarax" and len(tail) == 2 and tail[0] == "validation":
+                        source = source_for_layer(tail[1])
+                        series = ready_series(self.server.archives, source, read_manifest(archive_path)) if source else {}
+                        if series:
+                            report = self.server.archives / SERIES_REPORTS / report_name(source, series["revision"])
+                            if report.is_file():
+                                self.download(report)
+                                return
+                        self.json(404, {"error": "The NDVI validation report is unavailable."})
+                        return
                     if len(tail) in (2, 3) and tail[0] == "values" and all(TOKEN.fullmatch(token) for token in tail[1:]):
                         if archive_id == "andarax" and tail[1] == NDVI_FILLED:
                             archive_path = self.server.archives / filled_archive(tail[2] if len(tail) == 3 else "")
@@ -219,6 +259,12 @@ class Handler(BaseHTTPRequestHandler):
                             if not archive_path.is_file():
                                 self.json(404, {"error": "Supplemental NDVI has not been prepared yet."})
                                 return
+                        elif archive_id == "andarax" and (source := source_for_layer(tail[1])):
+                            series = ready_series(self.server.archives, source, read_manifest(archive_path))
+                            if not series:
+                                self.json(404, {"error": "The NDVI series has not been prepared for this area."})
+                                return
+                            archive_path = self.server.archives / series_archive(source)
                         self.values(archive_path, *tail[1:])
                         return
                     if len(tail) == 6 and tail[0] == "tiles" and all(c.isascii() and c.isdecimal() and len(c) <= 8 for c in tail[3:]):
@@ -250,7 +296,8 @@ class Handler(BaseHTTPRequestHandler):
         fill_gaps = self.path == GAP_FILL_ENDPOINT
         extra_ndvi = self.path == EXTRA_NDVI_ENDPOINT
         area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
-        if not area and not (fill_gaps or extra_ndvi):
+        series_source = SERIES_ENDPOINTS.get(self.path)
+        if not area and not (fill_gaps or extra_ndvi or series_source):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
             return
@@ -269,7 +316,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         products = None
         if int(length):
-            if fill_gaps or extra_ndvi:
+            if fill_gaps or extra_ndvi or series_source:
                 self.close_connection = True
                 self.json(400, {"error": "This action uses the approved Andarax area."})
                 return
@@ -293,6 +340,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"gapFill": start_gap_fill(self.server.archives)}
             elif extra_ndvi:
                 result = {"extraNdvi": start_extra_ndvi(self.server.archives)}
+            elif series_source:
+                result = {"ndviSeries": start_series(self.server.archives, series_source)}
             elif preferences:
                 result = {"preferredProducts": save_product_preferences(self.server.archives, products, area=area)}
             else:

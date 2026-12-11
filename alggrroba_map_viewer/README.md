@@ -148,6 +148,47 @@ observations. **Show observation age** tints observations over 45 days old
 gray and later observations used for the start blue. Pixels without a
 usable observation stay empty.
 
+### Three-day NDVI
+
+In **Map import → Three-day NDVI**, build from saved Sentinel-2 observations
+or import the Harmonized Landsat and Sentinel-2 (HLS) v2.0 series. The saved
+series starts in 2017 and uses the acquisitions available locally. It averages
+10 m NDVI into each 30 m cell with at least six clear subpixels. The HLS
+series uses the masked red and narrow near-infrared bands from all intersecting
+S30 and L30 acquisitions. Its public Planetary Computer source starts in 2020.
+To use the NASA archive from 2017, set an Earthdata Login user token in
+`EARTHDATA_TOKEN` before starting the launcher. Downloaded crops are kept
+under the selected map data directory and reused on subsequent runs.
+[HLS access and providers](https://hls.gsfc.nasa.gov/data-access-and-tools/)
+· [HLS quality flags](https://lpdaac.usgs.gov/documents/1698/HLS_User_Guide_V2.pdf#page=22)
+
+```powershell
+& '.\Prepare Maps.cmd' andarax-ndvi-series --source saved
+& '.\Prepare Maps.cmd' andarax-ndvi-series --source hls
+```
+
+Each three-day frame takes the median of clear daily values on the fixed 30 m
+grid. A cell with no clear value in the window uses the nearest clear dates on
+both sides of the window, with a provisional maximum span of 28 days. The
+window remains in the timeline if there are no supported values. Use
+**Same time each year** in the timeline and choose a calendar day for a
+one-frame-per-year comparison on the same color scale. **Compare dates**
+keeps a second year on screen at the same pan and zoom.
+
+The analysis GeoTIFF contains NDVI, an evidence class, the earliest and
+latest contributing dates, the number of clear dates in the window and a
+seasonal mean absolute error estimate for interpolated pixels where the
+calibration supports it. Dates use days since 1 January 2017. **Download
+NDVI validation report** includes the contributing acquisitions, together
+with 7-day and 15-day withheld-observation checks against carry-forward.
+Some years supply the independent temporal check. The HLS report also records
+the NDVI differences where both sensors have clear observations on the same day. The report also includes
+elevation strata where a prepared elevation map covers the sampled cells.
+The 28-day limit should be revisited for a specific trend analysis using
+the errors at the scales and seasons of interest.
+
+### Individual captures and original compositing
+
 The original **Greenness · NDVI** shows each individual capture. The
 gap-filled analytical GeoTIFF has an NDVI band and a source-day band in days
 since 1 January 2017 UTC. A difference of zero between the source and map days
@@ -205,7 +246,14 @@ retain distinct provenance and availability. [Earth Search processing documentat
 
 Run `npm.cmd test` for the timeline rules and
 `..\.venv\Scripts\python.exe -m unittest discover -s tests -p test_archive.py`
-for archive publication and the offline endpoints. With the built app and the
+for archive publication and the offline endpoints. The NDVI reconstruction tests
+also run with the QGIS Python launcher.
+
+```powershell
+& 'C:/Program Files/QGIS_3.40.6/bin/python-qgis-ltr.bat' -m unittest discover -s tests -p test_ndvi_series.py
+```
+
+With the built app and the
 Alhama archive installed, `npm.cmd run test:browser` checks Edge with external
 requests blocked. MapLibre is bundled locally under its BSD-3-Clause license.
 The map credits and source links are shown in the layer legend.

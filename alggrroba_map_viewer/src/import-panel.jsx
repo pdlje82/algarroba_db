@@ -128,12 +128,42 @@ function SupplementalNdvi({ status, busy, offline, begin, load }) {
   </section>;
 }
 
-export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadMaps }) {
+function NdviSeriesControls({ series, loaded, pending, offline, begin, load }) {
+  return <section className="import-gap" aria-label="Three-day NDVI">
+    <h3>Three-day NDVI</h3>
+    {Object.entries(series).map(([source, job]) => {
+      const building = pending === source || job.state === "running";
+      const satellite = source === "hls";
+      return <div key={source} className="ndvi-import-source">
+        <strong>{satellite ? "Harmonized Landsat and Sentinel-2" : "Saved Sentinel-2 observations"}</strong>
+        <p className="import-range">
+          {job.frames ? `${count.format(job.frames)} windows through ${niceDate(job.readyThrough)}` : `Source starts ${niceDate(job.sourceStart)}`}
+          {satellite && !job.earthdata ? " · Public mirror from 2020" : ""}
+        </p>
+        {(building || job.state === "failed") && <p className="import-range" role="status">
+          {job.stage || (building ? "Starting…" : "Preparation stopped")}
+          {job.total > 0 && ` · ${count.format(job.done)} of ${count.format(job.total)}`}
+          {job.detail && ` · ${job.detail}`}
+        </p>}
+        {building && job.total > 0 && <progress aria-label={`Three-day NDVI ${source} progress`} value={job.done} max={job.total} />}
+        <div className="import-actions">
+          <button onClick={() => begin(source)} disabled={building || !!pending || offline || !job.available}>
+            {building ? "Preparing…" : satellite ? "Import and build HLS" : "Build from saved maps"}
+          </button>
+          <button onClick={() => load(job.layer)} disabled={!job.revision || loaded?.[source] === job.revision}>Load three-day NDVI</button>
+        </div>
+      </div>;
+    })}
+  </section>;
+}
+
+export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSeries, loadMaps }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState(null);
   const [pending, setPending] = useState(false);
   const [pendingGap, setPendingGap] = useState(false);
   const [pendingExtra, setPendingExtra] = useState(false);
+  const [pendingSeries, setPendingSeries] = useState(null);
   const [connectionError, setConnectionError] = useState("");
   const [actionError, setActionError] = useState("");
   const [selection, setSelection] = useState(null);
@@ -206,6 +236,21 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadMaps 
     }
   }
 
+  async function beginSeries(source) {
+    setPendingSeries(source);
+    setActionError("");
+    try {
+      const result = await requestImport(area, {
+        method: "POST", headers: { "X-Map-Import-Token": status.token },
+      }, "/ndvi-series/" + source);
+      setStatus((previous) => ({ ...previous, ndviSeries: { ...previous.ndviSeries, [source]: result.ndviSeries } }));
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setPendingSeries(null);
+    }
+  }
+
   const running = status?.state === "running";
   const starting = pending || status?.state === "starting";
   const lastProducts = status?.products ?? [];
@@ -273,6 +318,8 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadMaps 
             <button onClick={() => loadMaps(preferredLayers)} disabled={review || !status?.revision || status.revision === loadedRevision}>Load new maps</button>
           </div>
           {status && <RecentImportLog entries={status.recentLog || []} />}
+          {status?.ndviSeries && <NdviSeriesControls series={status.ndviSeries} loaded={loadedSeries}
+            pending={pendingSeries} offline={!!connectionError} begin={beginSeries} load={(id) => loadMaps([id])} />}
           {status?.extraNdvi && <SupplementalNdvi status={status.extraNdvi} busy={pendingExtra} offline={!!connectionError}
             begin={() => beginAnalysis("/extra-ndvi", "extraNdvi", setPendingExtra)}
             load={() => loadMaps(["ndvi"])} />}

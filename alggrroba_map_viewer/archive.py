@@ -185,7 +185,7 @@ class ArchiveWriter:
         return json.loads(row[0]) if row else None
 
     @contextmanager
-    def write_asset(self, asset_id, spec):
+    def write_asset(self, asset_id, spec, *, allow_empty=False):
         if not TOKEN.fullmatch(asset_id):
             raise ValueError(f"Invalid asset ID {asset_id!r}.")
         with self.db:
@@ -194,7 +194,7 @@ class ArchiveWriter:
                 "INSERT INTO tiles VALUES (?,?,?,?,?,?)",
                 ((asset_id, *record) for record in records),
             )
-            if not self.db.execute("SELECT 1 FROM tiles WHERE asset=? LIMIT 1", (asset_id,)).fetchone():
+            if not allow_empty and not self.db.execute("SELECT 1 FROM tiles WHERE asset=? LIMIT 1", (asset_id,)).fetchone():
                 raise ValueError(f"{asset_id} rendered no visible tiles.")
 
     def checkpoint(self, job, key, result=None):
