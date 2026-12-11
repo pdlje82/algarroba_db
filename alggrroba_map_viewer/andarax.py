@@ -10,6 +10,7 @@ import numpy as np
 from osgeo import gdal, ogr
 
 from alhama import frame
+from andarax_boundary import fill_marked_gaps
 from archive import ArchiveWriter, read_manifest, readonly
 from geodata import ANALYSIS_CRS, NDVI, NODATA, cutline_mask, geometry_bounds, lonlat_bounds, make_raster, pack_raster, subset_grid, transform_geometry
 from import_products import SATELLITE
@@ -30,6 +31,8 @@ def approve_boundary(root, target):
     boundary = json.loads((root / manifest["boundaryValues"]["path"]).read_text(encoding="utf-8"))
     if boundary["geometry"] != manifest["boundary"]:
         raise ValueError("The reviewed boundary and its topographic preview differ.")
+    boundary["geometry"] = fill_marked_gaps(boundary["geometry"])
+    manifest["boundary"] = boundary["geometry"]
     boundary["properties"].update(name=TITLE, status="Approved study area")
     path = root / "sources" / "andarax" / "boundary.geojson"
     path.parent.mkdir(parents=True, exist_ok=True)

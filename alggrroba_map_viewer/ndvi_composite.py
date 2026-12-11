@@ -12,6 +12,7 @@ from osgeo import gdal, ogr
 from PIL import Image, ImageColor
 
 from alhama import GROUP_VEGETATION, frame, layer
+from andarax_boundary import boundary_key, compatible_boundary
 from archive import ArchiveWriter, preparation_lock, read_manifest
 from geodata import (
     ANALYSIS_CRS, DISPLAY_CRS, NDVI, NODATA, encode_display_tiles, geometry_bounds, keep_values, lonlat_bounds,
@@ -112,6 +113,8 @@ def prepare_seed(writer, source, grid, region, progress, previous=None, *, downl
     first = max(first, START)
     local = [entry for entry in source if first <= date.fromisoformat(entry["captured"]) <= last]
     local_signature = signature(local)
+    if region.get("boundaryRevision"):
+        local_signature = sha256((local_signature + region["boundaryRevision"]).encode()).hexdigest()[:20]
     key = f"{METHOD}-{local_signature}"
     cached = writer.checkpoint("ndvi-seed", key)
     if cached and (writer.target.parent / cached["values"]["path"]).is_file():
@@ -205,6 +208,8 @@ def build_composite(root, target, *, preview=False):
     cutline = transform_geometry(ogr.CreateGeometryFromJson(json.dumps(base["boundary"])), 4326, ANALYSIS_CRS)
     region = {"utm": geometry_bounds(cutline), "cutline": cutline, "bounds": base["bounds"],
               "anchor": date.fromisoformat(source[0]["captured"])}
+    if base.get("previousBoundaryKey"):
+        region["boundaryRevision"] = boundary_key(base["boundary"])
     grid = grid_for(region, 10)
     fingerprint = signature(source)
     work = source[:4] if preview else source
@@ -234,10 +239,10 @@ def build_composite(root, target, *, preview=False):
         with ArchiveWriter(target, resume=True) as staged:
             staged.publish(manifest())
     previous = read_manifest(target)
-    if previous["boundary"] != base["boundary"]:
+    if not compatible_boundary(base, previous):
         raise ValueError("The gap-filled archive belongs to a different study boundary.")
     ready_count = len(previous["layers"][0]["frames"])
-    progressive = not ready_count or previous["inputFingerprint"] == fingerprint
+    progressive = not ready_count or (previous["boundary"] == base["boundary"] and previous["inputFingerprint"] == fingerprint)
     with ArchiveWriter(target, append=True) as writer, SatelliteProgress(root, area=COMMAND + ("-preview" if preview else "")) as progress:
         log_message(f"Preparing {len(work):,} gap-filled captures.")
         known_seed = previous["layers"][0].get("gapFill", {}).get("seed")

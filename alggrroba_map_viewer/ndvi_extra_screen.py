@@ -13,6 +13,7 @@ import numpy as np
 from osgeo import gdal, ogr
 
 from alhama import GROUP_VEGETATION, frame, layer
+from andarax_boundary import compatible_boundary
 from archive import ArchiveWriter, read_manifest
 from geodata import (
     ANALYSIS_CRS, MIN_ZOOM, NDVI, NODATA, display_tiles, geometry_bounds, keep_values, lonlat_bounds,
@@ -267,7 +268,7 @@ def build_extra_ndvi(root, target, through):
         with ArchiveWriter(target, resume=True) as staged:
             staged.publish(make_manifest(base, through, {}))
     previous = read_manifest(target)
-    if previous["boundary"] != base["boundary"]:
+    if not compatible_boundary(base, previous):
         raise ValueError("The supplemental archive has a different study boundary.")
     frames = {f["captured"]: f for f in previous["layers"][0]["frames"]}
     current["imported"] = len(frames)

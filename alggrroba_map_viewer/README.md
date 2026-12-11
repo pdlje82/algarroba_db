@@ -128,6 +128,13 @@ following 00:00. [ERA5-Land data conventions](https://confluence.ecmwf.int/x/Dg3
 
 ## Analysis and playback
 
+Set playback above 12 fps to prepare the selected dates for the current
+view, with a maximum of 25 fps. The viewer caches the visible raster for
+each capture and decodes upcoming maps ahead of playback. The overview
+uses smaller images. At higher zoom, the viewer reads more detailed tiles
+for the visible area. The prepared maps are reused when replaying the
+same view. Pan or zoom to pause playback and prepare the new view.
+
 **Greenness · Gap-filled NDVI** combines dated clear observations on the
 approved 10 m grid. The first map fills holes from saved observations within
 45 days of its date. If substantial holes remain, the preparation checks
@@ -171,6 +178,10 @@ Sentinel-2 acquisition. The reports use Landsat quality flags only.
 If a Landsat quality file is unavailable, the comparison checks for a NASA
 HLS L30 quality mask from the same Landsat acquisition. The CSV names
 the mask used for each date. [NASA HLS quality masks](https://hls.gsfc.nasa.gov/data-products/)
+
+The approved boundary includes the three interior gaps marked in the two
+circles. The topographic map shows these areas. Older satellite captures
+retain their original crop, and new imports use the corrected boundary.
 
 The map catalog is available at `/api/archives` and
 `/api/archives/<area-id>` on the local server. GeoTIFF values and clipping

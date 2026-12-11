@@ -210,7 +210,8 @@ def gap_fill_status(root, base):
     result_path = child_path(root, job.get("result"), ".result.json")
     result = read_record(result_path) if result_path else {}
     seed = product.get("gapFill", {}).get("seed") or {}
-    current = (not ready.get("preview") and ready.get("inputFingerprint") == signature(source) and prepared == len(source)
+    current = (not ready.get("preview") and ready.get("boundary") == base.get("boundary")
+               and ready.get("inputFingerprint") == signature(source) and prepared == len(source)
                and not seed.get("warning"))
     if running or preparation_active(target):
         state = "running"

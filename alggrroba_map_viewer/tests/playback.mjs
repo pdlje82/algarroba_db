@@ -11,7 +11,7 @@ const png = {
 };
 
 function frame(asset, captured) {
-  return { asset, captured, minZoom: 7, maxZoom: 7, coverage: 100 };
+  return { asset, captured, minZoom: 7, maxZoom: 14, coverage: 100 };
 }
 
 export async function verifyBufferedPlayback(browser, origin) {
@@ -27,17 +27,20 @@ export async function verifyBufferedPlayback(browser, origin) {
   let releaseRed;
   const redDelay = new Promise((resolve) => { releaseRed = resolve; });
   const requested = new Set();
+  const cachedZooms = [];
   await page.route(/\/api\/archives(?:\/|$)/, async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/archives") return route.fulfill({ json: { archives: [{ id: "playback", title: manifest.title }] } });
     if (path === "/api/archives/playback") return route.fulfill({ json: manifest });
     const asset = path.split("/").at(-4);
+    if (route.request().resourceType() === "fetch") cachedZooms.push(Number(path.split("/").at(-3)));
     requested.add(asset);
     if (asset === "red") await redDelay;
     return route.fulfill({ contentType: "image/png", body: Buffer.from(png[asset], "base64") });
   });
   await page.addInitScript(() => {
     window.mapSamples = [];
+    window.sampleMaps = true;
     const context = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function(kind, options) {
       if (kind !== "webgl" && kind !== "webgl2") return context.call(this, kind, options);
@@ -45,8 +48,10 @@ export async function verifyBufferedPlayback(browser, origin) {
       if (gl) {
         const pixel = new Uint8Array(4);
         const sample = () => {
-          gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-          window.mapSamples.push([...pixel]);
+          if (window.sampleMaps) {
+            gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            window.mapSamples.push([...pixel]);
+          }
           requestAnimationFrame(sample);
         };
         requestAnimationFrame(sample);
@@ -74,6 +79,47 @@ export async function verifyBufferedPlayback(browser, origin) {
     const samples = await page.evaluate((first) => window.mapSamples.slice(first), firstSample);
     assert.ok(samples.every((pixel) => [colors.purple, colors.red, colors.green].some((color) => near(pixel, color))),
       "no basemap flash or partly faded frame was drawn");
+
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await page.getByRole("slider", { name: "Playback speed" }).press("End");
+    await page.getByText("25 fps", { exact: true }).waitFor();
+    await page.evaluate(() => {
+      window.sampleMaps = false;
+      window.fastDates = [];
+      const date = document.querySelector('[data-testid="display-date"]');
+      new MutationObserver(() => window.fastDates.push({ at: performance.now(), text: date.textContent }))
+        .observe(date, { childList: true, characterData: true, subtree: true });
+    });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => window.fastDates.length >= 30);
+    const fast = await page.evaluate(() => window.fastDates.slice(-25));
+    const measured = 24 * 1000 / (fast.at(-1).at - fast[0].at);
+    assert.ok(measured >= 20, `cached playback reached ${measured.toFixed(1)} fps at the 25 fps setting`);
+    const order = ["2 Jan 2017", "5 Jan 2017", "9 Jan 2017"];
+    assert.ok(fast.slice(1).every(({ text }, index) => text === order[(order.indexOf(fast[index].text) + 1) % 3]),
+      "cached playback preserves every date in order");
+    assert.ok(cachedZooms.length > 0, "the current view was cached before fast playback");
+    const cachedBeforeReplay = cachedZooms.length;
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await page.evaluate(() => { window.fastDates.length = 0; });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => window.fastDates.length >= 6);
+    assert.equal(cachedZooms.length, cachedBeforeReplay, "replaying the same view reads its prepared cache");
+
+    const overviewZoom = Math.max(...cachedZooms);
+    await page.getByRole("region", { name: "Playback map" }).getByRole("button", { name: "Zoom in" }).click();
+    await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+    await page.waitForTimeout(500);
+    const zoomedCache = page.waitForRequest((request) => {
+      const path = new URL(request.url()).pathname.split("/");
+      return request.resourceType() === "fetch" && path.includes("tiles") && Number(path.at(-3)) > overviewZoom;
+    });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await zoomedCache;
+    await page.waitForFunction(() => !document.querySelector('[aria-label="Playback cache"]'));
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    assert.ok(Math.max(...cachedZooms) > overviewZoom, "zooming in prepares higher resolution tiles");
+    console.log(`Verified ${measured.toFixed(1)} fps cached playback and a higher-resolution zoom cache.`);
   } finally {
     releaseRed();
     await page.close();

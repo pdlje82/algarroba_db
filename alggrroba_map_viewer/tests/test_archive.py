@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from archive import ArchiveWriter, read_manifest
+from andarax_boundary import MARKED_GAPS, compatible_boundary, publish_boundary
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, REPORT_DIR
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
 from satellite_import import AL20_HOLD, import_status, run_import, start_import, window_counts
@@ -28,6 +29,33 @@ class ArchiveTests(unittest.TestCase):
             "revision": "test-1",
             "layers": [{"id": "map", "frames": [{"asset": frame, "values": {"path": "values/test.tif"}}]}],
         }
+
+    def test_corrected_andarax_boundary_fills_only_the_marked_holes(self):
+        def rectangle(x, y, d):
+            return [[x-d, y-d], [x+d, y-d], [x+d, y+d], [x-d, y+d], [x-d, y-d]]
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "andarax.sqlite"
+            original = self.manifest("topo")
+            old_path = root / "boundary.geojson"
+            outside = rectangle(-2.66, 36.92, .3)
+            untouched = rectangle(-2.83, 37.03, .002)
+            geometry = {"type": "Polygon", "coordinates": [outside, untouched, *[rectangle(x, y, .002) for x, y in MARKED_GAPS]]}
+            old_path.write_text(json.dumps({"type": "Feature", "geometry": geometry, "properties": {}}), encoding="utf-8")
+            original.update(boundary=geometry, boundaryValues={"path": old_path.name, "crs": "4326"})
+            with ArchiveWriter(path) as writer:
+                with writer.write_asset("topo", {"asset": "topo"}) as add:
+                    add([(7, 62, 49, "image/png", TRANSPARENT)])
+                writer.publish(original)
+            publish_boundary(root, path)
+            updated = read_manifest(path)
+            self.assertEqual(updated["boundary"]["coordinates"], [outside, untouched])
+            self.assertEqual(updated["bounds"], original["bounds"])
+            self.assertEqual(updated["layers"], original["layers"])
+            self.assertTrue(compatible_boundary(updated, original))
+            self.assertEqual(json.loads(old_path.read_text())["geometry"], geometry)
+            self.assertEqual(json.loads((root / updated["boundaryValues"]["path"]).read_text())["geometry"], updated["boundary"])
 
     def test_interrupted_frame_keeps_published_archive_and_resumes(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -185,6 +185,7 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
   position: absolute; right: 12px; bottom: 13px; padding: 6px 9px; border-radius: 4px;
   background: #202a23; border: 1px solid #5b695b; color: #e5dec9; font-size: 12px;
 }
+.map-status progress { display: block; width: 100%; margin-top: 5px; accent-color: var(--accent); }
 .maplibregl-ctrl-top-right { top: 3px; right: 3px; }
 .maplibregl-ctrl-bottom-left .maplibregl-ctrl-scale { background: #e8e3cc; color: #272d26; }
 .error { background: #653d36; color: #f9e4d7; padding: 7px 12px; font-size: 12px; }

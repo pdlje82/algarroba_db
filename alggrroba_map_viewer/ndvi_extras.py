@@ -1,5 +1,6 @@
 """Published metadata for the screened Andarax acquisitions."""
 
+from andarax_boundary import compatible_boundary
 from archive import read_manifest
 
 COMMAND = "andarax-ndvi-extra"
@@ -17,7 +18,7 @@ def with_extra_observations(root, base):
     if not base or not path.is_file():
         return base
     product = read_manifest(path)
-    if product["boundary"] != base["boundary"] or not product["layers"][0]["frames"]:
+    if not compatible_boundary(base, product) or not product["layers"][0]["frames"]:
         return base
     extra = product["layers"][0]
     original = next((layer for layer in base["layers"] if layer["id"] == "ndvi"), None)

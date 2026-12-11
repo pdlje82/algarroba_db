@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ImportPanel } from "./import-panel.jsx";
 import { MapPlayer } from "./map-player.js";
+import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, niceDate, timeline, upcomingFrames } from "./timeline.js";
 import "./style.css";
 
@@ -157,6 +158,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const [error, setError] = useState("");
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [cacheProgress, setCacheProgress] = useState(null);
   const [presented, setPresented] = useState(null);
   const [wanted, setWanted] = useState(null);
   const [pinned, setPinned] = useState(null);
@@ -164,6 +166,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const camera = useRef(null);
   const lastPresentation = useRef(0);
   const maps = useRef({ main: null, left: null });
+  const playbackPosition = useRef(null);
 
   const layer = manifest.layers.find((item) => item.id === layerId);
   const satelliteGaps = hasSatelliteGaps(layer, manifest);
@@ -181,6 +184,8 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const following = nextPlayableIndex(series, position, 1);
   const first = nextPlayableIndex(series, -1, 1);
   const canPlay = first >= 0 && nextPlayableIndex(series, first, 1) >= 0;
+  const fast = playing && fps > MAX_LIVE_FPS;
+  playbackPosition.current = { position, wanted, fast };
 
   const attach = useMemo(() => {
     function pane(name, setMap) {
@@ -193,6 +198,13 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
               camera.current = next;
               const other = maps.current[name === "main" ? "left" : "main"];
               other?.sync(next);
+            },
+            onViewportChange() {
+              const { position, fast } = playbackPosition.current;
+              if (name === "main" && (fast || map?.showingCache)) {
+                setPlaying(false);
+                if (position >= 0) setWanted(position);
+              }
             },
             onPoint: setPoint,
             onError: setError,
@@ -249,7 +261,48 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   }, [leftMap, compare, pinned, dateChoices]);
 
   useEffect(() => {
-    if (!mainMap) return;
+    if (!mainMap || !fast || first < 0) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const current = playbackPosition.current;
+    const following = nextPlayableIndex(series, current.position, 1);
+    const start = current.wanted ?? (following >= 0 ? following : first);
+    setLoading(false);
+
+    async function play() {
+      const frames = series.filter((item) => item.status !== "unprepared").map((item) => item.frame);
+      const cache = await mainMap.cachePlayback(frames, signal, (done, total) => setCacheProgress({ done, total }));
+      signal.throwIfAborted();
+      setCacheProgress(null);
+      await playCachedTimeline(cache, series, start, { fps, loop, signal, baseAsset: mainMap.baseAsset,
+        present: async (index, bitmap, render) => {
+          if (render) await mainMap.showCached(cache, bitmap, signal);
+          signal.throwIfAborted();
+          lastPresentation.current = performance.now();
+          setPresented({ series, index });
+          setWanted(null);
+          setError("");
+        },
+      });
+      if (!signal.aborted) setPlaying(false);
+    }
+
+    play().catch((reason) => {
+      if (!signal.aborted) {
+        setPlaying(false);
+        setCacheProgress(null);
+        setError(reason.message);
+      }
+    });
+    return () => {
+      controller.abort();
+      mainMap.pauseCachedPlayback();
+      setCacheProgress(null);
+    };
+  }, [mainMap, fast, first, series, fps, loop]);
+
+  useEffect(() => {
+    if (!mainMap || fast) return;
     if (series.length === 0) {
       const controller = new AbortController();
       mainMap.stage(null, controller.signal).then((clear) => {
@@ -301,7 +354,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       controller.abort();
       clearTimeout(buffering);
     };
-  }, [series, first, following, wanted, playing, mainMap, fps, loop]);
+  }, [series, first, following, wanted, playing, mainMap, fps, loop, fast]);
 
   function chooseLayer(id) {
     setPlaying(false);
@@ -410,7 +463,11 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
               <div className="capture-note" data-testid="capture-note">{frameDescription(entry, layer)}</div>
               <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} />
             </div>
-            {loading && <div className="map-status" role="status">{playing ? "Buffering the next map…" : "Loading map tiles"}</div>}
+            {cacheProgress && <div className="map-status" role="status">
+              <span>Preparing {cacheProgress.done.toLocaleString()} of {cacheProgress.total.toLocaleString()} maps for this view…</span>
+              <progress aria-label="Playback cache" value={cacheProgress.done} max={cacheProgress.total || 1} />
+            </div>}
+            {!cacheProgress && loading && <div className="map-status" role="status">{playing ? "Buffering the next map…" : "Loading map tiles"}</div>}
           </section>
         </div>
 
@@ -425,7 +482,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
                 <label className="loop"><input type="checkbox" checked={loop} onChange={(event) => setLoop(event.target.checked)} /> Loop</label>
               </div>
               <label className="speed">Speed
-                <input type="range" min="1" max="12" value={fps} aria-label="Playback speed" onChange={(event) => setFps(Number(event.target.value))} />
+                <input type="range" min="1" max={MAX_PLAYBACK_FPS} value={fps} aria-label="Playback speed" onChange={(event) => setFps(Number(event.target.value))} />
                 <span>{fps} fps</span>
               </label>
               {dynamic && (

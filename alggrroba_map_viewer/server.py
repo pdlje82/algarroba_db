@@ -17,6 +17,7 @@ import sqlite3
 from urllib.parse import unquote, urlsplit
 import webbrowser
 
+from andarax_boundary import compatible_boundary
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, readonly
 from import_products import LAYER_CATALOG
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
@@ -25,7 +26,7 @@ from satellite_import import AREAS, import_status, products_for, save_product_pr
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/8"
+VIEWER_SERVER = "AlgarrobaMapViewer/9"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -187,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
                             manifest = with_extra_observations(self.server.archives, manifest)
                             manifest["layerCatalog"] = LAYER_CATALOG
                             product = published_product(self.server.archives)
-                            if product and product["boundary"] == manifest["boundary"]:
+                            if product and compatible_boundary(manifest, product):
                                 manifest["layers"].append(product["layers"][0])
                                 manifest["defaultLayer"] = NDVI_FILLED
                                 manifest["dataRevision"] = manifest["revision"]

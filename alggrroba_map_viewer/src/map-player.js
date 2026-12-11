@@ -1,5 +1,6 @@
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { PlaybackCache, rasterView } from "./playback-cache.js";
 
 const backgroundColor = "#1c2623";
 
@@ -37,12 +38,15 @@ function raster(id, source, opacity) {
 }
 
 export class MapPlayer {
-  constructor(node, archiveId, manifest, { camera, onMove, onPoint, onError }) {
+  constructor(node, archiveId, manifest, { camera, onMove, onViewportChange, onPoint, onError }) {
     this.archiveId = archiveId;
     this.manifest = manifest;
     this.opacity = 0.96;
     this.serial = 0;
     this.current = null;
+    this.playbackCache = null;
+    this.cachedLayer = null;
+    this.showingCache = false;
     this.observations = new Map();
     this.viewport = 0;
     this.closed = false;
@@ -103,13 +107,18 @@ export class MapPlayer {
       this.viewport += 1;
       if (!this.syncing) onMove(this.camera());
     });
-    map.on("resize", () => { this.viewport += 1; });
+    map.on("movestart", onViewportChange);
+    map.on("resize", () => {
+      this.viewport += 1;
+      onViewportChange();
+    });
     map.on("click", (event) => onPoint(event.lngLat));
     map.on("error", (event) => {
       const source = event.sourceId ?? event.source?.id;
       const error = event.error || new Error("A map tile failed to load.");
       const observation = [...this.observations.values()].find((item) => item.id === source);
       if (observation) observation.error = error;
+      if (this.cachedLayer?.id === source) this.cachedLayer.error = error;
       if (!source?.startsWith("observation-") || (observation && observation === this.current)) onError(error.message);
     });
   }
@@ -137,7 +146,8 @@ export class MapPlayer {
 
   setOpacity(opacity) {
     this.opacity = opacity;
-    if (this.current) this.map.setPaintProperty(this.current.id, "raster-opacity", opacity);
+    const visible = this.showingCache ? this.cachedLayer : this.current;
+    if (visible) this.map.setPaintProperty(visible.id, "raster-opacity", opacity);
   }
 
   setShowContext(show) {
@@ -217,17 +227,94 @@ export class MapPlayer {
 
     return async () => {
       signal.throwIfAborted();
-      if (next === this.current) return;
+      if (next === this.current && !this.showingCache) return;
       // A pan or zoom between staging and the display deadline can change the required tiles.
       if (next) await this.waitForTiles(next, signal);
       signal.throwIfAborted();
       if (this.closed) return;
       const rendered = this.afterRender(signal);
       if (next) this.map.setPaintProperty(next.id, "raster-opacity", this.opacity);
-      if (this.current) this.map.setPaintProperty(this.current.id, "raster-opacity", 0);
+      if (this.current && this.current !== next) this.map.setPaintProperty(this.current.id, "raster-opacity", 0);
+      if (this.showingCache) {
+        this.map.setPaintProperty(this.cachedLayer.id, "raster-opacity", 0);
+        this.pauseCachedPlayback();
+        this.showingCache = false;
+      }
       this.current = next;
       return rendered;
     };
+  }
+
+  async cachePlayback(frames, signal, progress) {
+    await this.ready;
+    signal.throwIfAborted();
+    const map = this.map;
+    const { clientWidth: width, clientHeight: height } = map.getCanvas();
+    const geographic = [[0, 0], [width, 0], [width, height], [0, height]].map((point) => map.unproject(point));
+    const corners = geographic.map((point) => maplibregl.MercatorCoordinate.fromLngLat(point));
+    const overview = map.cameraForBounds(this.manifest.bounds, { padding: 62 })?.zoom ?? 7;
+    const view = rasterView(corners, map.getZoom(), Math.max(overview, map.getMinZoom()), window.devicePixelRatio || 1);
+    if (this.playbackCache?.closed || this.playbackCache?.view.key !== view.key) {
+      this.playbackCache?.dispose();
+      this.playbackCache = new PlaybackCache(view,
+        `${location.origin}/api/archives/${this.archiveId}/tiles/${this.manifest.revision}`);
+    }
+    const cache = this.playbackCache;
+    await cache.prepare(frames.filter((frame) => frame?.asset !== this.baseAsset), signal, progress);
+    return cache;
+  }
+
+  async showCached(cache, bitmap, signal) {
+    signal.throwIfAborted();
+    const { view } = cache;
+    if (this.cachedLayer?.key !== view.key) {
+      const previous = this.cachedLayer;
+      const id = "observation-cache-" + ++this.serial;
+      const canvas = document.createElement("canvas");
+      canvas.width = view.width;
+      canvas.height = view.height;
+      const context = canvas.getContext("2d");
+      if (bitmap) context.drawImage(bitmap, 0, 0);
+      const [left, top, right, bottom] = view.bounds;
+      const coordinates = [[left, top], [right, top], [right, bottom], [left, bottom]].map(([x, y]) =>
+        new maplibregl.MercatorCoordinate(x, y).toLngLat().toArray());
+      const next = { id, key: view.key, canvas, context, viewport: null, error: null };
+      this.cachedLayer = next;
+      this.map.addSource(id, { type: "canvas", canvas, animate: false, coordinates });
+      this.map.addLayer(raster(id, id, 0), this.manifest.contextMap ? "outside-study" : "study-outline");
+      try {
+        await this.waitForTiles(next, signal);
+        signal.throwIfAborted();
+      } catch (error) {
+        if (!this.closed) {
+          this.map.removeLayer(id);
+          this.map.removeSource(id);
+          this.cachedLayer = previous;
+        }
+        throw error;
+      }
+      if (previous) {
+        this.map.removeLayer(previous.id);
+        this.map.removeSource(previous.id);
+      }
+    } else {
+      const { context } = this.cachedLayer;
+      context.clearRect(0, 0, view.width, view.height);
+      if (bitmap) context.drawImage(bitmap, 0, 0);
+    }
+    const { id } = this.cachedLayer;
+    const drawn = this.afterRender(signal);
+    this.map.getSource(id).play();
+    if (!this.showingCache || this.map.getPaintProperty(id, "raster-opacity") !== this.opacity) {
+      this.map.setPaintProperty(id, "raster-opacity", this.opacity);
+      if (this.current) this.map.setPaintProperty(this.current.id, "raster-opacity", 0);
+    }
+    this.showingCache = true;
+    return drawn;
+  }
+
+  pauseCachedPlayback() {
+    if (!this.closed && this.cachedLayer) this.map.getSource(this.cachedLayer.id)?.pause();
   }
 
   afterRender(signal) {
@@ -245,6 +332,7 @@ export class MapPlayer {
 
   close() {
     this.closed = true;
+    this.playbackCache?.dispose();
     this.map.remove();
   }
 }

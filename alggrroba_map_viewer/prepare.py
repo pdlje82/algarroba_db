@@ -48,6 +48,7 @@ def main():
     alhama.add_argument("qfield_folder", type=Path)
     alhama.add_argument("--resume", action="store_true")
     commands.add_parser("andarax-draft", help="Prepare the topographic boundary preview for the Alpujarra and Andarax valley")
+    commands.add_parser("andarax-boundary", help="Include the marked interior areas in the approved Andarax map")
     andarax = commands.add_parser("andarax", help="Prepare selected maps for the approved Alpujarra–Andarax area")
     andarax.add_argument("--through", type=iso_date, default=date.today())
     regional_products(andarax)
@@ -98,6 +99,8 @@ def main():
             filename = NDVI_PREVIEW if args.local_preview else NDVI_ARCHIVE
         elif args.command == EXTRA_COMMAND:
             filename = EXTRA_ARCHIVE
+        elif args.command == "andarax-boundary":
+            filename = "andarax.sqlite"
         target = args.data_dir / filename
         with preparation_lock(target):
             if args.command == "alhama":
@@ -109,6 +112,9 @@ def main():
             elif args.command == "andarax":
                 from andarax import build_andarax
                 build_andarax(args, target)
+            elif args.command == "andarax-boundary":
+                from andarax_boundary import publish_boundary
+                publish_boundary(args.data_dir, target)
             elif args.command == NDVI_COMMAND:
                 from ndvi_composite import build_composite
                 build_composite(args.data_dir, target, preview=args.local_preview)
