@@ -4,6 +4,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import base64
 from hashlib import sha256
 import json
+import os
 import shutil
 from uuid import uuid4
 import zlib
@@ -25,7 +26,7 @@ from satellite_import import START, write_record, weeks
 from satellite_inventory import inventory
 from satellite_progress import log_message
 
-WORKERS = 8
+WORKERS = min(14, os.cpu_count() or 4)
 ALIGNMENT = "andarax-pixel-screen-v1"
 CHECKPOINT = "sentinel-extra"
 
