@@ -50,7 +50,7 @@ def main():
     alhama.add_argument("qfield_folder", type=Path)
     alhama.add_argument("--resume", action="store_true")
     commands.add_parser("andarax-draft", help="Prepare the topographic boundary preview for the Alpujarra and Andarax valley")
-    commands.add_parser("andarax-boundary", help="Include the marked interior areas in the approved Andarax map")
+    commands.add_parser("andarax-boundary", help="Add approved local areas and reuse saved Andarax maps")
     andarax = commands.add_parser("andarax", help="Prepare selected maps for the approved Alpujarra–Andarax area")
     andarax.add_argument("--through", type=iso_date, default=date.today())
     regional_products(andarax)
@@ -122,8 +122,8 @@ def main():
                 from andarax import build_andarax
                 build_andarax(args, target)
             elif args.command == "andarax-boundary":
-                from andarax_boundary import publish_boundary
-                publish_boundary(args.data_dir, target)
+                from andarax import update_andarax_boundary
+                update_andarax_boundary(args.data_dir, target)
             elif args.command == NDVI_COMMAND:
                 from ndvi_composite import build_composite
                 build_composite(args.data_dir, target, preview=args.local_preview)

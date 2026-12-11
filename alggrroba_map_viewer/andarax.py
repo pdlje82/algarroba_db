@@ -10,9 +10,12 @@ import numpy as np
 from osgeo import gdal, ogr
 
 from alhama import frame
-from andarax_boundary import fill_marked_gaps
+from andarax_boundary import TERQUE_SOURCE, fill_marked_gaps, include_terque, local_bookmarks, revise_boundary
 from archive import ArchiveWriter, read_manifest, readonly
-from geodata import ANALYSIS_CRS, NDVI, NODATA, cutline_mask, geometry_bounds, lonlat_bounds, make_raster, pack_raster, subset_grid, transform_geometry
+from geodata import (
+    ANALYSIS_CRS, NDVI, NODATA, cutline_mask, display_tiles, geometry_bounds, keep_values, lonlat_bounds,
+    make_raster, pack_raster, raster_painter, subset_grid, transform_geometry,
+)
 from import_products import SATELLITE
 from regional import (
     candidates, grid_for, merge_ranges, mosaic, normalized_difference, prepare_reference_layers, prepare_windows,
@@ -31,9 +34,11 @@ def approve_boundary(root, target):
     boundary = json.loads((root / manifest["boundaryValues"]["path"]).read_text(encoding="utf-8"))
     if boundary["geometry"] != manifest["boundary"]:
         raise ValueError("The reviewed boundary and its topographic preview differ.")
-    boundary["geometry"] = fill_marked_gaps(boundary["geometry"])
+    boundary["geometry"] = include_terque(root, fill_marked_gaps(boundary["geometry"]))
     manifest["boundary"] = boundary["geometry"]
     boundary["properties"].update(name=TITLE, status="Approved study area")
+    provenance = boundary["properties"].get("sources", [])
+    boundary["properties"]["sources"] = list(dict.fromkeys([*provenance, TERQUE_SOURCE]))
     path = root / "sources" / "andarax" / "boundary.geojson"
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = path.with_suffix(".tmp")
@@ -45,6 +50,7 @@ def approve_boundary(root, target):
     topo.update(title="Topographic map", note="IGN / CNIG topography for the study area.")
     manifest.update(
         title=TITLE, subtitle="Approved study area · Topographic map", layers=[topo], contextMap=True,
+        bookmarks=local_bookmarks(manifest.get("bookmarks", ())),
         boundaryValues={"path": path.relative_to(root).as_posix(), "crs": "4326"}, revision=uuid4().hex[:16],
     )
     with closing(readonly(preview)) as source, ArchiveWriter(target, resume=True) as writer:
@@ -127,6 +133,87 @@ def prepare_saved_capture(root, writer, observation, grid, extension, region, pr
               reusedPixels=reused, newPixels=valid - reused),
         region["bounds"], 14, palette=NDVI,
     )
+
+
+def restore_saved_extension(writer, observation, original, grid, extension):
+    from ndvi_composite import read_values, valid_pixels
+
+    subset, extra = extension
+    patch = reuse_pixels(writer.target.parent, original, extra)
+    if patch is None or not valid_pixels(patch).any():
+        return observation
+
+    identity = sha256(repr((observation["asset"], original["values"]["path"], extra["bounds"])).encode())
+    identity.update(extra["mask"].tobytes())
+    key = identity.hexdigest()[:14]
+    asset = f"ndvi-{observation['captured']}-terque-{key}"
+    if saved := writer.asset(asset):
+        return saved
+
+    values = read_values(writer.target.parent, observation["values"], grid)
+    added = valid_pixels(patch) & ~valid_pixels(values[subset])
+    if not added.any():
+        return observation
+    np.copyto(values[subset], patch, where=added)
+    count = int(np.count_nonzero(added))
+    coverage = round(100 * np.count_nonzero(valid_pixels(values)) / np.count_nonzero(grid["mask"]), 2)
+    raster = make_raster(grid["bounds"], values, names=["NDVI"], units=["dimensionless"])
+    updated = {
+        **observation, "asset": asset, "coverage": coverage, "selectionCoverage": coverage,
+        "values": keep_values(writer.target, asset, raster),
+        "reusedPixels": observation.get("reusedPixels", 0) + count,
+        "sourceIds": list(dict.fromkeys([*observation.get("sourceIds", ()), *original.get("sourceIds", ())])),
+        "acquisitionTimestamps": sorted(set(observation.get("acquisitionTimestamps", ()))
+                                        | set(original.get("acquisitionTimestamps", ()))),
+        "boundaryReuse": {"archive": "al20", "asset": original["asset"], "pixels": count},
+    }
+    # Repaint the tile ranges that can touch the extension and copy the rest.
+    replacements = {
+        tile[:3]: tile for tile in display_tiles(lonlat_bounds(extra["bounds"]), observation["maxZoom"],
+                                                  raster_painter(raster, NDVI))
+    }
+    with writer.write_asset(asset, updated) as write_tiles:
+        previous = writer.db.execute("SELECT z,x,y,mime,data FROM tiles WHERE asset=?", (observation["asset"],))
+        write_tiles(tile for tile in previous if tile[:3] not in replacements)
+        write_tiles(replacements.values())
+    return updated
+
+
+def update_andarax_boundary(root, target):
+    original = read_manifest(target)
+    geometry = include_terque(root, fill_marked_gaps(original["boundary"]))
+    bookmarks = local_bookmarks(original.get("bookmarks", ()))
+    if geometry == original["boundary"] and bookmarks == original.get("bookmarks", ()):
+        log_message("The Andarax map already includes Terque and both shortcuts.")
+        return
+    work = revise_boundary(root, original, geometry, "Included the remainder of Terque", sources=(TERQUE_SOURCE,))
+    if work is original:
+        work = {**original, "revision": uuid4().hex[:16]}
+    work["bookmarks"] = bookmarks
+    updated_dates = 0
+
+    with ArchiveWriter(target, append=True) as writer:
+        if geometry != original["boundary"]:
+            def project(shape):
+                return transform_geometry(ogr.CreateGeometryFromJson(json.dumps(shape)), 4326, ANALYSIS_CRS)
+
+            cutline = project(geometry)
+            grid = grid_for({"utm": geometry_bounds(cutline), "cutline": cutline}, CELL)
+            extension = extension_grid(grid, project(original["boundary"]))
+            al20 = {item["captured"]: item for item in saved_observations(root)}
+            ndvi = next((layer for layer in work["layers"] if layer["id"] == "ndvi"), None)
+            if ndvi and extension and al20:
+                captures = []
+                for item in ndvi["frames"]:
+                    old_capture = al20.get(item["captured"])
+                    updated = restore_saved_extension(writer, item, old_capture, grid, extension) if old_capture else item
+                    captures.append(updated)
+                    if updated["asset"] != item["asset"]:
+                        updated_dates += 1
+                        log_message(f"{updated['captured']}: reused {updated['boundaryReuse']['pixels']:,} Terque NDVI pixels.")
+                ndvi["frames"] = captures
+        writer.publish(work)
+    log_message(f"Included Terque and published both shortcuts. Reused AL20 NDVI for {updated_dates:,} dates.")
 
 
 def build_andarax(args, target):

@@ -8,6 +8,7 @@ import shutil
 from osgeo import gdal, ogr
 
 from alhama import GROUP_BASE, geojson, layer
+from andarax_boundary import TERQUE_SOURCE, local_bookmarks
 from archive import ArchiveWriter, read_manifest
 from geodata import ANALYSIS_CRS, crs, geometry_bounds, lonlat_bounds, make_raster, normalized_bounds, transform_geometry
 from regional import AL20_SOURCE, IGN_FEATURES, IGN_TOPO, fetch, region_boundary, region_topography
@@ -145,6 +146,7 @@ def draft_geometry(data_dir, folder, original, original_source, al20):
     boundary = dissolve([core, slopes, extension]).Difference(north).Difference(municipalities["Berja"])
     # Remove sub-hectare slivers from intersections between independently digitised datasets.
     draft = dissolve(part for part in polygon_parts(boundary.MakeValid()) if part.GetArea() >= 10_000)
+    draft = draft.Union(municipalities["Terque"])
     if draft.IsEmpty() or not draft.IsValid() or draft.GetArea() >= original.GetArea():
         raise ValueError("The proposed boundary did not produce a valid, smaller study area.")
     if any(draft.Intersection(east[name]).GetArea() < east[name].GetArea() * .99 for name in EASTERN_TOWNS):
@@ -164,7 +166,7 @@ def build_preview(data_dir, target):
         "name": "Alpujarra–Andarax boundary draft", "status": "Draft for review",
         "southSlopeMinimumMetres": SOUTH_ELEVATION, "riojaRiverBufferMetres": RIOJA_BUFFER,
         "northeastValleyBufferMetres": LOWER_VALLEY_BUFFER,
-        "sources": [AL20_SOURCE, IGN_FEATURES, CATCHMENT_SOURCE, ANDALUSIAN_SOURCE],
+        "sources": [AL20_SOURCE, IGN_FEATURES, CATCHMENT_SOURCE, ANDALUSIAN_SOURCE, TERQUE_SOURCE],
     }})
     review_bounds = lonlat_bounds(geometry_bounds(draft))
     left, bottom, right, top = geometry_bounds(original.Union(draft))
@@ -194,10 +196,10 @@ def build_preview(data_dir, target):
                           "Berja is excluded. The highlighted Gádor slopes use a provisional 1,000 m cutoff.",
                           "The lower valley includes Gádor, Benahadux and Pechina, with a river corridor through Rioja."],
             },
-            "bookmarks": [{"label": "Sierra Nevada", "position": [-2.948, 37.125], "zoom": 12},
+            "bookmarks": local_bookmarks([{"label": "Sierra Nevada", "position": [-2.948, 37.125], "zoom": 12},
                           {"label": "Laujar", "position": [-2.890, 36.995], "zoom": 12},
                           {"label": "Gádor slopes", "position": [-2.797, 36.854], "zoom": 12},
-                          {"label": "Lower Andarax", "position": [-2.471, 36.940], "zoom": 12}],
+                          {"label": "Lower Andarax", "position": [-2.471, 36.940], "zoom": 12}]),
         }
         writer.publish(manifest)
     print(f"Published {target}", flush=True)

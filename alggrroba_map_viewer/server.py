@@ -35,7 +35,7 @@ from satellite_import import (
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/11"
+VIEWER_SERVER = "AlgarrobaMapViewer/12"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -74,6 +74,8 @@ def add_andarax_products(root, manifest):
         series = ready_series(root, source, manifest)
         if series:
             layer = series["layers"][0]
+            if series["boundary"] != manifest["boundary"]:
+                layer = {**layer, "note": layer["note"] + " This series and its coverage figures use the previous study outline."}
             manifest["layers"].append(layer)
             revisions[source] = series["revision"]
             manifest["revision"] += "-" + series["revision"]

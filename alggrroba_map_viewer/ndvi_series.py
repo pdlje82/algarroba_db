@@ -2,6 +2,7 @@
 
 from datetime import date
 
+from andarax_boundary import compatible_boundary
 from archive import read_manifest
 
 COMMAND = "andarax-ndvi-series"
@@ -39,6 +40,6 @@ def ready_series(root, source, base):
     path = root / archive_name(source)
     if path.is_file() and base:
         product = read_manifest(path)
-        if base["boundary"] == product["boundary"] and product["layers"][0]["frames"]:
+        if compatible_boundary(base, product) and product["layers"][0]["frames"]:
             return product
     return {}

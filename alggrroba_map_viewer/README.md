@@ -222,9 +222,16 @@ If a Landsat quality file is unavailable, the comparison checks for a NASA
 HLS L30 quality mask from the same Landsat acquisition. The CSV names
 the mask used for each date. [NASA HLS quality masks](https://hls.gsfc.nasa.gov/data-products/)
 
-The approved boundary includes the three interior gaps marked in the two
-circles. The topographic map shows these areas. Older satellite captures
-retain their original crop, and new imports use the corrected boundary.
+The approved boundary includes the marked interior areas and the full IGN
+municipal outline of Terque. Use the **Serbalillo** and **Terque** map
+shortcuts to find the ravine south of Alhama and the village. The Serbalillo
+ravine was already within the approved outline. To apply the outline and
+shortcuts to an existing archive, run `Prepare Maps.cmd andarax-boundary`.
+It reuses same-date AL20 greenness for the newly added pixels. Three-day
+series prepared for an earlier outline remain available with their coverage
+note until refreshed. New imports use the expanded outline.
+[IGN Serbalillo](https://api-features.ign.es/collections/namedplace/items/2421165?f=html)
+· [IGN Terque outline](https://api-features.ign.es/collections/administrativeunit/items/1174618?f=html)
 
 The map catalog is available at `/api/archives` and
 `/api/archives/<area-id>` on the local server. GeoTIFF values and clipping

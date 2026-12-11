@@ -16,7 +16,7 @@ from zlib import compress, crc32
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from archive import ArchiveWriter, read_manifest
-from andarax_boundary import MARKED_GAPS, compatible_boundary, publish_boundary
+from andarax_boundary import MARKED_GAPS, boundary_key, compatible_boundary, local_bookmarks, publish_boundary
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, REPORT_DIR
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
 from satellite_import import AL20_HOLD, import_status, run_import, start_import, window_counts
@@ -58,6 +58,17 @@ class ArchiveTests(unittest.TestCase):
             self.assertTrue(compatible_boundary(updated, original))
             self.assertEqual(json.loads(old_path.read_text())["geometry"], geometry)
             self.assertEqual(json.loads((root / updated["boundaryValues"]["path"]).read_text())["geometry"], updated["boundary"])
+
+    def test_expanded_outline_accepts_earlier_products_and_preserves_bookmarks(self):
+        old = {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}
+        current = {"boundary": {"type": "Polygon", "coordinates": []}, "previousBoundaryKeys": [boundary_key(old)]}
+        different = {"type": "Polygon", "coordinates": [[[0, 0], [2, 0], [2, 1], [0, 0]]]}
+        self.assertTrue(compatible_boundary(current, {"boundary": old}))
+        self.assertFalse(compatible_boundary(current, {"boundary": different}))
+        existing = [{"label": "Alhama", "position": [-2.57, 36.956], "zoom": 13}]
+        bookmarks = local_bookmarks(existing)
+        self.assertEqual([item["label"] for item in bookmarks], ["Alhama", "Serbalillo", "Terque"])
+        self.assertEqual(local_bookmarks(bookmarks), bookmarks)
 
     def test_interrupted_frame_keeps_published_archive_and_resumes(self):
         with tempfile.TemporaryDirectory() as directory:
