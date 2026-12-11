@@ -8,6 +8,7 @@ import sys
 
 from archive import data_directory, preparation_lock, relocate_archive
 from import_products import AERIAL, SATELLITE, TERRAIN
+from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, COMMAND as EXTRA_COMMAND
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, PREVIEW_ARCHIVE as NDVI_PREVIEW
 
 # The QGIS distribution is used only for data preparation.
@@ -52,6 +53,8 @@ def main():
     regional_products(andarax)
     composite = commands.add_parser(NDVI_COMMAND, help="Build dated gap-filled NDVI for the approved Alpujarra–Andarax area")
     composite.add_argument("--local-preview", action="store_true", help=argparse.SUPPRESS)
+    supplemental = commands.add_parser(EXTRA_COMMAND, help="Screen additional Andarax Sentinel-2 dates and compare Landsat gaps")
+    supplemental.add_argument("--through", type=iso_date, default=date.today())
 
     climate = commands.add_parser("weather-sources", help="Download available public CSIC daily weather subsets for AL20")
     climate.add_argument("--provider", action="append", choices=("pti", "era5-land"))
@@ -93,6 +96,8 @@ def main():
         filename = args.command + ".sqlite"
         if args.command == NDVI_COMMAND:
             filename = NDVI_PREVIEW if args.local_preview else NDVI_ARCHIVE
+        elif args.command == EXTRA_COMMAND:
+            filename = EXTRA_ARCHIVE
         target = args.data_dir / filename
         with preparation_lock(target):
             if args.command == "alhama":
@@ -107,6 +112,9 @@ def main():
             elif args.command == NDVI_COMMAND:
                 from ndvi_composite import build_composite
                 build_composite(args.data_dir, target, preview=args.local_preview)
+            elif args.command == EXTRA_COMMAND:
+                from ndvi_extra_screen import build_extra_ndvi
+                build_extra_ndvi(args.data_dir, target, args.through)
             else:
                 from regional import build_region
                 build_region(args)

@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from archive import ArchiveWriter, read_manifest
+from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, REPORT_DIR
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
 from satellite_import import AL20_HOLD, import_status, run_import, start_import, window_counts
 from server import MapServer, TRANSPARENT
@@ -156,6 +157,56 @@ class ArchiveTests(unittest.TestCase):
                         self.assertEqual(response.read(), b"NDVI and source days")
                     with urlopen(f"{endpoint}/andarax/tiles/test-1-preview-1/{preview_asset}/7/62/49", timeout=3) as response:
                         self.assertEqual(response.read(), TRANSPARENT)
+                finally:
+                    server.shutdown()
+                    thread.join()
+            self.assertEqual(read_manifest(root / "andarax.sqlite")["layers"], original["layers"])
+
+    def test_supplemental_ndvi_dates_and_landsat_report_are_served_with_andarax(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = self.manifest("ndvi-original")
+            original["base"] = "ndvi"
+            original["layers"][0].update(id="ndvi", kind="satellite")
+            original["layers"][0]["frames"][0]["captured"] = "2017-01-02"
+            extra = self.manifest("ndvi-extra-test")
+            extra.update(base="ndvi", revision="extra-1")
+            extra["layers"][0].update(id="ndvi", kind="satellite")
+            extra["layers"][0]["frames"][0].update(captured="2017-01-01", supplemental=True, pixelsAdded=40)
+            extra["layers"][0]["frames"].append({"asset": "ndvi-extra-duplicate", "captured": "2017-01-02"})
+            for name, manifest in (("andarax.sqlite", original), (EXTRA_ARCHIVE, extra)):
+                with ArchiveWriter(root / name) as writer:
+                    for frame in manifest["layers"][0]["frames"]:
+                        with writer.write_asset(frame["asset"], frame) as add:
+                            add([(7, 62, 49, "image/png", TRANSPARENT)])
+                    writer.publish(manifest)
+            (root / "values").mkdir()
+            (root / "values/test.tif").write_bytes(b"Supplemental NDVI values")
+            (root / REPORT_DIR).mkdir(parents=True)
+            (root / REPORT_DIR / LANDSAT_FILES[0]).write_bytes(b"date,clear_pixels\n2017-01-01,40\n")
+            with MapServer(0, root, root) as server, patch("server.start_extra_ndvi", return_value={"state": "running"}) as start:
+                thread = threading.Thread(target=server.serve_forever)
+                thread.start()
+                origin = f"http://127.0.0.1:{server.server_port}"
+                endpoint = origin + "/api/archives/andarax"
+                try:
+                    with urlopen(endpoint, timeout=3) as response:
+                        viewed = json.load(response)
+                    self.assertEqual(viewed["revision"], "test-1-extra-1")
+                    ndvi = viewed["layers"][0]
+                    self.assertTrue(ndvi["hasSupplementalCaptures"])
+                    self.assertEqual([frame["asset"] for frame in ndvi["frames"]], ["ndvi-extra-test", "ndvi-original"])
+                    with urlopen(endpoint + "/tiles/test-1-extra-1/ndvi-extra-test/7/62/49", timeout=3) as response:
+                        self.assertEqual(response.read(), TRANSPARENT)
+                    with urlopen(endpoint + "/values/ndvi/ndvi-extra-test", timeout=3) as response:
+                        self.assertEqual(response.read(), b"Supplemental NDVI values")
+                    with urlopen(endpoint + "/" + LANDSAT_FILES[0], timeout=3) as response:
+                        self.assertIn(b"2017-01-01,40", response.read())
+                    headers = {"Origin": origin, "X-Map-Import-Token": server.import_token}
+                    request = Request(origin + "/api/import/andarax/extra-ndvi", method="POST", headers=headers)
+                    with urlopen(request, timeout=3) as response:
+                        self.assertEqual(json.load(response)["extraNdvi"]["state"], "running")
+                    start.assert_called_once_with(root)
                 finally:
                     server.shutdown()
                     thread.join()

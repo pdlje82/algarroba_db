@@ -111,6 +111,7 @@ react-rnd or an old executable viewer. Dependency versions are in the lockfiles 
 
 ## Changes and verification
 
+- Commit Codex changes directly on `main` in this repository.
 - Preserve unrelated work, saved payloads and local collections. Translate legacy sessions in
   memory; never rewrite saved knowledge/history to repair presentation. Rendering changes alone
   do not authorize factual/organization changes or knowledge revision increments.

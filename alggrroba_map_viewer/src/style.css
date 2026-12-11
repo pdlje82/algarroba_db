@@ -96,6 +96,8 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-gap h3 { margin: 0; font-size: 13px; }
 .import-gap .import-actions { margin-top: 6px; flex-wrap: wrap; }
 .import-gap button { font-size: 12px; }
+.import-report a { color: #ead9a6; font-size: 12px; }
+.import-report .import-range { margin: 0; }
 .import-products { margin-top: 9px; font-size: 12px; }
 .import-products summary { cursor: pointer; color: #ead9a6; }
 .import-products summary span { float: right; color: var(--muted); }

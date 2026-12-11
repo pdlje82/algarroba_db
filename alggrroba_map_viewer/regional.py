@@ -197,6 +197,10 @@ def stac_items(bounds, first, last):
 
 
 def candidates(bounds, first, last, requested):
+    return group_candidates(stac_items(bounds, first, last), requested, first, last)
+
+
+def group_candidates(items, requested, first, last):
     wanted = {"scl"}
     if "rgb" in requested:
         wanted.update(BANDS_10)
@@ -206,7 +210,7 @@ def candidates(bounds, first, last, requested):
         wanted.update(BANDS_20)
     unique = {}
     seen = 0
-    for item in stac_items(bounds, first, last):
+    for item in items:
         seen += 1
         props = item["properties"]
         stamp = props["datetime"]

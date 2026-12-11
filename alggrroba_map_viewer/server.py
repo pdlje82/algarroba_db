@@ -8,6 +8,7 @@ from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
+from os import fstat
 import secrets
 import shutil
 from pathlib import Path
@@ -18,12 +19,13 @@ import webbrowser
 
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, readonly
 from import_products import LAYER_CATALOG
+from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX, published_product
-from satellite_import import AREAS, import_status, products_for, save_product_preferences, start_gap_fill, start_import
+from satellite_import import AREAS, import_status, products_for, save_product_preferences, start_extra_ndvi, start_gap_fill, start_import
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/7"
+VIEWER_SERVER = "AlgarrobaMapViewer/8"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -36,6 +38,7 @@ CACHE_TILES = "public, max-age=31536000, immutable"
 IMPORT_ENDPOINTS = {f"/api/import/{area}": area for area in AREAS}
 PREFERENCES_ENDPOINTS = {path + "/selection": area for path, area in IMPORT_ENDPOINTS.items()}
 GAP_FILL_ENDPOINT = "/api/import/andarax/gap-fill"
+EXTRA_NDVI_ENDPOINT = "/api/import/andarax/extra-ndvi"
 
 
 def filled_archive(asset):
@@ -107,7 +110,12 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 <= zoom <= 22 or not all(0 <= point < 2**zoom for point in (x, y)):
             self.json(404, {"error": "Tile outside the grid."})
             return
-        filename = filled_archive(asset) if archive_id == "andarax" and asset.startswith(NDVI_FILLED + "-") else archive_id + ".sqlite"
+        filename = archive_id + ".sqlite"
+        if archive_id == "andarax":
+            if asset.startswith(EXTRA_PREFIX):
+                filename = EXTRA_ARCHIVE
+            elif asset.startswith(NDVI_FILLED + "-"):
+                filename = filled_archive(asset)
         path = self.server.archives / filename
         if not path.is_file():
             self.json(404, {"error": "The map archive is unavailable."})
@@ -139,16 +147,18 @@ class Handler(BaseHTTPRequestHandler):
         if not source.is_relative_to(allowed) or source.suffix not in (".tif", ".gpkg", ".csv") or not source.is_file():
             self.json(404, {"error": "Analysis file is missing. Prepare the archive again."})
             return
-        size = source.stat().st_size
-        self.send_response(200)
-        self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Disposition", f'attachment; filename="{source.name}"')
-        self.send_header("Content-Length", str(size))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        if self.command == "GET":
-            with source.open("rb") as file:
+        self.download(source)
+
+    def download(self, source):
+        with source.open("rb") as file:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", f'attachment; filename="{source.name}"')
+            self.send_header("Content-Length", str(fstat(file.fileno()).st_size))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            if self.command == "GET":
                 shutil.copyfileobj(file, self.wfile, length=1024**2)
 
     def route(self):
@@ -174,6 +184,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not tail:
                         manifest = read_manifest(archive_path)
                         if archive_id == "andarax":
+                            manifest = with_extra_observations(self.server.archives, manifest)
                             manifest["layerCatalog"] = LAYER_CATALOG
                             product = published_product(self.server.archives)
                             if product and product["boundary"] == manifest["boundary"]:
@@ -184,11 +195,21 @@ class Handler(BaseHTTPRequestHandler):
                                 manifest["revision"] += "-" + product["revision"]
                         self.json(200, manifest)
                         return
+                    if archive_id == "andarax" and len(tail) == 1 and tail[0] in LANDSAT_FILES:
+                        source = self.server.archives / REPORT_DIR / tail[0]
+                        if source.is_file():
+                            self.download(source)
+                            return
                     if len(tail) in (2, 3) and tail[0] == "values" and all(TOKEN.fullmatch(token) for token in tail[1:]):
                         if archive_id == "andarax" and tail[1] == NDVI_FILLED:
                             archive_path = self.server.archives / filled_archive(tail[2] if len(tail) == 3 else "")
                             if not archive_path.is_file():
                                 self.json(404, {"error": "Gap-filled NDVI has not been prepared yet."})
+                                return
+                        elif archive_id == "andarax" and len(tail) == 3 and tail[1] == "ndvi" and tail[2].startswith(EXTRA_PREFIX):
+                            archive_path = self.server.archives / EXTRA_ARCHIVE
+                            if not archive_path.is_file():
+                                self.json(404, {"error": "Supplemental NDVI has not been prepared yet."})
                                 return
                         self.values(archive_path, *tail[1:])
                         return
@@ -219,8 +240,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         preferences = self.path in PREFERENCES_ENDPOINTS
         fill_gaps = self.path == GAP_FILL_ENDPOINT
+        extra_ndvi = self.path == EXTRA_NDVI_ENDPOINT
         area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
-        if not area and not fill_gaps:
+        if not area and not (fill_gaps or extra_ndvi):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
             return
@@ -239,9 +261,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         products = None
         if int(length):
-            if fill_gaps:
+            if fill_gaps or extra_ndvi:
                 self.close_connection = True
-                self.json(400, {"error": "Gap-filled maps use the saved Andarax observations."})
+                self.json(400, {"error": "This action uses the approved Andarax area."})
                 return
             if self.headers.get_content_type() != "application/json":
                 self.close_connection = True
@@ -261,6 +283,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if fill_gaps:
                 result = {"gapFill": start_gap_fill(self.server.archives)}
+            elif extra_ndvi:
+                result = {"extraNdvi": start_extra_ndvi(self.server.archives)}
             elif preferences:
                 result = {"preferredProducts": save_product_preferences(self.server.archives, products, area=area)}
             else:

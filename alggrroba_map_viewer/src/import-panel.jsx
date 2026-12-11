@@ -89,11 +89,51 @@ function GapFillControls({ status, loadedRevision, pending, offline, begin, load
   </section>;
 }
 
+function SupplementalNdvi({ status, busy, offline, begin, load }) {
+  const running = busy || status.state === "running";
+  const hasLandsat = status.landsatTotal != null;
+  const reports = status.reports ?? [];
+  return <section className="import-gap" aria-label="Additional NDVI captures">
+    <h3>Additional NDVI captures</h3>
+    {status.total != null && <>
+      <div className="import-progress-label">
+        <span>{count.format(status.examined)} of {count.format(status.total)} Sentinel-2 dates checked</span>
+      </div>
+      <progress aria-label="Additional Sentinel-2 dates checked" value={status.examined} max={status.total || 1} />
+      <p className="import-range">{count.format(status.imported)} captures added
+        {status.retry > 0 && ` · ${count.format(status.retry)} dates to retry`}</p>
+    </>}
+    {hasLandsat && <>
+      <div className="import-progress-label">
+        <span>{count.format(status.landsatChecked)} of {count.format(status.landsatTotal)} Landsat dates checked</span>
+      </div>
+      <progress aria-label="Landsat dates checked" value={status.landsatChecked} max={status.landsatTotal || 1} />
+      <p className="import-range">{count.format(status.landsatOpportunities ?? 0)} dates with clear pixels in Sentinel-2 gaps
+        {status.landsatPending > 0 && ` · ${count.format(status.landsatPending)} awaiting Sentinel-2`}
+        {status.landsatRetry > 0 && ` · ${count.format(status.landsatRetry)} dates to retry`}</p>
+    </>}
+    {status.detail && <p className="import-range">{status.detail}</p>}
+    <div className="import-actions">
+      <button onClick={begin} disabled={offline || running || status.state === "complete"}>
+        {running ? "Screening dates…" : status.state === "paused" ? "Resume screening" : status.state === "complete" ? "Screening complete" : "Find additional captures"}
+      </button>
+      {status.imported > 0 && <button onClick={load}>Load NDVI captures</button>}
+    </div>
+    {reports.length > 0 && <div className="import-actions import-report">
+      {reports.map((name) => <a href={`/api/archives/andarax/${name}`} key={name}>
+        {name.endsWith(".csv") ? "Landsat dates (CSV)" : "Landsat gap map (GeoTIFF)"}
+      </a>)}
+      {status.phase !== "complete" && <span className="import-range">Partial assessment</span>}
+    </div>}
+  </section>;
+}
+
 export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadMaps }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState(null);
   const [pending, setPending] = useState(false);
   const [pendingGap, setPendingGap] = useState(false);
+  const [pendingExtra, setPendingExtra] = useState(false);
   const [connectionError, setConnectionError] = useState("");
   const [actionError, setActionError] = useState("");
   const [selection, setSelection] = useState(null);
@@ -151,18 +191,18 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadMaps 
     }
   }
 
-  async function beginGapFill() {
-    setPendingGap(true);
+  async function beginAnalysis(suffix, field, setPendingAction) {
+    setPendingAction(true);
     setActionError("");
     try {
-      const { gapFill } = await requestImport(area, {
+      const result = await requestImport(area, {
         method: "POST", headers: { "X-Map-Import-Token": status.token },
-      }, "/gap-fill");
-      setStatus((previous) => ({ ...previous, gapFill }));
+      }, suffix);
+      setStatus((previous) => ({ ...previous, [field]: result[field] }));
     } catch (error) {
       setActionError(error.message);
     } finally {
-      setPendingGap(false);
+      setPendingAction(false);
     }
   }
 
@@ -233,8 +273,12 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadMaps 
             <button onClick={() => loadMaps(preferredLayers)} disabled={review || !status?.revision || status.revision === loadedRevision}>Load new maps</button>
           </div>
           {status && <RecentImportLog entries={status.recentLog || []} />}
+          {status?.extraNdvi && <SupplementalNdvi status={status.extraNdvi} busy={pendingExtra} offline={!!connectionError}
+            begin={() => beginAnalysis("/extra-ndvi", "extraNdvi", setPendingExtra)}
+            load={() => loadMaps(["ndvi"])} />}
           {status?.gapFill?.sourceCaptures > 0 && <GapFillControls status={status.gapFill} loadedRevision={loadedGapRevision}
-            pending={pendingGap} offline={!!connectionError} begin={beginGapFill} load={() => loadMaps(["ndvi-filled"])} />}
+            pending={pendingGap} offline={!!connectionError} begin={() => beginAnalysis("/gap-fill", "gapFill", setPendingGap)}
+            load={() => loadMaps(["ndvi-filled"])} />}
         </section>
       )}
     </div>

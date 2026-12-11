@@ -146,12 +146,27 @@ means the value was observed on the map date. To include newly saved
 observations, use **Map import** to update and load the gap-filled maps, or
 run `Prepare Maps.cmd andarax-ndvi-filled`.
 
-The Earth Search inventory on 11 December 2026 contains 1,382 distinct
-Sentinel-2 Level-2A dates intersecting the approved area since January 2017.
-They occupy 961 twice-weekly windows. Inspecting every date adds 421
-candidates beyond selecting one per occupied window. Landsat 8 and 9 add
-407 dates absent from the Sentinel-2 inventory. These are footprint counts.
-Each date still needs a cloud and clear-area check.
+Under **Map import**, **Additional NDVI captures** screens every available
+Sentinel-2 Level-2A date in multi-capture windows over the approved Andarax
+area. The 11 December 2026 inventory contains 1,382 acquisition dates in
+961 occupied twice-weekly windows, leaving 421 additional dates to check.
+The screen measures clear pixels from Sentinel-2's scene classification.
+It reads the red and near-infrared bands where a date can add coverage to
+that window and saves the observed NDVI and acquisition date on the 10 m
+grid. The saved regular capture is the reference when available. Otherwise
+the screen estimates that reference with scene classification. **Load NDVI
+captures** opens the extra dates in the **Capture dates** timeline. The
+gap-filled timeline incorporates them when rebuilt. To resume from the
+command line, run `Prepare Maps.cmd andarax-ndvi-extra`.
+
+The Landsat comparison uses the Landsat 8 and 9 Collection 2 quality masks
+from Microsoft Planetary Computer. It looks for clear 30 m cells where
+Sentinel-2 still has a gap in the same window and records when the Sentinel-2
+reference was estimated. Download the dated CSV and the four-band GeoTIFF
+from **Additional NDVI captures**. The first pair of bands counts gap and
+clear-fill windows overall. The second pair focuses on windows with a
+Sentinel-2 acquisition. The reports use Landsat quality flags only.
+[USGS Landsat quality flags](https://www.usgs.gov/landsat-missions/landsat-collection-2-quality-assessment-bands)
 
 The map catalog is available at `/api/archives` and
 `/api/archives/<area-id>` on the local server. GeoTIFF values and clipping

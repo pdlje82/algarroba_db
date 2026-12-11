@@ -54,6 +54,16 @@ test("gap-filled maps report same-day observations and the date of a held compos
     "Held composite from 5 Jan 2017 · 4 days old");
 });
 
+test("additional NDVI observations play by capture date and preserve the original twice-weekly selection", () => {
+  const original = capture("2017-01-03", 62);
+  const supplemental = { ...capture("2017-01-05", 67), supplemental: true, pixelsAdded: 40 };
+  const layer = { kind: "satellite", frames: [original, supplemental] };
+  const captures = timeline(layer, manifest, { cadence: "captures" });
+  assert.deepEqual(captures.map(({ frame }) => frame), [original, supplemental]);
+  assert.equal(frameDescription(captures[1], layer), "Additional capture 5 Jan 2017 · 40 new pixels");
+  assert.equal(timeline(layer, manifest)[1].frame, original);
+});
+
 test("unprepared windows break carry-forward and same-month comparisons use captures", () => {
   const layer = { kind: "satellite", frames: [capture("2017-01-04", 100), capture("2017-01-18", 93)] };
   const incomplete = { ...manifest, coverage: [["2017-01-01", "2017-01-05"], ["2017-01-14", "2017-01-20"]] };

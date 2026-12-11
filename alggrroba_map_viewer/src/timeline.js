@@ -83,6 +83,7 @@ export function timeline(layer, manifest, { cadence = "slots", filter = "all", f
     while (cursor < observed.length && observed[cursor].captured <= slot.date) {
       const candidate = observed[cursor++];
       if (candidate.captured < slot.start) continue;
+      if (candidate.supplemental) continue;
       const valid = candidate.selectionCoverage ?? candidate.coverage ?? 100;
       if (valid < 50) continue;
       if (chosen === null || valid >= (chosen.selectionCoverage ?? chosen.coverage ?? 100)) chosen = candidate;
@@ -121,6 +122,7 @@ export function frameDescription(entry, layer) {
       const percent = 100 * frame.gapQuality.observed / frame.gapQuality.areaPixels;
       return `Composite ${date} · ${frame.coverage.toFixed(1)}% coverage · ${percent.toFixed(1)}% same day`;
     }
+    if (frame.supplemental) return `Additional capture ${date} · ${frame.pixelsAdded.toLocaleString()} new pixels`;
     const coverage = Number.isFinite(frame.coverage) ? " · " + frame.coverage.toFixed(1) + "% valid" : "";
     if (entry.status === "reused") return "Reused from " + date + " · " + entry.age + " days old" + coverage;
     return "Captured " + date + coverage;

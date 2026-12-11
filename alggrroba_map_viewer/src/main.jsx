@@ -167,7 +167,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
 
   const layer = manifest.layers.find((item) => item.id === layerId);
   const satelliteGaps = hasSatelliteGaps(layer, manifest);
-  const cadence = cadenceChoice ?? (satelliteGaps || layer.gapFill ? "captures" : "slots");
+  const cadence = cadenceChoice ?? (satelliteGaps || layer.gapFill || layer.hasSupplementalCaptures ? "captures" : "slots");
   const series = useMemo(() => timeline(layer, manifest, { cadence, filter, ...range }), [layer, manifest, cadence, filter, range]);
   const observed = useMemo(() => series.filter((entry) => entry.frame && entry.status !== "reused"), [series]);
   const groups = useMemo(() => layerGroups(manifest), [manifest]);
@@ -491,7 +491,7 @@ function App() {
     }
     const controller = new AbortController();
     setError("");
-    getJSON("/api/archives/" + archiveId, controller.signal).then((manifest) => setLoaded({ id: archiveId, manifest }))
+    getJSON("/api/archives/" + archiveId, controller.signal).then((manifest) => setLoaded({ id: archiveId, manifest, reload }))
       .catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
   }, [archiveId, reload]);
@@ -521,7 +521,7 @@ function App() {
       {loaded && loaded.id === archiveId && (
         <>
           <div className="coverage">{loaded.manifest.subtitle}</div>
-          <Viewer key={loaded.id + "_" + loaded.manifest.revision} archiveId={loaded.id} manifest={loaded.manifest}
+          <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest}
             preferredLayers={loaded.id === importArea ? importedLayers : []}
             showContext={showContext} setShowContext={setShowContext} />
         </>

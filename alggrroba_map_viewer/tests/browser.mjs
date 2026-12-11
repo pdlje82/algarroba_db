@@ -187,6 +187,21 @@ try {
       assert.equal(await importPanel.getByRole("checkbox", { name: product.label, exact: true }).isChecked(),
         status.preferredProducts.includes(product.id));
     }
+    const additional = manifest.layers.find((layer) => layer.id === "ndvi")?.frames.find((frame) => frame.supplemental);
+    if (additional && status.extraNdvi.imported > 0) {
+      const endpoint = origin + "/api/archives/andarax";
+      await page.route(endpoint, (route) => route.fulfill({ json: manifest }));
+      const loaded = page.waitForResponse(endpoint);
+      await importPanel.getByRole("button", { name: "Load NDVI captures" }).click();
+      await loaded;
+      await catalog.getByRole("button", { name: "Greenness · NDVI", exact: true, pressed: true }).waitFor();
+      assert.equal(await page.getByRole("combobox", { name: "Timeline cadence" }).inputValue(), "captures");
+      await importToggle.press("Escape");
+      await page.locator("input[aria-label='Start date']").fill(additional.captured);
+      await page.locator("input[aria-label='End date']").fill(additional.captured);
+      await note.filter({ hasText: /Additional capture.+new pixels/ }).waitFor();
+      await page.unroute(endpoint);
+    }
   }
   await page.close();
   await verifyBufferedPlayback(browser, origin);

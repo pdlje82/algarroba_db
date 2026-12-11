@@ -18,6 +18,7 @@ from geodata import (
     make_raster, ramp_legend, subset_grid, transform_geometry,
 )
 from ndvi_fill import COMMAND, FRESH_DAYS, LAYER, PREVIEW_ARCHIVE, PREVIEW_PREFIX, SEED_DAYS, observation_key, observations, signature
+from ndvi_extras import with_extra_observations
 from regional import STAC, candidates, coverage_score, grid_for, mosaic, normalized_difference
 from satellite_import import START
 from satellite_progress import SatelliteProgress, log_message
@@ -38,7 +39,7 @@ def source_date(number):
     return str(START + timedelta(days=int(number)))
 
 
-def read_values(root, entry, grid):
+def open_values(root, entry, grid):
     path = (root / entry["path"]).resolve()
     if not path.is_relative_to((root / "values").resolve()) or path.suffix != ".tif":
         raise ValueError(f"Invalid NDVI analysis path {entry['path']}.")
@@ -48,7 +49,12 @@ def read_values(root, entry, grid):
             or source.GetGeoTransform() != (west, 10, 0, north, 0, -10)
             or source.GetSpatialRef().GetAuthorityCode(None) != str(ANALYSIS_CRS)):
         raise ValueError(f"{path.name} does not match the approved 10 m NDVI grid.")
-    return source.ReadAsArray()
+    return source
+
+
+def read_values(root, entry, grid):
+    with open_values(root, entry, grid) as source:
+        return source.ReadAsArray()
 
 
 def valid_pixels(pixels):
@@ -186,7 +192,7 @@ def color_tiles(grid, values, dates, day):
 
 
 def build_composite(root, target, *, preview=False):
-    base = read_manifest(root / "andarax.sqlite")
+    base = with_extra_observations(root, read_manifest(root / "andarax.sqlite"))
     source = observations(base)
     if not source:
         raise ValueError("Prepare original NDVI for Alpujarra–Andarax before filling gaps.")

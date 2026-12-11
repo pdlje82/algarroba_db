@@ -15,6 +15,10 @@ from uuid import uuid4
 
 from archive import preparation_active, preparation_lock, read_manifest, readonly
 from import_products import CATALOG, SATELLITE as LAYER_IDS, preparation_options, published_layers, satellite_checkpoint_keys, selected_products
+from ndvi_extras import (
+    ARCHIVE as EXTRA_ARCHIVE, COMMAND as EXTRA_COMMAND, LANDSAT_FILES, LANDSAT_PROGRESS,
+    PROGRESS_NAME, REPORT_DIR, with_extra_observations,
+)
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, observations, published_product, signature
 
 ROOT = Path(__file__).resolve().parent
@@ -221,6 +225,29 @@ def gap_fill_status(root, base):
             "detail": log_entry(log[-1])["text"] if log and state in ("running", "failed") else None}
 
 
+def extra_status(root):
+    job_path = root / f"{EXTRA_COMMAND}-satellite-job.json"
+    job = read_record(job_path)
+    progress = read_record(root / REPORT_DIR / PROGRESS_NAME)
+    if (job and job_is_running(job_path, job)) or preparation_active(root / EXTRA_ARCHIVE):
+        state = "running"
+    elif progress.get("phase") == "complete" and progress.get("through", "") >= str(date.today()):
+        state = "complete"
+    elif job or progress:
+        state = "paused"
+    else:
+        state = "idle"
+    log = tail(child_path(root, job.get("log"), ".log"))
+    detail = next((log_entry(line)["text"] for line in reversed(log)
+                   if line.startswith("Map preparation stopped.") or LOG_TIME.match(line)), None)
+    if "landsatTotal" not in progress:
+        preliminary = read_record(root / REPORT_DIR / LANDSAT_PROGRESS)
+        if preliminary.get("through") == progress.get("through"):
+            progress.update({field: value for field, value in preliminary.items() if field.startswith("landsat")})
+    reports = [name for name in LANDSAT_FILES if (root / REPORT_DIR / name).is_file()]
+    return {**progress, "state": state, "detail": detail, "reports": reports}
+
+
 def import_status(root, products=None, *, area="al20", through=None):
     root = root.resolve()
     requested = products_for(area, products)
@@ -272,18 +299,22 @@ def import_status(root, products=None, *, area="al20", through=None):
             "transfer": transfer, "recentLog": recent_log, "products": chosen, "productGroups": CATALOG, "reusedCaptures": reused,
             "preferredProducts": preferences, "readyReferences": ready_references, "totalReferences": len(reference), **counts}
     if area == "andarax":
-        status["gapFill"] = gap_fill_status(root, manifest)
+        combined = with_extra_observations(root, manifest)
+        status["revision"] = combined.get("revision")
+        status["gapFill"] = gap_fill_status(root, combined)
+        status["extraNdvi"] = extra_status(root)
     return status
 
 
-def launch_worker(root, job_path, through, products, area, *, gap_fill=False):
+def launch_worker(root, job_path, through, products, area, *, gap_fill=False, extra_ndvi=False):
     if os.name != "nt":
         raise ValueError("Starting the import here requires the Windows QGIS launcher.")
     run = str(date.today()) + "-" + uuid4().hex[:12]
-    prefix = f"{NDVI_COMMAND if gap_fill else area}-satellite-{run}"
+    command = EXTRA_COMMAND if extra_ndvi else NDVI_COMMAND if gap_fill else area
+    prefix = f"{command}-satellite-{run}"
     logfile = root / f"{prefix}.log"
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-    mode = ["--gap-fill"] if gap_fill else []
+    mode = ["--extra-ndvi"] if extra_ndvi else ["--gap-fill"] if gap_fill else []
     with logfile.open("xb") as output:
         worker = subprocess.Popen([sys.executable, "-u", str(Path(__file__)), "--area", area, *mode,
                                    str(root), run, through, *products], cwd=ROOT, stdin=subprocess.DEVNULL,
@@ -310,7 +341,7 @@ def start_import(root, products=None, *, area="al20", through=None):
 def start_gap_fill(root):
     root = root.resolve()
     base_path = root / "andarax.sqlite"
-    base = read_manifest(base_path) if base_path.is_file() else {}
+    base = with_extra_observations(root, read_manifest(base_path)) if base_path.is_file() else {}
     job_path = root / f"{NDVI_COMMAND}-satellite-job.json"
     with preparation_lock(job_path):
         status = gap_fill_status(root, base)
@@ -320,16 +351,32 @@ def start_gap_fill(root):
         return status
 
 
-def run_import(root, run, through, products=None, *, area="al20", gap_fill=False):
+def start_extra_ndvi(root, through=None):
+    root = root.resolve()
+    if not (root / "andarax.sqlite").is_file():
+        raise ValueError("Prepare the approved Andarax archive before screening additional dates.")
+    through = str(through or date.today())
+    job_path = root / f"{EXTRA_COMMAND}-satellite-job.json"
+    with preparation_lock(job_path):
+        status = extra_status(root)
+        if status["state"] != "running" and (status["state"] != "complete" or status.get("through") != through):
+            launch_worker(root, job_path, through, (), "andarax", extra_ndvi=True)
+            status = extra_status(root)
+        return status
+
+
+def run_import(root, run, through, products=None, *, area="al20", gap_fill=False, extra_ndvi=False):
     products = products_for(area, products)
     env = {**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "MAP_VIEWER_SATELLITE_RUN": run}
     cmd = os.environ.get("ComSpec", "C:/Windows/System32/cmd.exe")
-    command = NDVI_COMMAND if gap_fill else area
+    command = EXTRA_COMMAND if extra_ndvi else NDVI_COMMAND if gap_fill else area
     launcher = [cmd, "/d", "/c", "call", "Prepare Maps.cmd", command]
     exit_code = 1
     try:
         options = []
-        if not gap_fill:
+        if extra_ndvi:
+            options = ["--through", str(through)]
+        elif not gap_fill:
             print("Preparing selected products: " + ", ".join(products), flush=True)
             options = ["--through", str(through), *preparation_options(products)]
             satellite = any(key in LAYER_IDS for key in products)
@@ -342,6 +389,9 @@ def run_import(root, run, through, products=None, *, area="al20", gap_fill=False
                 if satellite:
                     options.extend(["--start", str(START), "--prioritize-years", "--publish-every", "4", "--continue-on-source-error"])
         subprocess.run([*launcher, *options], cwd=ROOT, env=env, check=True)
+        if extra_ndvi and read_record(root / REPORT_DIR / PROGRESS_NAME).get("phase") == "needs-retry":
+            print("Retrying satellite dates with incomplete source transfers.", flush=True)
+            subprocess.run([*launcher, *options], cwd=ROOT, env=env, check=True)
         exit_code = 0
     except subprocess.CalledProcessError as error:
         exit_code = error.returncode
@@ -356,9 +406,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--area", choices=AREAS, default="al20")
     parser.add_argument("--gap-fill", action="store_true")
+    parser.add_argument("--extra-ndvi", action="store_true")
     parser.add_argument("root", type=Path)
     parser.add_argument("run")
     parser.add_argument("through", type=date.fromisoformat)
     parser.add_argument("products", nargs="*")
     args = parser.parse_args()
-    sys.exit(run_import(args.root, args.run, args.through, args.products or None, area=args.area, gap_fill=args.gap_fill))
+    sys.exit(run_import(args.root, args.run, args.through, args.products or None, area=args.area,
+                        gap_fill=args.gap_fill, extra_ndvi=args.extra_ndvi))
