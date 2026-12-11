@@ -13,6 +13,10 @@ SCHEMA_VERSION = 1
 TOKEN = re.compile(r"[a-z0-9][a-z0-9_-]{0,95}", re.ASCII)
 
 
+class PreparationBusy(RuntimeError):
+    pass
+
+
 def profile_directory():
     local = os.environ.get("LOCALAPPDATA")
     return Path(local) / "Algarroba" / "MapViewer" if local else Path.home() / ".algarroba-map-viewer"
@@ -99,12 +103,22 @@ def preparation_lock(target):
         try:
             acquire()
         except OSError as error:
-            raise RuntimeError(f"Another preparation command is using {Path(target).name}.") from error
+            raise PreparationBusy(f"Another preparation command is using {Path(target).name}.") from error
         try:
             yield
         finally:
             lock.seek(0)
             release()
+
+
+def preparation_active(target):
+    if not target.with_suffix(".lock").exists():
+        return False
+    try:
+        with preparation_lock(target):
+            return False
+    except PreparationBusy:
+        return True
 
 
 def read_manifest(path):

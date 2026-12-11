@@ -26,6 +26,18 @@ function captureEntry(frame) {
   return { date: frame.captured, label: frame.label || frame.captured, frame, status: "observed" };
 }
 
+export function hasSatelliteGaps(layer, manifest) {
+  return layer.kind === "satellite" && !(layer.coverage || manifest.coverage).some(
+    ([start, end]) => start <= manifest.start && end >= manifest.end,
+  );
+}
+
+export function nextPlayableIndex(series, position, step) {
+  let index = position + step;
+  while (series[index]?.status === "unprepared") index += step;
+  return series[index] ? index : -1;
+}
+
 export function timeline(layer, manifest, { cadence = "slots", filter = "all", from = "", through = "" } = {}) {
   const inRange = (date) => (!from || !date || date >= from) && (!through || !date || date <= through);
   const observed = layer.frames.slice().sort((a, b) => a.captured.localeCompare(b.captured));
@@ -57,23 +69,21 @@ export function timeline(layer, manifest, { cadence = "slots", filter = "all", f
     let chosen = null;
     while (cursor < observed.length && observed[cursor].captured <= slot.date) {
       const candidate = observed[cursor++];
-      if (!coverage || candidate.captured < slot.start || candidate.captured < coverage[0]) continue;
+      if (candidate.captured < slot.start) continue;
       const valid = candidate.selectionCoverage ?? candidate.coverage ?? 100;
       if (valid < 50) continue;
       if (chosen === null || valid >= (chosen.selectionCoverage ?? chosen.coverage ?? 100)) chosen = candidate;
     }
-    if (!inRange(slot.date)) {
-      if (chosen) previous = chosen;
-      continue;
-    }
-    if (!coverage) {
+    if (chosen && coverage && chosen.captured >= coverage[0]) previous = chosen;
+    if (!inRange(slot.date)) continue;
+    if (!coverage && !chosen) {
       output.push({ ...slot, frame: null, status: "unprepared" });
       continue;
     }
-    if (chosen) previous = chosen;
-    const age = previous ? (toTime(slot.date) - toTime(previous.captured)) / DAY : null;
+    const frame = chosen || previous;
+    const age = frame ? (toTime(slot.date) - toTime(frame.captured)) / DAY : null;
     output.push({
-      ...slot, age, frame: previous,
+      ...slot, age, frame,
       status: chosen ? "observed" : previous ? "reused" : "gap",
     });
   }

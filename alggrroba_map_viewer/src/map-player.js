@@ -28,6 +28,8 @@ export class MapPlayer {
     this.pending = null;
     this.closed = false;
     const base = manifest.layers.find((layer) => layer.id === manifest.base).frames[0];
+    const preview = manifest.boundaryPreview;
+    const southSlope = preview?.southSlope;
     this.baseAsset = base.asset;
     const map = new maplibregl.Map({
       container: node,
@@ -47,13 +49,24 @@ export class MapPlayer {
         sources: {
           base: tileSource(archiveId, manifest.revision, base),
           study: { type: "geojson", data: { type: "Feature", properties: {}, geometry: manifest.boundary }, attribution: "IGN / CNIG" },
+          ...(preview && { previous: { type: "geojson", data: { type: "Feature", properties: {}, geometry: preview.previous } } }),
+          ...(southSlope && { slopes: { type: "geojson", data: { type: "Feature", properties: {}, geometry: southSlope } } }),
         },
         layers: [
           { id: "background", type: "background", paint: { "background-color": "#1c2623" } },
           raster("reference", "base", 1),
+          ...(preview ? [
+            { id: "draft-area", type: "fill", source: "study", paint: { "fill-color": "#dfad4b", "fill-opacity": 0.16 } },
+            ...(southSlope ? [{ id: "draft-slopes", type: "fill", source: "slopes",
+              paint: { "fill-color": "#d86527", "fill-opacity": 0.34 } }] : []),
+            { id: "previous-outline", type: "line", source: "previous",
+              paint: { "line-color": "#555574", "line-width": 2.2, "line-dasharray": [4, 3], "line-opacity": 0.92 } },
+            { id: "draft-outline-halo", type: "line", source: "study", paint: { "line-color": "#fff3d4", "line-width": 4.8 } },
+          ] : []),
           {
             id: "study-outline", type: "line", source: "study",
-            paint: { "line-color": "#f8e4ae", "line-width": 1.6, "line-opacity": 0.87, "line-dasharray": [3, 2] },
+            paint: preview ? { "line-color": "#985013", "line-width": 2.9 } :
+              { "line-color": "#f8e4ae", "line-width": 1.6, "line-opacity": 0.87, "line-dasharray": [3, 2] },
           },
         ],
       },

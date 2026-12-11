@@ -40,13 +40,15 @@ def geotiff_from_response(contents, extent, width, height):
         gdal.Unlink("/vsimem/al20-reference.tif")
 
 
-def pack_terrain(writer, region, fetch):
+def pack_terrain(writer, region, fetch, selected=None):
     specifications = (
         ("elevation", "Elevation", "", DEM, "m"),
         ("hillshade", "Shaded relief", "hillshade", RELIEF, ""),
         ("slope", "Slope", "slope", SLOPE, "°"),
         ("aspect", "Slope aspect", "aspect", ASPECT, "°"),
     )
+    if selected:
+        specifications = tuple(spec for spec in specifications if spec[0] in selected)
     existing = {key: writer.asset("al20-" + key) for key, *_ in specifications}
     extent = normalized_bounds(region["utm"], 20)
     width = round((extent[2] - extent[0]) / 20)
@@ -87,7 +89,7 @@ def pack_terrain(writer, region, fetch):
     ]
 
 
-def pack_aerial(writer, region, fetch):
+def pack_aerial(writer, region, fetch, selected=None):
     extent = normalized_bounds(region["utm"], 10)
     width = round((extent[2] - extent[0]) / 10)
     height = round((extent[3] - extent[1]) / 10)
@@ -97,6 +99,8 @@ def pack_aerial(writer, region, fetch):
         ("al20-pnoa-current", "Aerial photo mosaic", PNOA_CURRENT, "OI.OrthoimageCoverage", "", ""),
         ("al20-ams-series-b", "Historic aerial photograph", PNOA_HISTORIC, "AMS_1956-1957", "1956-01-01", "1956–57 · American Series B"),
     ):
+        if selected and key not in selected:
+            continue
         existing = writer.asset(key)
         if not existing:
             print(f"Downloading {title.lower()} for AL20", flush=True)

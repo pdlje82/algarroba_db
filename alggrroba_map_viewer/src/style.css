@@ -48,14 +48,70 @@ a { color: #e8cd93; text-decoration-thickness: 1px; text-underline-offset: 3px; 
 .brand p { margin: 0 0 2px; color: var(--accent); font-weight: 650; font-size: 12px; }
 h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .archive-tools, .archive-tools label { display: flex; align-items: center; gap: 9px; color: var(--muted); }
-.archive-tools { gap: 14px; }
+.archive-tools { gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
 .offline { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; font-size: 12px; }
 .offline i { background: #b7c896; border-radius: 50%; width: 7px; height: 7px; }
+.import-control { position: relative; }
+.import-toggle { display: flex; align-items: center; gap: 7px; }
+.import-toggle[aria-expanded="true"] { border-color: #b29d6f; }
+.import-badge { color: #242d23; background: #bbcb8e; padding: 2px 6px; border-radius: 5px; font-variant-numeric: tabular-nums; }
+.import-panel {
+  position: absolute; z-index: 20; top: calc(100% + 10px); right: 0; width: min(390px, calc(100vw - 32px));
+  max-height: calc(100dvh - 116px); overflow: auto;
+  padding: 16px; border: 1px solid #63745f; border-radius: 9px; background: #232e27;
+  color: #f0ecdf; box-shadow: 0 12px 30px #121a17a3;
+}
+.import-heading, .import-progress-label, .import-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.import-heading h2 { margin: 0; font-size: 15px; }
+.import-state { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.import-state[data-state="running"], .import-state[data-state="complete"] { color: #c4d29e; }
+.import-state[data-state="failed"], .import-notice { color: #facfa5; }
+.import-progress-label { margin-top: 15px; font-size: 12px; }
+.import-progress-label strong { color: #d3e2aa; font-size: 14px; font-variant-numeric: tabular-nums; }
+.import-panel progress { display: block; appearance: none; width: 100%; height: 8px; margin: 6px 0; border: 0; border-radius: 6px; background: #3a473b; }
+.import-panel progress::-webkit-progress-bar { border-radius: 6px; background: #3a473b; }
+.import-panel progress::-webkit-progress-value { border-radius: 6px; background: #bbcb8e; }
+.import-panel progress::-moz-progress-bar { border-radius: 6px; background: #bbcb8e; }
+.import-range, .import-notice { margin: 6px 0 12px; color: var(--muted); font-size: 12px; }
+.import-notice { margin: 8px 0; color: #facfa5; }
+.import-activity { display: grid; gap: 4px; background: #2f3c30; border-radius: 6px; padding: 9px 10px; font-size: 12px; }
+.import-activity span { color: #cdd7c7; }
+.import-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 13px 0; }
+.import-metrics dt { color: var(--muted); font-size: 11px; }
+.import-metrics dd { margin: 4px 0 0; font-weight: 650; }
+.import-transfer { margin-top: 10px; }
+.import-transfer .import-progress-label { margin-top: 0; }
+.import-transfer-metrics { margin: 9px 0 0; }
+.import-actions { justify-content: flex-start; margin-top: 12px; }
+.import-start:not(:disabled) { background: var(--accent); color: #202820; font-weight: 700; }
+.import-start:hover:not(:disabled) { background: #f0d7a4; }
+.import-log { margin-top: 13px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
+.import-log summary { cursor: pointer; color: #e8cd93; }
+.import-log ol { list-style: none; margin: 8px 0 0; padding: 5px 8px; max-height: 155px; overflow: auto; background: #17211b; border-radius: 6px; }
+.import-log li { display: flex; gap: 7px; padding: 4px 0; color: #d3dfd1; font: 11px/1.35 Consolas, monospace; overflow-wrap: anywhere; }
+.import-log li + li { border-top: 1px solid #354135; }
+.import-log time { flex: 0 0 auto; color: #b7c5aa; }
+.import-log .import-log-issue { color: #facfa5; }
+.import-products { margin-top: 9px; font-size: 12px; }
+.import-products summary { cursor: pointer; color: #ead9a6; }
+.import-products summary span { float: right; color: var(--muted); }
+.import-product-list { max-height: 225px; overflow: auto; margin: 8px 0 0; padding: 3px 4px; background: #19241d; border-radius: 6px; }
+.import-product-list fieldset { display: grid; gap: 5px; margin: 6px 6px 8px; padding: 3px 5px 5px; border: 0; }
+.import-product-list legend { color: var(--muted); padding: 1px 0; }
+.import-product-list label { color: #f0ecdf; }
+.import-product-list input { margin: 0 5px 0 0; }
 .coverage { padding: 7px 25px; color: #d7dbc8; background: #283329; border-bottom: 1px solid var(--line); font-size: 12px; }
 .app-message { max-width: 900px; margin: 55px auto; padding: 25px; }
 .workspace { display: grid; grid-template-columns: 280px minmax(0, 1fr); flex: 1; min-height: 0; }
 .sidebar { background: var(--surface); padding: 17px 14px; border-right: 1px solid var(--line); min-width: 0; overflow: auto; max-height: calc(100dvh - 106px); }
 .sidebar h2 { font-size: 15px; margin: 2px 9px 16px; }
+.boundary-review { padding: 3px 9px 13px; margin-bottom: 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.45; }
+.boundary-review h2 { margin: 0 0 10px; color: #f0ecdf; }
+.boundary-review p { margin: 7px 0; }
+.boundary-legend { display: flex; align-items: center; gap: 7px; color: #f1e4c6; }
+.boundary-legend i { width: 18px; border-top: 3px solid #d99049; }
+.boundary-legend.previous i { border-top: 2px dashed #b3b0d1; }
+.boundary-legend.slopes i { border-top: 6px solid #d86527; }
 .layer-group { margin: 0 0 15px; }
 .layer-group h3 { font-size: 11px; font-weight: 600; color: var(--muted); margin: 0 9px 5px; }
 .layer-button {
@@ -126,6 +182,7 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .speed span { min-width: 42px; font-variant-numeric: tabular-nums; }
 .scrubber { width: 100%; display: block; margin: 8px 0; cursor: pointer; }
 .timeline-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+.timeline-coverage { margin: 6px 0 0; color: #f0d093; font-size: 11px; }
 .range { display: flex; gap: 8px; align-items: center; }
 .range label { display: flex; gap: 4px; align-items: center; }
 .range input { min-height: 26px; width: 119px; padding: 2px 4px; }

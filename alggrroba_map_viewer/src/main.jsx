@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { ImportPanel } from "./import-panel.jsx";
 import { MapPlayer } from "./map-player.js";
-import { entryTitle, frameDescription, niceDate, timeline } from "./timeline.js";
+import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, niceDate, timeline } from "./timeline.js";
 import "./style.css";
 
 async function getJSON(url, signal) {
@@ -86,9 +87,22 @@ function referenceLabel(frame) {
   return frame.interval === "slot" ? date + " · " + frame.days + " days" : date;
 }
 
-function Viewer({ archiveId, manifest }) {
-  const [layerId, setLayerId] = useState(manifest.defaultLayer || manifest.base);
-  const [cadence, setCadence] = useState("slots");
+function BoundaryReview({ preview }) {
+  return <section className="boundary-review" aria-label="Boundary draft legend">
+    <h2>Review the boundary</h2>
+    <p className="boundary-legend"><i /> Proposed area · {Math.round(preview.squareKilometres).toLocaleString()} km²</p>
+    <p className="boundary-legend previous"><i /> Original AL20 boundary</p>
+    {preview.southSlope && <p className="boundary-legend slopes"><i /> Upper Gádor slopes kept for review</p>}
+    {preview.notes.map((note) => <p key={note}>{note}</p>)}
+  </section>;
+}
+
+function Viewer({ archiveId, manifest, preferredLayers }) {
+  const [layerId, setLayerId] = useState(() => {
+    const chosen = preferredLayers?.find((id) => manifest.layers.some((item) => item.id === id));
+    return chosen || manifest.defaultLayer || manifest.base;
+  });
+  const [cadenceChoice, setCadenceChoice] = useState(null);
   const [filter, setFilter] = useState("all");
   const [range, setRange] = useState({ from: "", through: "" });
   const [compare, setCompare] = useState(false);
@@ -110,6 +124,8 @@ function Viewer({ archiveId, manifest }) {
   const maps = useRef({ main: null, left: null });
 
   const layer = manifest.layers.find((item) => item.id === layerId);
+  const satelliteGaps = hasSatelliteGaps(layer, manifest);
+  const cadence = cadenceChoice ?? (satelliteGaps ? "captures" : "slots");
   const series = useMemo(() => timeline(layer, manifest, { cadence, filter, ...range }), [layer, manifest, cadence, filter, range]);
   const observed = useMemo(() => series.filter((entry) => entry.frame && entry.status !== "reused"), [series]);
   const dateChoices = useMemo(() => {
@@ -118,6 +134,10 @@ function Viewer({ archiveId, manifest }) {
   }, [layer]);
   const position = presented?.series === series ? presented.index : -1;
   const entry = series[position];
+  const previous = nextPlayableIndex(series, position, -1);
+  const following = nextPlayableIndex(series, position, 1);
+  const first = nextPlayableIndex(series, -1, 1);
+  const canPlay = first >= 0 && nextPlayableIndex(series, first, 1) >= 0;
 
   const attach = useMemo(() => {
     function pane(name, setMap) {
@@ -192,14 +212,13 @@ function Viewer({ archiveId, manifest }) {
     }
     let next = wanted;
     if (next === null && playing) {
-      next = position + 1;
-      while (series[next]?.status === "unprepared") next += 1;
-      if (next >= series.length) {
+      next = following;
+      if (next === -1) {
         if (!loop) {
           setPlaying(false);
           return;
         }
-        next = series.findIndex((item) => item.status !== "unprepared");
+        next = first;
       }
     }
     if (next === null || !series[next]) return;
@@ -234,14 +253,14 @@ function Viewer({ archiveId, manifest }) {
       controller.abort();
       clearTimeout(buffering);
     };
-  }, [series, position, wanted, playing, mainMap, fps, loop]);
+  }, [series, first, following, wanted, playing, mainMap, fps, loop]);
 
   function chooseLayer(id) {
     setPlaying(false);
     setPoint(null);
     setRange({ from: "", through: "" });
     setFilter("all");
-    setCadence("slots");
+    setCadenceChoice(null);
     setLayerId(id);
   }
 
@@ -251,12 +270,12 @@ function Viewer({ archiveId, manifest }) {
   }
 
   function togglePlay() {
-    if (series.length < 2) return;
+    if (!canPlay) return;
     playbackDeadline.current = 0;
     if (playing) {
       setPlaying(false);
     } else {
-      if (position === series.length - 1) setWanted(series.findIndex((item) => item.status !== "unprepared"));
+      if (following === -1) setWanted(first);
       setPlaying(true);
     }
   }
@@ -278,11 +297,18 @@ function Viewer({ archiveId, manifest }) {
   const dynamic = layer.kind === "satellite" || layer.kind === "weather";
   const playable = dynamic || layer.kind === "event";
   const shown = entryTitle(entry, layer);
-  const calendarLabel = cadence === "slots" && filter === "all" ? "Playback date" : "Date";
+  const onSlots = cadence === "slots" && filter === "all";
+  const calendarLabel = onSlots ? "Playback date" : "Date";
+  const timelineCount = layer.kind === "satellite" && onSlots
+    ? `${series.length.toLocaleString()} slots · ${observed.length.toLocaleString()} captures`
+    : `${series.length.toLocaleString()} ${layer.kind === "satellite" ? "captures" : "dates"}`;
+  const capturedYears = satelliteGaps ? new Set(layer.frames.map((frame) => frame.captured.slice(0, 4))).size : 0;
+  const years = Number(manifest.end.slice(0, 4)) - Number(manifest.start.slice(0, 4)) + 1;
 
   return (
     <div className="workspace">
       <aside className="sidebar">
+        {manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />}
         <h2>Map layers</h2>
         <div className="layer-list">
           {groups.map((group) => (
@@ -307,10 +333,10 @@ function Viewer({ archiveId, manifest }) {
             <button onClick={() => mainMap?.fit()}>Fit area</button>
             {manifest.bookmarks?.map((mark) => <button key={mark.label} onClick={() => mainMap?.bookmark(mark.position, mark.zoom)}>{mark.label}</button>)}
           </div>
-          <div className="map-tools-right">
+          {!manifest.boundaryPreview && <div className="map-tools-right">
             <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>
             <button className={compare ? "active" : ""} onClick={() => setCompare(!compare)} aria-pressed={compare} disabled={dateChoices.length < 2}>Compare dates</button>
-          </div>
+          </div>}
         </div>
 
         <div className={"maps " + (compare ? "split" : "")}>
@@ -343,9 +369,9 @@ function Viewer({ archiveId, manifest }) {
           <section className="timeline" aria-label="Timeline">
             <div className="timeline-tools">
               <div className="transport">
-                <button onClick={() => seek(position - 1)} disabled={position <= 0} title="Previous frame" aria-label="Previous frame">‹</button>
-                <button className="play" onClick={togglePlay} disabled={series.length < 2}>{playing ? "Pause" : "Play"}</button>
-                <button onClick={() => seek(position + 1)} disabled={position >= series.length - 1 || !series.length} title="Next frame" aria-label="Next frame">›</button>
+                <button onClick={() => seek(previous)} disabled={previous === -1} title="Previous frame" aria-label="Previous frame">‹</button>
+                <button className="play" onClick={togglePlay} disabled={!canPlay}>{playing ? "Pause" : "Play"}</button>
+                <button onClick={() => seek(following)} disabled={following === -1} title="Next frame" aria-label="Next frame">›</button>
                 <label className="loop"><input type="checkbox" checked={loop} onChange={(event) => setLoop(event.target.checked)} /> Loop</label>
               </div>
               <label className="speed">Speed
@@ -354,7 +380,7 @@ function Viewer({ archiveId, manifest }) {
               </label>
               {dynamic && (
                 <div className="filters">
-                  <select aria-label="Timeline cadence" value={filter === "all" ? cadence : layer.kind === "weather" ? "daily" : "captures"} disabled={filter !== "all"} onChange={(event) => setCadence(event.target.value)}>
+                  <select aria-label="Timeline cadence" value={filter === "all" ? cadence : layer.kind === "weather" ? "daily" : "captures"} disabled={filter !== "all"} onChange={(event) => setCadenceChoice(event.target.value)}>
                     <option value="slots">Twice weekly</option>
                     <option value={layer.kind === "weather" ? "daily" : "captures"}>{layer.kind === "weather" ? "Daily weather" : "Capture dates"}</option>
                   </select>
@@ -373,9 +399,10 @@ function Viewer({ archiveId, manifest }) {
                 <label>From <input type="date" aria-label="Start date" value={range.from} onChange={(event) => setRange({ ...range, from: event.target.value })} /></label>
                 <label>To <input type="date" aria-label="End date" value={range.through} onChange={(event) => setRange({ ...range, through: event.target.value })} /></label>
               </div>
-              <span>{series.length.toLocaleString()} {dynamic ? "frames" : "dates"}{layer.kind === "satellite" ? " · " + observed.length + " new captures" : ""}</span>
+              <span>{timelineCount}</span>
               <span>{niceDate(series.at(-1)?.date)}</span>
             </div>
+            {satelliteGaps && <p className="timeline-coverage">Captures in {capturedYears} of {years} years. Twice-weekly import is incomplete.</p>}
           </section>
         )}
       </main>
@@ -387,6 +414,7 @@ function App() {
   const [archives, setArchives] = useState(null);
   const [archiveId, setArchiveId] = useState("");
   const [loaded, setLoaded] = useState(null);
+  const [importedLayers, setImportedLayers] = useState([]);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   useEffect(() => {
@@ -394,7 +422,9 @@ function App() {
     setError("");
     getJSON("/api/archives", controller.signal).then(({ archives: items }) => {
       setArchives(items);
-      const preferred = items.find((item) => item.id === "al20" && item.satelliteCaptures > 1)
+      const requested = new URLSearchParams(location.search).get("area");
+      const preferred = items.find((item) => item.id === requested)
+        || items.find((item) => item.id === "al20" && item.satelliteCaptures > 1)
         || items.find((item) => item.satelliteCaptures > 1) || items[0];
       setArchiveId((current) => items.some((item) => item.id === current) ? current : preferred?.id || "");
     }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
@@ -425,15 +455,19 @@ function App() {
           </select></label>}
           <span className="offline"><i /> Local archive</span>
           <button onClick={() => setReload(reload + 1)} title="Read the latest locally prepared archive">Reload archive</button>
+          <ImportPanel boundaryReview={archives?.some((item) => item.id === "andarax-draft")}
+            loadedRevision={loaded?.id === "al20" ? loaded.manifest.revision : null}
+            loadMaps={(chosen) => { setArchiveId("al20"); setImportedLayers(chosen); setReload((value) => value + 1); }} />
         </div>
       </header>
       {error && <p className="app-message" role="alert">{error}</p>}
       {!archives && !error && <p className="app-message">Opening the local map archive…</p>}
-      {archives?.length === 0 && <section className="app-message"><h2>Prepare a map archive</h2><p>Run a preparation command from the viewer folder, then reload the archive.</p></section>}
+      {archives?.length === 0 && <section className="app-message"><h2>Prepare a map archive</h2><p>Use Map import to start preparing the AL20 maps.</p></section>}
       {loaded && loaded.id === archiveId && (
         <>
           <div className="coverage">{loaded.manifest.subtitle}</div>
-          <Viewer key={loaded.id + "_" + loaded.manifest.revision} archiveId={loaded.id} manifest={loaded.manifest} />
+          <Viewer key={loaded.id + "_" + loaded.manifest.revision} archiveId={loaded.id} manifest={loaded.manifest}
+            preferredLayers={loaded.id === "al20" ? importedLayers : []} />
         </>
       )}
     </div>

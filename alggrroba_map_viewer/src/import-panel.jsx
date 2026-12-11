@@ -1,0 +1,207 @@
+import React, { useEffect, useRef, useState } from "react";
+import { niceDate } from "./timeline.js";
+
+const endpoint = "/api/import/al20";
+const count = new Intl.NumberFormat();
+const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+const states = {
+  idle: "Ready to start",
+  starting: "Starting",
+  running: "Running",
+  busy: "Archive in use",
+  paused: "Ready to resume",
+  failed: "Needs attention",
+  complete: "Complete",
+  review: "Paused for review",
+};
+
+async function requestImport(options, suffix = "") {
+  const response = await fetch(endpoint + suffix, options);
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || "Cannot read the import status.");
+  return payload;
+}
+
+function ImportProducts({ groups, chosen, disabled, update, review }) {
+  return <details className="import-products" open={review || undefined}>
+    <summary>Layers to import <span>{chosen.length} selected</span></summary>
+    <div className="import-product-list">
+      {groups.map((group) => <fieldset disabled={disabled} key={group.label}>
+        <legend>{group.label}</legend>
+        {group.items.map(({ id, label }) => <label key={id}>
+          <input type="checkbox" checked={chosen.includes(id)} onChange={() => update(id)} />{label}
+        </label>)}
+      </fieldset>)}
+    </div>
+  </details>;
+}
+
+function formatBytes(bytes) {
+  if (bytes >= 1024 ** 3) return `${decimal.format(bytes / 1024 ** 3)} GiB`;
+  if (bytes >= 1024 ** 2) return `${decimal.format(bytes / 1024 ** 2)} MiB`;
+  if (bytes >= 1024) return `${decimal.format(bytes / 1024)} KiB`;
+  return `${count.format(bytes)} B`;
+}
+
+function TransferDetails({ transfer }) {
+  const bands = (transfer.bandsTotal || 0) - (transfer.bandsSkipped || 0);
+  return <div className="import-transfer">
+    {bands > 0 && <>
+      <div className="import-progress-label"><span>Source bands read</span>
+        <strong>{count.format(transfer.bandsRead)} / {count.format(bands)}</strong>
+      </div>
+      <progress aria-label="Source bands read" value={transfer.bandsRead} max={bands} />
+    </>}
+    {transfer.bandsSkipped > 0 && <p className="import-range">{count.format(transfer.bandsSkipped)} bands skipped.</p>}
+    {transfer.from && transfer.bytesReceived != null && <dl className="import-metrics import-transfer-metrics">
+      <div><dt>Received this window</dt><dd>{formatBytes(transfer.bytesReceived)}</dd></div>
+      {transfer.bytesPerSecond != null && <div><dt>Recent transfer rate</dt><dd>{formatBytes(transfer.bytesPerSecond)}/s</dd></div>}
+    </dl>}
+  </div>;
+}
+
+function RecentImportLog({ entries }) {
+  const recent = [...entries].reverse().filter((entry, index, list) => entry.text !== list[index - 1]?.text);
+  return <details className="import-log">
+    <summary>Recent import log</summary>
+    {recent.length ? <ol aria-label="Import log entries">
+      {recent.map(({ time, text, issue }, index) => <li className={issue ? "import-log-issue" : ""} key={index}>
+        {time && <time>{time}</time>}<span>{text}</span>
+      </li>)}
+    </ol> : <p className="import-range">No import messages yet.</p>}
+  </details>;
+}
+
+export function ImportPanel({ boundaryReview, loadedRevision, loadMaps }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState(null);
+  const [pending, setPending] = useState(false);
+  const [connectionError, setConnectionError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [selection, setSelection] = useState(null);
+  const saves = useRef(Promise.resolve());
+  const toggle = useRef(null);
+
+  useEffect(() => {
+    if (pending) return;
+    const controller = new AbortController();
+    let timer;
+    async function poll() {
+      try {
+        const next = await requestImport({ signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setStatus(next);
+          setConnectionError("");
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setConnectionError(error.message);
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, 3500);
+    }
+    poll();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [pending]);
+
+  const chosen = selection ?? status?.preferredProducts ?? [];
+
+  function selectionRequest(products) {
+    return { method: "POST", headers: { "X-Map-Import-Token": status.token, "Content-Type": "application/json" },
+      body: JSON.stringify({ products }) };
+  }
+
+  function updateProduct(id) {
+    const updated = chosen.includes(id) ? chosen.filter((key) => key !== id) : [...chosen, id];
+    setSelection(updated);
+    setActionError("");
+    saves.current = saves.current.then(() => requestImport(selectionRequest(updated), "/selection"))
+      .catch((error) => setActionError(error.message));
+  }
+
+  async function begin() {
+    setPending(true);
+    setActionError("");
+    try {
+      await saves.current;
+      setStatus(await requestImport(selectionRequest(chosen)));
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const running = status?.state === "running";
+  const starting = pending || status?.state === "starting";
+  const lastProducts = status?.products ?? [];
+  const complete = status?.state === "complete" && chosen.length === lastProducts.length
+    && chosen.every((key) => lastProducts.includes(key));
+  const busy = status?.state === "busy";
+  const review = status?.state === "review" || (boundaryReview && !status?.productGroups && !running && !starting && !busy);
+  const windowProgress = Boolean(status?.totalWindows);
+  const total = (windowProgress ? status?.totalWindows : status?.totalReferences) ?? 0;
+  const done = (windowProgress ? status?.checkedWindows : status?.readyReferences) ?? 0;
+  const ratio = total ? done / total : 0;
+  const progress = percentage.format(ratio);
+  const action = review ? "Paused for review" : starting ? "Starting import…" : running ? "Import running" : complete ? "Up to date"
+    : busy ? "Archive in use" : status?.state === "idle" ? "Start import" : "Resume import";
+  const activity = status?.activity;
+  const error = actionError || connectionError || status?.failure;
+  const preferredLayers = (status?.productGroups ?? []).flatMap((group) => group.items)
+    .filter((item) => chosen.includes(item.id)).flatMap((item) => item.layers);
+
+  function closeOnEscape(event) {
+    if (open && event.key === "Escape") {
+      setOpen(false);
+      toggle.current.focus();
+    }
+  }
+
+  return (
+    <div className="import-control" onKeyDown={closeOnEscape}>
+      <button ref={toggle} className="import-toggle" aria-expanded={open} aria-controls="satellite-import-panel" onClick={() => setOpen(!open)}>
+        Map import{running && <span className="import-badge" aria-hidden="true">{progress}</span>}
+      </button>
+      {open && (
+        <section className="import-panel" id="satellite-import-panel" aria-labelledby="satellite-import-heading">
+          <div className="import-heading">
+            <h2 id="satellite-import-heading">Map import</h2>
+            {status && <span className="import-state" data-state={review ? "review" : status.state}>{states[review ? "review" : status.state]}</span>}
+          </div>
+          {status && <>
+            <div className="import-progress-label">
+              <span>{count.format(done)} of {count.format(total)} {windowProgress ? "windows checked" : "map products ready"}</span>
+              <strong>{progress}</strong>
+            </div>
+            <progress aria-label={windowProgress ? "Twice-weekly import progress" : "Map import progress"} value={done} max={total || 1} />
+            {windowProgress && <p className="import-range">{niceDate(status.start)} – {niceDate(status.through)}</p>}
+            {activity && <div className="import-activity">
+              <strong>{activity.label}</strong>
+              {activity.from && <span>{niceDate(activity.from)} – {niceDate(activity.through)}</span>}
+              {activity.capture && <span>Selected capture {niceDate(activity.capture)}</span>}
+            </div>}
+            {status.transfer && <TransferDetails transfer={status.transfer} />}
+            {windowProgress && <dl className="import-metrics">
+              <div><dt>Available captures</dt><dd>{count.format(status.captures)}</dd></div>
+              <div><dt>Latest capture</dt><dd>{status.latestCapture ? niceDate(status.latestCapture) : "None yet"}</dd></div>
+            </dl>}
+            {status.failedWindows > 0 && <p className="import-notice">{count.format(status.failedWindows)} {status.failedWindows === 1 ? "window needs" : "windows need"} a retry.</p>}
+          </>}
+          {!status && !error && <p className="import-range">Reading import status…</p>}
+          {error && !review && <p className="import-notice" role="alert">{error}</p>}
+          {review && actionError && <p className="import-notice" role="alert">{actionError}</p>}
+          {status?.productGroups && <ImportProducts groups={status.productGroups} chosen={chosen} update={updateProduct}
+            disabled={running || busy || starting || !!connectionError} review={review} />}
+          <div className="import-actions">
+            <button className="import-start" onClick={begin} disabled={!chosen.length || !status || !!connectionError || running || busy || starting || complete || review}>{action}</button>
+            <button onClick={() => loadMaps(preferredLayers)} disabled={review || !status?.revision || status.revision === loadedRevision}>Load new maps</button>
+          </div>
+          {status && <RecentImportLog entries={status.recentLog || []} />}
+        </section>
+      )}
+    </div>
+  );
+}

@@ -20,6 +20,9 @@ from PIL import Image
 
 from alhama import GROUP_BASE, GROUP_VEGETATION, GROUP_WATER, frame, geojson, layer
 from archive import ArchiveWriter, read_manifest
+from import_products import satellite_checkpoint_keys
+from satellite_import import AL20_HOLD, weeks
+from satellite_progress import SatelliteProgress, log_message
 from geodata import (
     ANALYSIS_CRS, NDMI, NDVI, NODATA, crs, cutline_mask, geometry_bounds, keep_values, lonlat_bounds,
     make_raster, normalized_bounds, pack_raster, ramp_legend, raster_painter, reflectance_values, temporary_file,
@@ -115,8 +118,8 @@ def region_boundary(data_dir):
     return cutline, path.relative_to(data_dir).as_posix()
 
 
-def region_topography(writer, region):
-    cached = writer.asset("al20-topo")
+def region_topography(writer, region, *, asset="al20-topo", context=False):
+    cached = writer.asset(asset)
     if cached:
         return cached
     bounds = normalized_bounds(region["utm"], 20)
@@ -138,21 +141,33 @@ def region_topography(writer, region):
                 if image.size != (w, h):
                     raise ValueError("IGN returned an unexpected topographic map size.")
                 backdrop[:, row:row+h, col:col+w] = np.asarray(image.convert("RGB")).transpose(2, 0, 1)
-    mask = cutline_mask(region["cutline"], bounds, width, height)
-    pixels = np.concatenate((backdrop, (mask * 255).astype(np.uint8)[None]))
+    pixels = backdrop
+    if not context:
+        mask = cutline_mask(region["cutline"], bounds, width, height)
+        pixels = np.concatenate((backdrop, (mask * 255).astype(np.uint8)[None]))
     dataset = make_raster(bounds, pixels, nodata=None)
-    dataset.GetRasterBand(4).SetColorInterpretation(gdal.GCI_AlphaBand)
-    return pack_raster(writer, "al20-topo", dataset, frame(), region["bounds"], 13, rgb=True, retain=False)
+    if not context:
+        dataset.GetRasterBand(4).SetColorInterpretation(gdal.GCI_AlphaBand)
+    return pack_raster(writer, asset, dataset, frame(), region["bounds"], 13, rgb=True, retain=False)
 
 
-def weeks(start, end):
-    first = start
-    day = start
-    while day <= end:
-        if day.weekday() in (0, 3) or day == end:
-            yield first, day
-            first = day + timedelta(days=1)
-        day += timedelta(days=1)
+def prioritize_years(windows, frames, requested):
+    by_year = {}
+    for window in windows:
+        by_year.setdefault(window[1].year, []).append(window)
+    attempted = set()
+    for year, yearly_windows in by_year.items():
+        # Start near the same point in the season for each year.
+        anchor = date(year, 6, 8)
+        ordered = sorted(yearly_windows, key=lambda window: abs(window[1] - anchor))
+        for window in ordered:
+            if all(any(captured.startswith(str(year) + "-") for captured in frames[layer_id]) for layer_id in requested):
+                break
+            attempted.add(window)
+            yield window, True
+    for window in windows:
+        if window not in attempted:
+            yield window, False
 
 
 def clipped_bbox(bounds):
@@ -214,11 +229,14 @@ def candidates(bounds, first, last, requested):
 
 
 @lru_cache(maxsize=24)
-def scene_classification(url):
-    return fetch(url, timeout=40)
+def scene_classification(url, receive=None):
+    data = fetch(url, timeout=40)
+    if receive:
+        receive(len(data))
+    return data
 
 
-def read_asset(item, name, grid):
+def read_asset(item, name, grid, receive=None):
     asset = item["assets"][name]
     href = asset["href"]
     if href.startswith("s3://"):
@@ -235,7 +253,7 @@ def read_asset(item, name, grid):
         ).ReadAsArray()
 
     if name == "scl":
-        remote = scene_classification(href)
+        remote = scene_classification(href, receive)
         path = "/vsimem/scl-" + uuid4().hex + ".tif"
         gdal.FileFromMemBuffer(path, remote)
         try:
@@ -248,14 +266,17 @@ def read_asset(item, name, grid):
     except RuntimeError as error:
         if "IReadBlock" not in str(error) and "TIFFReadEncoded" not in str(error):
             raise
-        print(f"Range transfer failed for {item['id']} {name}. Retrying from a verified local copy.", flush=True)
+        log_message(f"Range transfer failed for {item['id']} {name}. Retrying from a verified local copy.")
         with temporary_file(".tif") as path:
             request = Request(href, headers={"User-Agent": "Algarroba-map-viewer/0.1"})
             with urlopen(request, timeout=60) as response, path.open("wb") as local:
                 expected = response.headers.get("Content-Length")
                 if response.status != 200:
                     raise ValueError(f"Expected a complete source file for {item['id']} {name}.")
-                shutil.copyfileobj(response, local, length=1024**2)
+                while chunk := response.read(1024**2):
+                    local.write(chunk)
+                    if receive:
+                        receive(len(chunk))
             if expected and path.stat().st_size != int(expected):
                 raise ValueError(f"Source download for {item['id']} {name} was incomplete.")
             raw = read(path)
@@ -281,22 +302,22 @@ def grid_for(region, cell):
             "mask": cutline_mask(region["cutline"], bounds, width, height)}
 
 
-def coverage_score(items, grid):
+def coverage_score(items, grid, receive=None):
     combined = np.zeros_like(grid["mask"])
     for item in items:
-        classification = read_asset(item, "scl", grid)
+        classification = read_asset(item, "scl", grid, receive)
         combined |= np.isin(classification, (4, 5, 6))
     return np.count_nonzero(combined & grid["mask"]) / np.count_nonzero(grid["mask"])
 
 
-def select_scene(bounds, window, grid, requested, *, latest=False):
+def select_scene(bounds, window, grid, requested, *, latest=False, receive=None):
     first, last = window
     day_items = candidates(bounds, first, last, requested)
     best = None
     if not day_items:
         return None
     with ThreadPoolExecutor(max_workers=min(4, len(day_items))) as executor:
-        scores = executor.map(lambda items: coverage_score(items, grid), day_items.values())
+        scores = executor.map(lambda items: coverage_score(items, grid, receive), day_items.values())
         for (captured, items), score in zip(day_items.items(), scores):
             if score < .5:
                 continue
@@ -306,15 +327,22 @@ def select_scene(bounds, window, grid, requested, *, latest=False):
     return best
 
 
-def mosaic(items, names, grid):
+def mosaic(items, names, grid, progress):
     values = np.full((len(names), grid["height"], grid["width"]), NODATA, dtype=np.float32)
     filled = np.zeros_like(grid["mask"])
     for item in items:
-        valid = np.isin(read_asset(item, "scl", grid), (4, 5, 6)) & grid["mask"] & ~filled
+        valid = np.isin(read_asset(item, "scl", grid, progress.bytes_received), (4, 5, 6)) & grid["mask"] & ~filled
         if not valid.any():
+            progress.bands_skipped(len(names))
             continue
+
+        def read_band(name):
+            band = read_asset(item, name, grid, progress.bytes_received)
+            progress.band_read()
+            return band
+
         with ThreadPoolExecutor(max_workers=min(4, len(names))) as executor:
-            bands = list(executor.map(lambda name: read_asset(item, name, grid), names))
+            bands = list(executor.map(read_band, names))
         valid &= np.logical_and.reduce([band != NODATA for band in bands])
         for i, band in enumerate(bands):
             values[i][valid] = band[valid]
@@ -330,12 +358,13 @@ def normalized_difference(a, b, valid):
     return output
 
 
-def scene_assets(writer, captured, score, items, grids, region, requested):
+def scene_assets(writer, captured, score, items, grids, region, requested, progress):
     item_ids = [item["id"] for item in items]
     suffix = sha256(("v2:" + ",".join(item_ids)).encode()).hexdigest()[:14]
     ids = {key: key + "-" + captured + "-" + suffix for key in requested}
     known = {key: writer.asset(asset) for key, asset in ids.items()}
     if all(known.values()):
+        progress.stage(f"Reused prepared maps for {captured}")
         return known
     capture = frame(
         captured, captured, selectionCoverage=round(score * 100, 2), sourceIds=item_ids,
@@ -347,15 +376,20 @@ def scene_assets(writer, captured, score, items, grids, region, requested):
         return {**capture, "coverage": round(100 * np.count_nonzero(valid) / np.count_nonzero(grid["mask"]), 2)}
     need_ndvi = "ndvi" in known and not known["ndvi"]
     need_rgb = "rgb" in known and not known["rgb"]
-    if need_ndvi or need_rgb:
+    need_ndmi = "ndmi" in known and not known["ndmi"]
+    names = BANDS_10 if need_rgb else ("red", "nir") if need_ndvi else ()
+    progress.capture(captured, len(items) * (len(names) + (len(BANDS_20) if need_ndmi else 0)))
+    if names:
         grid = grids[10]
-        names = BANDS_10 if need_rgb else ("red", "nir")
-        values, mask = mosaic(items, names, grid)
+        progress.stage("Reading 10 m satellite bands", receiving=True)
+        values, mask = mosaic(items, names, grid, progress)
         if need_ndvi:
+            progress.stage("Rendering greenness")
             ndvi = normalized_difference(values[names.index("nir")], values[0], mask)
             raw = make_raster(grid["bounds"], ndvi, names=["NDVI"], units=["dimensionless"])
             known["ndvi"] = pack_raster(writer, ids["ndvi"], raw, with_coverage(grid, ndvi != NODATA), region["bounds"], 14, palette=NDVI)
         if need_rgb:
+            progress.stage("Rendering natural colour")
             raw = reflectance_values(grid["bounds"], values, list(BANDS_10))
             values_spec = keep_values(writer, ids["rgb"], raw)
             render = np.clip(values[:3], 0, .30) / .30
@@ -365,12 +399,15 @@ def scene_assets(writer, captured, score, items, grids, region, requested):
             display.GetRasterBand(4).SetColorInterpretation(gdal.GCI_AlphaBand)
             known["rgb"] = encode_display_tiles(writer, ids["rgb"], {**with_coverage(grid, mask), "values": values_spec},
                                                 region["bounds"], 14, raster_painter(display, None, rgb=True), imagery=True)
-    if "ndmi" in known and not known["ndmi"]:
+    if need_ndmi:
         grid = grids[20]
-        values, mask = mosaic(items, BANDS_20, grid)
+        progress.stage("Reading 20 m satellite bands", receiving=True)
+        values, mask = mosaic(items, BANDS_20, grid, progress)
+        progress.stage("Rendering vegetation moisture")
         ndmi = normalized_difference(values[0], values[1], mask)
         raw = make_raster(grid["bounds"], ndmi, names=["NDMI"], units=["dimensionless"])
         known["ndmi"] = pack_raster(writer, ids["ndmi"], raw, with_coverage(grid, ndmi != NODATA), region["bounds"], 13, palette=NDMI)
+    progress.stage(f"Prepared capture {captured}")
     return known
 
 
@@ -419,6 +456,8 @@ def regional_manifest(reference_layers, frames, ranges, region, boundary, bounda
 
 
 def build_region(args):
+    if (args.data_dir / AL20_HOLD).is_file():
+        raise ValueError("The AL20 import is paused while the new boundary is under review.")
     target = args.data_dir / "al20.sqlite"
     staging = target.with_suffix(".partial")
     previous = read_manifest(target) if target.is_file() else None
@@ -428,6 +467,8 @@ def build_region(args):
         raise ValueError("Provide a positive --publish-every interval with --append.")
     if args.pause_file and not args.append:
         raise ValueError("Use --pause-file with --append.")
+    if args.prioritize_years and not args.append:
+        raise ValueError("Use --prioritize-years with --append to publish years as they finish.")
     if args.append and not previous:
         raise ValueError("Append mode requires a published archive. Prepare the AL20 basemap first.")
     if args.append and staging.exists():
@@ -462,26 +503,30 @@ def build_region(args):
                 ranges[entry["id"]] = entry.get("coverage", previous["coverage"])
     grids = {} if args.basemap_only else {size: grid_for(region, size) for size in (10, 20)}
     optical_end = max(str(through), previous["end"]) if previous else str(through)
-    with ArchiveWriter(target, resume=args.resume or args.refresh, append=args.append) as writer:
+    with ArchiveWriter(target, resume=args.resume or args.refresh, append=args.append) as writer, SatelliteProgress(args.data_dir) as progress:
         if new_refresh and not args.basemap_only and not args.append:
             with writer.db:
                 writer.db.execute("DELETE FROM progress WHERE job = 'sentinel-2'")
         topo = region_topography(writer, region)
         layers = [layer("topography", "Topographic map", GROUP_BASE, "static", [topo], "IGN / CNIG", IGN_TOPO,
                         note="Regional topographic reference clipped to the AL20 municipalities.")]
-        if args.terrain or args.aerial:
+        if args.terrain or args.terrain_layer or args.aerial or args.aerial_layer:
             from reference_maps import pack_aerial, pack_terrain
-            if args.terrain:
-                layers.extend(pack_terrain(writer, region, fetch))
-            if args.aerial:
-                layers.extend(pack_aerial(writer, region, fetch))
+            if args.terrain or args.terrain_layer:
+                layers.extend(pack_terrain(writer, region, fetch, None if args.terrain else args.terrain_layer))
+            if args.aerial or args.aerial_layer:
+                layers.extend(pack_aerial(writer, region, fetch, None if args.aerial else args.aerial_layer))
         if args.soils or args.watercourses or args.land_cover:
             from regional_vectors import pack_reference_vectors
             layers.extend(pack_reference_vectors(writer, region, soils=args.soils,
                                                  watercourses=args.watercourses, land_cover=args.land_cover))
-        if args.weather:
+        weather_inputs = list(args.weather)
+        if args.weather_provider:
+            from weather_sources import download_weather
+            weather_inputs.extend(download_weather(args.data_dir, provider, through) for provider in dict.fromkeys(args.weather_provider))
+        if weather_inputs:
             from weather import weather_layers
-            layers.extend(weather_layers(writer, args.weather, region, through))
+            layers.extend(weather_layers(writer, weather_inputs, region, through))
         if previous:
             current_ids = {entry["id"] for entry in layers}
             layers.extend(entry for entry in previous["layers"] if entry["id"] not in current_ids and entry["kind"] != "satellite")
@@ -490,28 +535,38 @@ def build_region(args):
             manifest = regional_manifest(layers, frames, ranges, region, boundary, boundary_path, optical_end, issues)
             writer.publish(manifest, verify=verify)
             count = ", ".join(f"{key} {len(entries)}" for key, entries in frames.items() if entries)
-            print(f"Published {target} with regional captures ({count or 'none yet'}).", flush=True)
+            log_message(f"Published {target} with regional captures ({count or 'none yet'}).")
 
+        windows = [] if args.basemap_only else list(weeks(start, through))
+        work = prioritize_years(windows, frames, requested) if args.prioritize_years else ((window, False) for window in windows)
         failed = 0
-        for index, (first, last) in enumerate(() if args.basemap_only else weeks(start, through), 1):
+        for index, ((first, last), priority) in enumerate(work, 1):
             if args.pause_file and args.pause_file.is_file():
                 publish(verify=False)
-                print(f"Paused before {first}. Use --resume once the pause file is cleared.", flush=True)
+                log_message(f"Paused before {first}. Use --resume once the pause file is cleared.")
                 return
             key = f"{first}/{last}/{'-'.join(requested)}"
-            cached = None if new_refresh else writer.checkpoint("sentinel-2", key)
+            cached = None
+            if not new_refresh:
+                for existing_key in satellite_checkpoint_keys(first, last, requested):
+                    cached = writer.checkpoint("sentinel-2", existing_key)
+                    if cached is not None:
+                        break
             if cached is None:
                 if shutil.disk_usage(args.data_dir).free < 2 * 1024**3:
                     raise ValueError(f"Disk space is low before {first} to {last}. Previous windows are staged for resume.")
                 try:
+                    progress.new_window(first, last)
+                    log_message(f"{first} to {last}: checking source imagery")
                     selected = select_scene(region["bounds"], (first, last), grids[20], requested,
-                                            latest=last == through and last.weekday() not in (0, 3))
+                                            latest=last == through and last.weekday() not in (0, 3),
+                                            receive=progress.bytes_received)
                     if selected:
                         _, captured, score, items = selected
-                        print(f"{first} to {last}: {captured} · {score:.1%} clear · {len(items)} tiles", flush=True)
-                        packed = scene_assets(writer, captured, score, items, grids, region, requested)
+                        log_message(f"{first} to {last}: {captured} · {score:.1%} clear · {len(items)} source tiles")
+                        packed = scene_assets(writer, captured, score, items, grids, region, requested, progress)
                     else:
-                        print(f"{first} to {last}: no usable new capture", flush=True)
+                        log_message(f"{first} to {last}: no usable new capture")
                         packed = {}
                 except (OSError, RuntimeError, ValueError) as error:
                     if not args.continue_on_source_error:
@@ -519,16 +574,19 @@ def build_region(args):
                     message = str(error).splitlines()[0][:300]
                     failed += 1
                     issues[key] = {"key": key, "from": str(first), "through": str(last), "layers": requested, "error": message}
-                    print(f"{first} to {last} remains unprepared. {message}", flush=True)
+                    log_message(f"{first} to {last} remains unprepared. {message}")
                     continue
                 cached = writer.checkpoint("sentinel-2", key, {"frames": packed})
             issues.pop(key, None)
             for layer_id, observation in cached["frames"].items():
-                frames[layer_id][observation["captured"]] = observation
+                if layer_id in requested:
+                    frames[layer_id][observation["captured"]] = observation
             for layer_id in requested:
                 ranges[layer_id] = merge_ranges([*ranges[layer_id], [str(first), str(last)]])
-            if args.publish_every and index % args.publish_every == 0:
+            if (priority and cached["frames"]) or (args.publish_every and index % args.publish_every == 0):
                 publish(verify=False)
+        if windows:
+            progress.stage("Validating the archive")
         publish(verify=True)
         if failed:
             raise RuntimeError(f"Published usable data. {failed} windows still need to be retried.")

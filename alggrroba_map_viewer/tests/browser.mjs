@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
+import { hasSatelliteGaps, niceDate } from "../src/timeline.js";
 
 const port = 18772;
 const origin = "http://127.0.0.1:" + port;
@@ -39,6 +40,16 @@ try {
     if (response.status() >= 400) failures.push(String(response.status()) + " " + response.url());
   });
   await page.goto(origin + "/");
+  const importToggle = page.getByRole("button", { name: "Map import", exact: true });
+  await importToggle.click();
+  const importPanel = page.getByRole("region", { name: "Map import" });
+  await importPanel.getByRole("progressbar", { name: "Twice-weekly import progress" }).waitFor();
+  await importPanel.getByText(/windows checked/).waitFor();
+  await importPanel.getByText("Recent import log", { exact: true }).click();
+  await importPanel.getByRole("list", { name: "Import log entries" })
+    .or(importPanel.getByText("No import messages yet.", { exact: true })).waitFor();
+  await importToggle.press("Escape");
+  await importPanel.waitFor({ state: "hidden" });
   await page.getByRole("combobox", { name: "Map area" }).selectOption("alhama");
   const note = page.getByTestId("capture-note");
   const date = page.getByTestId("display-date");
@@ -82,13 +93,27 @@ try {
   await page.getByTestId("display-date").filter({ hasText: "1956–57" }).waitFor();
   const regional = await fetch(origin + "/api/archives/al20");
   if (regional.ok) {
+    const loadingRegion = page.waitForResponse(origin + "/api/archives/al20");
     await page.getByRole("combobox", { name: "Map area" }).selectOption("al20");
     await page.getByText(/AL20 · 32 municipalities/).waitFor();
-    const region = await regional.json();
+    const region = await (await loadingRegion).json();
     assert.equal(region.boundaryValues.crs, "4326");
-    if (region.layers.some((item) => item.id === "ndvi")) {
-      await note.filter({ hasText: "Captured" }).waitFor();
+    const greenness = region.layers.find((item) => item.id === "ndvi");
+    if (greenness) {
+      const latest = greenness.frames.at(-1);
+      await note.filter({ hasText: niceDate(latest.captured) }).waitFor();
       assert.match(await note.textContent(), /valid/);
+      if (hasSatelliteGaps(greenness, region) && greenness.frames.length > 1) {
+        assert.equal(await page.getByRole("combobox", { name: "Timeline cadence" }).inputValue(), "captures");
+        await page.getByText(/Captures in \d+ of \d+ years/).waitFor();
+        await page.getByRole("button", { name: "Previous frame" }).click();
+        await note.filter({ hasText: "Captured " + niceDate(greenness.frames.at(-2).captured) }).waitFor();
+        await page.getByRole("checkbox", { name: "Loop" }).uncheck();
+        await page.getByRole("button", { name: "Play", exact: true }).click();
+        await note.filter({ hasText: "Captured " + niceDate(latest.captured) }).waitFor();
+        await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+        await page.getByRole("checkbox", { name: "Loop" }).check();
+      }
     }
     for (const [id, resolution] of [["rgb", "10 m"], ["ndmi", "20 m"]]) {
       const satellite = region.layers.find((item) => item.id === id);

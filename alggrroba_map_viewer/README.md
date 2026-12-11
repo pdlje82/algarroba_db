@@ -10,12 +10,32 @@ npm.cmd ci
 npm.cmd run build
 ```
 
-Choose the map area and a layer, then play, step or drag the timeline. Use
+Choose the map area and a layer, then play, step or drag the timeline. During
+a satellite import, **Capture dates** plays the available observations across
+years. Choose **Twice weekly** to inspect individual calendar slots. Use
 **Compare dates** to keep a reference date at the same pan and zoom. Select a
 month or season to compare actual acquisitions across years. Use **Download
 analysis data** to get the georeferenced values associated with the selection.
 
 ## Prepare and update the maps
+
+Select **Alpujarra–Andarax boundary draft** to review the proposed area on IGN
+topography. The solid boundary shows the proposal, the dashed boundary shows
+the original AL20 area, and the orange shading marks provisional upper Gádor
+slopes. `Prepare Maps.cmd andarax-draft` prepares this view. The AL20 satellite
+import is paused during the boundary review.
+
+Open **Map import** in the viewer toolbar and tick the products under **Layers
+to import** before selecting **Start import** or **Resume import**. The viewer
+saves the selection with the local archives. **Load new maps** opens a selected
+layer from the updated local archive. The panel shows how many twice-weekly windows have been
+checked, the current step, and the number of published satellite captures.
+Windows without a usable image still count as checked. Use **Load new maps**
+to make newly published captures available in the timeline. A running import
+continues after the viewer closes and uses its saved checkpoints on resume.
+During a transfer the panel shows source bands read, bytes received in the
+current window, and the recent receive rate. The rate uses HTTP image bytes.
+Expand **Recent import log** to see stages and retry messages.
 
 Map preparation uses the Python installation included with QGIS. The supplied
 launcher recognizes the installed QGIS LTR or accepts `QGIS_PYTHON` pointing
@@ -41,10 +61,13 @@ in the viewer come from the published archive.
 ```powershell
 & '.\Prepare Maps.cmd' al20 --basemap-only --terrain --aerial --soils --watercourses --land-cover
 & '.\Prepare Maps.cmd' al20 --refresh --append --start 2026-12-01 --through 2026-12-11
-& '.\Prepare Maps.cmd' al20 --resume --append --start 2017-01-01 --publish-every 4 --continue-on-source-error
+& '.\Prepare Maps.cmd' al20 --resume --append --start 2017-01-01 --prioritize-years --publish-every 4 --continue-on-source-error
 ```
 
 Use `--resume` after an interrupted preparation and pass the same date range.
+`--prioritize-years` starts near early June in years still missing captures.
+It publishes each new year as soon as its first capture is ready, then fills
+the remaining twice-weekly windows.
 With `--pause-file` in append mode, placing a file at that path lets the current
 window finish and publishes its progress before releasing the archive.
 Use `--satellite-layer ndvi` for a smaller first import focused on greenness.

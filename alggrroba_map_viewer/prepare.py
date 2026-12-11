@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 from archive import data_directory, preparation_lock, relocate_archive
+from import_products import AERIAL, TERRAIN
 
 # The QGIS distribution is used only for data preparation.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -21,13 +22,14 @@ def iso_date(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=data_directory())
+    parser.add_argument("--data-dir", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     relocate = commands.add_parser("relocate", help="Copy the prepared map archives to another disk and select that location")
     relocate.add_argument("destination", type=Path)
     alhama = commands.add_parser("alhama", help="Import the prepared Alhama QField layers")
     alhama.add_argument("qfield_folder", type=Path)
     alhama.add_argument("--resume", action="store_true")
+    commands.add_parser("andarax-draft", help="Prepare the topographic boundary preview for the Alpujarra and Andarax valley")
 
     climate = commands.add_parser("weather-sources", help="Download available public CSIC daily weather subsets for AL20")
     climate.add_argument("--provider", action="append", choices=("pti", "era5-land"))
@@ -43,11 +45,15 @@ def main():
     region.add_argument("--pause-file", type=Path, help="In append mode, publish progress and pause when this file exists")
     region.add_argument("--publish-every", type=int, default=0, metavar="WINDOWS",
                         help="Publish this many completed satellite windows at a time in append mode")
+    region.add_argument("--prioritize-years", action="store_true",
+                        help="Publish a capture for each missing year before processing the remaining windows")
     region.add_argument("--continue-on-source-error", action="store_true",
                         help="Record failed windows as unprepared and continue with later ones")
     region.add_argument("--basemap-only", action="store_true", help="Prepare regional reference layers without a satellite download")
     region.add_argument("--terrain", action="store_true", help="Download regional elevation and derive terrain layers")
+    region.add_argument("--terrain-layer", action="append", choices=TERRAIN, help="Prepare selected regional terrain layers")
     region.add_argument("--aerial", action="store_true", help="Download current and 1956–57 regional aerial imagery")
+    region.add_argument("--aerial-layer", action="append", choices=AERIAL, help="Prepare selected regional aerial imagery")
     region.add_argument("--soils", action="store_true", help="Clip the MITECO LUCDEME soil survey to AL20")
     region.add_argument("--watercourses", action="store_true", help="Clip the IGN watercourse inventory to AL20")
     region.add_argument("--land-cover", action="store_true", help="Prepare the six regional REDIAM land-cover surveys")
@@ -55,9 +61,12 @@ def main():
                         help="Prepare selected satellite layers. With no selection, prepare all three.")
     region.add_argument("--weather", type=Path, action="append", default=[],
                         help="Weather input manifest referencing a daily CSV, as documented in README")
+    region.add_argument("--weather-provider", action="append", choices=("pti", "era5-land"),
+                        help="Download the public weather inputs for the selected provider")
     args = parser.parse_args()
-    args.data_dir = args.data_dir.resolve()
     try:
+        directory = os.environ.get("MAP_VIEWER_DATA_DIR")
+        args.data_dir = (args.data_dir or (Path(directory) if directory else data_directory())).resolve()
         if args.command == "relocate":
             target = relocate_archive(args.data_dir, args.destination)
             print(f"Verified and selected map archives in {target}", flush=True)
@@ -77,6 +86,9 @@ def main():
             if args.command == "alhama":
                 from alhama import build_alhama
                 build_alhama(args.qfield_folder.resolve(), target, resume=args.resume)
+            elif args.command == "andarax-draft":
+                from andarax_draft import build_preview
+                build_preview(args.data_dir, target)
             else:
                 from regional import build_region
                 build_region(args)

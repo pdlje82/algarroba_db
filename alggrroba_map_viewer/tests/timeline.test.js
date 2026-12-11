@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { frameDescription, slots, timeline } from "../src/timeline.js";
+import { frameDescription, hasSatelliteGaps, nextPlayableIndex, slots, timeline } from "../src/timeline.js";
 
 const manifest = {
   start: "2017-01-01", end: "2017-01-20",
@@ -39,6 +39,21 @@ test("unprepared windows break carry-forward and same-month comparisons use capt
   assert.equal(entries.find((item) => item.date === "2017-01-09").status, "unprepared");
   assert.equal(entries.find((item) => item.date === "2017-01-16").status, "gap");
   assert.deepEqual(timeline(layer, incomplete, { filter: "1" }).map((entry) => entry.date), ["2017-01-04", "2017-01-18"]);
+});
+
+test("an isolated capture remains playable between unprepared windows", () => {
+  const layer = { kind: "satellite", coverage: [["2017-01-04", "2017-01-04"], ["2017-01-14", "2017-01-20"]],
+    frames: [capture("2017-01-04", 90), capture("2017-01-18", 85)] };
+  assert.equal(hasSatelliteGaps(layer, manifest), true);
+  assert.equal(hasSatelliteGaps({ ...layer, coverage: manifest.coverage }, manifest), false);
+  assert.deepEqual(timeline(layer, manifest, { cadence: "captures" }).map((entry) => entry.date), ["2017-01-04", "2017-01-18"]);
+  const entries = timeline(layer, manifest);
+  const first = nextPlayableIndex(entries, -1, 1);
+  const next = nextPlayableIndex(entries, first, 1);
+  assert.equal(entries[first].frame.captured, "2017-01-04");
+  assert.equal(entries[next].date, "2017-01-16");
+  assert.equal(entries[next].status, "gap");
+  assert.equal(nextPlayableIndex(entries, next, -1), first);
 });
 
 test("weather gaps cannot reuse the previous measured rainfall", () => {

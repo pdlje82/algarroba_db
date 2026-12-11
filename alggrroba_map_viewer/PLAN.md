@@ -11,7 +11,9 @@ browser build stay with the feature.
   vegetation moisture on a 20 m grid. Use Monday and Thursday playback slots from
   2017, rank captures by valid regional area and reuse the previous usable capture
   when needed. Show actual capture dates, coverage and age. Mark intervals that
-  have yet to be processed.
+  have yet to be processed. During backfill, look near the same time of year
+  for the first capture in each missing year. Open the timeline on the
+  available capture dates while the archive is incomplete.
 - Bring terrain, soils, watercourses, modelled runoff, aerial and land-cover views
   across from the field-map package. Prepare independently dated PTI-grid and
   ERA5-Land rainfall and temperature. Make daily maps and three- or four-day totals
@@ -25,7 +27,9 @@ browser build stay with the feature.
   slots separate from observations so future area, time-series and change analysis
   can work directly with the measurements. The time-lapse is the first consumer of
   this archive.
-- Prepare or refresh data through explicitly run commands. Use the local data
+- Start or resume preparation from the viewer or the local command. Show
+  checked windows, current activity and published captures. Report measured
+  image transfers and provide a recent log for troubleshooting. Use the local data
   drive for large archives and publish completed windows transactionally in
   batches. Keep dated observation metadata separate from display tiles, and
   preserve source values with lossless compression. Report source-specific
