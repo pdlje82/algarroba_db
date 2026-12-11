@@ -4,6 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 import { hasSatelliteGaps, niceDate } from "../src/timeline.js";
+import { verifyBufferedPlayback } from "./playback.mjs";
 
 const port = 18772;
 const origin = "http://127.0.0.1:" + port;
@@ -169,7 +170,27 @@ try {
   }
   assert.deepEqual(failures, []);
   assert.deepEqual(external, []);
-  console.log("Verified offline tiles, date comparison, repeated observations, and available analysis downloads.");
+  const approved = await fetch(origin + "/api/archives/andarax");
+  if (approved.ok) {
+    const manifest = await approved.json();
+    await page.getByRole("combobox", { name: "Map area" }).selectOption("andarax");
+    const catalog = page.locator(".layer-list");
+    await catalog.getByText("Greenness · NDVI", { exact: true }).waitFor();
+    for (const layer of manifest.layerCatalog.filter((item) => !manifest.layers.some((ready) => ready.id === item.id))) {
+      const row = catalog.getByRole("button", { name: layer.title + " Not imported", exact: true });
+      assert.equal(await row.isEnabled(), false);
+    }
+    await importToggle.click();
+    await importPanel.getByText("Layers to import", { exact: false }).first().click();
+    const status = await fetch(origin + "/api/import/andarax").then((response) => response.json());
+    for (const product of status.productGroups.flatMap((group) => group.items)) {
+      assert.equal(await importPanel.getByRole("checkbox", { name: product.label, exact: true }).isChecked(),
+        status.preferredProducts.includes(product.id));
+    }
+  }
+  await page.close();
+  await verifyBufferedPlayback(browser, origin);
+  console.log("Verified offline maps, the layer catalogue and buffered playback with a delayed frame.");
 } finally {
   await browser?.close();
   server.kill();

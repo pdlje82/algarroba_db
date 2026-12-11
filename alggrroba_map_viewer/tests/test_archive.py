@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from archive import ArchiveWriter, read_manifest
+from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
 from satellite_import import AL20_HOLD, import_status, run_import, start_import, window_counts
 from server import MapServer, TRANSPARENT
 
@@ -109,6 +110,57 @@ class ArchiveTests(unittest.TestCase):
             })
             self.assertEqual(window_counts(path, read_manifest(path), date(2017, 1, 9), ("ndvi",))["checkedWindows"], 3)
 
+    def test_gap_filled_ndvi_has_separate_tiles_and_values_in_the_same_map_area(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            asset = "ndvi-filled-test"
+            preview_asset = PREVIEW_PREFIX + "test"
+            original = self.manifest("original")
+            filled = self.manifest(asset)
+            filled["revision"] = "gap-1"
+            filled["layers"][0].update(id=NDVI_FILLED, kind="satellite")
+            filled["base"] = NDVI_FILLED
+            preview = self.manifest(preview_asset)
+            preview.update(revision="preview-1", base=NDVI_FILLED, preview=True)
+            preview["layers"][0].update(id=NDVI_FILLED, kind="satellite")
+
+            def save(path, manifest):
+                with ArchiveWriter(path) as writer:
+                    name = manifest["layers"][0]["frames"][0]["asset"]
+                    with writer.write_asset(name, {"asset": name}) as add:
+                        add([(7, 62, 49, "image/png", TRANSPARENT)])
+                    writer.publish(manifest)
+
+            save(root / "andarax.sqlite", original)
+            save(root / PREVIEW_ARCHIVE, preview)
+            (root / "values").mkdir()
+            (root / "values" / "test.tif").write_bytes(b"NDVI and source days")
+            with MapServer(0, root, root) as server:
+                thread = threading.Thread(target=server.serve_forever)
+                thread.start()
+                endpoint = f"http://127.0.0.1:{server.server_port}/api/archives"
+                try:
+                    with urlopen(endpoint, timeout=3) as response:
+                        self.assertEqual([area["id"] for area in json.load(response)["archives"]], ["andarax"])
+                    with urlopen(endpoint + "/andarax", timeout=3) as response:
+                        self.assertEqual(json.load(response)["gapFillRevision"], "preview-1")
+                    save(root / NDVI_ARCHIVE, filled)
+                    with urlopen(endpoint + "/andarax", timeout=3) as response:
+                        opened = json.load(response)
+                    self.assertEqual(opened["defaultLayer"], NDVI_FILLED)
+                    self.assertEqual((opened["dataRevision"], opened["gapFillRevision"]), ("test-1", "gap-1"))
+                    self.assertEqual([layer["id"] for layer in opened["layers"]], ["map", NDVI_FILLED])
+                    with urlopen(f"{endpoint}/andarax/tiles/{opened['revision']}/{asset}/7/62/49", timeout=3) as response:
+                        self.assertEqual(response.read(), TRANSPARENT)
+                    with urlopen(f"{endpoint}/andarax/values/{NDVI_FILLED}/{asset}", timeout=3) as response:
+                        self.assertEqual(response.read(), b"NDVI and source days")
+                    with urlopen(f"{endpoint}/andarax/tiles/test-1-preview-1/{preview_asset}/7/62/49", timeout=3) as response:
+                        self.assertEqual(response.read(), TRANSPARENT)
+                finally:
+                    server.shutdown()
+                    thread.join()
+            self.assertEqual(read_manifest(root / "andarax.sqlite")["layers"], original["layers"])
+
     def test_import_requires_the_local_viewer_and_calls_the_fixed_start_action(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -121,6 +173,7 @@ class ArchiveTests(unittest.TestCase):
                     with urlopen(endpoint, timeout=3) as response:
                         payload = json.load(response)
                     self.assertEqual(payload["state"], "idle")
+                    payload_groups = payload["productGroups"]
                     for headers in ({"Origin": origin},
                                     {"Origin": "https://example.test", "X-Map-Import-Token": payload["token"]}):
                         with self.assertRaises(HTTPError) as forbidden:
@@ -130,7 +183,7 @@ class ArchiveTests(unittest.TestCase):
                     headers = {"Origin": origin, "X-Map-Import-Token": payload["token"]}
                     with urlopen(Request(endpoint, method="POST", headers=headers), timeout=3) as response:
                         self.assertEqual(json.load(response)["state"], "starting")
-                    start.assert_called_once_with(root)
+                    start.assert_called_once_with(root, None, area="al20")
                     start.reset_mock()
                     selection = {"products": ["ndvi", "al20-ams-series-b"]}
                     headers["Content-Type"] = "application/json"
@@ -140,10 +193,24 @@ class ArchiveTests(unittest.TestCase):
                     start.assert_not_called()
                     with urlopen(Request(endpoint, data=payload, headers=headers), timeout=3) as response:
                         self.assertEqual(json.load(response)["state"], "starting")
-                    start.assert_called_once_with(root, ("al20-ams-series-b", "ndvi"))
+                    start.assert_called_once_with(root, ("al20-ams-series-b", "ndvi"), area="al20")
                     with self.assertRaises(HTTPError) as rejected:
                         urlopen(Request(endpoint, data=b'{"products":["invalid"]}', headers=headers), timeout=3)
                     self.assertEqual(rejected.exception.code, 400)
+                    start.reset_mock()
+                    endpoint = origin + "/api/import/andarax"
+                    with urlopen(endpoint, timeout=3) as response:
+                        approved = json.load(response)
+                    self.assertEqual(approved["products"], ["ndvi"])
+                    self.assertEqual(approved["preferredProducts"], ["ndvi"])
+                    self.assertEqual(approved["productGroups"], payload_groups)
+                    selection = b'{"products":["rgb","elevation"]}'
+                    with urlopen(Request(endpoint + "/selection", data=selection, headers=headers), timeout=3) as response:
+                        self.assertEqual(json.load(response)["preferredProducts"], ["elevation", "rgb"])
+                    start.assert_not_called()
+                    with urlopen(Request(endpoint, data=selection, headers=headers), timeout=3) as response:
+                        self.assertEqual(json.load(response)["state"], "starting")
+                    start.assert_called_once_with(root, ("elevation", "rgb"), area="andarax")
                 finally:
                     server.shutdown()
                     thread.join()
@@ -189,6 +256,20 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(args.count("--satellite-layer"), 1)
             self.assertNotIn("--aerial", args)
             self.assertNotIn("--terrain", args)
+            command.reset_mock()
+            self.assertEqual(run_import(root, "test", date(2017, 1, 5), ("elevation",), area="andarax"), 0)
+            command.assert_called_once()
+            args = command.call_args.args[0]
+            self.assertEqual(args[args.index("Prepare Maps.cmd") + 1], "andarax")
+            self.assertEqual(args[args.index("--terrain-layer") + 1], "elevation")
+            self.assertIn("--basemap-only", args)
+            self.assertNotIn("--satellite-layer", args)
+            command.reset_mock()
+            self.assertEqual(run_import(root, "test", date(2017, 1, 5), ("rgb",), area="andarax"), 0)
+            command.assert_called_once()
+            args = command.call_args.args[0]
+            self.assertEqual(args[args.index("--satellite-layer") + 1], "rgb")
+            self.assertNotIn("--basemap-only", args)
 
 
 if __name__ == "__main__":

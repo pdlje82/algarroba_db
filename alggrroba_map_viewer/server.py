@@ -17,12 +17,13 @@ from urllib.parse import unquote, urlsplit
 import webbrowser
 
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, readonly
-from import_products import selected_products
-from satellite_import import import_status, save_product_preferences, start_import
+from import_products import LAYER_CATALOG
+from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX, published_product
+from satellite_import import AREAS, import_status, products_for, save_product_preferences, start_gap_fill, start_import
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/3"
+VIEWER_SERVER = "AlgarrobaMapViewer/7"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -32,8 +33,13 @@ TRANSPARENT = base64.b64decode(
     'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA6AwBPAABo9vSmwAAAABJRU5ErkJggg=='
 )
 CACHE_TILES = "public, max-age=31536000, immutable"
-IMPORT_ENDPOINT = "/api/import/al20"
-PREFERENCES_ENDPOINT = IMPORT_ENDPOINT + "/selection"
+IMPORT_ENDPOINTS = {f"/api/import/{area}": area for area in AREAS}
+PREFERENCES_ENDPOINTS = {path + "/selection": area for path, area in IMPORT_ENDPOINTS.items()}
+GAP_FILL_ENDPOINT = "/api/import/andarax/gap-fill"
+
+
+def filled_archive(asset):
+    return PREVIEW_ARCHIVE if asset.startswith(PREVIEW_PREFIX) else NDVI_ARCHIVE
 
 
 class MapServer(ThreadingHTTPServer):
@@ -101,7 +107,8 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 <= zoom <= 22 or not all(0 <= point < 2**zoom for point in (x, y)):
             self.json(404, {"error": "Tile outside the grid."})
             return
-        path = self.server.archives / (archive_id + ".sqlite")
+        filename = filled_archive(asset) if archive_id == "andarax" and asset.startswith(NDVI_FILLED + "-") else archive_id + ".sqlite"
+        path = self.server.archives / filename
         if not path.is_file():
             self.json(404, {"error": "The map archive is unavailable."})
             return
@@ -150,8 +157,8 @@ class Handler(BaseHTTPRequestHandler):
             self.json(403, {"error": "Open the viewer on this computer."})
             return
         path = unquote(urlsplit(self.path).path)
-        if path == IMPORT_ENDPOINT:
-            self.json(200, {**import_status(self.server.archives), "token": self.server.import_token})
+        if area := IMPORT_ENDPOINTS.get(path):
+            self.json(200, {**import_status(self.server.archives, area=area), "token": self.server.import_token})
             return
         if path == "/api/archives":
             self.json(200, self.server.catalog())
@@ -165,9 +172,24 @@ class Handler(BaseHTTPRequestHandler):
                 archive_path = self.server.archives / (archive_id + ".sqlite")
                 if archive_path.is_file():
                     if not tail:
-                        self.json(200, read_manifest(archive_path))
+                        manifest = read_manifest(archive_path)
+                        if archive_id == "andarax":
+                            manifest["layerCatalog"] = LAYER_CATALOG
+                            product = published_product(self.server.archives)
+                            if product and product["boundary"] == manifest["boundary"]:
+                                manifest["layers"].append(product["layers"][0])
+                                manifest["defaultLayer"] = NDVI_FILLED
+                                manifest["dataRevision"] = manifest["revision"]
+                                manifest["gapFillRevision"] = product["revision"]
+                                manifest["revision"] += "-" + product["revision"]
+                        self.json(200, manifest)
                         return
                     if len(tail) in (2, 3) and tail[0] == "values" and all(TOKEN.fullmatch(token) for token in tail[1:]):
+                        if archive_id == "andarax" and tail[1] == NDVI_FILLED:
+                            archive_path = self.server.archives / filled_archive(tail[2] if len(tail) == 3 else "")
+                            if not archive_path.is_file():
+                                self.json(404, {"error": "Gap-filled NDVI has not been prepared yet."})
+                                return
                         self.values(archive_path, *tail[1:])
                         return
                     if len(tail) == 6 and tail[0] == "tiles" and all(c.isascii() and c.isdecimal() and len(c) <= 8 for c in tail[3:]):
@@ -195,7 +217,10 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
-        if self.path not in (IMPORT_ENDPOINT, PREFERENCES_ENDPOINT):
+        preferences = self.path in PREFERENCES_ENDPOINTS
+        fill_gaps = self.path == GAP_FILL_ENDPOINT
+        area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
+        if not area and not fill_gaps:
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
             return
@@ -213,17 +238,20 @@ class Handler(BaseHTTPRequestHandler):
             self.json(400, {"error": "Invalid map import options."})
             return
         products = None
-        preferences = self.path == PREFERENCES_ENDPOINT
         if int(length):
+            if fill_gaps:
+                self.close_connection = True
+                self.json(400, {"error": "Gap-filled maps use the saved Andarax observations."})
+                return
             if self.headers.get_content_type() != "application/json":
                 self.close_connection = True
                 self.json(400, {"error": "Map import options must be JSON."})
                 return
             try:
                 payload = json.loads(self.rfile.read(int(length)))
-                if not isinstance(payload, dict) or set(payload) != {"products"}:
+                if not isinstance(payload, dict) or set(payload) != {"products"} or payload["products"] is None:
                     raise ValueError("Select map layers to import.")
-                products = selected_products(payload["products"], allow_empty=preferences)
+                products = products_for(area, payload["products"], allow_empty=preferences)
             except (UnicodeError, ValueError) as error:
                 self.json(400, {"error": str(error)})
                 return
@@ -231,10 +259,12 @@ class Handler(BaseHTTPRequestHandler):
             self.json(400, {"error": "Provide the map layer selection."})
             return
         try:
-            if preferences:
-                result = {"preferredProducts": save_product_preferences(self.server.archives, products)}
+            if fill_gaps:
+                result = {"gapFill": start_gap_fill(self.server.archives)}
+            elif preferences:
+                result = {"preferredProducts": save_product_preferences(self.server.archives, products, area=area)}
             else:
-                result = start_import(self.server.archives, products) if products else start_import(self.server.archives)
+                result = start_import(self.server.archives, products, area=area)
             self.json(200, {**result, "token": self.server.import_token})
         except ConnectionError:
             return
@@ -247,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
 def existing_viewer(port):
     with closing(HTTPConnection("127.0.0.1", port, timeout=1)) as connection:
         try:
-            connection.request("HEAD", IMPORT_ENDPOINT)
+            connection.request("HEAD", "/api/import/al20")
             response = connection.getresponse()
             return response.status == 200 and response.getheader("Server", "").startswith(VIEWER_SERVER + " ")
         except (OSError, HTTPException):
@@ -255,7 +285,7 @@ def existing_viewer(port):
 
 
 def open_server(port, archives, build, open_browser, *, reuse_existing=True):
-    ports = (port, port + 1, port + 2, port + 3) if open_browser and port == VIEWER_PORT else (port,)
+    ports = tuple(range(port, port + 6)) if open_browser and port == VIEWER_PORT else (port,)
     for candidate in ports:
         if open_browser and reuse_existing and existing_viewer(candidate):
             webbrowser.open(f"http://127.0.0.1:{candidate}/")

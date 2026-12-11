@@ -177,7 +177,7 @@ def weather_layers(writer, inputs, region, through):
             raise ValueError(f"{provider} has no daily readings through {through}.")
         if not all((footprint[0] <= region["bounds"][0], footprint[1] <= region["bounds"][1],
                     footprint[2] >= region["bounds"][2], footprint[3] >= region["bounds"][3])):
-            raise ValueError(f"{provider} grid footprint must cover AL20. Add surrounding cells.")
+            raise ValueError(f"{provider} grid footprint must cover the study area. Add surrounding cells.")
         latest = max(daily)
         roundoff = spec["rainfallRoundoffCount"]
         if roundoff:

@@ -20,9 +20,9 @@ def log_message(message):
 
 
 class SatelliteProgress:
-    def __init__(self, directory):
+    def __init__(self, directory, *, area="al20"):
         run = os.environ.get("MAP_VIEWER_SATELLITE_RUN", "")
-        self.path = directory / f"al20-satellite-{run}.transfer.json" if TOKEN.fullmatch(run) else None
+        self.path = directory / f"{area}-satellite-{run}.transfer.json" if TOKEN.fullmatch(run) else None
         self.lock = Lock()
         self.finished = Event()
         self.thread = None

@@ -1,4 +1,4 @@
-"""Download AL20 daily weather subsets from the public CSIC THREDDS catalog."""
+"""Download regional daily weather subsets from the public CSIC THREDDS catalog."""
 
 from concurrent.futures import ThreadPoolExecutor
 import csv
@@ -117,9 +117,9 @@ def write_daily_rows(writer, dates, latitude, longitude, values):
                 ]])
 
 
-def download_weather(data_directory, provider, requested_end=None):
+def download_weather(data_directory, provider, requested_end=None, *, area="al20"):
     info = WEATHER_SOURCES[provider]
-    bounds = read_manifest(data_directory / "al20.sqlite")["bounds"]
+    bounds = read_manifest(data_directory / f"{area}.sqlite")["bounds"]
     west, south, east, north = bounds
     spacing = info["step"]
     padded = [west - spacing, south - spacing, east + spacing, north + spacing]
@@ -129,7 +129,8 @@ def download_weather(data_directory, provider, requested_end=None):
     first = date(2017, 1, 1)
     if end < first:
         raise ValueError(f"{provider} contains no data for the requested period.")
-    folder = data_directory / "sources" / "weather" / provider
+    directory = data_directory / "sources" / "weather"
+    folder = (directory if area == "al20" else directory / area) / provider
     raw = folder / "netcdf"
     raw.mkdir(parents=True, exist_ok=True)
     label = f"{provider}-2017-01-01-{end}"

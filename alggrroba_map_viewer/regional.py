@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from hashlib import sha256
+from http.client import IncompleteRead
 from io import BytesIO
 import json
 from pathlib import Path
@@ -60,8 +61,10 @@ def fetch(url, params=None, *, body=None, headers=None, timeout=55):
             if error.code not in (429, 500, 502, 503, 504) or attempt == 2:
                 raise
             time.sleep(2**attempt)
-        except (URLError, TimeoutError):
+        except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
             if attempt == 2:
+                if isinstance(error, IncompleteRead):
+                    raise ConnectionError(f"The source sent an incomplete response. {url}") from error
                 raise
             time.sleep(2**attempt)
 
@@ -455,6 +458,76 @@ def regional_manifest(reference_layers, frames, ranges, region, boundary, bounda
     }
 
 
+def prepare_reference_layers(args, writer, region, through):
+    layers = []
+    if args.terrain or args.terrain_layer or args.aerial or args.aerial_layer:
+        from reference_maps import pack_aerial, pack_terrain
+        if args.terrain or args.terrain_layer:
+            layers.extend(pack_terrain(writer, region, fetch, None if args.terrain else args.terrain_layer))
+        if args.aerial or args.aerial_layer:
+            layers.extend(pack_aerial(writer, region, fetch, None if args.aerial else args.aerial_layer))
+    if args.soils or args.watercourses or args.land_cover:
+        from regional_vectors import pack_reference_vectors
+        layers.extend(pack_reference_vectors(writer, region, soils=args.soils,
+                                             watercourses=args.watercourses, land_cover=args.land_cover))
+    weather_inputs = list(args.weather)
+    if args.weather_provider:
+        from weather_sources import download_weather
+        weather_inputs.extend(download_weather(args.data_dir, provider, through, area=writer.target.stem)
+                              for provider in dict.fromkeys(args.weather_provider))
+    if weather_inputs:
+        from weather import weather_layers
+        layers.extend(weather_layers(writer, weather_inputs, region, through))
+    return layers
+
+
+def prepare_windows(args, writer, progress, work, frames, ranges, requested, issues, publish, prepare_capture,
+                    *, refresh=False):
+    failed = 0
+    for index, ((first, last), priority) in enumerate(work, 1):
+        if args.pause_file and args.pause_file.is_file():
+            publish(verify=False)
+            log_message(f"Paused before {first}. Use --resume once the pause file is cleared.")
+            return
+        key = f"{first}/{last}/{'-'.join(requested)}"
+        cached = None
+        if not refresh:
+            for existing_key in satellite_checkpoint_keys(first, last, requested):
+                cached = writer.checkpoint("sentinel-2", existing_key)
+                if cached is not None:
+                    break
+        if cached is None:
+            if shutil.disk_usage(args.data_dir).free < 2 * 1024**3:
+                raise ValueError(f"Disk space is low before {first} to {last}. Previous windows are staged for resume.")
+            try:
+                progress.new_window(first, last)
+                log_message(f"{first} to {last}: checking source imagery")
+                packed = prepare_capture(first, last)
+                if not packed:
+                    log_message(f"{first} to {last}: no usable new capture")
+            except (OSError, RuntimeError, ValueError) as error:
+                if not args.continue_on_source_error:
+                    raise
+                message = str(error).splitlines()[0][:300]
+                failed += 1
+                issues[key] = {"key": key, "from": str(first), "through": str(last), "layers": requested, "error": message}
+                log_message(f"{first} to {last} remains unprepared. {message}")
+                continue
+            cached = writer.checkpoint("sentinel-2", key, {"frames": packed})
+        issues.pop(key, None)
+        for layer_id, observation in cached["frames"].items():
+            if layer_id in requested:
+                frames[layer_id][observation["captured"]] = observation
+        for layer_id in requested:
+            ranges[layer_id] = merge_ranges([*ranges[layer_id], [str(first), str(last)]])
+        if (priority and cached["frames"]) or (args.publish_every and index % args.publish_every == 0):
+            publish(verify=False)
+    progress.stage("Validating the archive")
+    publish(verify=True)
+    if failed:
+        raise RuntimeError(f"Published usable data. {failed} windows still need to be retried.")
+
+
 def build_region(args):
     if (args.data_dir / AL20_HOLD).is_file():
         raise ValueError("The AL20 import is paused while the new boundary is under review.")
@@ -510,23 +583,7 @@ def build_region(args):
         topo = region_topography(writer, region)
         layers = [layer("topography", "Topographic map", GROUP_BASE, "static", [topo], "IGN / CNIG", IGN_TOPO,
                         note="Regional topographic reference clipped to the AL20 municipalities.")]
-        if args.terrain or args.terrain_layer or args.aerial or args.aerial_layer:
-            from reference_maps import pack_aerial, pack_terrain
-            if args.terrain or args.terrain_layer:
-                layers.extend(pack_terrain(writer, region, fetch, None if args.terrain else args.terrain_layer))
-            if args.aerial or args.aerial_layer:
-                layers.extend(pack_aerial(writer, region, fetch, None if args.aerial else args.aerial_layer))
-        if args.soils or args.watercourses or args.land_cover:
-            from regional_vectors import pack_reference_vectors
-            layers.extend(pack_reference_vectors(writer, region, soils=args.soils,
-                                                 watercourses=args.watercourses, land_cover=args.land_cover))
-        weather_inputs = list(args.weather)
-        if args.weather_provider:
-            from weather_sources import download_weather
-            weather_inputs.extend(download_weather(args.data_dir, provider, through) for provider in dict.fromkeys(args.weather_provider))
-        if weather_inputs:
-            from weather import weather_layers
-            layers.extend(weather_layers(writer, weather_inputs, region, through))
+        layers.extend(prepare_reference_layers(args, writer, region, through))
         if previous:
             current_ids = {entry["id"] for entry in layers}
             layers.extend(entry for entry in previous["layers"] if entry["id"] not in current_ids and entry["kind"] != "satellite")
@@ -537,56 +594,20 @@ def build_region(args):
             count = ", ".join(f"{key} {len(entries)}" for key, entries in frames.items() if entries)
             log_message(f"Published {target} with regional captures ({count or 'none yet'}).")
 
-        windows = [] if args.basemap_only else list(weeks(start, through))
+        def prepare_capture(first, last):
+            selected = select_scene(region["bounds"], (first, last), grids[20], requested,
+                                    latest=last == through and last.weekday() not in (0, 3),
+                                    receive=progress.bytes_received)
+            if not selected:
+                return {}
+            _, captured, score, items = selected
+            log_message(f"{first} to {last}: {captured} · {score:.1%} clear · {len(items)} source tiles")
+            return scene_assets(writer, captured, score, items, grids, region, requested, progress)
+
+        if args.basemap_only:
+            publish(verify=True)
+            return
+        windows = list(weeks(start, through))
         work = prioritize_years(windows, frames, requested) if args.prioritize_years else ((window, False) for window in windows)
-        failed = 0
-        for index, ((first, last), priority) in enumerate(work, 1):
-            if args.pause_file and args.pause_file.is_file():
-                publish(verify=False)
-                log_message(f"Paused before {first}. Use --resume once the pause file is cleared.")
-                return
-            key = f"{first}/{last}/{'-'.join(requested)}"
-            cached = None
-            if not new_refresh:
-                for existing_key in satellite_checkpoint_keys(first, last, requested):
-                    cached = writer.checkpoint("sentinel-2", existing_key)
-                    if cached is not None:
-                        break
-            if cached is None:
-                if shutil.disk_usage(args.data_dir).free < 2 * 1024**3:
-                    raise ValueError(f"Disk space is low before {first} to {last}. Previous windows are staged for resume.")
-                try:
-                    progress.new_window(first, last)
-                    log_message(f"{first} to {last}: checking source imagery")
-                    selected = select_scene(region["bounds"], (first, last), grids[20], requested,
-                                            latest=last == through and last.weekday() not in (0, 3),
-                                            receive=progress.bytes_received)
-                    if selected:
-                        _, captured, score, items = selected
-                        log_message(f"{first} to {last}: {captured} · {score:.1%} clear · {len(items)} source tiles")
-                        packed = scene_assets(writer, captured, score, items, grids, region, requested, progress)
-                    else:
-                        log_message(f"{first} to {last}: no usable new capture")
-                        packed = {}
-                except (OSError, RuntimeError, ValueError) as error:
-                    if not args.continue_on_source_error:
-                        raise
-                    message = str(error).splitlines()[0][:300]
-                    failed += 1
-                    issues[key] = {"key": key, "from": str(first), "through": str(last), "layers": requested, "error": message}
-                    log_message(f"{first} to {last} remains unprepared. {message}")
-                    continue
-                cached = writer.checkpoint("sentinel-2", key, {"frames": packed})
-            issues.pop(key, None)
-            for layer_id, observation in cached["frames"].items():
-                if layer_id in requested:
-                    frames[layer_id][observation["captured"]] = observation
-            for layer_id in requested:
-                ranges[layer_id] = merge_ranges([*ranges[layer_id], [str(first), str(last)]])
-            if (priority and cached["frames"]) or (args.publish_every and index % args.publish_every == 0):
-                publish(verify=False)
-        if windows:
-            progress.stage("Validating the archive")
-        publish(verify=True)
-        if failed:
-            raise RuntimeError(f"Published usable data. {failed} windows still need to be retried.")
+        prepare_windows(args, writer, progress, work, frames, ranges, requested, issues, publish, prepare_capture,
+                        refresh=new_refresh)

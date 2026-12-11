@@ -103,7 +103,7 @@ def pack_aerial(writer, region, fetch, selected=None):
             continue
         existing = writer.asset(key)
         if not existing:
-            print(f"Downloading {title.lower()} for AL20", flush=True)
+            print(f"Downloading {title.lower()} for the study area", flush=True)
             pixels = np.zeros((4, height, width), dtype=np.uint8)
             for row, col, w, h, bounds in blocks(extent, 10, 1600):
                 query = {
@@ -119,7 +119,7 @@ def pack_aerial(writer, region, fetch, selected=None):
             dataset = make_raster(extent, pixels, nodata=None)
             dataset.GetRasterBand(4).SetColorInterpretation(gdal.GCI_AlphaBand)
             existing = pack_raster(writer, key, dataset, frame(captured, label), region["bounds"], 14, rgb=True)
-        note = "1956–57 U.S. Army Map Service campaign, clipped to AL20." if captured else "Current IGN mosaic. The flight date varies across the map."
+        note = "1956–57 U.S. Army Map Service campaign clipped to the study area." if captured else "Current IGN mosaic. The flight date varies across the map."
         output.append(layer(key, title, GROUP_VEGETATION, "event" if captured else "static", [existing], "IGN / CNIG · PNOA",
                             endpoint, resolution="10 m", note=note))
     return output

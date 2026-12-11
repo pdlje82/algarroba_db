@@ -38,6 +38,19 @@ export function nextPlayableIndex(series, position, step) {
   return series[index] ? index : -1;
 }
 
+export function upcomingFrames(series, position, loop, limit) {
+  const upcoming = new Map();
+  const current = series[position]?.frame?.asset;
+  const end = loop ? position + series.length : series.length;
+  for (let index = position + 1; index < end && upcoming.size < limit; index += 1) {
+    const entry = series[index % series.length];
+    if (entry.status !== "unprepared" && entry.frame && entry.frame.asset !== current) {
+      if (!upcoming.has(entry.frame.asset)) upcoming.set(entry.frame.asset, entry.frame);
+    }
+  }
+  return [...upcoming.values()];
+}
+
 export function timeline(layer, manifest, { cadence = "slots", filter = "all", from = "", through = "" } = {}) {
   const inRange = (date) => (!from || !date || date >= from) && (!through || !date || date <= through);
   const observed = layer.frames.slice().sort((a, b) => a.captured.localeCompare(b.captured));
@@ -103,6 +116,11 @@ export function frameDescription(entry, layer) {
   const { frame } = entry;
   if (layer.kind === "satellite") {
     const date = niceDate(frame.captured);
+    if (frame.gapQuality) {
+      if (entry.status === "reused") return `Held composite from ${date} · ${entry.age} days old`;
+      const percent = 100 * frame.gapQuality.observed / frame.gapQuality.areaPixels;
+      return `Composite ${date} · ${frame.coverage.toFixed(1)}% coverage · ${percent.toFixed(1)}% same day`;
+    }
     const coverage = Number.isFinite(frame.coverage) ? " · " + frame.coverage.toFixed(1) + "% valid" : "";
     if (entry.status === "reused") return "Reused from " + date + " · " + entry.age + " days old" + coverage;
     return "Captured " + date + coverage;

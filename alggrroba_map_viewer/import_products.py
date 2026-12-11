@@ -7,6 +7,10 @@ TERRAIN = ("elevation", "hillshade", "slope", "aspect")
 AERIAL = ("al20-pnoa-current", "al20-ams-series-b")
 VECTORS = ("soils", "watercourses", "land-cover")
 WEATHER = {"pti-weather": "pti", "era5-land-weather": "era5-land"}
+GROUP_TERRAIN = "Landscape, terrain and soils"
+GROUP_WATER = "Water, moisture and climate"
+GROUP_VEGETATION = "Vegetation and ecosystem condition"
+GROUP_BASE = "Reference maps"
 
 GROUPS = (
     ("Satellite captures", (("ndvi", "Greenness · NDVI"), ("rgb", "Natural colour"), ("ndmi", "Vegetation moisture · NDMI"))),
@@ -16,7 +20,7 @@ GROUPS = (
     ("Weather packages", (("pti-weather", "PTI-grid rainfall and temperature"),
                           ("era5-land-weather", "ERA5-Land rainfall and temperature"))),
 )
-PRODUCTS = {key for _, items in GROUPS for key, _ in items}
+PRODUCTS = {key: title for _, items in GROUPS for key, title in items}
 
 
 def selected_products(products, *, allow_empty=False):
@@ -51,6 +55,20 @@ def published_layers(product):
 
 CATALOG = [{"label": group, "items": [{"id": key, "label": label, "layers": sorted(published_layers(key))}
                                       for key, label in items]} for group, items in GROUPS]
+
+LAYER_CATALOG = [
+    {"id": key, "title": PRODUCTS[key], "group": group}
+    for group, keys in (
+        (GROUP_VEGETATION, ("ndvi", "rgb", *AERIAL, "land-cover")),
+        (GROUP_WATER, ("ndmi", "watercourses")),
+        (GROUP_TERRAIN, (*TERRAIN, "soils")),
+    )
+    for key in keys
+] + [
+    {"id": f"{provider}-{variable}", "title": f"{label} · {source}", "group": GROUP_WATER}
+    for provider, source in (("pti", "PTI-grid"), ("era5-land", "ERA5-Land"))
+    for variable, label in (("rain", "Rainfall"), ("tmin", "Minimum temperature"), ("tmax", "Maximum temperature"))
+]
 
 
 def satellite_checkpoint_keys(first, last, requested):

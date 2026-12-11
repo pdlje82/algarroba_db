@@ -38,10 +38,10 @@ def download_soils(data_dir):
     return file
 
 
-def download_watercourses(data_dir, bounds):
+def download_watercourses(data_dir, bounds, *, area="al20"):
     directory = data_dir / "sources" / "reference"
     directory.mkdir(parents=True, exist_ok=True)
-    file = directory / "ign-watercourses-al20-bbox.geojson"
+    file = directory / f"ign-watercourses-{area}-bbox.geojson"
     if file.is_file():
         return file
     params = {"f": "json", "limit": 1000, "bbox": clipped_bbox(bounds)}
@@ -66,14 +66,14 @@ def download_watercourses(data_dir, bounds):
     pending.write_text(json.dumps({"type": "FeatureCollection", "features": list(features.values())},
                                   ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     pending.replace(file)
-    print(f"Downloaded {len(features):,} IGN watercourse links around AL20", flush=True)
+    print(f"Downloaded {len(features):,} IGN watercourse links around the study area", flush=True)
     return file
 
 
-def download_land_cover(data_dir, bounds):
+def download_land_cover(data_dir, bounds, *, area="al20"):
     directory = data_dir / "sources" / "reference" / "rediam-land-cover"
     directory.mkdir(parents=True, exist_ok=True)
-    index = directory / "subsets.json"
+    index = directory / ("subsets.json" if area == "al20" else f"subsets-{area}.json")
     if index.is_file():
         cached = json.loads(index.read_text(encoding="utf-8"))
         paths = [directory / name for name in cached["parts"]]
@@ -191,7 +191,7 @@ def clip_vectors(path, layer_name, sources, source_epsg, cutline, polygon, ident
 
 
 def clipped_values(writer, source_paths, layer_id, region):
-    print(f"Clipping {layer_id} to AL20", flush=True)
+    print(f"Clipping {layer_id} to the study area", flush=True)
     digest = sha256()
     for path in source_paths:
         with path.open("rb") as file:
@@ -238,9 +238,9 @@ def pack_reference_vectors(writer, region, *, soils=False, watercourses=False, l
         if layer_id == "soils":
             sources = [download_soils(data_dir)]
         elif layer_id == "watercourses":
-            sources = [download_watercourses(data_dir, region["bounds"])]
+            sources = [download_watercourses(data_dir, region["bounds"], area=writer.target.stem)]
         else:
-            sources = download_land_cover(data_dir, region["utm"])
+            sources = download_land_cover(data_dir, region["utm"], area=writer.target.stem)
         path, values = clipped_values(writer, sources, layer_id, region)
         vector = QgsVectorLayer(str(path) + "|layername=" + layer_id, layer_id, "ogr")
         if not vector.isValid():
@@ -285,7 +285,7 @@ def pack_reference_vectors(writer, region, *, soils=False, watercourses=False, l
             ))
             legend = [{"text": "Mapped watercourse link", "color": "#427f9c"}]
             source_title, title, group, url = "IGN / CNIG · INSPIRE hydrography", "Mapped watercourses", GROUP_WATER, HYDRO_URL
-            note = "The national watercourse inventory clipped to AL20. This layer shows mapped channels and connections."
+            note = "National watercourse inventory. This layer shows mapped channels and connections within the study area."
         asset = encode_display_tiles(writer, f"al20-{layer_id}", frame(), region["bounds"], 14, qgis_painter(vector))
         output.append(layer(layer_id, title, group, "static", [asset], source_title, url,
                             note=note, legend=legend, values=values))

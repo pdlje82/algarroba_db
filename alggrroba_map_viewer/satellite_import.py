@@ -1,5 +1,6 @@
-"""Start the local AL20 preparation command and report its durable progress."""
+"""Start a local map preparation command and report its durable progress."""
 
+import argparse
 from contextlib import closing
 from datetime import date, timedelta
 import json
@@ -14,12 +15,13 @@ from uuid import uuid4
 
 from archive import preparation_active, preparation_lock, read_manifest, readonly
 from import_products import CATALOG, SATELLITE as LAYER_IDS, preparation_options, published_layers, satellite_checkpoint_keys, selected_products
+from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, observations, published_product, signature
 
 ROOT = Path(__file__).resolve().parent
 START = date(2017, 1, 1)
-JOB_NAME = "al20-satellite-job.json"
 AL20_HOLD = "al20-satellite.hold"
-PRODUCT_PREFERENCES = "map-import-products.json"
+ANDARAX_PRODUCTS = ("ndvi",)
+AREAS = {"al20": LAYER_IDS, "andarax": ANDARAX_PRODUCTS}
 DATE = r"\d{4}-\d{2}-\d{2}"
 WINDOW = re.compile(rf"^({DATE}) to ({DATE}): (.+)$")
 FAILED_WINDOW = re.compile(rf"^({DATE}) to ({DATE}) remains unprepared\.")
@@ -56,9 +58,19 @@ def write_record(path, payload):
             time.sleep(.04)
 
 
-def save_product_preferences(root, products):
-    chosen = selected_products(products, allow_empty=True)
-    path = root / PRODUCT_PREFERENCES
+def products_for(area, products=None, *, allow_empty=False):
+    if area not in AREAS:
+        raise ValueError("Choose a supported map area.")
+    return selected_products(AREAS[area] if products is None else products, allow_empty=allow_empty)
+
+
+def preferences_path(root, area):
+    return root / ("map-import-products.json" if area == "al20" else "andarax-import-products.json")
+
+
+def save_product_preferences(root, products, *, area="al20"):
+    chosen = products_for(area, products, allow_empty=True)
+    path = preferences_path(root, area)
     with preparation_lock(path):
         write_record(path, {"products": chosen})
     return chosen
@@ -181,19 +193,48 @@ def window_counts(target, manifest, through, requested=LAYER_IDS):
             "failedWindows": failed, "captures": len(capture_dates), "latestCapture": max(capture_dates, default=None)}
 
 
-def import_status(root, products=None):
-    root = root.resolve()
-    target = root / "al20.sqlite"
-    job_path = root / JOB_NAME
+def gap_fill_status(root, base):
+    source = observations(base)
+    target = root / NDVI_ARCHIVE
+    ready = published_product(root)
+    product = ready.get("layers", [{}])[0]
+    prepared = len(product.get("frames", []))
+    job_path = root / f"{NDVI_COMMAND}-satellite-job.json"
     job = read_record(job_path)
     running = bool(job) and job_is_running(job_path, job)
-    previous_products = selected_products(job.get("products", LAYER_IDS))
-    preferences = selected_products(read_record(root / PRODUCT_PREFERENCES).get("products", ["ndvi"]), allow_empty=True)
-    chosen = previous_products if running or products is None else selected_products(products)
+    log = tail(child_path(root, job.get("log"), ".log"))
+    result_path = child_path(root, job.get("result"), ".result.json")
+    result = read_record(result_path) if result_path else {}
+    seed = product.get("gapFill", {}).get("seed") or {}
+    current = (not ready.get("preview") and ready.get("inputFingerprint") == signature(source) and prepared == len(source)
+               and not seed.get("warning"))
+    if running or preparation_active(target):
+        state = "running"
+    elif result.get("exitCode"):
+        state = "failed"
+    elif current:
+        state = "complete"
+    else:
+        state = "idle"
+    return {"state": state, "captures": prepared, "sourceCaptures": len(source), "through": base.get("end"),
+            "revision": ready.get("revision") if prepared else None, "preview": ready.get("preview", False),
+            "detail": log_entry(log[-1])["text"] if log and state in ("running", "failed") else None}
+
+
+def import_status(root, products=None, *, area="al20", through=None):
+    root = root.resolve()
+    requested = products_for(area, products)
+    target = root / f"{area}.sqlite"
+    job_path = root / f"{area}-satellite-job.json"
+    job = read_record(job_path)
+    running = bool(job) and job_is_running(job_path, job)
+    previous_products = products_for(area, job.get("products"))
+    preferences = products_for(area, read_record(preferences_path(root, area)).get("products", ["ndvi"]), allow_empty=True)
+    chosen = previous_products if running or products is None else requested
     satellite = tuple(key for key in chosen if key in LAYER_IDS)
     reference = tuple(key for key in chosen if key not in LAYER_IDS)
     writer_active = preparation_active(target)
-    through = date.fromisoformat(job["through"]) if running else date.today()
+    through = date.fromisoformat(job["through"]) if running else (through or date.today())
     manifest = read_manifest(target) if target.is_file() else {}
     counts = window_counts(target, manifest, through, satellite)
     layer_ids = {layer["id"] for layer in manifest.get("layers", ())}
@@ -208,7 +249,9 @@ def import_status(root, products=None):
         state = "running" if writer_active or log else "starting"
     elif writer_active:
         state = "busy"
-    elif (root / AL20_HOLD).is_file():
+    elif area == "al20" and (root / AL20_HOLD).is_file():
+        state = "review"
+    elif area == "andarax" and not target.is_file() and not (root / "andarax-draft.sqlite").is_file():
         state = "review"
     elif ready_references == len(reference) and (counts["publishedWindows"] == counts["totalWindows"] or (
             result.get("exitCode") == 0 and chosen == previous_products and job.get("through") == str(through)
@@ -222,62 +265,100 @@ def import_status(root, products=None):
     else:
         state = "paused" if job or counts["checkedWindows"] else "idle"
     recent_log = [log_entry(line) for line in log[-16:]] + [log_entry(line, error=True) for line in errors[-4:]]
-    return {"state": state, "start": str(START), "through": str(through), "failure": failure,
+    reused = sum(bool(frame.get("reusedPixels")) for layer in manifest.get("layers", ()) if layer["id"] == "ndvi"
+                 for frame in layer["frames"])
+    status = {"state": state, "start": str(START), "through": str(through), "failure": failure,
             "revision": manifest.get("revision"), "activity": (transfer or activity(log)) if running else None,
-            "transfer": transfer, "recentLog": recent_log, "products": chosen, "productGroups": CATALOG,
+            "transfer": transfer, "recentLog": recent_log, "products": chosen, "productGroups": CATALOG, "reusedCaptures": reused,
             "preferredProducts": preferences, "readyReferences": ready_references, "totalReferences": len(reference), **counts}
+    if area == "andarax":
+        status["gapFill"] = gap_fill_status(root, manifest)
+    return status
 
 
-def start_import(root, products=LAYER_IDS):
+def launch_worker(root, job_path, through, products, area, *, gap_fill=False):
+    if os.name != "nt":
+        raise ValueError("Starting the import here requires the Windows QGIS launcher.")
+    run = str(date.today()) + "-" + uuid4().hex[:12]
+    prefix = f"{NDVI_COMMAND if gap_fill else area}-satellite-{run}"
+    logfile = root / f"{prefix}.log"
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    mode = ["--gap-fill"] if gap_fill else []
+    with logfile.open("xb") as output:
+        worker = subprocess.Popen([sys.executable, "-u", str(Path(__file__)), "--area", area, *mode,
+                                   str(root), run, through, *products], cwd=ROOT, stdin=subprocess.DEVNULL,
+                                  stdout=output, stderr=subprocess.STDOUT, env=env,
+                                  creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
+    Thread(target=worker.wait, daemon=True).start()
+    write_record(job_path, {"pid": worker.pid, "processStarted": windows_process_start(worker.pid),
+                            "start": str(START), "through": through, "log": logfile.name, "products": products,
+                            "transfer": f"{prefix}.transfer.json", "result": f"{prefix}.result.json"})
+
+
+def start_import(root, products=None, *, area="al20", through=None):
     root = root.resolve()
-    products = selected_products(products)
-    job_path = root / JOB_NAME
+    products = products_for(area, products)
+    job_path = root / f"{area}-satellite-job.json"
     with preparation_lock(job_path):
-        status = import_status(root, products)
+        status = import_status(root, products, area=area, through=through)
         if status["state"] in ("running", "starting", "busy", "complete", "review"):
             return status
-        if os.name != "nt":
-            raise ValueError("Starting the AL20 import here requires the Windows QGIS launcher.")
-        through = status["through"]
-        run = str(date.today()) + "-" + uuid4().hex[:12]
-        logfile = root / f"al20-satellite-{run}.log"
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-        with logfile.open("xb") as output:
-            worker = subprocess.Popen([sys.executable, "-u", str(Path(__file__)), str(root), run, through, *products],
-                                      cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-                                      env=env, creationflags=subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
-        Thread(target=worker.wait, daemon=True).start()
-        write_record(job_path, {"pid": worker.pid, "processStarted": windows_process_start(worker.pid),
-                                "start": str(START), "through": through, "log": logfile.name, "products": products,
-                                "transfer": f"al20-satellite-{run}.transfer.json",
-                                "result": f"al20-satellite-{run}.result.json"})
-        return import_status(root)
+        launch_worker(root, job_path, status["through"], products, area)
+        return import_status(root, area=area)
 
 
-def run_import(root, run, through, products=LAYER_IDS):
-    target = root / "al20.sqlite"
-    products = selected_products(products)
+def start_gap_fill(root):
+    root = root.resolve()
+    base_path = root / "andarax.sqlite"
+    base = read_manifest(base_path) if base_path.is_file() else {}
+    job_path = root / f"{NDVI_COMMAND}-satellite-job.json"
+    with preparation_lock(job_path):
+        status = gap_fill_status(root, base)
+        if status["sourceCaptures"] and status["state"] not in ("running", "complete"):
+            launch_worker(root, job_path, base["end"], (), "andarax", gap_fill=True)
+            status = gap_fill_status(root, base)
+        return status
+
+
+def run_import(root, run, through, products=None, *, area="al20", gap_fill=False):
+    products = products_for(area, products)
     env = {**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "MAP_VIEWER_SATELLITE_RUN": run}
     cmd = os.environ.get("ComSpec", "C:/Windows/System32/cmd.exe")
-    launcher = [cmd, "/d", "/c", "call", "Prepare Maps.cmd", "al20"]
+    command = NDVI_COMMAND if gap_fill else area
+    launcher = [cmd, "/d", "/c", "call", "Prepare Maps.cmd", command]
     exit_code = 1
     try:
-        if not target.is_file():
-            subprocess.run([*launcher, "--resume", "--basemap-only"], cwd=ROOT, env=env, check=True)
-        satellite_options = ["--start", str(START), "--prioritize-years", "--publish-every", "4", "--continue-on-source-error"]
-        scope = satellite_options if any(key in LAYER_IDS for key in products) else ["--basemap-only"]
-        print("Preparing selected products: " + ", ".join(products), flush=True)
-        subprocess.run([*launcher, "--resume", "--append", "--through", str(through), *scope, *preparation_options(products)],
-                       cwd=ROOT, env=env, check=True)
+        options = []
+        if not gap_fill:
+            print("Preparing selected products: " + ", ".join(products), flush=True)
+            options = ["--through", str(through), *preparation_options(products)]
+            satellite = any(key in LAYER_IDS for key in products)
+            if not satellite:
+                options.append("--basemap-only")
+            if area == "al20":
+                if not (root / "al20.sqlite").is_file():
+                    subprocess.run([*launcher, "--resume", "--basemap-only"], cwd=ROOT, env=env, check=True)
+                options.extend(["--resume", "--append"])
+                if satellite:
+                    options.extend(["--start", str(START), "--prioritize-years", "--publish-every", "4", "--continue-on-source-error"])
+        subprocess.run([*launcher, *options], cwd=ROOT, env=env, check=True)
         exit_code = 0
     except subprocess.CalledProcessError as error:
         exit_code = error.returncode
     except OSError as error:
         print(f"Import stopped. {error}", flush=True)
     finally:
-        write_record(root / f"al20-satellite-{run}.result.json", {"exitCode": exit_code})
+        write_record(root / f"{command}-satellite-{run}.result.json", {"exitCode": exit_code})
     return exit_code
 
 
 if __name__ == "__main__":
-    sys.exit(run_import(Path(sys.argv[1]), sys.argv[2], date.fromisoformat(sys.argv[3]), sys.argv[4:] or LAYER_IDS))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--area", choices=AREAS, default="al20")
+    parser.add_argument("--gap-fill", action="store_true")
+    parser.add_argument("root", type=Path)
+    parser.add_argument("run")
+    parser.add_argument("through", type=date.fromisoformat)
+    parser.add_argument("products", nargs="*")
+    args = parser.parse_args()
+    sys.exit(run_import(args.root, args.run, args.through, args.products or None, area=args.area, gap_fill=args.gap_fill))

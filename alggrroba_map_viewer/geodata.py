@@ -154,6 +154,19 @@ def cutline_mask(geometry, bounds, width, height):
     return raster.ReadAsArray().astype(bool)
 
 
+def subset_grid(grid, mask):
+    rows, columns = np.nonzero(mask)
+    if not len(columns):
+        return None
+    west, south, east, north = grid["bounds"]
+    dx, dy = (east - west) / grid["width"], (north - south) / grid["height"]
+    top, bottom = int(rows.min()), int(rows.max()) + 1
+    left, right = int(columns.min()), int(columns.max()) + 1
+    subset = np.s_[top:bottom, left:right]
+    return subset, {"bounds": (west + left * dx, north - bottom * dy, west + right * dx, north - top * dy),
+                    "width": right - left, "height": bottom - top, "mask": mask[subset]}
+
+
 def keep_values(writer, asset, dataset):
     """Use versioned, lossless GeoTIFFs for analysis independently of the visible map."""
     entries = []

@@ -7,7 +7,8 @@ from pathlib import Path
 import sys
 
 from archive import data_directory, preparation_lock, relocate_archive
-from import_products import AERIAL, TERRAIN
+from import_products import AERIAL, SATELLITE, TERRAIN
+from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, PREVIEW_ARCHIVE as NDVI_PREVIEW
 
 # The QGIS distribution is used only for data preparation.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -20,6 +21,22 @@ def iso_date(value):
         raise argparse.ArgumentTypeError("Use a date in YYYY-MM-DD format.") from error
 
 
+def regional_products(command):
+    command.add_argument("--basemap-only", action="store_true", help="Prepare selected reference layers without satellite downloads")
+    command.add_argument("--terrain", action="store_true", help="Download regional elevation and derive terrain layers")
+    command.add_argument("--terrain-layer", action="append", choices=TERRAIN, help="Prepare selected regional terrain layers")
+    command.add_argument("--aerial", action="store_true", help="Download current and 1956–57 regional aerial imagery")
+    command.add_argument("--aerial-layer", action="append", choices=AERIAL, help="Prepare selected regional aerial imagery")
+    command.add_argument("--soils", action="store_true", help="Clip the MITECO LUCDEME soil survey to the study area")
+    command.add_argument("--watercourses", action="store_true", help="Clip the IGN watercourse inventory to the study area")
+    command.add_argument("--land-cover", action="store_true", help="Prepare the six regional REDIAM land-cover surveys")
+    command.add_argument("--satellite-layer", action="append", choices=SATELLITE, help="Prepare selected satellite layers")
+    command.add_argument("--weather", type=Path, action="append", default=[],
+                         help="Weather input manifest referencing a daily CSV, as documented in README")
+    command.add_argument("--weather-provider", action="append", choices=("pti", "era5-land"),
+                         help="Download the public weather inputs for the selected provider")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path)
@@ -30,6 +47,11 @@ def main():
     alhama.add_argument("qfield_folder", type=Path)
     alhama.add_argument("--resume", action="store_true")
     commands.add_parser("andarax-draft", help="Prepare the topographic boundary preview for the Alpujarra and Andarax valley")
+    andarax = commands.add_parser("andarax", help="Prepare selected maps for the approved Alpujarra–Andarax area")
+    andarax.add_argument("--through", type=iso_date, default=date.today())
+    regional_products(andarax)
+    composite = commands.add_parser(NDVI_COMMAND, help="Build dated gap-filled NDVI for the approved Alpujarra–Andarax area")
+    composite.add_argument("--local-preview", action="store_true", help=argparse.SUPPRESS)
 
     climate = commands.add_parser("weather-sources", help="Download available public CSIC daily weather subsets for AL20")
     climate.add_argument("--provider", action="append", choices=("pti", "era5-land"))
@@ -49,20 +71,7 @@ def main():
                         help="Publish a capture for each missing year before processing the remaining windows")
     region.add_argument("--continue-on-source-error", action="store_true",
                         help="Record failed windows as unprepared and continue with later ones")
-    region.add_argument("--basemap-only", action="store_true", help="Prepare regional reference layers without a satellite download")
-    region.add_argument("--terrain", action="store_true", help="Download regional elevation and derive terrain layers")
-    region.add_argument("--terrain-layer", action="append", choices=TERRAIN, help="Prepare selected regional terrain layers")
-    region.add_argument("--aerial", action="store_true", help="Download current and 1956–57 regional aerial imagery")
-    region.add_argument("--aerial-layer", action="append", choices=AERIAL, help="Prepare selected regional aerial imagery")
-    region.add_argument("--soils", action="store_true", help="Clip the MITECO LUCDEME soil survey to AL20")
-    region.add_argument("--watercourses", action="store_true", help="Clip the IGN watercourse inventory to AL20")
-    region.add_argument("--land-cover", action="store_true", help="Prepare the six regional REDIAM land-cover surveys")
-    region.add_argument("--satellite-layer", action="append", choices=("ndvi", "rgb", "ndmi"),
-                        help="Prepare selected satellite layers. With no selection, prepare all three.")
-    region.add_argument("--weather", type=Path, action="append", default=[],
-                        help="Weather input manifest referencing a daily CSV, as documented in README")
-    region.add_argument("--weather-provider", action="append", choices=("pti", "era5-land"),
-                        help="Download the public weather inputs for the selected provider")
+    regional_products(region)
     args = parser.parse_args()
     try:
         directory = os.environ.get("MAP_VIEWER_DATA_DIR")
@@ -81,7 +90,10 @@ def main():
             for provider in dict.fromkeys(args.provider or ("pti", "era5-land")):
                 download_weather(args.data_dir, provider, args.through)
             return 0
-        target = args.data_dir / (args.command + ".sqlite")
+        filename = args.command + ".sqlite"
+        if args.command == NDVI_COMMAND:
+            filename = NDVI_PREVIEW if args.local_preview else NDVI_ARCHIVE
+        target = args.data_dir / filename
         with preparation_lock(target):
             if args.command == "alhama":
                 from alhama import build_alhama
@@ -89,6 +101,12 @@ def main():
             elif args.command == "andarax-draft":
                 from andarax_draft import build_preview
                 build_preview(args.data_dir, target)
+            elif args.command == "andarax":
+                from andarax import build_andarax
+                build_andarax(args, target)
+            elif args.command == NDVI_COMMAND:
+                from ndvi_composite import build_composite
+                build_composite(args.data_dir, target, preview=args.local_preview)
             else:
                 from regional import build_region
                 build_region(args)

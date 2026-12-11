@@ -14,6 +14,7 @@ from geodata import (
     ANALYSIS_CRS, ASPECT, DEM, NDVI, RUNOFF, SLOPE, crs, encode_display_tiles, lonlat_bounds,
     pack_raster, ramp_legend, raster_bounds, rectangle, transform_geometry,
 )
+from import_products import GROUP_BASE, GROUP_TERRAIN, GROUP_VEGETATION, GROUP_WATER
 from osgeo import gdal, ogr
 from PIL import Image
 
@@ -24,11 +25,6 @@ LAND_COVER = "https://www.juntadeandalucia.es/datosabiertos/portal/dataset/mapa-
 HYDRO = "https://servicios.idee.es/wfs-inspire/hidrografia"
 SOILS = "https://www.miteco.gob.es/es/biodiversidad/temas/desertificacion-restauracion/lucha-contra-la-desertificacion/lch_lucdeme.html"
 STATION = "https://www.aemet.es/es/eltiempo/observacion/ultimosdatos?k=and&l=6312E&w=2"
-
-GROUP_TERRAIN = "Landscape, terrain and soils"
-GROUP_WATER = "Water, moisture and climate"
-GROUP_VEGETATION = "Vegetation and ecosystem condition"
-GROUP_BASE = "Reference maps"
 
 COVER_COLORS = {
     "Scrub": "#909b53",

@@ -16,14 +16,24 @@ years. Choose **Twice weekly** to inspect individual calendar slots. Use
 **Compare dates** to keep a reference date at the same pan and zoom. Select a
 month or season to compare actual acquisitions across years. Use **Download
 analysis data** to get the georeferenced values associated with the selection.
+Playback prepares upcoming frames for the current view and holds the last
+rendered map while a slow frame loads. The speed control sets the target frame rate.
 
 ## Prepare and update the maps
 
-Select **Alpujarra–Andarax boundary draft** to review the proposed area on IGN
-topography. The solid boundary shows the proposal, the dashed boundary shows
-the original AL20 area, and the orange shading marks provisional upper Gádor
-slopes. `Prepare Maps.cmd andarax-draft` prepares this view. The AL20 satellite
-import is paused during the boundary review.
+Select **Alpujarra–Andarax** for the approved study area. The map shows
+the approved boundary and hides data outside it by default. Check **Show
+surrounding map** above the map to see the wider IGN topography. The original
+AL20 maps remain available as a separate area, with their import on hold.
+
+The Alpujarra–Andarax import checks twice-weekly Sentinel-2 windows from
+January 2017 through the selected end date. NDVI is selected by default and reuses saved
+same-date NDVI values from AL20 where they overlap. Red and near-infrared
+bands fill in valid pixels from the newly included area on those dates.
+Other layers are listed in the sidebar with their import status. The
+checkboxes under **Layers to import** set the products for the next run.
+The import uses the approved boundary. Run `Prepare Maps.cmd andarax --through
+YYYY-MM-DD` to prepare or resume NDVI from the command line.
 
 Open **Map import** in the viewer toolbar and tick the products under **Layers
 to import** before selecting **Start import** or **Resume import**. The viewer
@@ -117,6 +127,31 @@ following 00:00. [ERA5-Land data conventions](https://confluence.ecmwf.int/x/Dg3
 ```
 
 ## Analysis and playback
+
+**Greenness · Gap-filled NDVI** combines dated clear observations on the
+approved 10 m grid. The first map fills holes from saved observations within
+45 days of its date. If substantial holes remain, the preparation checks
+other Sentinel-2 dates in the same interval and reads bands only where clear
+pixels can help. A local preview is available while supplemental scenes
+are being checked. The seed can use at most eight additional dates. A blue tint
+identifies cells seeded from a later date. Each subsequent clear observation
+replaces the corresponding pixel. Otherwise the previous value and its
+source date carry forward. Colours are muted when the source date is over
+45 days older than the map date. Pixels without a usable observation stay empty.
+
+The original **Greenness · NDVI** shows each individual capture. The
+gap-filled analytical GeoTIFF has an NDVI band and a source-day band in days
+since 1 January 2017 UTC. A difference of zero between the source and map days
+means the value was observed on the map date. To include newly saved
+observations, use **Map import** to update and load the gap-filled maps, or
+run `Prepare Maps.cmd andarax-ndvi-filled`.
+
+The Earth Search inventory on 11 December 2026 contains 1,382 distinct
+Sentinel-2 Level-2A dates intersecting the approved area since January 2017.
+They occupy 961 twice-weekly windows. Inspecting every date adds 421
+candidates beyond selecting one per occupied window. Landsat 8 and 9 add
+407 dates absent from the Sentinel-2 inventory. These are footprint counts.
+Each date still needs a cloud and clear-area check.
 
 The map catalog is available at `/api/archives` and
 `/api/archives/<area-id>` on the local server. GeoTIFF values and clipping

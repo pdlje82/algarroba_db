@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { frameDescription, hasSatelliteGaps, nextPlayableIndex, slots, timeline } from "../src/timeline.js";
+import { frameDescription, hasSatelliteGaps, nextPlayableIndex, slots, timeline, upcomingFrames } from "../src/timeline.js";
 
 const manifest = {
   start: "2017-01-01", end: "2017-01-20",
@@ -10,6 +10,19 @@ const manifest = {
 function capture(date, coverage) {
   return { asset: "observation-" + date, captured: date, label: date, coverage };
 }
+
+test("look-ahead buffers distinct prepared captures and wraps only in loop mode", () => {
+  const first = capture("2017-01-02", 90);
+  const second = capture("2017-01-05", 96);
+  const third = capture("2017-01-12", 80);
+  const series = [
+    { frame: first, status: "observed" }, { frame: second, status: "observed" },
+    { frame: second, status: "reused" }, { status: "unprepared" }, { frame: third, status: "observed" },
+  ];
+  assert.deepEqual(upcomingFrames(series, 1, false, 3), [third]);
+  assert.deepEqual(upcomingFrames(series, 4, true, 2), [first, second]);
+  assert.deepEqual(upcomingFrames(series, 4, false, 2), []);
+});
 
 test("weekly slots end on Mondays and Thursdays and mark the open final slot", () => {
   const values = slots("2017-01-01", "2017-01-06");
@@ -30,6 +43,15 @@ test("valid coverage chooses the winner, then reuse preserves the real acquisiti
   assert.equal(observations[2].status, "reused");
   assert.equal(observations[2].frame, observations[1].frame);
   assert.match(frameDescription(observations[2], layer), /Reused from 5 Jan 2017 · 4 days old/);
+});
+
+test("gap-filled maps report same-day observations and the date of a held composite", () => {
+  const layer = { kind: "satellite" };
+  const frame = { ...capture("2017-01-05", 99), gapQuality: { observed: 63, areaPixels: 100 } };
+  assert.equal(frameDescription({ frame, status: "observed" }, layer),
+    "Composite 5 Jan 2017 · 99.0% coverage · 63.0% same day");
+  assert.equal(frameDescription({ frame, status: "reused", age: 4 }, layer),
+    "Held composite from 5 Jan 2017 · 4 days old");
 });
 
 test("unprepared windows break carry-forward and same-month comparisons use captures", () => {

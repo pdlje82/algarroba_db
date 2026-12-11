@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ImportPanel } from "./import-panel.jsx";
 import { MapPlayer } from "./map-player.js";
-import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, niceDate, timeline } from "./timeline.js";
+import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, niceDate, timeline, upcomingFrames } from "./timeline.js";
 import "./style.css";
 
 async function getJSON(url, signal) {
@@ -27,6 +27,20 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
 const monthOptions = Array.from({ length: 12 }, (_, index) =>
   [String(index + 1), new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" })
     .format(new Date(Date.UTC(2020, index, 1)))]);
+
+function layerGroups(manifest) {
+  const catalog = manifest.layerCatalog ?? [];
+  const filled = manifest.layers.filter((layer) => layer.gapFill);
+  const listed = [...catalog.slice(0, 1), ...filled, ...catalog.slice(1), ...manifest.layers];
+  const layers = new Map(listed.map((item) => [item.id, item]));
+  const groups = new Map();
+  for (const layer of layers.values()) {
+    if (!groups.has(layer.group)) groups.set(layer.group, []);
+    groups.get(layer.group).push(layer);
+  }
+  const order = ["Vegetation and ecosystem condition", "Water, moisture and climate", "Landscape, terrain and soils", "Reference maps"];
+  return [...groups].sort(([first], [second]) => order.indexOf(first) - order.indexOf(second));
+}
 
 function MapPane({ ariaLabel, attach }) {
   const container = useRef(null);
@@ -54,6 +68,33 @@ function Station({ layer, go }) {
   );
 }
 
+function GapQuality({ policy, quality }) {
+  const classes = quality && [
+    ["Observed that day", quality.observed],
+    [`Earlier, up to ${policy.freshDays} days`, quality.carried],
+    [`Earlier, over ${policy.freshDays} days`, quality.stale, policy.staleColor],
+    ["Later date used for the start", quality.seeded, policy.seedColor],
+    ["No observation", quality.missing],
+  ];
+  return <>
+    {classes && <dl className="gap-quality" aria-label="Pixel sources">
+      {classes.map(([label, pixels, color]) => <div key={label}>
+        <dt>{color && <i style={{ backgroundColor: color }} />}{label}</dt>
+        <dd>{(100 * pixels / quality.areaPixels).toFixed(1)}%</dd>
+      </div>)}
+    </dl>}
+    <p>The analysis GeoTIFF includes each pixel’s source date.</p>
+  </>;
+}
+
+function GapMapKey({ policy, quality }) {
+  if (!policy || !quality || !(quality.seeded || quality.stale)) return null;
+  return <div className="gap-map-key">
+    {quality.seeded > 0 && <span><i style={{ backgroundColor: policy.seedColor }} />Later seed</span>}
+    {quality.stale > 0 && <span><i style={{ backgroundColor: policy.staleColor }} />Over {policy.freshDays} days old</span>}
+  </div>;
+}
+
 function Legend({ archiveId, layer, entry, point, go }) {
   const values = entry?.frame?.values || layer.values;
   const download = "/api/archives/" + archiveId + "/values/" + layer.id + (entry?.frame?.asset ? "/" + entry.frame.asset : "");
@@ -70,6 +111,7 @@ function Legend({ archiveId, layer, entry, point, go }) {
         </ul>
       )}
       <p>{layer.note}</p>
+      {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} />}
       {layer.kind === "station" && <Station layer={layer} go={go} />}
       {values && <p className="retained"><a href={download} download>Download analysis data</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
       {point && <p className="coordinates">{point.lat.toFixed(5)}° N, {Math.abs(point.lng).toFixed(5)}° {point.lng < 0 ? "W" : "E"}</p>}
@@ -97,7 +139,7 @@ function BoundaryReview({ preview }) {
   </section>;
 }
 
-function Viewer({ archiveId, manifest, preferredLayers }) {
+function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowContext }) {
   const [layerId, setLayerId] = useState(() => {
     const chosen = preferredLayers?.find((id) => manifest.layers.some((item) => item.id === id));
     return chosen || manifest.defaultLayer || manifest.base;
@@ -120,14 +162,15 @@ function Viewer({ archiveId, manifest, preferredLayers }) {
   const [pinned, setPinned] = useState(null);
   const [pinnedVisible, setPinnedVisible] = useState(null);
   const camera = useRef(null);
-  const playbackDeadline = useRef(0);
+  const lastPresentation = useRef(0);
   const maps = useRef({ main: null, left: null });
 
   const layer = manifest.layers.find((item) => item.id === layerId);
   const satelliteGaps = hasSatelliteGaps(layer, manifest);
-  const cadence = cadenceChoice ?? (satelliteGaps ? "captures" : "slots");
+  const cadence = cadenceChoice ?? (satelliteGaps || layer.gapFill ? "captures" : "slots");
   const series = useMemo(() => timeline(layer, manifest, { cadence, filter, ...range }), [layer, manifest, cadence, filter, range]);
   const observed = useMemo(() => series.filter((entry) => entry.frame && entry.status !== "reused"), [series]);
+  const groups = useMemo(() => layerGroups(manifest), [manifest]);
   const dateChoices = useMemo(() => {
     const choices = new Map(layer.frames.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
     return [...choices.values()].sort((a, b) => a.captured.localeCompare(b.captured));
@@ -183,6 +226,11 @@ function Viewer({ archiveId, manifest, preferredLayers }) {
   }, [opacity, mainMap, leftMap]);
 
   useEffect(() => {
+    mainMap?.setShowContext(showContext);
+    leftMap?.setShowContext(showContext);
+  }, [showContext, mainMap, leftMap]);
+
+  useEffect(() => {
     setPinned(null);
     setPinnedVisible(null);
   }, [layerId]);
@@ -205,7 +253,7 @@ function Viewer({ archiveId, manifest, preferredLayers }) {
     if (series.length === 0) {
       const controller = new AbortController();
       mainMap.stage(null, controller.signal).then((clear) => {
-        if (!controller.signal.aborted) clear();
+        if (!controller.signal.aborted) return clear();
       }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
       setLoading(false);
       return () => controller.abort();
@@ -224,20 +272,20 @@ function Viewer({ archiveId, manifest, preferredLayers }) {
     if (next === null || !series[next]) return;
     const controller = new AbortController();
     const { signal } = controller;
-    setLoading(wanted !== null);
+    setLoading(false);
     const duration = 1000 / fps;
     const now = performance.now();
-    const deadline = playbackDeadline.current > now - duration ? playbackDeadline.current + duration : now + duration;
-    const delay = Math.max(0, deadline - now);
-    const buffering = playing && wanted === null ? setTimeout(() => setLoading(true), delay + 70) : null;
+    const delay = wanted === null ? Math.max(0, (lastPresentation.current || now) + duration - now) : 0;
+    const buffering = setTimeout(() => setLoading(true), delay + (playing ? 400 : 200));
+    const buffered = upcomingFrames(series, next, loop, playing ? 3 : 2);
     Promise.all([
-      mainMap.stage(series[next].frame, signal),
-      wanted === null ? wait(delay, signal) : Promise.resolve(),
+      mainMap.stage(series[next].frame, signal, buffered),
+      delay ? wait(delay, signal) : Promise.resolve(),
     ]).then(async ([commit]) => {
       signal.throwIfAborted();
       await commit();
       signal.throwIfAborted();
-      playbackDeadline.current = wanted === null ? deadline : 0;
+      lastPresentation.current = performance.now();
       setPresented({ series, index: next });
       setWanted(null);
       setLoading(false);
@@ -271,7 +319,7 @@ function Viewer({ archiveId, manifest, preferredLayers }) {
 
   function togglePlay() {
     if (!canPlay) return;
-    playbackDeadline.current = 0;
+    lastPresentation.current = 0;
     if (playing) {
       setPlaying(false);
     } else {
@@ -290,10 +338,6 @@ function Viewer({ archiveId, manifest, preferredLayers }) {
     return () => window.removeEventListener("keydown", keyDown);
   });
 
-  const groups = [...new Set(manifest.layers.map((item) => item.group))].sort((a, b) => {
-    const order = ["Vegetation and ecosystem condition", "Water, moisture and climate", "Landscape, terrain and soils", "Reference maps"];
-    return order.indexOf(a) - order.indexOf(b);
-  });
   const dynamic = layer.kind === "satellite" || layer.kind === "weather";
   const playable = dynamic || layer.kind === "event";
   const shown = entryTitle(entry, layer);
@@ -311,14 +355,15 @@ function Viewer({ archiveId, manifest, preferredLayers }) {
         {manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />}
         <h2>Map layers</h2>
         <div className="layer-list">
-          {groups.map((group) => (
+          {groups.map(([group, items]) => (
             <section key={group} className="layer-group">
               <h3>{group}</h3>
-              {manifest.layers.filter((item) => item.group === group).map((item) => (
+              {items.map((item) => (
                 <button key={item.id} className={"layer-button " + (layerId === item.id ? "selected" : "")}
-                  onClick={() => chooseLayer(item.id)} aria-pressed={layerId === item.id}>
-                  <span className={"layer-mark " + item.kind} aria-hidden="true" />
+                  onClick={() => chooseLayer(item.id)} aria-pressed={item.kind ? layerId === item.id : undefined} disabled={!item.kind}>
+                  <span className={"layer-mark " + (item.kind || "unavailable")} aria-hidden="true" />
                   <span>{item.title}</span>
+                  {!item.kind && <span className="layer-availability">Not imported</span>}
                 </button>
               ))}
             </section>
@@ -334,6 +379,10 @@ function Viewer({ archiveId, manifest, preferredLayers }) {
             {manifest.bookmarks?.map((mark) => <button key={mark.label} onClick={() => mainMap?.bookmark(mark.position, mark.zoom)}>{mark.label}</button>)}
           </div>
           {!manifest.boundaryPreview && <div className="map-tools-right">
+            {manifest.contextMap && <label className="map-context">
+              <input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} />
+              Show surrounding map
+            </label>}
             <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>
             <button className={compare ? "active" : ""} onClick={() => setCompare(!compare)} aria-pressed={compare} disabled={dateChoices.length < 2}>Compare dates</button>
           </div>}
@@ -359,8 +408,9 @@ function Viewer({ archiveId, manifest, preferredLayers }) {
               {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
               <strong data-testid="display-date">{shown}</strong>
               <div className="capture-note" data-testid="capture-note">{frameDescription(entry, layer)}</div>
+              <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} />
             </div>
-            {loading && <div className="map-status" role="status">Loading map tiles</div>}
+            {loading && <div className="map-status" role="status">{playing ? "Buffering the next map…" : "Loading map tiles"}</div>}
           </section>
         </div>
 
@@ -415,18 +465,22 @@ function App() {
   const [archiveId, setArchiveId] = useState("");
   const [loaded, setLoaded] = useState(null);
   const [importedLayers, setImportedLayers] = useState([]);
+  const [showContext, setShowContext] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const importArea = archiveId === "andarax" ? "andarax" : "al20";
   useEffect(() => {
     const controller = new AbortController();
     setError("");
     getJSON("/api/archives", controller.signal).then(({ archives: items }) => {
-      setArchives(items);
+      const approved = items.find((item) => item.id === "andarax");
+      const available = approved ? items.filter((item) => item.id !== "andarax-draft") : items;
+      setArchives(available);
       const requested = new URLSearchParams(location.search).get("area");
-      const preferred = items.find((item) => item.id === requested)
-        || items.find((item) => item.id === "al20" && item.satelliteCaptures > 1)
-        || items.find((item) => item.satelliteCaptures > 1) || items[0];
-      setArchiveId((current) => items.some((item) => item.id === current) ? current : preferred?.id || "");
+      const preferred = available.find((item) => item.id === requested)
+        || approved || available.find((item) => item.id === "al20" && item.satelliteCaptures > 1)
+        || available.find((item) => item.satelliteCaptures > 1) || available[0];
+      setArchiveId((current) => available.some((item) => item.id === current) ? current : preferred?.id || "");
     }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
   }, [reload]);
@@ -455,9 +509,10 @@ function App() {
           </select></label>}
           <span className="offline"><i /> Local archive</span>
           <button onClick={() => setReload(reload + 1)} title="Read the latest locally prepared archive">Reload archive</button>
-          <ImportPanel boundaryReview={archives?.some((item) => item.id === "andarax-draft")}
-            loadedRevision={loaded?.id === "al20" ? loaded.manifest.revision : null}
-            loadMaps={(chosen) => { setArchiveId("al20"); setImportedLayers(chosen); setReload((value) => value + 1); }} />
+          {archives && <ImportPanel key={importArea} area={importArea}
+            loadedRevision={loaded?.id === importArea ? loaded.manifest.dataRevision ?? loaded.manifest.revision : null}
+            loadedGapRevision={loaded?.id === importArea ? loaded.manifest.gapFillRevision : null}
+            loadMaps={(chosen) => { setArchiveId(importArea); setImportedLayers(chosen); setReload((value) => value + 1); }} />}
         </div>
       </header>
       {error && <p className="app-message" role="alert">{error}</p>}
@@ -467,7 +522,8 @@ function App() {
         <>
           <div className="coverage">{loaded.manifest.subtitle}</div>
           <Viewer key={loaded.id + "_" + loaded.manifest.revision} archiveId={loaded.id} manifest={loaded.manifest}
-            preferredLayers={loaded.id === "al20" ? importedLayers : []} />
+            preferredLayers={loaded.id === importArea ? importedLayers : []}
+            showContext={showContext} setShowContext={setShowContext} />
         </>
       )}
     </div>

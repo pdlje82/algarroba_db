@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { niceDate } from "./timeline.js";
 
-const endpoint = "/api/import/al20";
 const count = new Intl.NumberFormat();
 const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
@@ -13,19 +12,20 @@ const states = {
   paused: "Ready to resume",
   failed: "Needs attention",
   complete: "Complete",
-  review: "Paused for review",
+  review: "On hold",
 };
 
-async function requestImport(options, suffix = "") {
-  const response = await fetch(endpoint + suffix, options);
+async function requestImport(area, options, suffix = "") {
+  const response = await fetch("/api/import/" + area + suffix, options);
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || "Cannot read the import status.");
   return payload;
 }
 
-function ImportProducts({ groups, chosen, disabled, update, review }) {
+function ImportProducts({ groups, chosen, disabled, update, review, running }) {
   return <details className="import-products" open={review || undefined}>
     <summary>Layers to import <span>{chosen.length} selected</span></summary>
+    {running && <p className="import-range">Selection applies to the next import.</p>}
     <div className="import-product-list">
       {groups.map((group) => <fieldset disabled={disabled} key={group.label}>
         <legend>{group.label}</legend>
@@ -73,10 +73,27 @@ function RecentImportLog({ entries }) {
   </details>;
 }
 
-export function ImportPanel({ boundaryReview, loadedRevision, loadMaps }) {
+function GapFillControls({ status, loadedRevision, pending, offline, begin, load }) {
+  const building = pending || status.state === "running";
+  return <section className="import-gap" aria-label="Gap-filled NDVI">
+    <h3>Gap-filled NDVI</h3>
+    <p className="import-range">{status.preview ? "Preview from saved maps · " : ""}
+      {count.format(status.captures)} of {count.format(status.sourceCaptures)} saved captures ready</p>
+    {status.detail && <p className="import-range">{status.detail}</p>}
+    <div className="import-actions">
+      <button onClick={begin} disabled={building || offline || status.state === "complete"}>
+        {building ? "Building gap-filled maps…" : status.captures ? "Update gap-filled maps" : "Build gap-filled maps"}
+      </button>
+      <button onClick={load} disabled={!status.revision || status.revision === loadedRevision}>Load gap-filled maps</button>
+    </div>
+  </section>;
+}
+
+export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadMaps }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState(null);
   const [pending, setPending] = useState(false);
+  const [pendingGap, setPendingGap] = useState(false);
   const [connectionError, setConnectionError] = useState("");
   const [actionError, setActionError] = useState("");
   const [selection, setSelection] = useState(null);
@@ -89,7 +106,7 @@ export function ImportPanel({ boundaryReview, loadedRevision, loadMaps }) {
     let timer;
     async function poll() {
       try {
-        const next = await requestImport({ signal: controller.signal });
+        const next = await requestImport(area, { signal: controller.signal });
         if (!controller.signal.aborted) {
           setStatus(next);
           setConnectionError("");
@@ -104,7 +121,7 @@ export function ImportPanel({ boundaryReview, loadedRevision, loadMaps }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [pending]);
+  }, [area, pending]);
 
   const chosen = selection ?? status?.preferredProducts ?? [];
 
@@ -117,7 +134,7 @@ export function ImportPanel({ boundaryReview, loadedRevision, loadMaps }) {
     const updated = chosen.includes(id) ? chosen.filter((key) => key !== id) : [...chosen, id];
     setSelection(updated);
     setActionError("");
-    saves.current = saves.current.then(() => requestImport(selectionRequest(updated), "/selection"))
+    saves.current = saves.current.then(() => requestImport(area, selectionRequest(updated), "/selection"))
       .catch((error) => setActionError(error.message));
   }
 
@@ -126,11 +143,26 @@ export function ImportPanel({ boundaryReview, loadedRevision, loadMaps }) {
     setActionError("");
     try {
       await saves.current;
-      setStatus(await requestImport(selectionRequest(chosen)));
+      setStatus(await requestImport(area, selectionRequest(chosen)));
     } catch (error) {
       setActionError(error.message);
     } finally {
       setPending(false);
+    }
+  }
+
+  async function beginGapFill() {
+    setPendingGap(true);
+    setActionError("");
+    try {
+      const { gapFill } = await requestImport(area, {
+        method: "POST", headers: { "X-Map-Import-Token": status.token },
+      }, "/gap-fill");
+      setStatus((previous) => ({ ...previous, gapFill }));
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setPendingGap(false);
     }
   }
 
@@ -140,13 +172,13 @@ export function ImportPanel({ boundaryReview, loadedRevision, loadMaps }) {
   const complete = status?.state === "complete" && chosen.length === lastProducts.length
     && chosen.every((key) => lastProducts.includes(key));
   const busy = status?.state === "busy";
-  const review = status?.state === "review" || (boundaryReview && !status?.productGroups && !running && !starting && !busy);
+  const review = status?.state === "review";
   const windowProgress = Boolean(status?.totalWindows);
   const total = (windowProgress ? status?.totalWindows : status?.totalReferences) ?? 0;
   const done = (windowProgress ? status?.checkedWindows : status?.readyReferences) ?? 0;
   const ratio = total ? done / total : 0;
   const progress = percentage.format(ratio);
-  const action = review ? "Paused for review" : starting ? "Starting import…" : running ? "Import running" : complete ? "Up to date"
+  const action = review ? "On hold" : starting ? "Starting import…" : running ? "Import running" : complete ? "Up to date"
     : busy ? "Archive in use" : status?.state === "idle" ? "Start import" : "Resume import";
   const activity = status?.activity;
   const error = actionError || connectionError || status?.failure;
@@ -187,6 +219,7 @@ export function ImportPanel({ boundaryReview, loadedRevision, loadMaps }) {
             {windowProgress && <dl className="import-metrics">
               <div><dt>Available captures</dt><dd>{count.format(status.captures)}</dd></div>
               <div><dt>Latest capture</dt><dd>{status.latestCapture ? niceDate(status.latestCapture) : "None yet"}</dd></div>
+              {area === "andarax" && <div><dt>Captures using saved data</dt><dd>{count.format(status.reusedCaptures)}</dd></div>}
             </dl>}
             {status.failedWindows > 0 && <p className="import-notice">{count.format(status.failedWindows)} {status.failedWindows === 1 ? "window needs" : "windows need"} a retry.</p>}
           </>}
@@ -194,12 +227,14 @@ export function ImportPanel({ boundaryReview, loadedRevision, loadMaps }) {
           {error && !review && <p className="import-notice" role="alert">{error}</p>}
           {review && actionError && <p className="import-notice" role="alert">{actionError}</p>}
           {status?.productGroups && <ImportProducts groups={status.productGroups} chosen={chosen} update={updateProduct}
-            disabled={running || busy || starting || !!connectionError} review={review} />}
+            disabled={busy || starting || !!connectionError} review={review} running={running} />}
           <div className="import-actions">
             <button className="import-start" onClick={begin} disabled={!chosen.length || !status || !!connectionError || running || busy || starting || complete || review}>{action}</button>
             <button onClick={() => loadMaps(preferredLayers)} disabled={review || !status?.revision || status.revision === loadedRevision}>Load new maps</button>
           </div>
           {status && <RecentImportLog entries={status.recentLog || []} />}
+          {status?.gapFill?.sourceCaptures > 0 && <GapFillControls status={status.gapFill} loadedRevision={loadedGapRevision}
+            pending={pendingGap} offline={!!connectionError} begin={beginGapFill} load={() => loadMaps(["ndvi-filled"])} />}
         </section>
       )}
     </div>
