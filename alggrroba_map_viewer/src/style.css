@@ -125,7 +125,17 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
   padding: 5px 8px; border-color: transparent; background: transparent; white-space: normal;
 }
 .layer-button.selected { background: #3e4c3b; border-color: #687459; color: #fff0c9; }
-.layer-button:disabled { opacity: .7; }
+.layer-button[aria-disabled="true"] { opacity: .7; cursor: default; }
+.layer-help {
+  position: fixed; z-index: 20; overflow: auto; padding: 14px 16px;
+  color: #eee9dc; background: #202b23; border: 1px solid #6f7a60; border-radius: 8px;
+  box-shadow: 0 8px 26px #0f1812a8; font-size: 12px; line-height: 1.48;
+}
+.layer-help strong { font-size: 14px; color: #f6e3aa; }
+.layer-help dl { margin: 8px 0 0; display: grid; gap: 7px; }
+.layer-help dt { font-weight: 650; color: #e7d4a0; }
+.layer-help dd { margin: 0; }
+.layer-help-meta { margin: 7px 0 0; color: #c1ccbc; overflow-wrap: anywhere; }
 .layer-mark { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 2px; background: #8d9f89; }
 .layer-mark.satellite { background: #bbcb8e; }
 .layer-mark.event { background: #d9b479; }

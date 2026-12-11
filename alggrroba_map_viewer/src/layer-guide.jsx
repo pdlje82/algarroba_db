@@ -1,0 +1,287 @@
+import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+function description(source, preprocessing, processing, use, compare) {
+  return { source, preprocessing, processing, use, compare };
+}
+
+const shadedRelief = description(
+  "IGN digital terrain elevations",
+  "A terrain model places bare-ground elevations on a regular grid.",
+  "A simulated light source shades the slopes and highlights the shape of the terrain.",
+  "Follow ridges, gullies and valley edges. Brightness represents simulated illumination.",
+  "Elevation gives height in metres. Slope gives the steepness in degrees.",
+);
+
+const guides = {
+  topography: description(
+    "IGN / CNIG raster topographic maps",
+    "The map combines contours, roads, paths, waterways and place names.",
+    "The viewer caches map tiles for offline use and clips them to the selected study outline where available.",
+    "Orient yourself and identify the features beneath the satellite layers.",
+    "IGN topography at 1:25,000 gives finer cartographic detail in Andarax. Aerial photographs show the landscape during specific surveys.",
+  ),
+  "topography-wide": description(
+    "IGN / CNIG raster topographic maps",
+    "Official contours, roads, paths and geographic names are rendered as a reference map.",
+    "The original Alhama field-map package retains a wider extract extending to Rágol.",
+    "See the location of Alhama, surrounding terrain and the Rágol station in one view.",
+    "The local topographic map gives a closer view of Alhama. The elevation layer supplies numeric heights.",
+  ),
+  mtn25: description(
+    "IGN / CNIG Mapa Topográfico Nacional at 1:25,000",
+    "IGN renders the national topographic data with paths, place names, contours and shaded terrain.",
+    "The viewer saves a 4 m extract as offline tiles. Selecting it also sets the reference map under other layers.",
+    "Zoom in to trace local paths, ravines and contour lines around places such as Serbalillo and Terque.",
+    "The standard topographic map provides a regional overview. Aerial imagery helps identify visible features in a particular campaign.",
+  ),
+  ndvi: description(
+    "Copernicus Sentinel-2 red and near-infrared observations",
+    "The Level-2A source provides surface reflectance. The regional import uses scene quality to screen clouds and shadows.",
+    "NDVI is the difference between near-infrared and red reflectance divided by their sum. Each capture keeps its original date and usable footprint.",
+    "Inspect greenness at an actual acquisition date. Compare the same season when studying changes across years.",
+    "Three-day NDVI gives a regular timeline with short gaps estimated. NDMI responds to vegetation and surface moisture.",
+  ),
+  "ndvi-filled": description(
+    "Saved Copernicus Sentinel-2 greenness captures",
+    "The inputs are clear pixels from dated NDVI maps, including available supplemental captures.",
+    "The viewer carries forward the last clear pixel where a new observation is missing. The first map may draw on later captures. Show observation age highlights older values.",
+    "Follow broad vegetation patterns through sparse dates and check pixel age when looking for change.",
+    "Raw NDVI shows the usable part of one capture. Three-day NDVI uses nearby dates on both sides for short gaps.",
+  ),
+  "ndvi-3day-saved": description(
+    "Saved Copernicus Sentinel-2 greenness captures and supplemental clear pixels",
+    "Clear 10 m data within each 30 m cell is averaged where at least six of the nine subpixels are valid.",
+    "Clear daily values are combined by median in three-day windows. Empty pixels use clear observations on both sides within a 28-day span when available.",
+    "Compare seasonal or long-term greenness patterns. Use the evidence band and source days in the GeoTIFF to distinguish measurements from estimates.",
+    "Raw NDVI retains the individual 10 m footprints. HLS three-day NDVI also draws on Landsat observations on a common 30 m grid.",
+  ),
+  "ndvi-3day-hls": description(
+    "NASA HLS v2.0 Landsat 8/9 L30 and Sentinel-2 S30 surface reflectance",
+    "NASA puts both sensor families on a common 30 m grid and adjusts reflectance for atmosphere, viewing geometry and spectral differences. The import screens out poor-quality pixels using HLS flags.",
+    "The viewer calculates NDVI from the red and near-infrared bands, combines clear dates in three-day windows, and estimates short gaps from observations on both sides.",
+    "Compare greenness through time with measurements from both satellite families. Use the quality bands and validation report to check estimated pixels and source dates.",
+    "Saved three-day NDVI draws on locally available Sentinel-2 captures. HLS uses both missions at 30 m to add clear observations when available.",
+  ),
+  rgb: description(
+    "Copernicus Sentinel-2 Level-2A red, green and blue bands",
+    "The satellite product provides corrected surface reflectance. Scene quality flags identify usable observations.",
+    "The viewer combines visible bands to form a dated natural-colour image and stretches reflectance for display.",
+    "Identify visible vegetation, bare ground, settlements and the context of a particular acquisition.",
+    "NDVI quantifies greenness from red and near-infrared reflectance. Aerial photographs can show finer detail for survey dates.",
+  ),
+  ndmi: description(
+    "Copernicus Sentinel-2 Level-2A near-infrared and shortwave-infrared bands",
+    "The two inputs are aligned at 20 m and screened using scene quality.",
+    "The viewer calculates the normalized difference moisture index from near-infrared and shortwave-infrared reflectance.",
+    "Compare how moist or dry vegetation appears. Vegetation cover and exposed ground also affect the signal.",
+    "NDVI primarily describes greenness. Rainfall shows water supplied by precipitation over a period.",
+  ),
+  aerial: description(
+    "IGN / CNIG historical American Series B and recent PNOA aerial photographs",
+    "Orthorectification corrects the position of features for camera geometry and terrain.",
+    "The viewer displays the individual photographic campaigns at their recorded dates.",
+    "Compare terraces, buildings and other visible landscape features between the historical and recent photographs.",
+    "Natural-colour satellite imagery offers more dates at a coarser scale. Land-cover surveys show classified polygons.",
+  ),
+  "al20-pnoa-current": description(
+    "IGN / CNIG PNOA recent aerial orthophoto mosaic",
+    "Aerial photographs are geometrically corrected and mosaicked across neighbouring flights.",
+    "The import clips the aerial mosaic and saves local display tiles.",
+    "Inspect recent visible detail such as terraces, tracks, walls and buildings. Adjacent parts of the mosaic may come from different flights.",
+    "Historical Series B shows an earlier aerial survey. Natural-colour Sentinel-2 adds dated views over time.",
+  ),
+  "al20-ams-series-b": description(
+    "IGN / CNIG American Series B aerial survey from 1956–57",
+    "The historical photographs are aligned to a geographic grid and assembled as a mosaic.",
+    "The viewer clips the historic image and tiles it for offline viewing.",
+    "Look for historical terraces, settlements and land-use patterns and compare them with recent aerial coverage.",
+    "The current PNOA mosaic shows recent detail. Land-cover surveys record mapped categories for their survey dates.",
+  ),
+  elevation: description(
+    "IGN digital terrain model",
+    "The provider represents bare-ground height on a regular grid.",
+    "The viewer clips the elevation grid and maps metres above sea level to colours.",
+    "Read elevation zones and compare terrain height across the study area.",
+    "Shaded relief reveals surface shape. Slope is derived from how rapidly elevation changes.",
+  ),
+  relief: shadedRelief,
+  hillshade: shadedRelief,
+  slope: description(
+    "IGN digital terrain model",
+    "The source grid gives elevations at consistently spaced positions.",
+    "The layer derives local steepness from elevation differences and displays it in degrees.",
+    "Find flat ground, steep slopes and breaks in slope at the resolution of the terrain grid.",
+    "Aspect gives the direction a slope faces. Elevation gives its height above sea level.",
+  ),
+  aspect: description(
+    "IGN digital terrain model",
+    "The source elevations are arranged on a regular terrain grid.",
+    "The layer derives the downslope direction in degrees clockwise from north. Zero and 360 both represent north.",
+    "Compare slope exposure when looking at differences in sunshine, moisture and vegetation.",
+    "Slope measures steepness. Shaded relief shows how terrain would look under one simulated light direction.",
+  ),
+  runoff: description(
+    "IGN MDT05 elevations from the Alhama field-map package",
+    "The terrain model routes potential surface flow downslope and estimates the contributing area.",
+    "The layer shows modelled routes with at least two hectares of upstream contributing area.",
+    "Screen for places where surface water could concentrate and compare them with conditions observed in the field.",
+    "Mapped watercourses show channels from a survey inventory. This terrain model can indicate additional potential paths.",
+  ),
+  soils: description(
+    "The soil survey supplied with this archive. AL20 and Andarax use the LUCDEME survey.",
+    "Soil mapping units are represented as polygons and can include mixtures of soil types.",
+    "The viewer clips those units to the study area and retains the source attributes for download.",
+    "Compare broad soil groups and plan where to verify them with local field observations.",
+    "Land-cover surveys describe what covers the surface. Slope and elevation describe the shape of the terrain.",
+  ),
+  watercourses: description(
+    "The mapped hydrography supplied with this archive. The regional inventory comes from IGN / CNIG.",
+    "The source represents channel locations and connections as lines.",
+    "The viewer clips the lines to the study area and displays them over the reference map.",
+    "Locate rivers and ravines, including channels that may carry water only seasonally.",
+    "Potential runoff paths are calculated from terrain. Rainfall shows the amount of precipitation over a date or period.",
+  ),
+  "land-cover": description(
+    "Dated land-cover surveys from the source archive. The regional series uses REDIAM MUCVA25.",
+    "The survey assigns surface-cover or land-use classes to mapped polygons.",
+    "The viewer groups related classes with a common colour palette and retains the survey dates.",
+    "Compare mapped forest, shrubland, agriculture and other broad cover classes between surveys.",
+    "NDVI tracks greenness more frequently. Aerial photographs help you inspect visible features within the survey polygons.",
+  ),
+  ragol: description(
+    "AEMET station 6312E at Rágol",
+    "The field-map package contains daily station observations.",
+    "The viewer locates the station and lists its recorded rainfall and temperature extremes.",
+    "Inspect local measured weather and compare it with conditions around the relevant acquisition dates.",
+    "The weather grids show broader spatial patterns. The station records conditions at one point.",
+  ),
+};
+
+const weatherSources = {
+  pti: ["CSIC PTI-grid daily weather data", "PTI-grid supplies regional gridded estimates on its published spacing.", "ERA5-Land combines a land model with a reanalysis."],
+  "era5-land": ["Copernicus ERA5-Land land reanalysis", "ERA5-Land estimates gridded conditions using a land model driven by atmospheric reanalysis.", "PTI-grid supplies a regional weather grid with its own spacing and coverage."],
+};
+
+const weatherVariables = {
+  rain: ["Daily maps show rainfall in millimetres. Twice-weekly windows sum the complete daily values.",
+         "Compare wet and dry periods with later changes in greenness.",
+         "A station can show rainfall at its specific location."],
+  tmin: ["The daily layer reports the lowest temperature in degrees Celsius. A twice-weekly window takes the lowest daily value.",
+         "Compare cold nights, elevation effects and potential periods of frost.",
+         "Maximum temperature describes the warmest part of the same period."],
+  tmax: ["The daily layer reports the highest temperature in degrees Celsius. A twice-weekly window takes the highest daily value.",
+         "Compare periods of heat and possible temperature stress.",
+         "Minimum temperature describes the coldest part of the same period."],
+};
+
+function guideFor(layer) {
+  if (guides[layer.id]) return guides[layer.id];
+  const weather = /^(pti|era5-land)-(rain|tmin|tmax)$/.exec(layer.id);
+  if (weather) {
+    const [source, preprocessing, otherGrid] = weatherSources[weather[1]];
+    const [processing, use, comparison] = weatherVariables[weather[2]];
+    return description(source, preprocessing, processing, use, otherGrid + " " + comparison);
+  }
+  return description(layer.source, null, layer.note || "Prepared for the selected study area.",
+    "Read the layer alongside its legend and source information.", null);
+}
+
+function LayerGuide({ detail, id, activeFrame, keepOpen, closeLater }) {
+  const { item, anchor } = detail;
+  const guide = guideFor(item);
+  const width = Math.min(415, window.innerWidth - 24);
+  const left = Math.max(12, Math.min(anchor.right + 8, window.innerWidth - width - 12));
+  const top = Math.max(12, Math.min(anchor.top, window.innerHeight - 325));
+  const scenes = activeFrame?.sourceIds?.filter((scene) => typeof scene === "string" && !scene.includes("/"));
+  return createPortal(
+    <div id={id} role="tooltip" className="layer-help" style={{ width, left, top, maxHeight: window.innerHeight - top - 12 }}
+      onPointerEnter={keepOpen} onPointerLeave={closeLater}>
+      <strong>{item.title}</strong>
+      <dl>
+        {[
+          ["Source data", guide.source],
+          ["Pre-processing", guide.preprocessing],
+          ["Viewer processing", guide.processing],
+          ["Use for", guide.use],
+          ["Compare with", guide.compare],
+        ].map(([label, text]) => text && <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}
+      </dl>
+      {(item.source || item.resolution) && <p className="layer-help-meta">
+        {[item.source, item.resolution && item.resolution + " source grid"].filter(Boolean).join(" · ")}
+      </p>}
+      {scenes?.length > 0 && <p className="layer-help-meta">Displayed source scenes {scenes.join(", ")}</p>}
+      {item.ndviSeries && <p className="layer-help-meta">Acquisition dates and validation details are included in the NDVI validation report.</p>}
+    </div>, document.body);
+}
+
+export function LayerList({ groups, selected, activeFrame, chooseLayer }) {
+  const [detail, setDetail] = useState(null);
+  const timer = useRef(null);
+  const id = useId();
+  function keepOpen() {
+    clearTimeout(timer.current);
+  }
+  function hide() {
+    keepOpen();
+    setDetail(null);
+  }
+  function show(event, item) {
+    if (event.pointerType === "touch") return;
+    keepOpen();
+    const trigger = event.currentTarget;
+    setDetail({ item, trigger, anchor: trigger.getBoundingClientRect() });
+  }
+  function closeLater() {
+    keepOpen();
+    timer.current = setTimeout(() => setDetail(null), 180);
+  }
+
+  useEffect(() => {
+    const escape = (event) => {
+      if (event.key !== "Escape") return;
+      clearTimeout(timer.current);
+      setDetail(null);
+    };
+    const positionHelp = (event) => {
+      if (event.target.closest?.(".layer-help")) return;
+      setDetail((current) => {
+        if (!current?.trigger.isConnected) return null;
+        const anchor = current.trigger.getBoundingClientRect();
+        const sidebar = current.trigger.closest(".sidebar").getBoundingClientRect();
+        return anchor.bottom <= sidebar.top || anchor.top >= sidebar.bottom ? null : { ...current, anchor };
+      });
+    };
+    window.addEventListener("keydown", escape);
+    window.addEventListener("scroll", positionHelp, true);
+    window.addEventListener("resize", positionHelp);
+    return () => {
+      clearTimeout(timer.current);
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("scroll", positionHelp, true);
+      window.removeEventListener("resize", positionHelp);
+    };
+  }, []);
+
+  return <div className="layer-list">
+    {groups.map(([group, items]) => (
+      <section key={group} className="layer-group">
+        <h3>{group}</h3>
+        {items.map((item) => (
+          <button key={item.id} className={"layer-button " + (selected === item.id ? "selected" : "")}
+            aria-pressed={item.kind ? selected === item.id : undefined} aria-disabled={!item.kind || undefined}
+            aria-describedby={detail?.item.id === item.id ? id : undefined}
+            onPointerEnter={(event) => show(event, item)} onPointerLeave={closeLater}
+            onFocus={(event) => show(event, item)} onBlur={hide}
+            onClick={() => { if (item.kind) { hide(); chooseLayer(item.id); } }}>
+            <span className={"layer-mark " + (item.kind || "unavailable")} aria-hidden="true" />
+            <span>{item.title}</span>
+            {!item.kind && <span className="layer-availability">Not imported</span>}
+          </button>
+        ))}
+      </section>
+    ))}
+    {detail && <LayerGuide detail={detail} id={id} activeFrame={selected === detail.item.id ? activeFrame : null}
+      keepOpen={keepOpen} closeLater={closeLater} />}
+  </div>;
+}

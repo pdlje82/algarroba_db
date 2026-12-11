@@ -56,6 +56,20 @@ try {
   const date = page.getByTestId("display-date");
   await note.filter({ hasText: "Captured 29 Oct 2026" }).waitFor();
   assert.ok(tiles > 0, "observed map tiles loaded");
+  const greennessHelp = page.getByRole("button", { name: "Greenness · NDVI", exact: true });
+  const guide = page.getByRole("tooltip");
+  await greennessHelp.hover();
+  await guide.getByText("Source data", { exact: true }).waitFor();
+  await guide.getByText("Pre-processing", { exact: true }).waitFor();
+  await guide.getByText("Viewer processing", { exact: true }).waitFor();
+  await guide.getByText("Compare with", { exact: true }).waitFor();
+  assert.match(await guide.textContent(), /Sentinel-2/);
+  await page.keyboard.press("Escape");
+  await guide.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Elevation", exact: true }).focus();
+  await guide.getByText("Elevation", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await guide.waitFor({ state: "hidden" });
   await page.screenshot({ path: folder + "/alhama.png" });
 
   await page.getByRole("combobox", { name: "Season or month" }).selectOption("summer");
@@ -176,9 +190,27 @@ try {
     await page.getByRole("combobox", { name: "Map area" }).selectOption("andarax");
     const catalog = page.locator(".layer-list");
     await catalog.getByText("Greenness · NDVI", { exact: true }).waitFor();
-    for (const layer of manifest.layerCatalog.filter((item) => !manifest.layers.some((ready) => ready.id === item.id))) {
+    const detailed = manifest.layers.find((layer) => layer.id === "mtn25");
+    if (detailed) {
+      const row = catalog.getByRole("button", { name: detailed.title, exact: true });
+      const tile = page.waitForResponse((response) =>
+        response.url().includes("/andarax-mtn25-") && response.ok());
+      await row.click();
+      await tile;
+      await page.getByRole("region", { name: "Legend and source" }).getByText(detailed.title, { exact: true }).waitFor();
+      await catalog.getByRole("button", { name: "Greenness · NDVI", exact: true }).click();
+      await page.getByRole("region", { name: "Legend and source" }).getByRole("link", { name: /MTN25/ }).waitFor();
+    }
+    const unready = manifest.layerCatalog.filter((item) => !manifest.layers.some((ready) => ready.id === item.id));
+    for (const layer of unready) {
       const row = catalog.getByRole("button", { name: layer.title + " Not imported", exact: true });
       assert.equal(await row.isEnabled(), false);
+    }
+    if (unready.length > 0) {
+      await catalog.getByRole("button", { name: unready.at(-1).title + " Not imported", exact: true }).hover();
+      await guide.getByText("Source data", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await guide.waitFor({ state: "hidden" });
     }
     await importToggle.click();
     await importPanel.getByText("Layers to import", { exact: false }).first().click();
@@ -205,7 +237,7 @@ try {
   }
   await page.close();
   await verifyBufferedPlayback(browser, origin);
-  console.log("Verified offline maps, the layer catalogue and buffered playback with a delayed frame.");
+  console.log("Verified offline reference maps, hover and keyboard layer guides, and buffered playback.");
 } finally {
   await browser?.close();
   server.kill();

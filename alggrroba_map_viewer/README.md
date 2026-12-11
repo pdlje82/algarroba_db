@@ -263,6 +263,15 @@ also run with the QGIS Python launcher.
 With the built app and the
 Alhama archive installed, `npm.cmd run test:browser` checks Edge with external
 requests blocked. MapLibre is bundled locally under its BSD-3-Clause license.
-The map credits and source links are shown in the layer legend.
+The map credits and source links are shown in the layer legend. Hover over
+a layer or focus it with the keyboard for its sources, pre-processing,
+viewer processing, intended use and comparison with related layers.
+
+**IGN topography · 1:25,000** is an additional offline reference for Andarax.
+Selecting it under **Reference maps** also uses it behind the greenness
+layers. Select **Topographic map** to switch back. Prepare the detailed
+reference on another local installation with
+`Prepare Maps.cmd andarax-mtn25`.
+[IGN / CNIG Mapa Topográfico Nacional](https://centrodedescargas.cnig.es/CentroDescargas/mtn25-raster)
 
 See [PLAN.md](PLAN.md) for the architecture and the scope of the first function.

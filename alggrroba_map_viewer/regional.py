@@ -121,29 +121,38 @@ def region_boundary(data_dir):
     return cutline, path.relative_to(data_dir).as_posix()
 
 
-def region_topography(writer, region, *, asset="al20-topo", context=False):
+def region_topography(writer, region, *, asset="al20-topo", context=False, cell=20, max_zoom=13):
     cached = writer.asset(asset)
     if cached:
         return cached
-    bounds = normalized_bounds(region["utm"], 20)
-    width = round((bounds[2] - bounds[0]) / 20)
-    height = round((bounds[3] - bounds[1]) / 20)
+    bounds = normalized_bounds(region["utm"], cell)
+    width = round((bounds[2] - bounds[0]) / cell)
+    height = round((bounds[3] - bounds[1]) / cell)
     # Request a bounded number of square extracts to comply with WMS image-size limits.
     backdrop = np.zeros((3, height, width), dtype=np.uint8)
     block = 1536
-    for row in range(0, height, block):
-        for col in range(0, width, block):
-            w, h = min(block, width - col), min(block, height - row)
-            west, north = bounds[0] + col * 20, bounds[3] - row * 20
-            request = {
-                "SERVICE": "WMS", "VERSION": "1.1.1", "REQUEST": "GetMap", "LAYERS": "mtn_rasterizado",
-                "STYLES": "", "SRS": "EPSG:25830", "BBOX": f"{west},{north-h*20},{west+w*20},{north}",
-                "WIDTH": w, "HEIGHT": h, "FORMAT": "image/png",
-            }
-            with Image.open(BytesIO(fetch(IGN_TOPO, request))) as image:
-                if image.size != (w, h):
-                    raise ValueError("IGN returned an unexpected topographic map size.")
-                backdrop[:, row:row+h, col:col+w] = np.asarray(image.convert("RGB")).transpose(2, 0, 1)
+    def extract(offset):
+        row, col = offset
+        w, h = min(block, width - col), min(block, height - row)
+        west, north = bounds[0] + col * cell, bounds[3] - row * cell
+        request = {
+            "SERVICE": "WMS", "VERSION": "1.1.1", "REQUEST": "GetMap", "LAYERS": "mtn_rasterizado",
+            "STYLES": "", "SRS": "EPSG:25830", "BBOX": f"{west},{north-h*cell},{west+w*cell},{north}",
+            "WIDTH": w, "HEIGHT": h, "FORMAT": "image/png",
+        }
+        with Image.open(BytesIO(fetch(IGN_TOPO, request))) as image:
+            if image.size != (w, h):
+                raise ValueError("IGN returned an unexpected topographic map size.")
+            pixels = np.asarray(image.convert("RGB")).transpose(2, 0, 1)
+        return row, col, pixels
+
+    offsets = [(row, col) for row in range(0, height, block) for col in range(0, width, block)]
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        for index, (row, col, pixels) in enumerate(executor.map(extract, offsets), 1):
+            _, h, w = pixels.shape
+            backdrop[:, row:row+h, col:col+w] = pixels
+            if len(offsets) > 10 and (index == len(offsets) or index % 8 == 0):
+                log_message(f"Read {index:,} of {len(offsets):,} IGN map extracts.")
     pixels = backdrop
     if not context:
         mask = cutline_mask(region["cutline"], bounds, width, height)
@@ -151,7 +160,7 @@ def region_topography(writer, region, *, asset="al20-topo", context=False):
     dataset = make_raster(bounds, pixels, nodata=None)
     if not context:
         dataset.GetRasterBand(4).SetColorInterpretation(gdal.GCI_AlphaBand)
-    return pack_raster(writer, asset, dataset, frame(), region["bounds"], 13, rgb=True, retain=False)
+    return pack_raster(writer, asset, dataset, frame(), region["bounds"], max_zoom, rgb=True, retain=False)
 
 
 def prioritize_years(windows, frames, requested):

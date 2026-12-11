@@ -11,6 +11,7 @@ from import_products import AERIAL, SATELLITE, TERRAIN
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, COMMAND as EXTRA_COMMAND
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, PREVIEW_ARCHIVE as NDVI_PREVIEW
 
+from mtn25 import ARCHIVE as MTN25_ARCHIVE, COMMAND as MTN25_COMMAND
 from ndvi_series import COMMAND as SERIES_COMMAND, SOURCES as SERIES_SOURCES, TITLES as SERIES_TITLES, archive_name
 
 # The QGIS distribution is used only for data preparation.
@@ -51,6 +52,7 @@ def main():
     alhama.add_argument("--resume", action="store_true")
     commands.add_parser("andarax-draft", help="Prepare the topographic boundary preview for the Alpujarra and Andarax valley")
     commands.add_parser("andarax-boundary", help="Add approved local areas and reuse saved Andarax maps")
+    commands.add_parser(MTN25_COMMAND, help="Prepare the IGN 1:25,000 reference map for Andarax")
     andarax = commands.add_parser("andarax", help="Prepare selected maps for the approved Alpujarra–Andarax area")
     andarax.add_argument("--through", type=iso_date, default=date.today())
     regional_products(andarax)
@@ -110,6 +112,8 @@ def main():
             filename = archive_name(args.source)
         elif args.command == "andarax-boundary":
             filename = "andarax.sqlite"
+        elif args.command == MTN25_COMMAND:
+            filename = MTN25_ARCHIVE
         target = args.data_dir / filename
         with preparation_lock(target):
             if args.command == "alhama":
@@ -124,6 +128,9 @@ def main():
             elif args.command == "andarax-boundary":
                 from andarax import update_andarax_boundary
                 update_andarax_boundary(args.data_dir, target)
+            elif args.command == MTN25_COMMAND:
+                from mtn25 import build_reference
+                build_reference(args.data_dir, target)
             elif args.command == NDVI_COMMAND:
                 from ndvi_composite import build_composite
                 build_composite(args.data_dir, target, preview=args.local_preview)

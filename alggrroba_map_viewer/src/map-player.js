@@ -44,7 +44,7 @@ function raster(id, source, opacity) {
 }
 
 export class MapPlayer {
-  constructor(node, archiveId, manifest, { camera, onMove, onViewportChange, onPoint, onError }) {
+  constructor(node, archiveId, manifest, { camera, referenceId = manifest.base, onMove, onViewportChange, onPoint, onError }) {
     this.archiveId = archiveId;
     this.manifest = manifest;
     this.opacity = 0.96;
@@ -56,7 +56,7 @@ export class MapPlayer {
     this.observations = new Map();
     this.viewport = 0;
     this.closed = false;
-    const base = manifest.layers.find((layer) => layer.id === manifest.base).frames[0];
+    const base = manifest.layers.find((layer) => layer.id === referenceId).frames[0];
     const preview = manifest.boundaryPreview;
     const southSlope = preview?.southSlope;
     const clipped = manifest.contextMap;

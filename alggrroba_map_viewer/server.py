@@ -4,6 +4,7 @@ import argparse
 import base64
 from contextlib import closing
 import errno
+from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -20,6 +21,7 @@ import webbrowser
 from andarax_boundary import compatible_boundary
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, readonly
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
+from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, ready_reference
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
 from ndvi_fill import (
     ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX,
@@ -35,7 +37,7 @@ from satellite_import import (
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/12"
+VIEWER_SERVER = "AlgarrobaMapViewer/13"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -84,6 +86,10 @@ def add_andarax_products(root, manifest):
     if selected:
         manifest["defaultLayer"] = selected
     manifest["ndviSeriesRevisions"] = revisions
+    if reference := ready_reference(root, manifest["bounds"]):
+        manifest["layers"].extend(reference["layers"])
+        revision = manifest["revision"] + "-" + reference["revision"]
+        manifest["revision"] = sha256(revision.encode()).hexdigest()[:24]
     return manifest
 
 
@@ -160,6 +166,8 @@ class Handler(BaseHTTPRequestHandler):
                 filename = filled_archive(asset)
             elif source := source_for_asset(asset):
                 filename = series_archive(source)
+            elif asset.startswith(MTN25_PREFIX):
+                filename = MTN25_ARCHIVE
         path = self.server.archives / filename
         if not path.is_file():
             self.json(404, {"error": "The map archive is unavailable."})
