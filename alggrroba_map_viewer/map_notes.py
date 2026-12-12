@@ -1,10 +1,14 @@
-"""Store one point of interest and one simple polygon in the local map directory."""
+"""Store named points and simple polygons in the local map directory."""
 
-from archive import MAP_NOTES, preparation_lock, read_record, write_record
+from archive import MAP_NOTES, TOKEN, preparation_lock, read_record, write_record
 
-LABELS = {"marker": "Point of interest", "roi": "Region of interest"}
+MAX_NAME_LENGTH = 120
 MAX_VERTICES = 1000
 COORDINATE_SCALE = 10**7
+
+
+class NoteConflict(RuntimeError):
+    pass
 
 
 def coordinate(position):
@@ -59,21 +63,64 @@ def read_notes(root):
     return read_record(root / MAP_NOTES) or {"type": "FeatureCollection", "features": []}
 
 
+def note_geometry(payload):
+    if not isinstance(payload, dict) or set(payload) != {"type", "coordinates"}:
+        raise ValueError("Provide a point or polygon for the map note.")
+    geometry_type = payload["type"]
+    positions = payload["coordinates"]
+    if geometry_type == "Point":
+        return {"type": geometry_type, "coordinates": degrees(coordinate(positions))}
+    if geometry_type != "Polygon" or not isinstance(positions, list) or len(positions) != 1:
+        raise ValueError("Draw a single polygon for the region of interest.")
+    ring = positions[0]
+    if not isinstance(ring, list) or not 4 <= len(ring) <= MAX_VERTICES + 1 or ring[0] != ring[-1]:
+        raise ValueError("Draw a closed region with 3 to 1,000 corners.")
+    return polygon(ring[:-1])
+
+
 def store_note(root, change):
-    if not isinstance(change, dict) or len(change) != 1 or next(iter(change)) not in LABELS:
-        raise ValueError("Choose one marker or region of interest.")
-    note_id, positions = next(iter(change.items()))
-    geometry = None
-    if positions is not None:
-        geometry = ({"type": "Point", "coordinates": degrees(coordinate(positions))}
-                    if note_id == "marker" else polygon(positions))
+    if not isinstance(change, dict) or change.keys() - {"action", "id", "name", "geometry"}:
+        raise ValueError("Choose a map note to save or remove.")
+    action, note_id = change.get("action"), change.get("id")
+    if action not in ("add", "edit", "remove") or not isinstance(note_id, str) or not TOKEN.fullmatch(note_id):
+        raise ValueError("Choose a map note to save or remove.")
+    edits = change.keys() - {"action", "id"}
+    if (action == "add" and edits != {"name", "geometry"}) or (action == "edit" and not edits) or (action == "remove" and edits):
+        raise ValueError("Provide the details for this map note action.")
+
+    name = None
+    if "name" in edits:
+        name = change["name"]
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= MAX_NAME_LENGTH:
+            raise ValueError(f"Enter a name between 1 and {MAX_NAME_LENGTH} characters.")
+        name = name.strip()
+    geometry = note_geometry(change["geometry"]) if "geometry" in edits else None
+
     path = root / MAP_NOTES
     with preparation_lock(path):
         notes = read_notes(root)
-        notes["features"] = [feature for feature in notes["features"] if feature["id"] != note_id]
-        if geometry:
-            notes["features"].append({
-                "type": "Feature", "id": note_id, "properties": {"name": LABELS[note_id]}, "geometry": geometry,
-            })
+        features = notes["features"]
+        index = next((i for i, feature in enumerate(features) if feature["id"] == note_id), None)
+        if action == "add":
+            feature = {"type": "Feature", "id": note_id, "properties": {"name": name}, "geometry": geometry}
+            if index is not None:
+                if features[index] != feature:
+                    raise NoteConflict("A note with this ID already exists. Reopen the viewer to see the saved note.")
+                return notes
+            features.append(feature)
+        elif action == "remove":
+            if index is None:
+                return notes
+            del features[index]
+        else:
+            if index is None:
+                raise NoteConflict("This note was removed in another window. Reopen the viewer to load the current notes.")
+            feature = features[index]
+            if geometry is not None:
+                if feature["geometry"]["type"] != geometry["type"]:
+                    raise ValueError("Keep the original geometry type for this note.")
+                feature["geometry"] = geometry
+            if name is not None:
+                feature["properties"]["name"] = name
         write_record(path, notes)
     return notes

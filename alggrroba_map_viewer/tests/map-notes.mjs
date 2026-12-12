@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
   const directory = await mkdtemp(join(tmpdir(), "map-notes-browser-"));
+  const file = join(directory, "map-notes.geojson");
+  const legacy = { type: "FeatureCollection", features: [
+    { type: "Feature", id: "marker", properties: { name: "Point of interest" },
+      geometry: { type: "Point", coordinates: [-2.572, 36.955] } },
+    { type: "Feature", id: "roi", properties: { name: "Region of interest" },
+      geometry: { type: "Polygon", coordinates: [[[-2.58, 36.949], [-2.57, 36.95], [-2.572, 36.956], [-2.58, 36.949]]] } },
+  ] };
   let server;
   let page;
   let origin;
@@ -32,7 +39,10 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
   }
 
   async function closeViewer() {
-    await page?.close();
+    if (page && !page.isClosed()) {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.close();
+    }
     if (server && server.exitCode === null && server.signalCode === null) {
       const exited = once(server, "exit");
       server.kill();
@@ -60,8 +70,12 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     return (await response.json()).notes;
   }
 
+  function pin(name) {
+    return playback().getByRole("img", { name, exact: true });
+  }
+
   async function view() {
-    return playback().getByRole("img", { name: "Saved point of interest" }).evaluate(async (pin) => {
+    return pin("Carob terrace").evaluate(async (pin) => {
       let transform = pin.style.transform;
       let lastMove = performance.now();
       while (performance.now() - lastMove < 160) {
@@ -83,31 +97,61 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
   }
 
   try {
+    const original = JSON.stringify(legacy, null, 2);
+    await writeFile(file, original);
     await openViewer();
+    await pin("Point of interest").waitFor();
+    assert.equal(await readFile(file, "utf8"), original, "opening old notes needs no rewrite");
+
     await button("Map notes").click();
     await button("Add marker").click();
+    await page.getByRole("textbox", { name: "Marker name" }).fill("Olive terrace");
     await mapPoint(0.55, 0.47);
     await button("Save marker").click();
-    await playback().getByRole("img", { name: "Saved point of interest" }).waitFor();
+    await pin("Olive terrace").waitFor();
+    await button("Add marker").click();
+    await page.getByRole("textbox", { name: "Marker name" }).fill("Water tank");
+    await mapPoint(0.66, 0.49);
+    await button("Save marker").click();
+    await pin("Water tank").waitFor();
     await button("Draw ROI").click();
+    await page.getByRole("textbox", { name: "ROI name" }).fill("Upper plot");
     for (const point of [[0.38, 0.35], [0.66, 0.35], [0.66, 0.63], [0.38, 0.63]]) await mapPoint(...point);
     await button("Undo corner").click();
     await mapPoint(0.38, 0.64);
     await button("Save ROI").click();
-    await button("Redraw ROI").waitFor();
-    const saved = await notes();
-    assert.equal(saved.features.length, 2);
-    const ring = saved.features.find((item) => item.id === "roi").geometry.coordinates[0];
+    await button("Edit Upper plot").waitFor();
+    await button("Draw ROI").click();
+    await page.getByRole("textbox", { name: "ROI name" }).fill("Southern slope");
+    for (const point of [[0.46, 0.66], [0.62, 0.66], [0.63, 0.76]]) await mapPoint(...point);
+    await button("Save ROI").click();
+    await button("Edit Southern slope").waitFor();
+    const beforeRename = await notes();
+    assert.equal(beforeRename.features.length, 6);
+    assert.equal(new Set(beforeRename.features.map((note) => note.id)).size, 6);
+    assert.deepEqual(beforeRename.features.slice(0, 2), legacy.features, "new notes preserve the legacy pair");
+    const ring = beforeRename.features.find((item) => item.properties.name === "Upper plot").geometry.coordinates[0];
     assert.equal(ring.length, 5);
     assert.deepEqual(ring[0], ring.at(-1), "the saved GeoJSON closes the polygon");
-    assert.deepEqual(saved, JSON.parse(await readFile(join(directory, "map-notes.geojson"), "utf8")));
 
+    await button("Edit Olive terrace").click();
+    await page.getByRole("textbox", { name: "Marker name" }).fill("Carob terrace");
+    await button("Save marker").click();
+    await pin("Carob terrace").waitFor();
+    await pin("Olive terrace").waitFor({ state: "hidden" });
+    const saved = await notes();
+    const expected = structuredClone(beforeRename);
+    expected.features.find((note) => note.properties.name === "Olive terrace").properties.name = "Carob terrace";
+    assert.deepEqual(saved, expected, "renaming a marker preserves its location, ID, and other notes");
+    assert.deepEqual(saved, JSON.parse(await readFile(file, "utf8")));
+
+    await button("Edit Upper plot").click();
     await button("Redraw ROI").click();
     for (const point of [[0.38, 0.35], [0.66, 0.64], [0.66, 0.35], [0.38, 0.64]]) await mapPoint(...point);
     await button("Save ROI").click();
     await page.getByRole("alert").filter({ hasText: "The region edges must not cross." }).waitFor();
     await page.keyboard.press("Escape");
-    assert.deepEqual(await notes(), saved, "canceling an invalid redraw preserves both saved features");
+    assert.deepEqual(await notes(), saved, "canceling an invalid redraw preserves all saved notes");
 
     await button("Map notes").click();
     await playback().getByRole("button", { name: "Zoom in" }).click();
@@ -127,20 +171,22 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     assert.ok(Math.abs(after.x - before.x) <= 2 && Math.abs(after.y - before.y) <= 2, "switching layers preserves the geographic center");
     await button("Greenness · NDVI").click();
     await button("Compare dates").click();
-    await page.getByRole("region", { name: "Reference date map" }).getByRole("img", { name: "Saved point of interest" }).waitFor();
+    await page.getByRole("region", { name: "Reference date map" }).getByRole("img", { name: "Carob terrace" }).waitFor();
     await button("Compare dates").click();
     await page.screenshot({ path: join(folder, "saved-map-notes.png") });
 
     await closeViewer();
     await openViewer();
-    assert.deepEqual(await notes(), saved, "both features survive a full server and browser restart");
-    await playback().getByRole("img", { name: "Saved point of interest" }).waitFor();
+    assert.deepEqual(await notes(), saved, "all features survive a full server and browser restart");
+    await pin("Carob terrace").waitFor();
+    await pin("Water tank").waitFor();
     await button("Map notes").click();
+    await button("Edit Southern slope").waitFor();
     await page.getByText("4 corners", { exact: true }).waitFor();
-    await button("Remove marker").click();
-    await button("Add marker").waitFor();
-    assert.deepEqual((await notes()).features.map((item) => item.id), ["roi"]);
-    console.log("Verified saved markers and polygons across a restart, and a stable view across layer changes.");
+    await button("Remove Water tank").click();
+    await pin("Water tank").waitFor({ state: "hidden" });
+    assert.deepEqual((await notes()).features, saved.features.filter((item) => item.properties.name !== "Water tank"));
+    console.log("Verified named markers and polygons across a restart, legacy notes, individual edits, and a stable map view.");
   } finally {
     await closeViewer();
     for (const name of ["map-notes.geojson", "map-notes.lock", "map-notes.tmp"]) {

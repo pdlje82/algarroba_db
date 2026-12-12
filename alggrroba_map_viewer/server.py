@@ -21,7 +21,7 @@ import webbrowser
 from andarax_boundary import compatible_boundary
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, readonly
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
-from map_notes import read_notes, store_note
+from map_notes import NoteConflict, read_notes, store_note
 from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, ready_reference
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
 from ndvi_fill import (
@@ -38,7 +38,7 @@ from satellite_import import (
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/14"
+VIEWER_SERVER = "AlgarrobaMapViewer/15"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -321,6 +321,8 @@ class Handler(BaseHTTPRequestHandler):
             self.json(400, {"error": str(error)})
         except PreparationBusy:
             self.json(409, {"error": "Map notes are being saved in another window. Try again."})
+        except NoteConflict as error:
+            self.json(409, {"error": str(error)})
         except (OSError, KeyError) as error:
             self.json(500, {"error": f"Cannot save the map notes. {error}"})
 

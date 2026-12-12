@@ -309,7 +309,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     leftMap?.setReferenceOverlays(referenceSettings);
   }, [referenceSettings, mainMap, leftMap]);
 
-  const drawingNote = Boolean(notes.draft);
+  const drawingNote = notes.drawing;
   useEffect(() => {
     mainMap?.setNotes(notes.overlay, drawingNote);
     leftMap?.setNotes(notes.overlay, drawingNote);
@@ -497,7 +497,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
           <div className="map-tools-left">
             <button onClick={() => mainMap?.fit()}>Fit area</button>
             {manifest.bookmarks?.map((mark) => <button key={mark.label} onClick={() => mainMap?.bookmark(mark.position, mark.zoom)}>{mark.label}</button>)}
-            <MapNotesMenu notes={notes} begin={(kind) => { setPlaying(false); notes.begin(kind); }}
+            <MapNotesMenu notes={notes} begin={(kind, note) => { setPlaying(false); notes.begin(kind, note); }}
               locate={(note) => mainMap?.locateNote(note)} />
           </div>
           {!manifest.boundaryPreview && <div className="map-tools-right">

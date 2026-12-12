@@ -21,11 +21,11 @@ rendered map while a slow frame loads. The speed control sets the target frame r
 Switching layers keeps the current map center and zoom. **Fit area** returns
 to the full study area.
 
-Open **Map notes** to add a marker or draw a region of interest. Place the
-marker on the map and click **Save marker**. For a region, click around its
-boundary and click **Save ROI** to close the polygon. The viewer keeps one
-marker and one region in `map-notes.geojson` in the local map directory and
-restores both at startup.
+Open **Map notes** to add markers and draw regions of interest. Give each
+one a name, click the map to place the marker or draw the polygon, then
+click **Save marker** or **Save ROI**. Use **Edit** beside a saved note to
+rename it or change its placement. The viewer restores all saved notes
+from `map-notes.geojson` in the local map directory at startup.
 
 ## Prepare and update the maps
 

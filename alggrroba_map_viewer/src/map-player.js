@@ -67,6 +67,7 @@ export class MapPlayer {
     this.cachedLayer = null;
     this.showingCache = false;
     this.observations = new Map();
+    this.noteMarkers = new Map();
     this.viewport = 0;
     this.closed = false;
     const overlays = references.map((layer) => ({ id: "reference-" + layer.id, frame: layer.frames[0] }));
@@ -182,19 +183,27 @@ export class MapPlayer {
       if (drawing) this.map.doubleClickZoom.disable();
       else this.map.doubleClickZoom.enable();
 
-      const position = notes.features.find((feature) => feature.id === "marker")?.geometry.coordinates;
-      if (!position) {
-        this.noteMarker?.remove();
-        this.noteMarker = null;
-      } else if (this.noteMarker) {
-        this.noteMarker.setLngLat(position);
-      } else {
-        this.noteMarker = new maplibregl.Marker({ color: "#f2c463", scale: 0.8 });
-        const element = this.noteMarker.getElement();
+      const active = new Set();
+      for (const note of notes.features) {
+        if (note.geometry.type !== "Point" || note.properties.draft) continue;
+        const { id, properties: { name }, geometry: { coordinates } } = note;
+        active.add(id);
+        const previous = this.noteMarkers.get(id);
+        if (previous?.note === note) continue;
+        const marker = previous?.marker ?? new maplibregl.Marker({ color: "#f2c463", scale: 0.8 });
+        const element = marker.getElement();
         element.classList.add("map-note-marker");
         element.setAttribute("role", "img");
-        element.setAttribute("aria-label", "Saved point of interest");
-        this.noteMarker.setLngLat(position).addTo(this.map);
+        element.setAttribute("aria-label", name);
+        element.title = name;
+        marker.setLngLat(coordinates);
+        if (!previous) marker.addTo(this.map);
+        this.noteMarkers.set(id, { note, marker });
+      }
+      for (const [id, { marker }] of this.noteMarkers) {
+        if (active.has(id)) continue;
+        marker.remove();
+        this.noteMarkers.delete(id);
       }
     });
   }
@@ -402,7 +411,8 @@ export class MapPlayer {
 
   close() {
     this.closed = true;
-    this.noteMarker?.remove();
+    for (const { marker } of this.noteMarkers.values()) marker.remove();
+    this.noteMarkers.clear();
     this.playbackCache?.dispose();
     this.map.remove();
   }
