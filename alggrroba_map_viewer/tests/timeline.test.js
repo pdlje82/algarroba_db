@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { playCachedTimeline } from "../src/playback-cache.js";
 import { frameDescription, hasSatelliteGaps, nextPlayableIndex, slots, timeline, upcomingFrames } from "../src/timeline.js";
 
 const manifest = {
@@ -22,6 +23,28 @@ test("look-ahead buffers distinct prepared captures and wraps only in loop mode"
   assert.deepEqual(upcomingFrames(series, 1, false, 3), [third]);
   assert.deepEqual(upcomingFrames(series, 4, true, 2), [first, second]);
   assert.deepEqual(upcomingFrames(series, 4, false, 2), []);
+});
+
+test("sparse Landsat months remain available for inspection and can be skipped during playback", async () => {
+  const june = { ...capture("2011-06-15", 70), interval: "month", periodStart: "2011-06-01", periodEnd: "2011-06-30" };
+  const august = { ...capture("2011-08-15", 46.59), interval: "month", periodStart: "2011-08-01", periodEnd: "2011-08-31",
+    acquisitions: [{ platform: "landsat-7" }], dataSource: "USGS Landsat" };
+  const sentinel = { ...capture("2017-01-02", 25), interval: "3-day", periodStart: "2017-01-01", periodEnd: "2017-01-03" };
+  const layer = { kind: "satellite", mixedCadence: true, ndviSeries: {}, frames: [june, august, sentinel] };
+  const series = timeline(layer, manifest);
+  assert.deepEqual(series.map(({ frame }) => frame), [june, august, sentinel]);
+  assert.match(frameDescription(series[1], layer), /46\.6% coverage · Landsat 7 scan-line gaps/);
+  assert.equal(nextPlayableIndex(series, 0, 1), 1);
+  assert.equal(nextPlayableIndex(series, 0, 1, true), 2);
+  assert.deepEqual(upcomingFrames(series, 0, false, 3, true), [sentinel]);
+
+  const visited = [];
+  const cache = { lookAhead: 2, decode: async () => ({ close() {} }) };
+  await playCachedTimeline(cache, series, 0, {
+    fps: 25, loop: false, signal: new AbortController().signal, skipSparseMonths: true,
+    present: (index) => visited.push(index),
+  });
+  assert.deepEqual(visited, [0, 2]);
 });
 
 test("weekly slots end on Mondays and Thursdays and mark the open final slot", () => {

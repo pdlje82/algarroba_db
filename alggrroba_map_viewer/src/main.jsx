@@ -6,7 +6,10 @@ import { MapDatePanel } from "./map-date-panel.jsx";
 import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
 import { MapPlayer } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
-import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, niceDate, timeline, upcomingFrames } from "./timeline.js";
+import {
+  entryTitle, frameDescription, hasSatelliteGaps, isPlayableEntry, isSparseLandsatFrame,
+  MIN_LANDSAT_PLAYBACK_COVERAGE, nextPlayableIndex, niceDate, timeline, upcomingFrames,
+} from "./timeline.js";
 import { useWildfires, WildfireMapLabel, WildfirePanel, WildfireToggle } from "./wildfires.jsx";
 import { wildfireDay } from "./wildfire-timeline.js";
 import "./style.css";
@@ -216,6 +219,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const [showDataAge, setShowDataAge] = useState(false);
   const [fps, setFps] = useState(4);
   const [loop, setLoop] = useState(true);
+  const [skipSparseLandsat, setSkipSparseLandsat] = useState(true);
   const [point, setPoint] = useState(null);
   const [mainMap, setMainMap] = useState(null);
   const [leftMap, setLeftMap] = useState(null);
@@ -249,6 +253,9 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const series = useMemo(() => layer ? timeline(layer, manifest, { cadence, filter, monthDay, ...range }) : [],
     [layer, manifest, cadence, filter, monthDay, range]);
   const observed = useMemo(() => series.filter((entry) => entry.frame && entry.status !== "reused"), [series]);
+  const skipSparseMonths = skipSparseLandsat && Boolean(layer?.mixedCadence);
+  const skippedMonths = useMemo(() => skipSparseMonths
+    ? series.filter(({ frame }) => isSparseLandsatFrame(frame)).length : 0, [series, skipSparseMonths]);
   const groups = useMemo(() => layerGroups(manifest), [manifest]);
   const dateChoices = useMemo(() => {
     const visible = seasonalComparison ? series.map((entry) => entry.frame) : (layer?.frames ?? []);
@@ -260,8 +267,9 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const entry = series[position];
   const previous = nextPlayableIndex(series, position, -1);
   const following = nextPlayableIndex(series, position, 1);
-  const first = nextPlayableIndex(series, -1, 1);
-  const canPlay = first >= 0 && nextPlayableIndex(series, first, 1) >= 0;
+  const first = nextPlayableIndex(series, -1, 1, skipSparseMonths);
+  const nextPlayback = nextPlayableIndex(series, position, 1, skipSparseMonths);
+  const canPlay = first >= 0 && nextPlayableIndex(series, first, 1, skipSparseMonths) >= 0;
   const fast = playing && fps > MAX_LIVE_FPS;
   playbackPosition.current = { position, wanted, fast };
   fireInteraction.current = { advance: fire.advance, select: selectFire };
@@ -394,16 +402,17 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     const controller = new AbortController();
     const { signal } = controller;
     const current = playbackPosition.current;
-    const following = nextPlayableIndex(series, current.position, 1);
-    const start = current.wanted ?? (following >= 0 ? following : first);
+    const after = current.wanted === null ? current.position : current.wanted - 1;
+    const following = nextPlayableIndex(series, after, 1, skipSparseMonths);
+    const start = following >= 0 ? following : first;
     setLoading(false);
 
     async function play() {
-      const frames = series.filter((item) => item.status !== "unprepared").map((item) => item.frame);
+      const frames = series.filter((item) => isPlayableEntry(item, skipSparseMonths)).map((item) => item.frame);
       const cache = await mainMap.cachePlayback(frames, signal, (done, total) => setCacheProgress({ done, total }), showDataAge);
       signal.throwIfAborted();
       setCacheProgress(null);
-      await playCachedTimeline(cache, series, start, { fps, loop, signal,
+      await playCachedTimeline(cache, series, start, { fps, loop, signal, skipSparseMonths,
         present: async (index, bitmap, render) => {
           if (render) await mainMap.showCached(cache, bitmap, signal);
           signal.throwIfAborted();
@@ -429,7 +438,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       mainMap.pauseCachedPlayback();
       setCacheProgress(null);
     };
-  }, [mainMap, fast, first, series, fps, loop, showDataAge]);
+  }, [mainMap, fast, first, series, fps, loop, showDataAge, skipSparseMonths]);
 
   useEffect(() => {
     if (!mainMap || fast || fireFrame) return;
@@ -442,8 +451,8 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       return () => controller.abort();
     }
     let next = wanted;
-    if (next === null && playing) {
-      next = following;
+    if (playing) {
+      next = wanted === null ? nextPlayback : nextPlayableIndex(series, wanted - 1, 1, skipSparseMonths);
       if (next === -1) {
         if (!loop) {
           setPlaying(false);
@@ -460,7 +469,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     const now = performance.now();
     const delay = wanted === null ? Math.max(0, (lastPresentation.current || now) + duration - now) : 0;
     const buffering = setTimeout(() => setLoading(true), delay + (playing ? 400 : 200));
-    const buffered = upcomingFrames(series, next, loop, playing ? 3 : 2);
+    const buffered = upcomingFrames(series, next, loop, playing ? 3 : 2, playing && skipSparseMonths);
     Promise.all([
       mainMap.stage(series[next].frame, signal, { upcoming: buffered, showDataAge }),
       delay ? wait(delay, signal) : Promise.resolve(),
@@ -485,7 +494,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       controller.abort();
       clearTimeout(buffering);
     };
-  }, [series, first, following, wanted, playing, mainMap, fps, loop, fast, showDataAge, fireFrame]);
+  }, [series, first, nextPlayback, wanted, playing, mainMap, fps, loop, fast, showDataAge, fireFrame, skipSparseMonths]);
 
   function changeFireMode(mode) {
     setPlaying(false);
@@ -532,7 +541,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     if (playing) {
       setPlaying(false);
     } else {
-      if (following === -1) setWanted(first);
+      if (wanted === null && nextPlayback === -1) setWanted(first);
       setPlaying(true);
     }
   }
@@ -658,6 +667,13 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
                 <input type="range" min="1" max={MAX_PLAYBACK_FPS} value={fps} aria-label="Playback speed" onChange={(event) => setFps(Number(event.target.value))} />
                 <span>{fps} fps</span>
               </label>
+              {layer.mixedCadence && <label className="landsat-playback" title="Use the timeline slider to inspect every month.">
+                <input type="checkbox" checked={skipSparseLandsat} onChange={(event) => {
+                  setPlaying(false);
+                  setSkipSparseLandsat(event.target.checked);
+                }} />
+                Skip Landsat months below {MIN_LANDSAT_PLAYBACK_COVERAGE}% coverage
+              </label>}
               {dynamic && (
                 <div className="filters">
                   {layer.ndviSeries ? (
@@ -689,7 +705,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
                 <label>From <input type="date" aria-label="Start date" value={range.from} onChange={(event) => setRange({ ...range, from: event.target.value })} /></label>
                 <label>To <input type="date" aria-label="End date" value={range.through} onChange={(event) => setRange({ ...range, through: event.target.value })} /></label>
               </div>
-              <span>{timelineCount}</span>
+              <span>{timelineCount}{skippedMonths > 0 && " · " + skippedMonths.toLocaleString() + " skipped in playback"}</span>
               <span>{niceDate(series.at(-1)?.date)}</span>
             </div>
             {satelliteGaps && <p className="timeline-coverage">Captures in {capturedYears} of {years} years. Twice-weekly import is incomplete.</p>}

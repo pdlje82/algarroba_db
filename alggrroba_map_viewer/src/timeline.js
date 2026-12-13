@@ -2,6 +2,8 @@ const DAY = 86_400_000;
 const toTime = (date) => Date.parse(date + "T00:00:00Z");
 const iso = (time) => new Date(time).toISOString().slice(0, 10);
 
+export const MIN_LANDSAT_PLAYBACK_COVERAGE = 70;
+
 export function slots(start, end) {
   const result = [];
   let from = toTime(start);
@@ -46,19 +48,27 @@ export function hasSatelliteGaps(layer, manifest) {
   );
 }
 
-export function nextPlayableIndex(series, position, step) {
+export function isSparseLandsatFrame(frame) {
+  return frame?.interval === "month" && Number.isFinite(frame.coverage) && frame.coverage < MIN_LANDSAT_PLAYBACK_COVERAGE;
+}
+
+export function isPlayableEntry(entry, skipSparseMonths = false) {
+  return entry.status !== "unprepared" && (!skipSparseMonths || !isSparseLandsatFrame(entry.frame));
+}
+
+export function nextPlayableIndex(series, position, step, skipSparseMonths = false) {
   let index = position + step;
-  while (series[index]?.status === "unprepared") index += step;
+  while (series[index] && !isPlayableEntry(series[index], skipSparseMonths)) index += step;
   return series[index] ? index : -1;
 }
 
-export function upcomingFrames(series, position, loop, limit) {
+export function upcomingFrames(series, position, loop, limit, skipSparseMonths = false) {
   const upcoming = new Map();
   const current = series[position]?.frame?.asset;
   const end = loop ? position + series.length : series.length;
   for (let index = position + 1; index < end && upcoming.size < limit; index += 1) {
     const entry = series[index % series.length];
-    if (entry.status !== "unprepared" && entry.frame && entry.frame.asset !== current) {
+    if (isPlayableEntry(entry, skipSparseMonths) && entry.frame && entry.frame.asset !== current) {
       if (!upcoming.has(entry.frame.asset)) upcoming.set(entry.frame.asset, entry.frame);
     }
   }
@@ -138,7 +148,9 @@ export function frameDescription(entry, layer) {
     const dates = niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
     const source = frame.dataSource || (layer.mixedCadence ? "Saved Sentinel-2" : "");
     const coverage = frame.coverage ? frame.coverage.toFixed(1) + "% coverage" : "No supported NDVI";
-    return [dates, source, coverage].filter(Boolean).join(" · ");
+    const landsat7Gaps = frame.interval === "month" && frame.coverage > 0 && frame.coverage < 100
+      && frame.acquisitions?.length && frame.acquisitions.every(({ platform }) => platform === "landsat-7");
+    return [dates, source, coverage, landsat7Gaps && "Landsat 7 scan-line gaps"].filter(Boolean).join(" · ");
   }
   if (layer.kind === "satellite") {
     const date = niceDate(frame.captured);

@@ -225,6 +225,12 @@ is the median of clear observed dates from Landsat Collection 2 Level-2 on the
 as well as fill, including Landsat 7 scan-line gaps. The original three-day
 Sentinel-2 series resumes in January 2017. Its temporal interpolation is
 confined to that product. Both products retain observation dates and coverage.
+Playback skips Landsat months below 70% clear coverage by default. Use the
+timeline slider to inspect and download any month, or turn off the playback
+filter to include sparse months in the animation. Stripes in Landsat 7-only
+months can come from missing scan lines in the source images.
+[Landsat 7 scan-line gaps](https://www.usgs.gov/landsat-missions/landsat-7)
+
 The 2017 overlap check compares near-contemporaneous clear observations at
 paired 30 m cells. It reports the difference without adjusting either product.
 [USGS Landsat surface reflectance](https://www.usgs.gov/landsat-missions/landsat-collection-2-level-2-science-products)

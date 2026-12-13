@@ -147,9 +147,9 @@ function waitUntil(time, signal) {
   });
 }
 
-export async function playCachedTimeline(cache, series, start, { fps, loop, signal, present }) {
+export async function playCachedTimeline(cache, series, start, { fps, loop, signal, present, skipSparseMonths }) {
   const queue = [];
-  const first = nextPlayableIndex(series, -1, 1);
+  const first = nextPlayableIndex(series, -1, 1, skipSparseMonths);
   let next = start;
   let previousAsset;
   const refill = () => {
@@ -162,7 +162,7 @@ export async function playCachedTimeline(cache, series, start, { fps, loop, sign
       previousAsset = asset;
       const ready = render ? cache.decode(frame, signal).then((bitmap) => ({ bitmap }), (error) => ({ error })) : null;
       queue.push({ index, ready });
-      next = nextPlayableIndex(series, index, 1);
+      next = nextPlayableIndex(series, index, 1, skipSparseMonths);
       if (next === -1 && loop) next = first;
     }
   };

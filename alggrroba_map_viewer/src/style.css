@@ -338,8 +338,10 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .transport .play { min-width: 67px; background: var(--accent); border-color: #ddbd77; color: #202820; font-weight: 700; }
 .transport .play:hover:not(:disabled) { background: #f0d7a4; }
 .transport button[aria-label] { font-size: 20px; line-height: 1; }
-.loop, .speed, .filters select { font-size: 12px; }
-.loop { padding-left: 3px; display: flex; align-items: center; gap: 4px; }
+.loop, .speed, .landsat-playback, .filters select { font-size: 12px; }
+.loop, .landsat-playback { display: flex; align-items: center; gap: 4px; }
+.loop { padding-left: 3px; }
+.landsat-playback { color: var(--muted); }
 .speed span { min-width: 42px; font-variant-numeric: tabular-nums; }
 .scrubber { width: 100%; display: block; margin: 8px 0; cursor: pointer; }
 .timeline-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
