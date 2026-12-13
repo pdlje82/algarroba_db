@@ -1,3 +1,5 @@
+import { otherBuild, seriesState } from "./ndvi-workflow.js";
+
 const labels = new Intl.NumberFormat("en");
 
 const SENTINEL = { name: "Copernicus Sentinel-2", provider: "Element 84 Earth Search" };
@@ -130,7 +132,7 @@ function historyFor(item, job) {
 
 function jobFor(item, status) {
   const source = SERIES[item.id];
-  if (source) return { id: source, job: status?.ndviSeries?.[source] };
+  if (source) return { id: source, job: status?.ndviSeries?.[source], waitFor: otherBuild(source, status?.ndviSeries) };
   if (item.id === "ndvi-filled") return { id: "gapFill", job: status?.gapFill };
   if (item.id === "wildfires") return { id: "wildfires", job: status?.wildfires };
   const product = (status?.productGroups || []).flatMap((group) => group.items || [])
@@ -180,7 +182,7 @@ function localBuildStatus(item, job, history) {
   return null;
 }
 
-function jobUpdate(item, manifest, { id, job, output }, history) {
+function jobUpdate(item, manifest, { id, job, output, waitFor }, history) {
   const ready = hasMaps(item) || item.id === "wildfires" && Boolean(manifest.wildfires?.available);
   const localJob = id === "saved" || id === "gapFill";
   const previousProvider = hlsProvider(item.ndviSeries?.sourceArchive);
@@ -193,7 +195,8 @@ function jobUpdate(item, manifest, { id, job, output }, history) {
   const hasNewMaps = id === "selected" || id === "extraNdvi"
     ? rawReady : Boolean(job?.revision && job.revision !== currentRevision);
   let badge;
-  switch (job?.state) {
+  const state = seriesState(id, job);
+  switch (state) {
     case "starting":
     case "running":
       badge = mark(ready ? "Updating" : localJob ? "Building" : "Importing", "running");
@@ -213,7 +216,10 @@ function jobUpdate(item, manifest, { id, job, output }, history) {
     default:
       if (hasNewMaps) badge = mark("Ready to load", "ready");
       else if (job?.failedWindows > 0) badge = mark("Retry needed", "warning");
-      else if (job?.state === "paused") badge = mark("Can resume");
+      else if (waitFor && !ready) badge = mark(waitFor === "hls" ? "Waiting for HLS" : "Waiting for monthly build", "muted",
+        "Start this build after the current job finishes. It will reuse the saved daily observations.");
+      else if (state === "paused") badge = id === "monthly"
+        ? mark("Paused", "muted", "Resume to reuse saved observations and check remaining coverage.") : mark("Can resume");
       else if (ready && localJob) badge = localBuildStatus(item, job, history);
       else if (ready && id === "selected" && job?.state === "complete") badge = mark("Up to date", "ready");
   }
@@ -242,6 +248,14 @@ function archivedMap(manifest, id, label) {
   return hasMaps(manifest.layers?.find((layer) => layer.id === id)) ? mark(label, "ready") : cacheUnknown();
 }
 
+function hlsCrops(item) {
+  const cache = item?.archiveStatus?.inputCache;
+  if (!cache?.recorded) return null;
+  return mark(cache.saved === cache.recorded ? "Dated crops saved" : cache.saved > 0 ? "Some crops saved" : "Crops missing",
+    cache.saved === cache.recorded ? "ready" : "warning",
+    labels.format(cache.saved) + " of " + labels.format(cache.recorded) + " recorded crop files");
+}
+
 function monthlyInputs(item, manifest, job, importStatus) {
   const counts = item.archiveStatus?.inputCounts;
   const haveBuild = hasMaps(item);
@@ -263,18 +277,18 @@ function monthlyInputs(item, manifest, job, importStatus) {
   const hlsMaps = hasMaps(savedHls) ? mark(savedHlsLabel, "ready")
     : importStatus?.ndviSeries?.hls?.frames > 0 ? mark("HLS maps saved", "ready") : cacheUnknown();
   return [
+    outcome({ ...HLS, provider: hlsInputProvider }, hlsAccess(hlsInputProvider, job),
+      hlsCrops(savedHls) ?? hlsMaps, prepared(counts && (counts.hls ?? 0))),
     outcome(LANDSAT, publicAccess(), historical ? mark("Historical maps saved", "ready") : cacheUnknown(),
       prepared(countLandsat)),
     outcome(SENTINEL, publicAccess(), sentinelMaps, prepared(counts && (counts["sentinel-2"] ?? 0))),
-    outcome({ ...HLS, provider: hlsInputProvider }, hlsAccess(hlsInputProvider, job),
-      hlsMaps, prepared(counts && (counts.hls ?? 0))),
   ];
 }
 
 function sourceRows(item, manifest, job, output, importStatus) {
   const ready = hasMaps(item);
   if (item.id === "ndvi-monthly-fused") {
-    return { sourceSummary: "Landsat · Sentinel-2 · HLS", inputs: monthlyInputs(item, manifest, job, importStatus) };
+    return { sourceSummary: "HLS · Landsat · Sentinel-2", inputs: monthlyInputs(item, manifest, job, importStatus) };
   }
   if (item.id === "ndvi-3day-hls") {
     const savedProvider = hlsProvider(item.ndviSeries?.sourceArchive);
@@ -282,12 +296,7 @@ function sourceRows(item, manifest, job, output, importStatus) {
     const acquisitionDates = item.ndviSeries?.acquisitionDates;
     const inMaps = ready ? mark("Used in saved build", "ready",
       acquisitionDates ? labels.format(acquisitionDates) + " acquisition dates prepared" : null) : noMaps();
-    const cache = item.archiveStatus?.inputCache;
-    const onDisk = cache?.recorded > 0
-      ? mark(cache.saved === cache.recorded ? "Dated crops saved" : cache.saved > 0 ? "Some crops saved" : "Crops missing",
-        cache.saved === cache.recorded ? "ready" : "warning",
-        labels.format(cache.saved) + " of " + labels.format(cache.recorded) + " recorded crop files")
-      : cacheUnknown();
+    const onDisk = hlsCrops(item) ?? cacheUnknown();
     return { sourceSummary: HLS.name, inputs: [
       outcome({ ...HLS, provider }, hlsAccess(provider, job), onDisk, inMaps),
     ] };

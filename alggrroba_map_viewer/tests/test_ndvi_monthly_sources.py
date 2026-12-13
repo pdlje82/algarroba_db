@@ -70,7 +70,7 @@ class MonthlyObservationTests(unittest.TestCase):
 
     def test_monthly_worker_reports_the_first_band_and_retry_before_publishing_a_month(self):
         day = "2017-02-15"
-        base = {"boundary": {}, "layers": [{"id": "ndvi", "frames": [
+        base = {"boundary": {}, "bounds": [-3, 36, -2, 37], "layers": [{"id": "ndvi", "frames": [
             {"captured": day, "values": {"path": "values/saved.tif"}},
         ]}]}
         grid = {"bounds": (500000, 4100000, 500030, 4100030), "width": 1, "height": 1,
@@ -102,7 +102,8 @@ class MonthlyObservationTests(unittest.TestCase):
         self.assertEqual(first_band["activity"]["date"], day)
         self.assertIn("mask", first_band["activity"]["label"])
         self.assertEqual(datetime.fromisoformat(first_band["updatedAt"]).tzinfo, timezone.utc)
-        checked = next(item for item in snapshots if item["done"] == 1)
+        checked = next(item for item in snapshots if item["done"] == 1
+                       and item["stage"] == "Checking selected Sentinel-2 originals")
         self.assertEqual(checked["activity"]["retryDates"], 1)
         self.assertEqual(checked["activity"]["lastRetryDate"], day)
         self.assertEqual(snapshots[-1]["state"], "blocked")

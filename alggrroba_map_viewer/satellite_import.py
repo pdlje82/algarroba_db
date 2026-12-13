@@ -1,7 +1,7 @@
 """Start a local map preparation command and report its durable progress."""
 
 import argparse
-from contextlib import closing
+from contextlib import ExitStack, closing, contextmanager
 from datetime import date, datetime, timedelta, timezone
 import json
 import os
@@ -14,7 +14,7 @@ from threading import Thread
 import time
 from uuid import uuid4
 
-from archive import preparation_active, preparation_lock, read_manifest, read_record, readonly, write_record
+from archive import PreparationBusy, preparation_active, preparation_lock, read_manifest, read_record, readonly, write_record
 from download_failure import describe_download_failure
 from earthdata import TOKEN_REQUIRED, earthdata_token
 from import_products import CATALOG, SATELLITE as LAYER_IDS, preparation_options, published_layers, satellite_checkpoint_keys, selected_products
@@ -261,6 +261,37 @@ def series_job_name(source):
     return f"{SERIES_COMMAND}-{source}"
 
 
+def series_active(root, source, job=None):
+    path = root / f"{series_job_name(source)}-satellite-job.json"
+    if job is None:
+        job = read_record(path)
+    return bool(job and job_is_running(path, job)) or preparation_active(root / series_archive(source))
+
+
+@contextmanager
+def shared_hls_access(root, source, *, launching=False):
+    """Serialize viewer starts until the PID is saved, and workers throughout cache use."""
+    other = {"hls": "monthly", "monthly": "hls"}.get(source)
+    if not other:
+        yield
+        return
+
+    # The worker may start before its launcher returns. Use separate locks so it
+    # never competes with its own launch. Older workers still own an archive lock.
+    phase = "launch" if launching else "cache"
+    with ExitStack() as locks:
+        try:
+            locks.enter_context(preparation_lock(root / f"{SERIES_COMMAND}-hls-{phase}"))
+        except PreparationBusy as error:
+            raise PreparationBusy("Another HLS or monthly NDVI job is starting or running. "
+                                  "Check Map import before trying again.") from error
+        if series_active(root, other):
+            name = "Three-day HLS" if other == "hls" else "Monthly NDVI"
+            raise PreparationBusy(f"{name} is already running. Wait for it to finish, then start this build. "
+                                  "It will reuse the saved HLS observations.")
+        yield
+
+
 def monthly_pilot_status(root, base):
     if not base:
         return None
@@ -303,18 +334,24 @@ def series_activity_log(lines):
 
 
 def series_status(root, source, base):
-    job_path = root / f"{series_job_name(source)}-satellite-job.json"
-    job = read_record(job_path)
+    root = root.resolve()
+    job = read_record(root / f"{series_job_name(source)}-satellite-job.json")
     progress_path = root / SERIES_REPORTS / f"{source}-progress.json"
     stored = read_record(progress_path)
+    # A retry can fail before it writes progress. Never carry a previous
+    # attempt's deliberate pause, counters or workflow into that new job.
+    started = job.get("processStarted")
+    if stored and ((started and started > progress_path.stat().st_mtime_ns)
+                   or stored.get("pausedProcessStarted", started) != started):
+        stored = {}
     product = ready_series(root, source, base)
     layer = product["layers"][0] if product else {}
     online = source in ("hls", "monthly")
     earthdata = online and bool(earthdata_token())
-    if (job and job_is_running(job_path, job)) or preparation_active(root / series_archive(source)):
+    if series_active(root, source, job):
         state = "running"
-    elif stored.get("state") == "blocked":
-        state = "blocked"
+    elif stored.get("state") in ("blocked", "paused"):
+        state = stored["state"]
     elif stored.get("state") in ("running", "failed"):
         state = "failed"
     elif product:
@@ -323,9 +360,11 @@ def series_status(root, source, base):
         state = "idle"
     logfile = tail(child_path(root, job.get("log"), ".log"))
     result_path = child_path(root, job.get("result"), ".result.json")
-    if result_path and read_record(result_path).get("exitCode"):
-        state = "failed" if state not in ("running", "blocked") else state
+    if state not in ("running", "blocked", "paused") and result_path and read_record(result_path).get("exitCode"):
+        state = "failed"
     detail = stored.get("detail")
+    if state == "failed" and stored.get("state") != "failed":
+        detail = "Preparation stopped before it finished. Start it again to reuse the saved observations."
     if state == "blocked" and detail in (
         TOKEN_REQUIRED, "NASA HLS before 2020 requires an Earthdata Login token (EARTHDATA_TOKEN).",
     ):
@@ -344,6 +383,7 @@ def series_status(root, source, base):
         if current and current.get("from") == stored["activity"].get("date"):
             transfer = current
     return {**stored, "state": state, "detail": detail, "layer": series_layer(source), "revision": product.get("revision"),
+            "activity": stored.get("activity") if state == "running" else None,
             "updatedAt": updated_at, "recentLog": series_activity_log(logfile), "transfer": transfer,
             **({"sourceCaptures": len(observations(base)),
                 "acquisitionDates": layer.get("ndviSeries", {}).get("acquisitionDates")} if source == "saved" else {}),
@@ -557,7 +597,8 @@ def start_series(root, source):
         if not status["available"]:
             raise ValueError("Import original NDVI observations before building from saved maps.")
         if status["state"] != "running":
-            launch_worker(root, job_path, str(date.today()), (), "andarax", series_source=source)
+            with shared_hls_access(root, source, launching=True):
+                launch_worker(root, job_path, str(date.today()), (), "andarax", series_source=source)
             status = series_status(root, source, base)
         return status
 

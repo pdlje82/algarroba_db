@@ -15,12 +15,14 @@ from zlib import compress, crc32
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from archive import ArchiveWriter, read_manifest, write_record
+from archive import ArchiveWriter, PreparationBusy, preparation_lock, read_manifest, write_record
 from andarax_boundary import MARKED_GAPS, boundary_key, compatible_boundary, local_bookmarks, publish_boundary
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, REPORT_DIR
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
 from ndvi_series import MONTHLY_LAYER, REPORTS, archive_name, report_name
-from satellite_import import AL20_HOLD, import_status, run_import, series_status, start_import, window_counts
+from satellite_import import (
+    AL20_HOLD, import_status, run_import, series_status, shared_hls_access, start_import, start_series, window_counts,
+)
 from server import MapServer, TRANSPARENT, add_andarax_products, attach_series_provenance, open_server
 
 
@@ -191,6 +193,72 @@ class ArchiveTests(unittest.TestCase):
                 "text": "2017-02-15 · 30SWG · Partial read failed. Downloading the full red band."}])
             write_record(root / "monthly.transfer.json", {**sample, "from": "2017-02-14"})
             self.assertIsNone(series_status(root, "monthly", {})["transfer"])
+
+    @patch("satellite_import.earthdata_token", return_value="")
+    def test_monthly_pause_preserves_published_release_and_does_not_hide_failed_restart(self, _token):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            reports = root / REPORTS
+            reports.mkdir(parents=True)
+            started = 1_767_225_600_000_000_000
+            job = root / "andarax-ndvi-series-monthly-satellite-job.json"
+            write_record(job, {"processStarted": started, "result": "stopped.result.json"})
+            write_record(root / "stopped.result.json", {"exitCode": 4294967295})
+            write_record(reports / "monthly-progress.json", {
+                "state": "paused", "stage": "Monthly preparation paused", "detail": "Saved observations retained.",
+                "pausedProcessStarted": started, "done": 40, "total": 1037,
+                "activity": {"label": "Reading a band"}, "workflowStep": "coverage", "plan": {"months": 12},
+            })
+            with patch("satellite_import.ready_series", return_value=self.manifest("old")):
+                status = series_status(root, "monthly", self.manifest("base"))
+                self.assertEqual(status["state"], "paused")
+                self.assertEqual((status["revision"], status["frames"]), ("test-1", 1))
+                self.assertEqual((status["done"], status["total"]), (40, 1037))
+                self.assertEqual((status["workflowStep"], status["plan"]), ("coverage", {"months": 12}))
+                self.assertIsNone(status["activity"])
+
+                write_record(job, {"processStarted": started + 1_000_000_000, "result": "retry.result.json"})
+                with patch("satellite_import.job_is_running", return_value=True):
+                    restarting = series_status(root, "monthly", self.manifest("base"))
+                self.assertEqual(restarting["state"], "running")
+                self.assertNotIn("pausedProcessStarted", restarting)
+                self.assertNotIn("plan", restarting)
+                write_record(root / "retry.result.json", {"exitCode": 1})
+                failed = series_status(root, "monthly", self.manifest("base"))
+                self.assertEqual(failed["state"], "failed")
+                self.assertIn("stopped", failed["detail"])
+                self.assertEqual(failed["revision"], "test-1")
+
+    @patch("satellite_import.earthdata_token", return_value="")
+    def test_hls_and_monthly_cannot_start_together_even_before_the_pid_is_saved(self, _token):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "andarax.sqlite").touch()
+            base = self.manifest("base")
+            base["layers"][0].update(id="ndvi")
+            base["layers"][0]["frames"][0]["captured"] = "2017-01-02"
+            with patch("satellite_import.read_manifest", return_value=base), patch("satellite_import.launch_worker") as launch:
+                for first, second in (("monthly", "hls"), ("hls", "monthly")):
+                    with self.subTest(first=first):
+                        with shared_hls_access(root, first, launching=True):
+                            with self.assertRaisesRegex(PreparationBusy, "HLS"):
+                                start_series(root, second)
+                            # Launching a process cannot block that same worker's cache access.
+                            with shared_hls_access(root, first):
+                                with self.assertRaisesRegex(PreparationBusy, "HLS"):
+                                    with shared_hls_access(root, second):
+                                        self.fail("Both workers acquired the daily cache")
+                        # Long-running downloads may predate the new shared cache lock.
+                        with preparation_lock(root / archive_name(first)):
+                            with self.assertRaisesRegex(PreparationBusy, "already running"):
+                                start_series(root, second)
+                            self.assertEqual(start_series(root, first)["state"], "running")
+                        launch.assert_not_called()
+                with preparation_lock(root / archive_name("hls")):
+                    start_series(root, "saved")
+                self.assertEqual(launch.call_args.kwargs["series_source"], "saved")
+                start_series(root, "monthly")
+                self.assertEqual(launch.call_args.kwargs["series_source"], "monthly")
 
     def test_import_status_reports_each_saved_layer_without_using_the_selected_job_dates(self):
         with tempfile.TemporaryDirectory() as directory:

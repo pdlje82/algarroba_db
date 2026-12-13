@@ -1,0 +1,54 @@
+.series-workflow {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.series-workflow p { margin: 6px 0; }
+.series-workflow .monthly-guide strong { color: #e6f4ef; font-size: inherit; }
+.series-wait {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  margin-block: 8px;
+  padding: 8px 9px;
+  border: 1px solid #416472;
+  border-radius: 8px;
+  background: #1c343e;
+  color: #c8e8f4;
+}
+.series-wait p { flex: 1 1 195px; margin: 0; }
+.series-wait button {
+  min-height: 28px;
+  color: var(--cyan);
+  background: #223f4a;
+  border-color: #476d7b;
+  font-size: 12px;
+}
+.monthly-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+  gap: 5px;
+  padding: 0;
+  margin: 9px 0;
+  list-style: none;
+}
+.monthly-steps li {
+  padding: 5px 1px;
+  border-radius: 7px;
+  border: 1px solid #3c5449;
+  background: #27382f;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+}
+.monthly-steps span { display: block; font-size: 12px; }
+.monthly-steps [data-done="true"] { color: var(--accent); }
+.monthly-steps [aria-current] { color: #b8ebff; border-color: #6199ac; background: #233e49; }
+.monthly-guide summary, .monthly-plan summary { color: #bde3dc; }
+.monthly-guide ol { padding-left: 18px; margin: 6px 0; }
+.monthly-guide li { margin-block: 4px; }
+.monthly-plan dl { display: grid; gap: 3px; margin: 8px 0; }
+.monthly-plan dl div { display: flex; gap: 8px; justify-content: space-between; }
+.monthly-plan dd { flex-shrink: 0; margin: 0; color: var(--accent); font-variant-numeric: tabular-nums; }

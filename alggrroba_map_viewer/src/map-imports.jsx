@@ -1,4 +1,5 @@
 import React, { createContext, useEffect, useRef, useState } from "react";
+import { otherBuild } from "./ndvi-workflow.js";
 
 export const MapImports = createContext(null);
 
@@ -71,7 +72,7 @@ export function MapImportProvider({ area, loadMaps, children }) {
   // Starting a job from a layer uses the same worker as the import panel.
   // The explicit product list applies just once and never edits the saved batch.
   async function startJob(job, products = chosen) {
-    if (starting.current || connectionError || !status?.token) return;
+    if (starting.current || connectionError || !status?.token || otherBuild(job, status.ndviSeries, pendingJob)) return;
     starting.current = true;
     polling.current?.abort();
     setPendingJob(job);

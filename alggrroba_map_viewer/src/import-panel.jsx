@@ -1,5 +1,7 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
+import { otherBuild, seriesLabels, seriesState, startLabel } from "./ndvi-workflow.js";
+import { SeriesWorkflow } from "./ndvi-workflow.jsx";
 import { niceDate } from "./timeline.js";
 
 const count = new Intl.NumberFormat();
@@ -15,6 +17,7 @@ const states = {
   running: "Running",
   busy: "Archive in use",
   paused: "Ready to resume",
+  waiting: "HLS in use",
   failed: "Failed",
   blocked: "Blocked",
   complete: "Complete",
@@ -165,17 +168,18 @@ function SupplementalNdvi({ status, busy, offline, begin, load, error }) {
   </ImportCard>;
 }
 
-export const seriesLabels = {
-  hls: { title: "NASA HLS · three-day NDVI", start: "Import and build HLS", load: "Load HLS maps" },
-  monthly: { title: "Monthly NDVI since 2008", start: "Backfill and build monthly NDVI", load: "Load monthly NDVI" },
-  saved: { title: "Three-day NDVI from saved Sentinel-2", start: "Build from saved maps", load: "Load saved three-day NDVI" },
-};
-
 const stageDescriptions = {
   "Restoring omitted Sentinel-2 cutouts": "The viewer checks saved maps and same-day Sentinel-2 imagery for clear pixels outside the old outline. The counter advances after each date. If a partial read fails, the viewer downloads the full band.",
   "Checking the Landsat catalogue": "Searching for Landsat scenes over the study area, one year at a time.",
+  "Preparing Landsat 5/7 and local crops": "Reading local Landsat crops. The viewer fetches missing Landsat 5 and 7 observations through 2016 to connect the early years to HLS.",
+  "Reusing local Sentinel-2 observations": "Reading saved Sentinel-2 observations and earlier repairs. No Sentinel-2 imagery is downloaded in this step.",
+  "Checking observed monthly coverage": "Counting clear dates per pixel before gap filling. Previously omitted areas also receive a separate coverage check.",
+  "Checking the Sentinel-2 catalogue": "Finding candidate dates for months with sparse coverage.",
+  "Checking selected Landsat originals": "Reading selected Landsat crops for gaps or comparison with HLS.",
+  "Checking selected Sentinel-2 originals": "Reading selected Sentinel-2 cloud masks and clear pixels for gaps or comparison with HLS. The date counter advances after the bands are checked.",
   "Preparing Landsat observations": "Preparing the usable pixels for each Landsat sensor and date before combining the observations.",
-  "Preparing HLS observations": "Checking each acquisition’s quality mask and preparing the red and near-infrared bands on the 30 m grid.",
+  "Finding HLS acquisitions": "Checking the catalogue year by year for Landsat and Sentinel-2 scenes over the study area.",
+  "Preparing HLS observations": "Reusing saved HLS dates first. For missing dates the viewer reads the quality mask and any required red and near-infrared bands. A screened date can have no clear pixels.",
   "Preparing saved Sentinel-2 observations": "Preparing the saved capture dates on the 30 m grid. These counts include supplemental captures.",
   "Checking the sensor transitions": "Comparing observations from overlapping sensors to check for systematic differences in greenness.",
   "Compositing restored observations": "Combining clear observations by calendar month before estimating any missing values.",
@@ -208,17 +212,19 @@ export function SeriesActivity({ job, source, pending = false }) {
   return <div className="series-activity">
     {running && <JobProgress job={{ ...job, progressUnit, detail: activity ? null : job.detail }}
       label={seriesLabels[source].title + " progress"} />}
+    {running && job.stage === "Preparing HLS observations" && Number.isInteger(job.hlsReused) && Number.isInteger(job.hlsPrepared) &&
+      <p className="import-range">{count.format(job.hlsReused)} dates reused · {count.format(job.hlsPrepared)} newly checked</p>}
     <details className="import-details series-work">
       <summary>{running ? "Current activity" : "Recent activity"}</summary>
       {running && description && <p>{description}</p>}
       {activity && <div className="series-step">
-        <strong>{niceDate(activity.date)}{activity.scene && ` · Scene ${activity.scene} of ${activity.scenes}`}</strong>
+        <strong>{activity.date ? niceDate(activity.date) : activity.source}{activity.scene && ` · Scene ${activity.scene} of ${activity.scenes}`}</strong>
         <span>{activity.label}</span>
       </div>}
       {running && job.transfer && <TransferDetails transfer={job.transfer} dateOnly />}
       {activity && <div className="series-totals">
-        <span>Saved dates reused <b>{count.format(activity.cachedDates)}</b></span>
-        <span>30 m cells restored across dates <b>{count.format(activity.restoredPixels)}</b></span>
+        {Number.isInteger(activity.cachedDates) && <span>Saved dates reused <b>{count.format(activity.cachedDates)}</b></span>}
+        {Number.isInteger(activity.restoredPixels) && <span>30 m cells restored across dates <b>{count.format(activity.restoredPixels)}</b></span>}
         {activity.retryDates > 0 && <span className="series-retry">Dates pending retry <b>{count.format(activity.retryDates)}</b></span>}
         {activity.lastRetryDate && <span>Latest retry needed <b>{niceDate(activity.lastRetryDate)}</b></span>}
       </div>}
@@ -239,27 +245,27 @@ export function SeriesActivity({ job, source, pending = false }) {
 }
 
 function NdviSeriesControl({ source, job, loaded, pending, offline, begin, load, error }) {
-  const { title, start, load: loadLabel } = seriesLabels[source];
+  const { status } = useContext(MapImports);
+  const { title, load: loadLabel } = seriesLabels[source];
+  const waitFor = otherBuild(source, status?.ndviSeries, pending);
+  const jobState = seriesState(source, job);
   const monthly = source === "monthly";
   const hls = source === "hls";
-  const building = pending === source || job.state === "running";
+  const building = pending === source || jobState === "running" || jobState === "starting";
   const tokenMissing = monthly && !job.earthdata && !building;
-  const failed = !building && job.state === "failed";
-  const blocked = !building && job.state === "blocked";
+  const failed = !building && jobState === "failed";
+  const blocked = !building && jobState === "blocked";
   const hlsProvider = job.earthdata ? "NASA Earthdata (LP DAAC)" : "Microsoft Planetary Computer (public mirror from 2020)";
   const outdated = source === "saved" && job.state === "complete"
     && Number.isInteger(job.acquisitionDates) && job.sourceCaptures > job.acquisitionDates;
-  const state = pending === source ? "starting" : tokenMissing && !failed ? "blocked" : outdated ? "outdated" : job.state;
+  const state = pending === source ? "starting" : tokenMissing && !failed ? "blocked"
+    : waitFor && !job.revision && !failed && !blocked ? "waiting" : outdated ? "outdated" : jobState;
 
   return <ImportCard title={title} job={source} state={state} kind={source === "saved" ? "local" : "download"} error={error}>
-    {hls && <p className="import-range">Reads HLS v2.0 quality flags and red and near-infrared Landsat and Sentinel-2 bands via {hlsProvider}. Builds three-day greenness maps.</p>}
-    {monthly && <p className="import-range">Reuses saved imagery. Downloads missing USGS Landsat, Copernicus Sentinel-2 and NASA HLS observations, then builds one map per month.</p>}
+    {hls && <p className="import-range">Landsat and Sentinel-2 · HLS v2.0 via {hlsProvider}</p>}
+    <SeriesWorkflow source={source} job={job} />
     {source === "saved" && <p className="import-range">Uses locally saved Copernicus Sentinel-2 maps to build three-day greenness maps.</p>}
     {outdated && <p className="import-range">{count.format(job.acquisitionDates)} source dates used · {count.format(job.sourceCaptures)} saved</p>}
-    {monthly && <details className="import-details">
-      <summary>Source providers and processing</summary>
-      <p className="import-range">Landsat Collection 2 comes from Microsoft Planetary Computer, Sentinel-2 from Element 84 Earth Search, and historical HLS from NASA Earthdata (LP DAAC). The build restores omitted crop areas from original imagery before estimating gaps.</p>
-    </details>}
     {job.frames > 0 && <p className="import-saved"><strong>Saved maps</strong>
       <span>{count.format(job.frames)} {monthly ? "months" : "three-day windows"} through {niceDate(job.readyThrough)}</span>
     </p>}
@@ -282,7 +288,9 @@ function NdviSeriesControl({ source, job, loaded, pending, offline, begin, load,
     </ImportNotice>}
     <SeriesActivity job={job} source={source} pending={pending === source} />
     <div className="import-actions">
-      <button onClick={() => begin(source)} disabled={building || !!pending || offline || !job.available}>{building ? "Preparing…" : start}</button>
+      <button onClick={() => begin(source)} disabled={building || !!pending || offline || !job.available || !!waitFor || tokenMissing}>
+        {building ? "Preparing…" : startLabel(source, job)}
+      </button>
       <button onClick={() => load(job.layer)} disabled={!job.revision || loaded === job.revision}>{loadLabel}</button>
     </div>
   </ImportCard>;

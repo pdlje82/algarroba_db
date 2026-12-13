@@ -177,18 +177,39 @@ usable observation stay empty.
 
 ### Monthly NDVI since 2008
 
-In **Map import → Monthly NDVI since 2008**, choose **Backfill and build
-monthly NDVI**. The build reuses local observations and prepares additional
-Landsat and HLS imagery on the approved Andarax outline. Before estimating
-gaps, it looks for clear original satellite values in parts of older crops
-omitted by their boundary. It uses the same acquisition date for that recovery.
+Choose **Build monthly NDVI** in **Map import → Monthly NDVI since 2008**
+or in the layer menu. No separate satellite import or three-day map build
+is required. If a three-day HLS import is running, choose **View HLS progress**
+and let it finish first. The two jobs share daily observations and run one
+at a time. Choose **Resume monthly NDVI** after a pause. The viewer checks
+saved inputs again and reuses completed work. Choose **Load monthly NDVI**
+when validation and rendering finish.
+
+The **Reuse and download plan** appears as the build progresses.
+
+1. Reuse compatible daily NASA HLS crops, including those from three-day
+   playback. Fetch missing HLS back to April 2013. Use USGS Landsat 5 and 7
+   through 2016 for the early years and the overlap with HLS. Reuse local
+   Landsat crops, Sentinel-2 observations and repairs on the approved grid.
+2. Count clear dates in each month before filling gaps. Check extra originals
+   if at least 1% of the region or 1% of former cutouts has no clear date,
+   or at least 10% of the region has fewer than two clear dates.
+3. For sparse months, try up to two extra dates per sensor family. Native
+   Sentinel-2 checks start in 2017. For sensor calibration, aim for three
+   paired dates per season per modern sensor family across the archive,
+   using local pairs first. These limits guide downloads only. The plan
+   records selected and skipped checks in `sources/andarax/ndvi-series/monthly-download-plan.json`.
+4. Check sensor continuity, combine observations and test gap estimates on
+   withheld measurements. Daily HLS takes priority at each pixel. A clear
+   original can supply missing cells for the same day. Each day counts once.
 
 Save your [Earthdata Login user token](https://urs.earthdata.nasa.gov/documentation/for_users/user_token)
 on one line in `%LOCALAPPDATA%\Algarroba\earthdata-token.txt`. This file lives
 outside the repository and the map archives. Each build reads it when it starts.
 The `EARTHDATA_TOKEN` environment variable is an alternative when the file has
-no usable token. NASA Earthdata (LP DAAC) supplies the pre-2020 HLS archive.
-Microsoft Planetary Computer supplies public HLS from 2020 onward. **Map import**
+no usable token. The monthly release uses NASA Earthdata (LP DAAC) for HLS.
+Microsoft Planetary Computer supplies USGS Landsat and Element 84 Earth Search
+supplies Copernicus Sentinel-2. **Map import**
 shows any remaining backfill blockers.
 [HLS access and providers](https://hls.gsfc.nasa.gov/data-access-and-tools/)
 

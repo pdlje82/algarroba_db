@@ -1,5 +1,7 @@
 import React from "react";
-import { SeriesActivity, seriesLabels } from "./import-panel.jsx";
+import { SeriesActivity } from "./import-panel.jsx";
+import { otherBuild, seriesLabels, startLabel } from "./ndvi-workflow.js";
+import { SeriesWorkflow } from "./ndvi-workflow.jsx";
 
 function layerAction(item, status, archive) {
   const { jobId, productId, ready } = status;
@@ -38,7 +40,7 @@ function layerAction(item, status, archive) {
   if (jobId === "wildfires") return { label: ready ? "Update wildfire history" : "Start wildfire import" };
   if (jobId === "monthly" && !job.earthdata) return { note: "Open import status for Earthdata token setup." };
   return {
-    label: jobId === "saved" && ready ? "Update from saved maps" : seriesLabels[jobId].start,
+    label: jobId === "saved" && ready ? "Update from saved maps" : startLabel(jobId, job),
     note: item.mixedCadence ? "Rebuilds the three-day Sentinel-2 dates. Earlier Landsat months come from wildfire history." : null,
   };
 }
@@ -54,13 +56,14 @@ export function LayerActions({ imports, status, item, dismiss }) {
 
   const series = archive.ndviSeries?.[jobId];
   const pending = jobId === pendingJob;
+  const waitFor = otherBuild(jobId, archive.ndviSeries, pendingJob);
   const { label, note } = layerAction(item, status, archive);
   const loadLabel = seriesLabels[jobId]?.load ?? (jobId === "gapFill" ? "Load gap-filled maps" : "Load new maps");
   const load = () => loadMaps([jobId === "wildfires" ? "ndvi-3day-saved" : item.id]);
   return <>
     <div className="layer-job-actions">
       {status.loadable ? <button className="layer-primary" type="button" onClick={load}>{loadLabel}</button>
-        : label && <button className="layer-primary" type="button" disabled={Boolean(pendingJob) || !archive.token}
+        : label && <button className="layer-primary" type="button" disabled={Boolean(pendingJob || waitFor) || !archive.token}
           onClick={() => startJob(jobId, productId ? [productId] : undefined)}>{pending ? "Starting…" : label}</button>}
       <button className="layer-open-import" type="button" onClick={() => {
         dismiss();
@@ -69,6 +72,7 @@ export function LayerActions({ imports, status, item, dismiss }) {
     </div>
     {!status.loadable && note && <p className="layer-action-note">{note}</p>}
     {errors[jobId] && <div className="import-notice" role="alert">{errors[jobId]}</div>}
+    {series && <SeriesWorkflow source={jobId} job={series} dismiss={dismiss} />}
     {series && <SeriesActivity job={series} source={jobId} pending={pending} />}
   </>;
 }

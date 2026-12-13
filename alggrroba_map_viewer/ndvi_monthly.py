@@ -18,6 +18,7 @@ from alhama import GROUP_VEGETATION, frame, layer
 from archive import ArchiveWriter, read_manifest
 from geodata import ANALYSIS_CRS, NDVI, NODATA, cutline_mask, geometry_bounds, keep_values, make_raster, pack_raster, ramp_legend, transform_geometry
 from ndvi_monthly_calibration import apply_calibration, calibrate_sources
+from ndvi_monthly_plan import daily_inputs
 from ndvi_monthly_model import MonthlyObserved, month_bounds, monthly_composite, reconstruct_monthly, validate_monthly
 from ndvi_monthly_sources import (
     former_cutout_cells, monthly_backfill_blockers, open_monthly_source, prepare_monthly_sources, restore_monthly_cutouts,
@@ -32,7 +33,7 @@ from satellite_progress import log_message
 from wildfire_data import wildfire_payload
 
 
-METHOD = "monthly-ndvi-fusion-v1"
+METHOD = "monthly-ndvi-hls-first-v2"
 MAX_ZOOM = 12
 FAMILIES = ("landsat-5", "landsat-7", "landsat-8", "landsat-9", "sentinel-2", "hls")
 SOURCE_BITS = {family: 1 << index for index, family in enumerate(FAMILIES)}
@@ -69,29 +70,9 @@ def median(values):
     return median_clear(np.stack(values)) if len(values) > 1 else values[0]
 
 
-def kinds_in_hls(records):
-    kinds = {kind for record in records for kind in record.get("platforms", ())}
-    for record in records:
-        for scene in record.get("sourceIds", ()):
-            if ".L30." in scene:
-                kinds.add("landsat-hls")
-            if ".S30." in scene:
-                kinds.add("sentinel-hls")
-    return kinds
-
-
 def merge_day(records, read, transforms, reference):
     """Deduplicate variants of a physical day before giving it one monthly vote."""
-    grouped = defaultdict(list)
-    for record in records:
-        grouped[record["family"]].append(record)
-    accepted = grouped.pop("hls", [])
-    represented = kinds_in_hls(accepted)
-    if accepted:
-        for family in tuple(grouped):
-            if (family in ("landsat-8", "landsat-9") and "landsat-hls" in represented
-                    or family == "sentinel-2" and "sentinel-hls" in represented):
-                del grouped[family]
+    accepted, grouped = daily_inputs(records)
     calibrated, fallback = [], []
     for family, members in grouped.items():
         values = median([read(record) for record in members])
@@ -226,7 +207,7 @@ def encode_variant(writer, asset, grid, indices, image, base, palette, count, bl
 def render_months(writer, grid, indices, windows, reconstructed, base, key, source_months, progress):
     frames, quality_rows = [], []
     total = len(indices)
-    phase = {"stage": "Rendering monthly maps", "total": len(windows), "progressUnit": "monthly maps rendered"}
+    phase = {"stage": "Rendering monthly maps", "workflowStep": "render", "total": len(windows), "progressUnit": "monthly maps rendered"}
     progress(**phase, done=0)
     for index, (first, last, center) in enumerate(windows):
         item = {field: reconstructed[column, index] for column, field in enumerate(RESULT_FIELDS)}
@@ -287,7 +268,7 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
     if not len(samples):
         samples = np.arange(min(64, len(indices)))
     coarse = indices[samples]
-    progress(stage="Checking the sensor transitions")
+    progress(stage="Checking the sensor transitions", workflowStep="validation")
     transforms, sensor_report = calibrate_sources(records, lambda record: read_source(root, record, grid, coarse), progress)
     reference = sensor_report.get("reference")
     incidents, fire_checks = wildfire_days(root, base, grid, indices)
@@ -332,8 +313,8 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
                 progress(**phase, done=stop)
         key = signature([METHOD, base["boundary"], grid["bounds"]])
         revision = uuid4().hex[:16]
-        note = ("Median of clear, unique acquisition days on the approved 30 m grid. "
-                "Earlier cutouts are checked against original satellite data first. "
+        note = ("Monthly median of clear dates on the approved 30 m grid. Daily NASA HLS and Landsat 5/7 "
+                "are supplemented by saved observations and selected originals for gaps and calibration. "
                 "Only supported gaps use an estimate. Seasonal differences use the same calendar month in 2017–2025.")
         with ArchiveWriter(target, append=target.is_file(), resume=not target.is_file()) as writer:
             frames, months = render_months(writer, grid, indices, windows, result, base, key, by_month, progress)
@@ -413,7 +394,8 @@ def build_monthly(root, target, through, *, start=None, backfill=True):
     directory = root / REPORTS
     directory.mkdir(parents=True, exist_ok=True)
     tag = "monthly" if backfill else "monthly-pilot"
-    status = {"source": "monthly", "start": str(first), "through": str(last), "state": "running"}
+    status = {"source": "monthly", "start": str(first), "through": str(last), "state": "running",
+              "workflowStep": "baseline"}
 
     def progress(**fields):
         status.update({"done": 0, "total": 0, "detail": None, "progressUnit": None, "activity": None,
@@ -444,7 +426,7 @@ def build_monthly(root, target, through, *, start=None, backfill=True):
             raise ValueError("Free disk space for the monthly working rasters and the published maps.")
         with tempfile.TemporaryDirectory(prefix=f"{tag}-work-", dir=directory, ignore_cleanup_errors=True) as work:
             frames, revision, _ = build_from_sources(root, target, base, grid, windows, records, source_report, work, progress)
-        progress(state="complete", stage="Monthly NDVI ready" if backfill else "Monthly pilot ready",
+        progress(state="complete", workflowStep="ready", stage="Monthly NDVI ready" if backfill else "Monthly pilot ready",
                  done=len(frames), total=len(frames), progressUnit="monthly maps published",
                  detail=str(last), revision=revision)
     except (OSError, RuntimeError, ValueError, KeyError) as error:

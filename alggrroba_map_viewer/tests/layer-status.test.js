@@ -42,8 +42,13 @@ test("a local monthly pilot and a token do not imply a built monthly layer", () 
   assert.equal(result.history.through, null);
   assert.equal(result.history.targetThrough, "2026-11-30");
   assert.deepEqual(result.history.pilot, pilot);
-  assert.equal(result.inputs[2].access.label, "Token detected");
-  assert.equal(result.inputs[2].onDisk.label, "Public-mirror maps saved");
+  assert.equal(result.inputs[0].name, "NASA HLS v2.0");
+  assert.equal(result.inputs[0].access.label, "Token detected");
+  assert.equal(result.inputs[0].onDisk.label, "Public-mirror maps saved");
+  manifest.layers[1].archiveStatus = { inputCache: { saved: 64, recorded: 120 } };
+  const shared = layerStatus(item, manifest, status).inputs[0];
+  assert.equal(shared.onDisk.label, "Some crops saved");
+  assert.equal(shared.onDisk.detail, "64 of 120 recorded crop files");
   assert.ok(result.inputs.every((source) => source.inMaps.label === "Build pending"));
 });
 

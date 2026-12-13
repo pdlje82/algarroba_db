@@ -65,16 +65,16 @@ const guides = {
   "ndvi-3day-hls": description(
     "NASA Harmonized Landsat and Sentinel-2 (HLS) v2.0 L30 and S30 surface reflectance. The viewer downloads it from NASA Earthdata (LP DAAC) or the Microsoft Planetary Computer public mirror from 2020.",
     "NASA puts both sensor families on a common 30 m grid and adjusts reflectance for atmosphere, viewing geometry and spectral differences. The import screens out poor-quality pixels using HLS flags.",
-    "The viewer calculates NDVI from the red and near-infrared bands, combines clear dates in three-day windows, and estimates short gaps from observations on both sides.",
+    "The viewer calculates daily NDVI from red and near-infrared reflectance. Both NDVI builds reuse these daily crops. Only the three-day layer combines them into three-day windows and estimates short gaps from observations on both sides.",
     "Compare greenness through time with measurements from both satellite families. Use the quality bands and validation report to check estimated pixels and source dates.",
     "Saved three-day NDVI draws on locally available Sentinel-2 captures. HLS uses both missions at 30 m to add clear observations when available.",
   ),
   "ndvi-monthly-fused": description(
-    "USGS Landsat Collection 2 Level-2 via Microsoft Planetary Computer, Copernicus Sentinel-2 Level-2A via Element 84 Earth Search, and NASA Harmonized Landsat and Sentinel-2 (HLS) v2.0 via Earthdata (LP DAAC). The build also reuses locally saved observations.",
+    "Daily NASA HLS v2.0 via Earthdata (LP DAAC) from April 2013, USGS Landsat Collection 2 Level-2 via Microsoft Planetary Computer and Copernicus Sentinel-2 Level-2A via Element 84 Earth Search. Landsat 5/7 covers the early years from 2008.",
     "Quality-screened daily observations share the approved 30 m grid. NASA harmonizes HLS reflectance across sensors. The viewer checks adjustments for the other observations against paired dates.",
-    "The viewer restores omitted crop areas from original same-date imagery where clear pixels are available. Each month uses the median of clear, unique dates. Gap estimates require support from validation tests.",
+    "The viewer checks monthly coverage using saved observations, historical Landsat and HLS. It requests extra originals for sparse coverage and calibration, including former cutouts. Each month uses the median of clear, distinct dates. Only validated short gaps receive estimates.",
     "Compare monthly greenness since 2008 or view the difference from the usual value for the same calendar month.",
-    "Observed only and Evidence show what was measured and what was estimated. Download the validation report and GeoTIFF for analysis.",
+    "Three-day HLS shows short-term changes. Monthly NDVI works directly from daily observations. Use Observed only and Evidence to distinguish measurements from estimates and download the validation report and GeoTIFF for analysis.",
   ),
   rgb: description(
     "Copernicus Sentinel-2 Level-2A red, green and blue bands from Element 84 Earth Search",

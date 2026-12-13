@@ -1,6 +1,7 @@
 """Build offline map packs through user-invoked preparation commands."""
 
 import argparse
+from contextlib import ExitStack
 from datetime import date
 import os
 from pathlib import Path
@@ -128,7 +129,11 @@ def main():
         target = args.data_dir / filename
         # The monthly pilot, source repair and release share the dated observation cache.
         lock_target = args.data_dir / archive_name("monthly") if args.command == SERIES_COMMAND and args.source == "monthly" else target
-        with preparation_lock(lock_target):
+        with ExitStack() as locks:
+            if args.command == SERIES_COMMAND and not (args.local_only or args.restore_cutouts):
+                from satellite_import import shared_hls_access
+                locks.enter_context(shared_hls_access(args.data_dir, args.source))
+            locks.enter_context(preparation_lock(lock_target))
             if args.command == "alhama":
                 from alhama import build_alhama
                 build_alhama(args.qfield_folder.resolve(), target, resume=args.resume)
