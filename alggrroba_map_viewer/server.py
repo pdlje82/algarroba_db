@@ -111,7 +111,11 @@ def attach_series_provenance(root, series, source):
 def add_andarax_products(root, manifest):
     manifest = with_extra_observations(root, manifest)
     monthly = ready_series(root, "monthly", manifest)
-    manifest["layerCatalog"] = [item for item in LAYER_CATALOG if not monthly or item["id"] != NDVI_FILLED] + [
+    manifest["layerCatalog"] = list(LAYER_CATALOG)
+    if not monthly:
+        manifest["layerCatalog"].insert(1, {"id": NDVI_FILLED, "title": "Greenness · Gap-filled NDVI",
+                                            "group": GROUP_VEGETATION})
+    manifest["layerCatalog"] += [
         {"id": series_layer(source), "title": SERIES_TITLES[source], "group": GROUP_VEGETATION} for source in SERIES_SOURCES
     ]
     manifest["dataRevision"] = manifest["revision"]

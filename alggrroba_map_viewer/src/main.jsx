@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ImportPanel } from "./import-panel.jsx";
+import { MapImportProvider } from "./map-imports.jsx";
 import { LayerList } from "./layer-guide.jsx";
 import { MapDatePanel } from "./map-date-panel.jsx";
 import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
@@ -281,7 +282,7 @@ function playableDay(entry, layer, manifest) {
   return layer?.kind === "static" || layer?.kind === "station" || !layer ? manifest.end : wildfireDay(entry);
 }
 
-function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowContext, cameras, importStatus, openImport }) {
+function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowContext, cameras }) {
   const preferred = preferredLayers?.find((id) => manifest.layers.some((item) => item.id === id)) || manifest.defaultLayer;
   const references = useMemo(() => manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
     .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base)), [manifest]);
@@ -689,7 +690,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
         <MapSymbols manifest={manifest} />
         <LayerList groups={groups} selected={layerId} activeFrame={entry?.frame} chooseLayer={chooseLayer}
           references={referenceSettings} updateReference={updateReference}
-          manifest={manifest} importStatus={importStatus} openImport={openImport}
+          manifest={manifest} archiveId={archiveId}
           wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null} />
         {!fireFrames && <Legend archiveId={archiveId} layer={layer} entry={dateSeries[position]} point={point} showDataAge={showDataAge} monthlyView={monthlyView}
           references={references.filter((item) => referenceSettings[item.id].enabled)}
@@ -843,8 +844,6 @@ function App() {
   const [archiveId, setArchiveId] = useState("");
   const [loaded, setLoaded] = useState(null);
   const [importedLayers, setImportedLayers] = useState([]);
-  const [importSnapshot, setImportSnapshot] = useState(null);
-  const [importTarget, setImportTarget] = useState(null);
   const [showContext, setShowContext] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -879,42 +878,39 @@ function App() {
 
   return (
     <div className="app">
-      <header className="header">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
-          <div><p>Algarroba</p><h1>Landscape time-lapse</h1></div>
-        </div>
-        <div className="archive-tools">
-          {archives?.length > 0 && <label>Map area <select aria-label="Map area" value={archiveId} onChange={(event) => {
-            setImportTarget(null);
-            setArchiveId(event.target.value);
-          }}>
-            {archives.map((archive) => <option key={archive.id} value={archive.id}>{archive.title}</option>)}
-          </select></label>}
-          <span className="offline"><i /> Local archive</span>
-          <button onClick={() => setReload(reload + 1)} title="Read the latest locally prepared archive">Reload archive</button>
-          {archives && <ImportPanel key={importArea} area={importArea}
-            onStatusChange={setImportSnapshot} importTarget={importTarget?.area === importArea ? importTarget : null}
-            loadedRevision={loaded?.id === importArea ? loaded.manifest.dataRevision ?? loaded.manifest.revision : null}
-            loadedGapRevision={loaded?.id === importArea ? loaded.manifest.gapFillRevision : null}
-            loadedSeries={loaded?.id === importArea ? loaded.manifest.ndviSeriesRevisions : null}
-            loadedWildfires={loaded?.id === importArea ? loaded.manifest.wildfires?.revision : null}
-            loadMaps={(chosen) => { setArchiveId(importArea); setImportedLayers(chosen); setReload((value) => value + 1); }} />}
-        </div>
-      </header>
-      {error && <p className="app-message" role="alert">{error}</p>}
-      {!archives && !error && <p className="app-message">Opening the local map archive…</p>}
-      {archives?.length === 0 && <section className="app-message"><h2>Prepare a map archive</h2><p>Use Map import to start preparing the AL20 maps.</p></section>}
-      {loaded && loaded.id === archiveId && (
-        <>
-          <div className="coverage">{loaded.manifest.subtitle}</div>
-          <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest}
-            preferredLayers={loaded.id === importArea ? importedLayers : []}
-            importStatus={loaded.id === importSnapshot?.area ? importSnapshot.status : null}
-            openImport={loaded.id === importArea ? (job) => setImportTarget({ area: importArea, job }) : undefined}
-            showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} />
-        </>
-      )}
+      <MapImportProvider key={importArea} area={archives ? importArea : null}
+        loadMaps={(chosen) => { setArchiveId(importArea); setImportedLayers(chosen); setReload((value) => value + 1); }}>
+        <header className="header">
+          <div className="brand">
+            <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
+            <div><p>Algarroba</p><h1>Landscape time-lapse</h1></div>
+          </div>
+          <div className="archive-tools">
+            {archives?.length > 0 && <label>Map area <select aria-label="Map area" value={archiveId}
+              onChange={(event) => setArchiveId(event.target.value)}>
+              {archives.map((archive) => <option key={archive.id} value={archive.id}>{archive.title}</option>)}
+            </select></label>}
+            <span className="offline"><i /> Local archive</span>
+            <button onClick={() => setReload(reload + 1)} title="Read the latest locally prepared archive">Reload archive</button>
+            {archives && <ImportPanel
+              loadedRevision={loaded?.id === importArea ? loaded.manifest.dataRevision ?? loaded.manifest.revision : null}
+              loadedGapRevision={loaded?.id === importArea ? loaded.manifest.gapFillRevision : null}
+              loadedSeries={loaded?.id === importArea ? loaded.manifest.ndviSeriesRevisions : null}
+              loadedWildfires={loaded?.id === importArea ? loaded.manifest.wildfires?.revision : null} />}
+          </div>
+        </header>
+        {error && <p className="app-message" role="alert">{error}</p>}
+        {!archives && !error && <p className="app-message">Opening the local map archive…</p>}
+        {archives?.length === 0 && <section className="app-message"><h2>Prepare a map archive</h2><p>Use Map import to start preparing the AL20 maps.</p></section>}
+        {loaded && loaded.id === archiveId && (
+          <>
+            <div className="coverage">{loaded.manifest.subtitle}</div>
+            <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest}
+              preferredLayers={loaded.id === importArea ? importedLayers : []}
+              showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} />
+          </>
+        )}
+      </MapImportProvider>
     </div>
   );
 }

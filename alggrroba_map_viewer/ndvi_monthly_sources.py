@@ -6,6 +6,7 @@ from datetime import date
 import json
 from pathlib import Path
 import re
+from time import monotonic
 
 import numpy as np
 from osgeo import gdal, ogr
@@ -25,7 +26,8 @@ from ndvi_observations import (
 from ndvi_reconstruction import median_clear, valid
 from ndvi_series import MIRROR_START, REPORTS
 from regional import candidates, normalized_difference, read_asset
-from satellite_progress import log_message
+from satellite_import import series_job_name
+from satellite_progress import SatelliteProgress, log_message
 from wildfire_data import DIRECTORY
 
 CACHE = "sources/andarax/ndvi-monthly/observations-v1"
@@ -117,10 +119,24 @@ def _native_platforms(ids):
     return ["sentinel-2" + name for name in sorted(names)]
 
 
-def _restore_native_day(root, path, grid, native, omitted, frame, regional_frame, day, remote, backfill):
+def _restore_native_day(root, path, grid, native, omitted, frame, regional_frame, day, remote, backfill,
+                        *, activity=None, transfer=None):
+    def report(label, **fields):
+        if activity:
+            activity(label, **fields)
+
+    def band(item, name, label, scene, crop):
+        report(label, **scene)
+        data = read_asset(item, name, crop, receive=transfer.bytes_received if transfer else None)
+        if transfer:
+            transfer.band_read()
+        return data
+
     saved = _cached(root, path)
     if saved and (saved["cutoutChecked"] or not backfill):
+        report("Reusing a saved date", cached=True)
         return saved
+    report("Retrying previously unavailable cutouts" if saved else "Reading saved 10 m greenness")
     pixels = _raster(root, frame or regional_frame, native)
     pixels[~native["mask"] | ~valid(pixels)] = NODATA
     before = _bin_native(grid, pixels)
@@ -128,6 +144,7 @@ def _restore_native_day(root, path, grid, native, omitted, frame, regional_frame
 
     if frame and regional_frame and (extra := subset_grid(native, omitted & ~valid(pixels))):
         index, crop = extra
+        report("Checking the larger regional map for the same date")
         local = _raster(root, regional_frame, crop)
         use = crop["mask"] & valid(local)
         if use.any():
@@ -142,16 +159,24 @@ def _restore_native_day(root, path, grid, native, omitted, frame, regional_frame
             try:
                 # The date stays fixed. Cloudy or invalid source pixels stay empty.
                 items = remote.get(day)
+                if transfer:
+                    transfer.new_window(day, day)
                 if items is None:
+                    report("Looking up same-day scenes on Earth Search")
                     items = candidates(lonlat_bounds(crop["bounds"]), day, day, ("ndvi",)).get(day, ())
-                for item in items:
+                if transfer:
+                    transfer.capture(day, 3 * len(items))
+                for number, item in enumerate(items, 1):
+                    scene = {"scene": number, "scenes": len(items)}
                     target = pixels[index]
-                    quality = read_asset(item, "scl", crop)
+                    quality = band(item, "scl", "Reading the cloud and land mask", scene, crop)
                     clear = crop["mask"] & ~valid(target) & np.isin(quality, (4, 5))
                     if not clear.any():
+                        if transfer:
+                            transfer.bands_skipped(2)
                         continue
-                    red = read_asset(item, "red", crop)
-                    nir = read_asset(item, "nir", crop)
+                    red = band(item, "red", "Reading the red band", scene, crop)
+                    nir = band(item, "nir", "Reading the near-infrared band", scene, crop)
                     restored = normalized_difference(nir, red, clear & (red >= 0) & (nir >= 0))
                     use = valid(restored)
                     if use.any():
@@ -161,6 +186,7 @@ def _restore_native_day(root, path, grid, native, omitted, frame, regional_frame
                 checked = False
                 log_message(f"Source bands were unavailable while checking the omitted area for Sentinel-2 {day}.")
 
+    report("Preparing the 30 m map from clear pixels")
     result = _bin_native(grid, pixels)
     metadata = {
         "date": day,
@@ -174,7 +200,7 @@ def _restore_native_day(root, path, grid, native, omitted, frame, regional_frame
     return _write_observation(root, path, grid, result, metadata)
 
 
-def _sentinel(root, base, grid, cache, first, through, progress, backfill):
+def _sentinel(root, base, grid, cache, first, through, progress, backfill, *, transfer=None):
     native, omitted, cutout_version = _native_grid(root, base, grid)
     original = {item["captured"]: item for item in observations(with_extra_observations(root, base))}
     regional = root / "al20.sqlite"
@@ -192,18 +218,41 @@ def _sentinel(root, base, grid, cache, first, through, progress, backfill):
     records = []
     phase = {"stage": "Restoring omitted Sentinel-2 cutouts", "total": len(days),
              "progressUnit": "Sentinel-2 dates checked"}
-    progress(**phase, done=0)
+    counters = {"cachedDates": 0}
+    next_report = 0
+    done = 0
+
+    def activity(label, *, cached=False, completed=False, **scene):
+        nonlocal next_report
+        if cached:
+            counters["cachedDates"] += 1
+            return
+        # Coalesce fast cache hits but publish each potentially slow source read before it starts.
+        now = monotonic()
+        if completed and index not in (1, len(days)) and now < next_report:
+            return
+        next_report = now + 1
+        current = {"source": "Sentinel-2", "date": day, "label": label, **scene, **counters,
+                   "restoredPixels": totals["restoredPixels"], "retryDates": totals["cutoutDaysPending"]}
+        progress(**phase, done=done, activity=current, detail=f"{day} · {label}")
+
+    if not days:
+        progress(**phase, done=0)
     for index, day in enumerate(days, 1):
         frame, regional_frame = original.get(day), saved.get(day)
         identity = signature([cutout_version, (frame or {}).get("values"), (regional_frame or {}).get("values")])
         path = directory / f"{day}-{identity}.tif"
-        prepared = _restore_native_day(root, path, grid, native, omitted, frame, regional_frame, day, scenes, backfill)
+        prepared = _restore_native_day(root, path, grid, native, omitted, frame, regional_frame, day, scenes, backfill,
+                                       activity=activity, transfer=transfer)
         totals["restoredPixels"] += prepared["restoredPixels"]
-        totals["cutoutDaysPending"] += int(not prepared["cutoutChecked"])
+        if not prepared["cutoutChecked"]:
+            totals["cutoutDaysPending"] += 1
+            counters["lastRetryDate"] = day
         if prepared["path"]:
             records.append(prepared)
-        if index == 1 or index % 8 == 0 or index == len(days):
-            progress(**phase, done=index, detail=f"{day} · {totals['restoredPixels']:,} restored 30 m pixels")
+        done = index
+        label = "Date checked" if prepared["cutoutChecked"] else "Original cutouts still need checking"
+        activity(label, completed=True)
     return records, totals
 
 
@@ -357,7 +406,8 @@ def prepare_monthly_sources(root, base, grid, first, through, progress, *, backf
     cache = _cache_folder(root, base, grid)
     cache.mkdir(parents=True, exist_ok=True)
     blockers = []
-    records, cutouts = _sentinel(root, base, grid, cache, first, through, progress, backfill)
+    with SatelliteProgress(root, area=series_job_name("monthly")) as transfer:
+        records, cutouts = _sentinel(root, base, grid, cache, first, through, progress, backfill, transfer=transfer)
     if backfill and cutouts["cutoutDaysPending"]:
         blockers.append(f"{cutouts['cutoutDaysPending']:,} Sentinel-2 dates still need original imagery for omitted areas.")
     landsat, failed_landsat = _landsat_records(root, base, grid, cache, first, through, progress, backfill, blockers)

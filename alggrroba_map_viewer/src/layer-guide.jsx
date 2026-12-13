@@ -1,7 +1,10 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { layerStatus } from "./layer-status.js";
-import { niceDate } from "./timeline.js";
+import { LayerHint } from "./layer-hint.jsx";
+import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
+import { MapImports } from "./map-imports.jsx";
+import { LayerActions } from "./layer-actions.jsx";
 import "./layer-status.css";
 
 function description(source, preprocessing, processing, use, compare) {
@@ -207,16 +210,6 @@ function guideFor(layer) {
 const wildfireLayer = { id: "wildfires", title: "Wildfires" };
 const toneIcons = { ready: "✓", running: "◐", warning: "!", failed: "!", muted: "○" };
 
-function statusDate(value) {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? niceDate(value.slice(0, 10)) : "";
-}
-
-function statusRange(from, through) {
-  const first = statusDate(from);
-  const last = statusDate(through);
-  return first && last && first !== last ? first + " – " + last : first || last;
-}
-
 function StatusMark({ status, pill = false }) {
   if (!status?.label) return null;
   const tone = status.tone || "muted";
@@ -227,12 +220,14 @@ function StatusMark({ status, pill = false }) {
 
 function LayerRowText({ item, status }) {
   const through = statusDate(status.history?.through);
+  const missing = status.badge.label === "Update needed" && status.history?.missingCaptures;
   return <span className="layer-row-text">
     <span className="layer-row-title">{item.title}</span>
     {status.sourceSummary && <span className="layer-row-source">{status.sourceSummary}</span>}
     <span className="layer-row-status">
       <StatusMark status={status.badge} pill />
-      {through && <span className="layer-row-through">Through {through}</span>}
+      {missing > 0 ? <span className="layer-row-missing">{missing.toLocaleString("en-GB")} missing</span>
+        : through && <span className="layer-row-through">Through {through}</span>}
     </span>
   </span>;
 }
@@ -244,18 +239,33 @@ function StatusCell({ status }) {
   </>;
 }
 
+const checkpoints = [
+  ["access", "Source access", "Shows whether the provider requires an account. Public imagery can be requested without signing in. The provider checks any required token when a download starts."],
+  ["onDisk", "On this PC", "Shows which files the archive can confirm are saved locally. You can have a finished map even if the original image files are unavailable."],
+  ["inMaps", "Maps built", "Shows whether this source contributed to the version loaded in the viewer. An update can use newer captures from disk."],
+];
+const viewerHint = "A selected layer is on the map. A layer that is ready to display can be selected now. Overlays can be switched on independently.";
+
 function InputMatrix({ inputs }) {
   return <div className="layer-input-scroll">
     <table className="layer-input-table">
-      <thead><tr>{["Data source", "Source access", "On this PC", "In built maps"].map((heading) => (
-        <th key={heading} scope="col">{heading}</th>
-      ))}</tr></thead>
+      <thead><tr>
+        <th scope="col">Data source</th>
+        {checkpoints.map(([field, label, hint]) => {
+          const heading = field === "inMaps" ? "In built maps" : label;
+          return <LayerHint key={field} as="th" scope="col" hint={hint} label={heading} aria-label={heading}>
+            {heading}
+          </LayerHint>;
+        })}
+      </tr></thead>
       <tbody>{inputs.map((input) => <tr key={input.name + input.provider}>
         <th scope="row">
           <span className="layer-input-name">{input.name}</span>
           {input.provider && input.provider !== input.name && <span className="layer-input-provider">{input.provider}</span>}
         </th>
-        {["access", "onDisk", "inMaps"].map((field) => <td key={field}><StatusCell status={input[field]} /></td>)}
+        {checkpoints.map(([field, label, hint]) => <LayerHint key={field} as="td" hint={hint} label={label} indicator={false}>
+          <StatusCell status={input[field]} />
+        </LayerHint>)}
       </tr>)}</tbody>
     </table>
   </div>;
@@ -263,51 +273,13 @@ function InputMatrix({ inputs }) {
 
 function LayerCheckpoints({ input, inViewer }) {
   return <dl className="layer-checkpoints">
-    {[
-      ["Source access", input.access], ["On this PC", input.onDisk], ["Maps built", input.inMaps], ["In viewer", inViewer],
-    ].map(([label, status]) => <div key={label}>
-      <dt>{label}</dt>
-      <dd><StatusCell status={status} /></dd>
-    </div>)}
+    {[...checkpoints, ["viewer", "In viewer", viewerHint]].map(([field, label, hint]) => (
+      <LayerHint key={field} label={label} hint={hint}>
+        <dt>{label}</dt>
+        <dd><StatusCell status={field === "viewer" ? inViewer : input[field]} /></dd>
+      </LayerHint>
+    ))}
   </dl>;
-}
-
-const dayNumber = (value) => typeof value === "string" ? Date.parse(value.slice(0, 10) + "T00:00:00Z") : NaN;
-
-function MapHistory({ history }) {
-  if (!history) return null;
-  const { from, through, frameCount, buildingDate, targetFrom, targetThrough, coverage, pilot } = history;
-  const prepared = statusRange(from, through);
-  const target = targetFrom || targetThrough ? statusRange(targetFrom || from, targetThrough || through) : "";
-  const pilotDates = pilot && statusRange(pilot.start, pilot.through);
-  if (!prepared && !target && !pilotDates) return null;
-  const first = dayNumber(targetFrom || from);
-  const last = dayNumber(targetThrough || through);
-  const duration = last - first;
-  const intervals = coverage?.length ? coverage : prepared ? [[from, through]] : [];
-  const preparedSpans = duration > 0 ? intervals.flatMap(([low, high]) => {
-    const start = Math.max(0, (dayNumber(low) - first) / duration);
-    const end = Math.min(1, (dayNumber(high) - first) / duration);
-    return end >= start ? [{ left: 100 * start + "%", width: Math.max(0, 100 * (end - start)) + "%" }] : [];
-  }) : [];
-  const built = statusDate(buildingDate);
-  return <div className="layer-history">
-    <div className="layer-history-heading">
-      <strong>{prepared ? "Prepared map history" : target ? "Target map history" : "Local pilot"}</strong>
-      <span>{prepared || target || pilotDates}</span>
-    </div>
-    {duration > 0 && <div className="layer-history-bar" aria-hidden="true">
-      {preparedSpans.map((style, index) => <span key={index} style={style} />)}
-    </div>}
-    {(frameCount > 0 || built || (target && target !== prepared && prepared) || (pilotDates && (prepared || target))) && <p className="layer-history-summary">
-      {[
-        frameCount > 0 && frameCount.toLocaleString("en-GB") + (frameCount === 1 ? " map" : " maps"),
-        built && "Built " + built,
-        target && target !== prepared && prepared && "Target " + target,
-        pilotDates && (prepared || target) && "Pilot saved on disk " + pilotDates,
-      ].filter(Boolean).join(" · ")}
-    </p>}
-  </div>;
 }
 
 function LayerUpdate({ update }) {
@@ -351,7 +323,7 @@ function ProcessingGuide({ item, activeFrame }) {
   </details>;
 }
 
-function LayerGuide({ detail, item, status, id, activeFrame, active, reference, updateReference, openImport, dismiss, keepOpen, closeLater }) {
+function LayerGuide({ detail, item, status, id, activeFrame, active, reference, updateReference, imports, dismiss, keepOpen, closeLater }) {
   const { anchor, pinned, trigger } = detail;
   const opacity = useRef(null);
   const closeButton = useRef(null);
@@ -365,7 +337,8 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
   const mapArea = trigger.closest(".workspace")?.querySelector(".maps")?.getBoundingClientRect();
   const upper = Math.max(12, (mapArea?.top ?? 0) + 8);
   const lower = Math.max(upper + 80, Math.min(window.innerHeight - 12, (mapArea?.bottom ?? window.innerHeight) - 8));
-  const desiredHeight = (inputs.length > 1 ? 415 : 325) + (pinned ? 45 : 0) + (reference ? 34 : 0);
+  const desiredHeight = (inputs.length > 1 ? 440 : 365) + (pinned ? 115 : 0)
+    + (reference ? 34 : 0) + (status.history.sourceDates?.length ? 55 : 0);
   const top = Math.max(upper, Math.min(anchor.top - 8, lower - desiredHeight));
   const overlay = reference || item.id === "wildfires";
   const inViewer = active ? { label: overlay ? "Overlay visible" : "Selected", tone: "ready" }
@@ -408,22 +381,28 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
           <LayerCheckpoints input={inputs[0]} inViewer={inViewer} />
         </> : <>
           <InputMatrix inputs={inputs} />
-          <p className="layer-viewer-state">In viewer <StatusMark status={inViewer} pill /></p>
+          <LayerHint as="p" className="layer-viewer-state" label="In viewer" hint={viewerHint}>
+            In viewer <StatusMark status={inViewer} pill />
+          </LayerHint>
         </>}
       </div>}
       <MapHistory history={status.history} />
-      <LayerUpdate update={status.update} />
+      {!(pinned && imports?.status?.ndviSeries?.[status.jobId]?.state === "running") &&
+        <LayerUpdate update={status.update} />}
+      {!pinned && status.jobId && imports?.status && <p className="layer-action-prompt">
+        Select ⓘ for {status.loadable ? "new maps" : status.badge.tone === "running" ? "live progress" : "import options"}.
+      </p>}
       {pinned && <>
-        {status.jobId && openImport && <button className="layer-open-import" type="button" onClick={() => {
-          dismiss();
-          openImport(status.jobId);
-        }}>Open import status</button>}
+        {imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />}
         <ProcessingGuide item={item} activeFrame={activeFrame} />
       </>}
     </div>, document.body);
 }
 
-export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, manifest, importStatus, openImport, wildfires }) {
+export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, manifest, archiveId, wildfires }) {
+  const controller = useContext(MapImports);
+  const imports = controller.area === archiveId ? controller : null;
+  const importStatus = imports?.connectionError ? null : imports?.status;
   const [detail, setDetail] = useState(null);
   const timer = useRef(null);
   const returnFocus = useRef(null);
@@ -561,7 +540,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     {openItem && <LayerGuide detail={detail} item={openItem} status={statuses.get(openItem.id)}
       id={id} activeFrame={selected === openItem.id ? activeFrame : null}
       active={openItem.id === "wildfires" ? wildfires?.active : references[openItem.id]?.enabled ?? (selected === openItem.id)}
-      reference={references[openItem.id]} updateReference={updateReference} openImport={openImport}
+      reference={references[openItem.id]} updateReference={updateReference} imports={imports}
       dismiss={dismiss} keepOpen={keepOpen} closeLater={closeLater} />}
   </div>;
 }

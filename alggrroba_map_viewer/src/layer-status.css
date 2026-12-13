@@ -111,7 +111,30 @@
 .layer-status-update[data-tone="running"] { border-color: #4b7584; background: #263d43; }
 .layer-status-card .layer-status-update strong { font-size: 12px; color: inherit; }
 .layer-status-update p { font-size: 11px; margin: 2px 0 0; overflow-wrap: anywhere; }
-.layer-open-import { margin-top: 9px; min-height: 29px; font-size: 11px; border-color: #53786a; background: #2b493c; }
+.layer-row-missing { color: #f0d091; font-size: 11px; }
+.layer-job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
+.layer-job-actions button { min-height: 30px; font-size: 12px; }
+.layer-status-card .layer-primary { color: #132d25; background: var(--accent); border-color: var(--accent); font-weight: 650; }
+.layer-status-card .layer-primary:hover:not(:disabled) { background: #9af4dd; }
+.layer-action-note { margin: 7px 0 0; color: var(--muted); font-size: 11px; }
+.layer-action-prompt { margin: 7px 0 0; color: var(--cyan); font-size: 11px; }
+.layer-status-card .import-notice { margin-bottom: 0; }
+.series-activity { font-size: 12px; }
+.series-activity .import-job-progress progress { display: block; width: 100%; margin-top: 6px; height: 8px; }
+.series-work { border: 1px solid #40574b; background: #19261f; border-radius: 8px; overflow-wrap: anywhere; }
+.series-work summary { color: #a4e0ed; font-weight: 600; padding: 7px 9px; }
+.series-work[open] { padding-bottom: 8px; }
+.series-work > :not(summary) { margin: 4px 9px; }
+.series-work > p { line-height: 1.45; color: #c5d5cd; }
+.series-work .series-step { display: grid; gap: 2px; padding: 7px; color: #e4f2e9; background: #283c34; border-radius: 5px; }
+.series-work .series-step strong, .series-work .import-log strong { font-size: 12px; color: #c2eadb; }
+.series-work .series-totals { display: grid; gap: 3px; margin-top: 9px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.series-totals span { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.series-totals b, .series-totals time { color: #e3f0e9; }
+.series-totals .series-retry { color: #ffce90; }
+.series-work .import-log { padding-top: 6px; margin-top: 8px; }
+.layer-status-card .series-work progress { width: 100%; }
+.layer-status-card .series-work .import-metrics { grid-template-columns: repeat(2, 1fr); }
 .layer-processing { margin-top: 8px; padding-top: 7px; border-top: 1px solid #3a5346; }
 .layer-processing summary { color: #c7e0d1; cursor: pointer; font-size: 11px; font-weight: 650; }
 .layer-source-link { display: inline-block; margin-top: 6px; font-size: 11px; }

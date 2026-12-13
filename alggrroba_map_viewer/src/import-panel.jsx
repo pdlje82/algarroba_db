@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
+import { MapImports } from "./map-imports.jsx";
 import { niceDate } from "./timeline.js";
 
 const count = new Intl.NumberFormat();
@@ -7,7 +8,9 @@ const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumF
 const earthdataTokenFile = "%LOCALAPPDATA%\\Algarroba\\earthdata-token.txt";
 const earthdataTokenHelp = "https://urs.earthdata.nasa.gov/documentation/for_users/user_token";
 const states = {
-  idle: "Ready",
+  idle: "Idle",
+  outdated: "Update needed",
+  current: "Up to date",
   starting: "Starting",
   running: "Running",
   busy: "Archive in use",
@@ -17,16 +20,6 @@ const states = {
   complete: "Complete",
   review: "On hold",
 };
-
-async function requestImport(area, options, suffix = "") {
-  const response = await fetch("/api/import/" + area + suffix, options).catch((error) => {
-    if (error.name === "AbortError") throw error;
-    throw new Error("Check that the map viewer's command window is open. The panel will reconnect automatically.");
-  });
-  const payload = await response.json().catch(() => null);
-  if (!response.ok || !payload) throw new Error(payload?.error || "The map viewer could not return the import status.");
-  return payload;
-}
 
 function ImportNotice({ title, children, tone = "error" }) {
   return <div className="import-notice" data-tone={tone} role={tone === "error" ? "alert" : "status"}>
@@ -80,7 +73,7 @@ function formatBytes(bytes) {
   return `${count.format(bytes)} B`;
 }
 
-function TransferDetails({ transfer }) {
+function TransferDetails({ transfer, dateOnly = false }) {
   const bands = (transfer.bandsTotal || 0) - (transfer.bandsSkipped || 0);
   return <div className="import-transfer">
     {bands > 0 && <>
@@ -91,30 +84,36 @@ function TransferDetails({ transfer }) {
     </>}
     {transfer.bandsSkipped > 0 && <p className="import-range">{count.format(transfer.bandsSkipped)} bands skipped.</p>}
     {transfer.from && transfer.bytesReceived != null && <dl className="import-metrics import-transfer-metrics">
-      <div><dt>Received this window</dt><dd>{formatBytes(transfer.bytesReceived)}</dd></div>
+      <div><dt>{dateOnly ? "Received for this date" : "Received this window"}</dt><dd>{formatBytes(transfer.bytesReceived)}</dd></div>
       {transfer.bytesPerSecond != null && <div><dt>Recent transfer rate</dt><dd>{formatBytes(transfer.bytesPerSecond)}/s</dd></div>}
     </dl>}
   </div>;
 }
 
-function RecentImportLog({ entries, title = "Recent import log" }) {
+function LogEntries({ entries, label }) {
   const recent = [...entries].reverse().filter((entry, index, list) => entry.text !== list[index - 1]?.text);
+  return recent.length ? <ol aria-label={label}>
+    {recent.map(({ time, text, issue }, index) => <li className={issue ? "import-log-issue" : ""} key={index}>
+      {time && <time>{time}</time>}<span>{text}</span>
+    </li>)}
+  </ol> : <p className="import-range">No import messages yet.</p>;
+}
+
+function RecentImportLog({ entries, title = "Recent import log" }) {
   return <details className="import-log">
     <summary>{title}</summary>
-    {recent.length ? <ol aria-label="Import log entries">
-      {recent.map(({ time, text, issue }, index) => <li className={issue ? "import-log-issue" : ""} key={index}>
-        {time && <time>{time}</time>}<span>{text}</span>
-      </li>)}
-    </ol> : <p className="import-range">No import messages yet.</p>}
+    <LogEntries entries={entries} label="Import log entries" />
   </details>;
 }
 
 function GapFillControls({ status, loadedRevision, pending, offline, begin, load, error }) {
   const building = pending || status.state === "running";
-  return <ImportCard title="Gap-filled NDVI" job="gapFill" state={pending ? "starting" : status.state} kind="local" error={error}>
-    <p className="import-range">Fills gaps in the saved Sentinel-2 maps already on disk.</p>
+  const state = status.state === "idle" && status.captures ? "outdated"
+    : status.state === "complete" ? "current" : status.state;
+  return <ImportCard title="Gap-filled NDVI" job="gapFill" state={pending ? "starting" : state} kind="local" error={error}>
+    <p className="import-range">Rebuilds from saved Sentinel-2 dates. The first map may need extra imagery.</p>
     <p className="import-range">{status.preview ? "Preview from saved maps · " : ""}
-      {count.format(status.captures)} of {count.format(status.sourceCaptures)} saved captures ready</p>
+      {count.format(status.captures)} maps built · {count.format(status.sourceCaptures)} saved captures</p>
     {status.state === "failed" && !building
       ? <ImportNotice title="Gap-filled maps could not be built">{status.detail || "Start the build again to retry."}</ImportNotice>
       : status.detail && <p className="import-range">{status.detail}</p>}
@@ -166,11 +165,78 @@ function SupplementalNdvi({ status, busy, offline, begin, load, error }) {
   </ImportCard>;
 }
 
-const seriesLabels = {
+export const seriesLabels = {
   hls: { title: "NASA HLS · three-day NDVI", start: "Import and build HLS", load: "Load HLS maps" },
   monthly: { title: "Monthly NDVI since 2008", start: "Backfill and build monthly NDVI", load: "Load monthly NDVI" },
   saved: { title: "Three-day NDVI from saved Sentinel-2", start: "Build from saved maps", load: "Load saved three-day NDVI" },
 };
+
+const stageDescriptions = {
+  "Restoring omitted Sentinel-2 cutouts": "The viewer checks saved maps and same-day Sentinel-2 imagery for clear pixels outside the old outline. The counter advances after each date. If a partial read fails, the viewer downloads the full band.",
+  "Checking the Landsat catalogue": "Searching for Landsat scenes over the study area, one year at a time.",
+  "Preparing Landsat observations": "Preparing the usable pixels for each Landsat sensor and date before combining the observations.",
+  "Preparing HLS observations": "Checking each acquisition’s quality mask and preparing the red and near-infrared bands on the 30 m grid.",
+  "Preparing saved Sentinel-2 observations": "Preparing the saved capture dates on the 30 m grid. These counts include supplemental captures.",
+  "Checking the sensor transitions": "Comparing observations from overlapping sensors to check for systematic differences in greenness.",
+  "Compositing restored observations": "Combining clear observations by calendar month before estimating any missing values.",
+  "Validating estimates on withheld months": "Testing gap estimates against observations temporarily excluded from the calculation.",
+  "Filling supported gaps": "Estimating missing values where the validation checks support an estimate.",
+  "Rendering monthly maps": "Creating the monthly map tiles and analysis files for the viewer.",
+};
+
+const reportTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short",
+  hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+function reportStamp(value) {
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? reportTime.format(date) : null;
+}
+
+export function SeriesActivity({ job, source, pending = false }) {
+  const running = job.state === "running";
+  const logs = job.recentLog ?? [];
+  if (pending) return <JobProgress job={{}} label={seriesLabels[source].title + " progress"} />;
+  if (!running && !logs.length) return null;
+  const activity = running && job.activity;
+  const description = stageDescriptions[job.stage];
+  const started = reportStamp(job.lastAttemptAt);
+  const updated = reportStamp(job.updatedAt);
+  const progressUnit = job.progressUnit || {
+    "Preparing clear observations": source === "saved" ? "saved Sentinel-2 dates prepared" : "HLS acquisition dates prepared",
+    "Rendering three-day maps": "three-day maps rendered",
+  }[job.stage];
+  return <div className="series-activity">
+    {running && <JobProgress job={{ ...job, progressUnit, detail: activity ? null : job.detail }}
+      label={seriesLabels[source].title + " progress"} />}
+    <details className="import-details series-work">
+      <summary>{running ? "Current activity" : "Recent activity"}</summary>
+      {running && description && <p>{description}</p>}
+      {activity && <div className="series-step">
+        <strong>{niceDate(activity.date)}{activity.scene && ` · Scene ${activity.scene} of ${activity.scenes}`}</strong>
+        <span>{activity.label}</span>
+      </div>}
+      {running && job.transfer && <TransferDetails transfer={job.transfer} dateOnly />}
+      {activity && <div className="series-totals">
+        <span>Saved dates reused <b>{count.format(activity.cachedDates)}</b></span>
+        <span>30 m cells restored across dates <b>{count.format(activity.restoredPixels)}</b></span>
+        {activity.retryDates > 0 && <span className="series-retry">Dates pending retry <b>{count.format(activity.retryDates)}</b></span>}
+        {activity.lastRetryDate && <span>Latest retry needed <b>{niceDate(activity.lastRetryDate)}</b></span>}
+      </div>}
+      {(started || updated) && <div className="series-totals">
+        {started && <span>Started <time>{started}</time></span>}
+        {updated && <span>Last progress report <time>{updated}</time></span>}
+      </div>}
+      {running && !activity && job.stage === "Restoring omitted Sentinel-2 cutouts" && <p>
+        This run reports completed dates. The next run will also show scene and band progress.
+        {!job.recentLog && " Reopen the viewer to see this run’s recent events."}
+      </p>}
+      {logs.length > 0 && <div className="import-log">
+        <strong>Recent events</strong>
+        <LogEntries entries={logs} label="Recent preparation events" />
+      </div>}
+    </details>
+  </div>;
+}
 
 function NdviSeriesControl({ source, job, loaded, pending, offline, begin, load, error }) {
   const { title, start, load: loadLabel } = seriesLabels[source];
@@ -181,16 +247,15 @@ function NdviSeriesControl({ source, job, loaded, pending, offline, begin, load,
   const failed = !building && job.state === "failed";
   const blocked = !building && job.state === "blocked";
   const hlsProvider = job.earthdata ? "NASA Earthdata (LP DAAC)" : "Microsoft Planetary Computer (public mirror from 2020)";
-  const progressUnit = job.progressUnit || {
-    "Preparing clear observations": source === "saved" ? "saved Sentinel-2 dates prepared" : "HLS acquisition dates prepared",
-    "Rendering three-day maps": "three-day maps rendered",
-  }[job.stage];
-  const state = pending === source ? "starting" : tokenMissing && !failed ? "blocked" : job.state;
+  const outdated = source === "saved" && job.state === "complete"
+    && Number.isInteger(job.acquisitionDates) && job.sourceCaptures > job.acquisitionDates;
+  const state = pending === source ? "starting" : tokenMissing && !failed ? "blocked" : outdated ? "outdated" : job.state;
 
   return <ImportCard title={title} job={source} state={state} kind={source === "saved" ? "local" : "download"} error={error}>
     {hls && <p className="import-range">Reads HLS v2.0 quality flags and red and near-infrared Landsat and Sentinel-2 bands via {hlsProvider}. Builds three-day greenness maps.</p>}
     {monthly && <p className="import-range">Reuses saved imagery. Downloads missing USGS Landsat, Copernicus Sentinel-2 and NASA HLS observations, then builds one map per month.</p>}
     {source === "saved" && <p className="import-range">Uses locally saved Copernicus Sentinel-2 maps to build three-day greenness maps.</p>}
+    {outdated && <p className="import-range">{count.format(job.acquisitionDates)} source dates used · {count.format(job.sourceCaptures)} saved</p>}
     {monthly && <details className="import-details">
       <summary>Source providers and processing</summary>
       <p className="import-range">Landsat Collection 2 comes from Microsoft Planetary Computer, Sentinel-2 from Element 84 Earth Search, and historical HLS from NASA Earthdata (LP DAAC). The build restores omitted crop areas from original imagery before estimating gaps.</p>
@@ -215,7 +280,7 @@ function NdviSeriesControl({ source, job, loaded, pending, offline, begin, load,
         {" "}<a href={earthdataTokenHelp} target="_blank" rel="noreferrer">Get an Earthdata token</a>
       </p>}
     </ImportNotice>}
-    {building && <JobProgress job={job.state === "running" ? { ...job, progressUnit } : {}} label={title + " progress"} />}
+    <SeriesActivity job={job} source={source} pending={pending === source} />
     <div className="import-actions">
       <button onClick={() => begin(source)} disabled={building || !!pending || offline || !job.available}>{building ? "Preparing…" : start}</button>
       <button onClick={() => load(job.layer)} disabled={!job.revision || loaded === job.revision}>{loadLabel}</button>
@@ -247,26 +312,18 @@ function WildfireImport({ status, loaded, pending, offline, begin, load, error }
   </ImportCard>;
 }
 
-export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSeries, loadedWildfires, loadMaps,
-  onStatusChange, importTarget }) {
+export function ImportPanel({ loadedRevision, loadedGapRevision, loadedSeries, loadedWildfires }) {
+  const { area, status, connectionError, pendingJob, startJob, errors, chosen, updateProduct, loadMaps,
+    target: importTarget } = useContext(MapImports);
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState(null);
-  const [pending, setPending] = useState(false);
-  const [pendingGap, setPendingGap] = useState(false);
-  const [pendingExtra, setPendingExtra] = useState(false);
-  const [pendingSeries, setPendingSeries] = useState(null);
-  const [pendingWildfires, setPendingWildfires] = useState(false);
-  const [connectionError, setConnectionError] = useState("");
-  const [actionError, setActionError] = useState(null);
-  const [selection, setSelection] = useState(null);
-  const saves = useRef(Promise.resolve());
+  const pending = pendingJob === "selected";
+  const pendingGap = pendingJob === "gapFill";
+  const pendingWildfires = pendingJob === "wildfires";
+  const pendingExtra = pendingJob === "extraNdvi";
+  const unavailable = Boolean(connectionError || pendingJob);
   const toggle = useRef(null);
   const panel = useRef(null);
   const focusedTarget = useRef(null);
-
-  useEffect(() => {
-    onStatusChange?.({ area, status: connectionError ? null : status });
-  }, [area, status, connectionError, onStatusChange]);
 
   useEffect(() => {
     if (!importTarget || focusedTarget.current === importTarget) return;
@@ -293,87 +350,6 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSer
     focusedTarget.current = importTarget;
   }, [importTarget, open, status, connectionError]);
 
-  useEffect(() => {
-    if (pending) return;
-    const controller = new AbortController();
-    let timer;
-    async function poll() {
-      try {
-        const next = await requestImport(area, { signal: controller.signal });
-        if (!controller.signal.aborted) {
-          setStatus(next);
-          setConnectionError("");
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) setConnectionError(error.message);
-      }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 3500);
-    }
-    poll();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [area, pending]);
-
-  const chosen = selection ?? status?.preferredProducts ?? [];
-
-  function selectionRequest(products) {
-    return { method: "POST", headers: { "X-Map-Import-Token": status.token, "Content-Type": "application/json" },
-      body: JSON.stringify({ products }) };
-  }
-
-  function updateProduct(id) {
-    const updated = chosen.includes(id) ? chosen.filter((key) => key !== id) : [...chosen, id];
-    setSelection(updated);
-    setActionError(null);
-    saves.current = saves.current.then(() => requestImport(area, selectionRequest(updated), "/selection"))
-      .catch((error) => setActionError({ job: "selected", message: error.message }));
-  }
-
-  async function begin() {
-    setPending(true);
-    setActionError(null);
-    try {
-      await saves.current;
-      setStatus(await requestImport(area, selectionRequest(chosen)));
-    } catch (error) {
-      setActionError({ job: "selected", message: error.message });
-    } finally {
-      setPending(false);
-    }
-  }
-
-  async function beginAnalysis(suffix, field, setPendingAction) {
-    setPendingAction(true);
-    setActionError(null);
-    try {
-      const result = await requestImport(area, {
-        method: "POST", headers: { "X-Map-Import-Token": status.token },
-      }, suffix);
-      setStatus((previous) => ({ ...previous, [field]: result[field] }));
-    } catch (error) {
-      setActionError({ job: field, message: error.message });
-    } finally {
-      setPendingAction(false);
-    }
-  }
-
-  async function beginSeries(source) {
-    setPendingSeries(source);
-    setActionError(null);
-    try {
-      const result = await requestImport(area, {
-        method: "POST", headers: { "X-Map-Import-Token": status.token },
-      }, "/ndvi-series/" + source);
-      setStatus((previous) => ({ ...previous, ndviSeries: { ...previous.ndviSeries, [source]: result.ndviSeries } }));
-    } catch (error) {
-      setActionError({ job: source, message: error.message });
-    } finally {
-      setPendingSeries(null);
-    }
-  }
-
   const running = status?.state === "running";
   const starting = pending || status?.state === "starting";
   const lastProducts = status?.products ?? [];
@@ -398,12 +374,12 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSer
   const names = (items) => items.map(({ label }) => label).join(", ");
   const activeJobs = [running || starting, status?.wildfires?.state === "running" || pendingWildfires,
     status?.extraNdvi?.state === "running" || pendingExtra, status?.gapFill?.state === "running" || pendingGap,
-    ...Object.entries(status?.ndviSeries ?? {}).map(([source, job]) => job.state === "running" || source === pendingSeries)]
+    ...Object.entries(status?.ndviSeries ?? {}).map(([source, job]) => job.state === "running" || source === pendingJob)]
     .filter(Boolean).length;
-  const errorFor = (job) => actionError?.job === job ? actionError.message : null;
+  const errorFor = (job) => errors[job];
   const hasGapFill = status?.gapFill?.sourceCaptures > 0;
   const savedSeries = status?.ndviSeries?.saved;
-  const showLocal = pendingSeries === "saved" || pendingGap || ["running", "failed"].includes(savedSeries?.state)
+  const showLocal = pendingJob === "saved" || pendingGap || ["running", "failed"].includes(savedSeries?.state)
     || ["running", "failed"].includes(status?.gapFill?.state) || errorFor("saved") || errorFor("gapFill");
 
   function closeOnEscape(event) {
@@ -463,29 +439,29 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSer
               {status.productGroups && <ImportProducts groups={status.productGroups} chosen={chosen} update={updateProduct}
                 disabled={busy || starting || !!connectionError} review={review} running={running} />}
               <div className="import-actions">
-                <button className="import-start" onClick={begin} disabled={!chosen.length || !!connectionError || running || busy || starting || complete || review}>{action}</button>
+                <button className="import-start" onClick={() => startJob("selected")} disabled={!chosen.length || unavailable || running || busy || starting || complete || review}>{action}</button>
                 <button onClick={() => loadMaps(preferredLayers)} disabled={review || !status.revision || status.revision === loadedRevision}>Load new maps</button>
               </div>
               <RecentImportLog entries={status.recentLog || []} />
             </ImportCard>
             {["hls", "monthly"].map((source) => status.ndviSeries?.[source] && <NdviSeriesControl key={source}
-              source={source} job={status.ndviSeries[source]} loaded={loadedSeries?.[source]} pending={pendingSeries}
-              error={errorFor(source)} offline={!!connectionError} begin={beginSeries} load={(id) => loadMaps([id])} />)}
+              source={source} job={status.ndviSeries[source]} loaded={loadedSeries?.[source]} pending={pendingJob}
+              error={errorFor(source)} offline={unavailable} begin={startJob} load={(id) => loadMaps([id])} />)}
             {status.wildfires && <WildfireImport status={status.wildfires} loaded={loadedWildfires}
-              pending={pendingWildfires} error={errorFor("wildfires")} offline={!!connectionError}
-              begin={() => beginAnalysis("/wildfires", "wildfires", setPendingWildfires)}
+              pending={pendingWildfires} error={errorFor("wildfires")} offline={unavailable}
+              begin={() => startJob("wildfires")}
               load={() => loadMaps(["ndvi-3day-saved"])} />}
             {status.extraNdvi && <SupplementalNdvi status={status.extraNdvi} busy={pendingExtra}
-              error={errorFor("extraNdvi")} offline={!!connectionError}
-              begin={() => beginAnalysis("/extra-ndvi", "extraNdvi", setPendingExtra)} load={() => loadMaps(["ndvi"])} />}
+              error={errorFor("extraNdvi")} offline={unavailable}
+              begin={() => startJob("extraNdvi")} load={() => loadMaps(["ndvi"])} />}
             {(savedSeries || hasGapFill) && <details className="import-local-builds" open={Boolean(showLocal) || undefined}>
               <summary>Builds from saved maps</summary>
               {savedSeries && <NdviSeriesControl source="saved" job={savedSeries} loaded={loadedSeries?.saved}
-                pending={pendingSeries} error={errorFor("saved")} offline={!!connectionError}
-                begin={beginSeries} load={(id) => loadMaps([id])} />}
+                pending={pendingJob} error={errorFor("saved")} offline={unavailable}
+                begin={startJob} load={(id) => loadMaps([id])} />}
               {hasGapFill && <GapFillControls status={status.gapFill} loadedRevision={loadedGapRevision}
-                pending={pendingGap} error={errorFor("gapFill")} offline={!!connectionError}
-                begin={() => beginAnalysis("/gap-fill", "gapFill", setPendingGap)} load={() => loadMaps(["ndvi-filled"])} />}
+                pending={pendingGap} error={errorFor("gapFill")} offline={unavailable}
+                begin={() => startJob("gapFill")} load={() => loadMaps(["ndvi-filled"])} />}
             </details>}
           </div>}
         </section>

@@ -1,0 +1,34 @@
+.capture-history {
+  margin-top: 6px;
+  overflow-x: auto;
+  container-type: inline-size;
+}
+
+.capture-history table {
+  width: 100%;
+  min-width: calc(98px + var(--year-count) * 28px);
+  table-layout: fixed;
+  border-spacing: 0;
+  font-size: 11px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.capture-history thead th { color: #b6ccc0; font-size: 10px; font-weight: 500; }
+.capture-history th:first-child { width: 98px; text-align: left; }
+.capture-history tbody tr { --capture-color: var(--cyan, #83d7f6); }
+.capture-history tbody tr + tr { --capture-color: var(--accent, #66e2c2); }
+.capture-history tbody th { color: var(--capture-color); font-weight: 600; }
+.capture-history tbody th span { float: right; padding-right: 5px; }
+.capture-history td { color: #e4f0e9; padding: 3px 2px; }
+.capture-history td div { margin-top: 2px; height: 4px; background: #15241d; border-radius: 2px; }
+.capture-history td span { display: block; height: 100%; background: var(--capture-color); border-radius: inherit; }
+
+@container (max-width: 395px) {
+  .capture-history table { min-width: calc(59px + var(--year-count) * 18px); font-size: 10px; }
+  .capture-history th:first-child { width: 59px; }
+  .capture-history tbody th span { display: block; float: none; }
+  .capture-history thead th span { display: none; }
+  .capture-history td { padding-inline: 1px; }
+}

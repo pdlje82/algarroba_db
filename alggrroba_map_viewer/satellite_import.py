@@ -278,10 +278,35 @@ def monthly_pilot_status(root, base):
     return None
 
 
+def series_activity_log(lines):
+    """Expose progress events from this worker, excluding library diagnostics and signed image URLs."""
+    entries = []
+    for line in lines:
+        stamp = LOG_TIME.match(line)
+        if not stamp:
+            continue
+        message = stamp[2]
+        retry = re.fullmatch(
+            r"Range transfer failed for S2[ABC]_(\w{5})_(\d{4})(\d{2})(\d{2})_\d+_L2A (red|nir)"
+            r"\. Retrying from a verified local copy\.", message)
+        if retry:
+            tile, year, month, day, band = retry.groups()
+            name = "near-infrared" if band == "nir" else "red"
+            entries.append({"time": stamp[1], "issue": True,
+                            "text": f"{year}-{month}-{day} · {tile} · Partial read failed. Downloading the full {name} band."})
+        elif re.fullmatch(r"(?:Found [\d,]+ HLS acquisition dates in \d{4}|"
+                          r"(?:Prepared|Rendered) [\d,]+ of [\d,]+ (?:observation dates|monthly maps|three-day maps)"
+                          rf" through {DATE}|Source bands were unavailable while checking the omitted area for Sentinel-2 {DATE})\.",
+                          message):
+            entries.append(log_entry(line, error="unavailable" in message))
+    return entries[-10:]
+
+
 def series_status(root, source, base):
     job_path = root / f"{series_job_name(source)}-satellite-job.json"
     job = read_record(job_path)
-    stored = read_record(root / SERIES_REPORTS / f"{source}-progress.json")
+    progress_path = root / SERIES_REPORTS / f"{source}-progress.json"
+    stored = read_record(progress_path)
     product = ready_series(root, source, base)
     layer = product["layers"][0] if product else {}
     online = source in ("hls", "monthly")
@@ -307,7 +332,21 @@ def series_status(root, source, base):
         detail = "Earthdata token found. Start the build again." if earthdata else TOKEN_REQUIRED
     if state == "failed" and logfile and logfile[-1].startswith("Map preparation stopped"):
         detail = logfile[-1][:280]
+    updated_at = stored.get("updatedAt")
+    if not updated_at and stored:
+        try:
+            updated_at = datetime.fromtimestamp(progress_path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")
+        except OSError:
+            pass
+    transfer = None
+    if state == "running" and stored.get("activity"):
+        current = live_transfer(child_path(root, job.get("transfer"), ".transfer.json"))
+        if current and current.get("from") == stored["activity"].get("date"):
+            transfer = current
     return {**stored, "state": state, "detail": detail, "layer": series_layer(source), "revision": product.get("revision"),
+            "updatedAt": updated_at, "recentLog": series_activity_log(logfile), "transfer": transfer,
+            **({"sourceCaptures": len(observations(base)),
+                "acquisitionDates": layer.get("ndviSeries", {}).get("acquisitionDates")} if source == "saved" else {}),
             "frames": len(layer.get("frames", ())), "readyFrom": product.get("start"), "readyThrough": product.get("end"),
             "lastAttemptAt": last_attempt_at(job),
             **({"pilot": monthly_pilot_status(root, base)} if source == "monthly" and not product else {}),

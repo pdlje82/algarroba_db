@@ -65,8 +65,8 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-heading h2 { margin: 0; font-size: 15px; }
 .import-state { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .import-state[data-state="starting"], .import-state[data-state="running"] { color: #9de3d5; }
-.import-state[data-state="complete"] { color: #c4d29e; }
-.import-state[data-state="blocked"], .import-state[data-state="review"] { color: #f2d89e; }
+.import-state[data-state="complete"], .import-state[data-state="current"] { color: #c4d29e; }
+.import-state[data-state="blocked"], .import-state[data-state="review"], .import-state[data-state="outdated"] { color: #f2d89e; }
 .import-state[data-state="failed"] { color: #ffc9bd; }
 .import-progress-label { margin-top: 15px; font-size: 12px; }
 .import-progress-label strong { color: #d3e2aa; font-size: 14px; font-variant-numeric: tabular-nums; }

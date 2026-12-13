@@ -382,14 +382,17 @@ def restore_cutouts(root, through, *, start=None):
     directory.mkdir(parents=True, exist_ok=True)
 
     def progress(**fields):
-        write_record(directory / "monthly-cutouts-progress.json", {"state": "running", **fields})
+        write_record(directory / "monthly-cutouts-progress.json", {
+            "state": "running", "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), **fields,
+        })
 
     records, cutouts = restore_monthly_cutouts(root, base, grid, first, through, progress)
     audit = {"state": "pending" if cutouts["cutoutDaysPending"] else "complete",
              "start": str(first), "through": str(through), "boundaryRevision": base["revision"],
              "originalDates": len(records), **cutouts}
     write_record(directory / "monthly-cutouts-audit.json", audit)
-    write_record(directory / "monthly-cutouts-progress.json", audit)
+    write_record(directory / "monthly-cutouts-progress.json",
+                 {**audit, "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     log_message(f"Restored {cutouts['restoredPixels']:,} dated 30 m cells. "
                 f"{cutouts['cutoutDaysPending']:,} dates need their original imagery checked.")
     if cutouts["cutoutDaysPending"]:
@@ -413,7 +416,8 @@ def build_monthly(root, target, through, *, start=None, backfill=True):
     status = {"source": "monthly", "start": str(first), "through": str(last), "state": "running"}
 
     def progress(**fields):
-        status.update({"done": 0, "total": 0, "detail": None, "progressUnit": None, **fields})
+        status.update({"done": 0, "total": 0, "detail": None, "progressUnit": None, "activity": None,
+                       "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), **fields})
         write_record(directory / f"{tag}-progress.json", status)
 
     try:

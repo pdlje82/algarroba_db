@@ -168,6 +168,30 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(layer["archiveStatus"]["inputCache"], {"saved": 1, "recorded": 2})
             self.assertEqual(layer["ndviSeries"]["sourceArchive"], "public-mirror")
 
+    @patch("satellite_import.job_is_running", return_value=True)
+    def test_series_progress_reports_current_band_and_limits_log_to_public_events(self, _running):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_record(root / "andarax-ndvi-series-monthly-satellite-job.json",
+                         {"log": "monthly.log", "transfer": "monthly.transfer.json"})
+            (root / REPORTS).mkdir(parents=True)
+            write_record(root / REPORTS / "monthly-progress.json",
+                         {"done": 0, "total": 1037, "activity": {"date": "2017-02-15", "label": "Reading the red band"}})
+            (root / "monthly.log").write_text(
+                "[20:30:00] Error with URL https://example.invalid/signed?private=value\n"
+                "[20:31:54] Range transfer failed for S2A_30SWG_20170215_0_L2A red. Retrying from a verified local copy.\n",
+                encoding="utf-8")
+            sample = {"updatedAt": time.time(), "from": "2017-02-15", "bytesReceived": 1234}
+            write_record(root / "monthly.transfer.json", sample)
+            state = series_status(root, "monthly", {})
+            self.assertEqual(state["transfer"]["bytesReceived"], 1234)
+            self.assertEqual(state["done"], 0)
+            self.assertTrue(state["updatedAt"])
+            self.assertEqual(state["recentLog"], [{"time": "20:31:54", "issue": True,
+                "text": "2017-02-15 · 30SWG · Partial read failed. Downloading the full red band."}])
+            write_record(root / "monthly.transfer.json", {**sample, "from": "2017-02-14"})
+            self.assertIsNone(series_status(root, "monthly", {})["transfer"])
+
     def test_import_status_reports_each_saved_layer_without_using_the_selected_job_dates(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

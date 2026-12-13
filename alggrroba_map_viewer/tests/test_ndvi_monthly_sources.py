@@ -1,11 +1,11 @@
 """Checks for same-date original-pixel recovery before monthly compositing."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 try:
     import numpy as np
@@ -13,8 +13,10 @@ try:
 except ImportError as error:
     raise unittest.SkipTest("Run the raster tests with QGIS Python.") from error
 
+from archive import read_record, write_record
 from earthdata import TOKEN_FILE, TOKEN_REQUIRED
 from geodata import NODATA
+from ndvi_monthly import build_monthly
 from ndvi_monthly_sources import _hls, _restore_native_day, monthly_backfill_blockers, open_monthly_source
 from satellite_import import series_status
 
@@ -30,7 +32,10 @@ class MonthlyObservationTests(unittest.TestCase):
         starting = np.full((3, 9), NODATA, dtype=np.float32)
         starting[:, :3] = 0.3
 
-        def original_band(item, name, grid):
+        transfer = Mock()
+
+        def original_band(item, name, grid, receive):
+            receive(32)
             self.assertEqual(item["id"], "S2A_original")
             if name == "scl":
                 return np.tile([4, 4, 4, 9, 9, 9], (3, 1))
@@ -45,12 +50,16 @@ class MonthlyObservationTests(unittest.TestCase):
                   patch("ndvi_monthly_sources.candidates") as catalogue):
                 restored = _restore_native_day(
                     root, path, grid, native, omitted, {"sourceIds": ["S2A_saved"]}, None,
-                    day, {day: [{"id": "S2A_original"}]}, True,
+                    day, {day: [{"id": "S2A_original"}]}, True, transfer=transfer,
                 )
                 cache_hit = _restore_native_day(
-                    root, path, grid, native, omitted, {"sourceIds": ["S2A_saved"]}, None, day, {}, False,
+                    root, path, grid, native, omitted, {"sourceIds": ["S2A_saved"]}, None, day, {}, False, transfer=transfer,
                 )
                 catalogue.assert_not_called()
+            transfer.new_window.assert_called_once_with(day, day)
+            transfer.capture.assert_called_once_with(day, 3)
+            self.assertEqual(transfer.bytes_received.call_count, 3)
+            self.assertEqual(transfer.band_read.call_count, 3)
             self.assertEqual(restored, cache_hit)
             self.assertEqual(restored["restoredPixels"], 1)
             self.assertEqual(restored["clearPixels"], 2)
@@ -58,6 +67,47 @@ class MonthlyObservationTests(unittest.TestCase):
             self.assertEqual(restored["sourceIds"], ["S2A_original", "S2A_saved"])
             with open_monthly_source(root, restored) as raster:
                 np.testing.assert_allclose(raster.ReadAsArray(), [[0.3, 0.5, NODATA]], atol=1e-6)
+
+    def test_monthly_worker_reports_the_first_band_and_retry_before_publishing_a_month(self):
+        day = "2017-02-15"
+        base = {"boundary": {}, "layers": [{"id": "ndvi", "frames": [
+            {"captured": day, "values": {"path": "values/saved.tif"}},
+        ]}]}
+        grid = {"bounds": (500000, 4100000, 500030, 4100030), "width": 1, "height": 1,
+                "mask": np.ones((1, 1), dtype=bool)}
+        native = {**grid, "width": 3, "height": 3, "mask": np.ones((3, 3), dtype=bool)}
+        snapshots = []
+
+        def track(path, fields):
+            write_record(path, fields)
+            if path.name == "monthly-progress.json":
+                snapshots.append(read_record(path))
+
+        with (TemporaryDirectory() as directory,
+              patch("ndvi_monthly.read_manifest", return_value=base),
+              patch("ndvi_monthly.approved_grid", return_value=grid),
+              patch("ndvi_monthly.monthly_backfill_blockers", return_value=[]),
+              patch("ndvi_monthly.write_record", side_effect=track),
+              patch("ndvi_monthly_sources._native_grid", return_value=(native, native["mask"], "test")),
+              patch("ndvi_monthly_sources.candidates", return_value={day: [{"id": "S2A_test"}]}),
+              patch("ndvi_monthly_sources.read_asset", side_effect=TimeoutError("https://test.invalid/?secret")),
+              patch("ndvi_monthly_sources._landsat_records", return_value=([], [])),
+              patch("ndvi_monthly_sources._hls", return_value=([], "saved"))):
+            root = Path(directory)
+            with self.assertRaisesRegex(ValueError, "still need original imagery"):
+                build_monthly(root, root / "monthly.sqlite", date(2017, 2, 28))
+
+        first_band = next(item for item in snapshots if (item.get("activity") or {}).get("scene"))
+        self.assertEqual((first_band["done"], first_band["total"]), (0, 1))
+        self.assertEqual(first_band["activity"]["date"], day)
+        self.assertIn("mask", first_band["activity"]["label"])
+        self.assertEqual(datetime.fromisoformat(first_band["updatedAt"]).tzinfo, timezone.utc)
+        checked = next(item for item in snapshots if item["done"] == 1)
+        self.assertEqual(checked["activity"]["retryDates"], 1)
+        self.assertEqual(checked["activity"]["lastRetryDate"], day)
+        self.assertEqual(snapshots[-1]["state"], "blocked")
+        self.assertIsNone(snapshots[-1]["activity"])
+        self.assertNotIn("secret", str(snapshots))
 
     def test_historical_hls_backfill_reports_missing_authentication(self):
         with (TemporaryDirectory() as directory,

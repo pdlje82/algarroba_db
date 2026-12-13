@@ -36,6 +36,18 @@ the approved boundary and hides data outside it by default. Check **Show
 surrounding map** above the map to see the wider IGN topography. The original
 AL20 maps remain available as a separate area, with their import on hold.
 
+Hover over a layer to compare its source, saved files, processing and display
+status. Hover over the individual fields or focus their information buttons
+for explanations. Select **ⓘ** beside a layer to start an import or rebuild,
+retry a failed job, or load a published update. The action applies to that
+layer's product, including all variables of a weather package. **Map import**
+keeps its separate batch selection and shows progress for every job.
+
+For monthly NDVI, expand **Current activity** in either location. During
+Sentinel-2 recovery, the counter advances after each observation date.
+A date can involve several scenes, quality masks and image bands. Recent
+events include full-band retries. Transfer figures refer to the current date.
+
 The Alpujarra–Andarax import checks twice-weekly Sentinel-2 windows from
 January 2017 through the selected end date. NDVI is selected by default and reuses saved
 same-date NDVI values from AL20 where they overlap. Red and near-infrared
@@ -308,8 +320,12 @@ The original **Greenness · NDVI** shows each individual capture. The
 gap-filled analytical GeoTIFF has an NDVI band and a source-day band in days
 since 1 January 2017 UTC. A difference of zero between the source and map days
 means the value was observed on the map date. To include newly saved
-observations, use **Map import** to update and load the gap-filled maps, or
-run `Prepare Maps.cmd andarax-ndvi-filled`.
+observations, open **ⓘ** beside **Greenness · Gap-filled NDVI**, choose
+**Update gap-filled maps**, then **Load gap-filled maps**. The annual chart
+compares distinct original and processed dates, including supplemental
+captures. **Update needed** flags a build that has fallen behind or needs
+rechecking against the current source files and outline. The command-line
+equivalent is `Prepare Maps.cmd andarax-ndvi-filled`.
 
 Under **Map import**, **Additional NDVI captures** screens every available
 Sentinel-2 Level-2A date in multi-capture windows over the approved Andarax

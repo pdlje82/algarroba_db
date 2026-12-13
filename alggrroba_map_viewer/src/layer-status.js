@@ -65,6 +65,29 @@ function knownSources(item) {
   return LAYER_SOURCES[item.id] || { name: item.source || "Source not recorded" };
 }
 
+function captureDates(item) {
+  return [...new Set((item?.frames || []).map((frame) => frame.captured).filter(Boolean))].sort();
+}
+
+function observationHistory(item, manifest, status) {
+  if (item.id === "ndvi") return { sourceDates: captureDates(item) };
+  const saved = status?.gapFill?.sourceCaptures ?? status?.layerOutputs?.ndvi?.frames;
+  if (item.id === "ndvi-3day-saved") return { sourceCount: saved };
+  if (item.id !== "ndvi-filled") return null;
+
+  const sourceDates = captureDates(manifest.layers?.find((layer) => layer.id === "ndvi"));
+  const processedDates = captureDates(item);
+  const sourceCount = saved ?? sourceDates.length;
+  const processedCount = status?.gapFill?.captures ?? processedDates.length;
+  // Imports can publish new dates before the user reloads the displayed archive.
+  let missingCaptures = Math.max(0, sourceCount - processedCount);
+  if (sourceCount === sourceDates.length && processedCount === processedDates.length) {
+    const processed = new Set(processedDates);
+    missingCaptures = sourceDates.filter((day) => !processed.has(day)).length;
+  }
+  return { sourceDates, processedDates, sourceCount, missingCaptures };
+}
+
 function historyFor(item, job) {
   const metadata = item.archiveStatus || {};
   const frames = item.frames || [];
@@ -119,9 +142,9 @@ function jobFor(item, status) {
     const rawRunning = job?.state === "running" || job?.state === "starting";
     if (item.id === "ndvi" && !rawRunning && (supplemental?.state === "running"
         || supplemental?.state === "failed" && job?.state !== "failed")) {
-      return { id: "extraNdvi", job: supplemental, output };
+      return { id: "extraNdvi", job: supplemental, output, productId: product.id };
     }
-    return { id: "selected", job, output };
+    return { id: "selected", job, output, productId: product.id };
   }
   return { id: null, job: null };
 }
@@ -131,6 +154,30 @@ function loadedRevision(item, manifest, jobId) {
   if (jobId === "gapFill") return manifest.gapFillRevision;
   if (jobId === "wildfires") return manifest.wildfires?.revision;
   return manifest.dataRevision ?? manifest.revision;
+}
+
+function localBuildStatus(item, job, history) {
+  if (!job) return mark("Saved", "muted", "Live update status is unavailable.");
+  if (item.id === "ndvi-filled") {
+    const missing = history.missingCaptures;
+    if (missing > 0) {
+      return mark("Update needed", "warning", labels.format(missing) + (missing === 1
+        ? " saved capture is missing from this build." : " saved captures are missing from this build."));
+    }
+    // The server also verifies the outline, seed quality and source file fingerprint.
+    if (job.state === "idle" || job.preview) {
+      return mark("Update needed", "warning", job.preview
+        ? "Only a preview has been built." : "Rebuild to verify the current source maps and study area.");
+    }
+    if (job.state === "complete") return mark("Up to date", "ready", "All saved captures are included.");
+  }
+  // Three-day output windows are not counts of the original Sentinel-2 dates.
+  const inputs = item.ndviSeries?.acquisitionDates;
+  if (item.id === "ndvi-3day-saved" && Number.isInteger(inputs) && history.sourceCount > inputs) {
+    return mark("Update needed", "warning", "This series used " + labels.format(inputs)
+      + " Sentinel-2 dates. " + labels.format(history.sourceCount) + " are now saved.");
+  }
+  return null;
 }
 
 function jobUpdate(item, manifest, { id, job, output }, history) {
@@ -152,7 +199,7 @@ function jobUpdate(item, manifest, { id, job, output }, history) {
       badge = mark(ready ? "Updating" : localJob ? "Building" : "Importing", "running");
       break;
     case "failed":
-      badge = mark(ready ? "Update failed" : "Import failed", "warning");
+      badge = mark(ready ? "Update failed" : "Import failed", "failed");
       break;
     case "blocked":
       badge = mark(ready ? "Update blocked" : "Blocked", "warning");
@@ -167,16 +214,20 @@ function jobUpdate(item, manifest, { id, job, output }, history) {
       if (hasNewMaps) badge = mark("Ready to load", "ready");
       else if (job?.failedWindows > 0) badge = mark("Retry needed", "warning");
       else if (job?.state === "paused") badge = mark("Can resume");
+      else if (ready && localJob) badge = localBuildStatus(item, job, history);
+      else if (ready && id === "selected" && job?.state === "complete") badge = mark("Up to date", "ready");
   }
   if (!badge && !job?.lastAttemptAt) return null;
   const loadable = badge?.label === "Ready to load";
+  const progress = job?.state === "running" ? job.stage || job.detail : job?.detail || job?.stage;
   return {
+    hasNewMaps,
     label: badge?.label || "Last import attempt",
     tone: badge?.tone || "muted",
     detail: loadable ? "A prepared version is saved on this computer." : badge
-      ? job?.failure || job?.retryDetail || job?.detail || job?.stage || null : null,
-    from: (loadable ? output?.start || job?.readyFrom : job?.start) || null,
-    through: (loadable ? output?.through || job?.readyThrough : job?.through) || null,
+      ? badge.detail || job?.failure || job?.retryDetail || progress || null : null,
+    from: (loadable ? output?.start || job?.readyFrom : !badge?.detail && job?.start) || null,
+    through: (loadable ? output?.through || job?.readyThrough : !badge?.detail && job?.through) || null,
     checkedDate: job?.lastAttemptAt || null,
     nextProvider: nextProvider !== previousProvider ? nextProvider : null,
     badge: badge || null,
@@ -295,7 +346,7 @@ function sourceRows(item, manifest, job, output, importStatus) {
 
 export function layerStatus(item, manifest, status) {
   const target = jobFor(item, status);
-  const history = historyFor(item, target.job);
+  const history = { ...historyFor(item, target.job), ...observationHistory(item, manifest, status) };
   const update = jobUpdate(item, manifest, target, history);
   const ready = hasMaps(item) || item.id === "wildfires" && Boolean(manifest.wildfires?.available);
   const badge = update?.badge || (ready
@@ -304,7 +355,9 @@ export function layerStatus(item, manifest, status) {
   return {
     ready,
     badge,
+    loadable: Boolean(update?.hasNewMaps),
     jobId: target.id,
+    productId: target.productId,
     history,
     update,
     ...sourceRows(item, manifest, target.job, target.output, status),
