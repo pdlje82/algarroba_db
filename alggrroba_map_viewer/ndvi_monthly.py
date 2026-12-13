@@ -3,7 +3,7 @@
 
 from calendar import monthrange
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
 import json
@@ -357,6 +357,7 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
             write_record(root / REPORTS / report_name("monthly", revision), report)
             writer.publish({key: base[key] for key in ("title", "bounds", "boundary")} | {
                 "start": first, "end": last, "revision": revision, "layers": [layer_entry], "base": MONTHLY_LAYER,
+                "preparedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "defaultLayer": MONTHLY_LAYER, "coverage": [[first, last]], "monthlyRelease": bool(source_report.get("backfillComplete")),
             })
         return frames, revision, report

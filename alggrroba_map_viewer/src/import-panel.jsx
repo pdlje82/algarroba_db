@@ -35,8 +35,8 @@ function ImportNotice({ title, children, tone = "error" }) {
   </div>;
 }
 
-function ImportCard({ title, state, kind = "download", error, children }) {
-  return <section className="import-card" data-kind={kind} aria-label={title}>
+function ImportCard({ title, state, kind = "download", job, error, children }) {
+  return <section className="import-card" data-kind={kind} data-import-job={job} aria-label={title} tabIndex={-1}>
     <div className="import-card-heading">
       <h3>{title}</h3>
       {states[state] && <span className="import-state" data-state={state}>{states[state]}</span>}
@@ -111,7 +111,7 @@ function RecentImportLog({ entries, title = "Recent import log" }) {
 
 function GapFillControls({ status, loadedRevision, pending, offline, begin, load, error }) {
   const building = pending || status.state === "running";
-  return <ImportCard title="Gap-filled NDVI" state={pending ? "starting" : status.state} kind="local" error={error}>
+  return <ImportCard title="Gap-filled NDVI" job="gapFill" state={pending ? "starting" : status.state} kind="local" error={error}>
     <p className="import-range">Fills gaps in the saved Sentinel-2 maps already on disk.</p>
     <p className="import-range">{status.preview ? "Preview from saved maps · " : ""}
       {count.format(status.captures)} of {count.format(status.sourceCaptures)} saved captures ready</p>
@@ -131,7 +131,7 @@ function SupplementalNdvi({ status, busy, offline, begin, load, error }) {
   const running = busy || status.state === "running";
   const hasLandsat = status.landsatTotal != null;
   const reports = status.reports ?? [];
-  return <ImportCard title="Additional NDVI captures" state={busy ? "starting" : status.state} error={error}>
+  return <ImportCard title="Additional NDVI captures" job="extraNdvi" state={busy ? "starting" : status.state} error={error}>
     <p className="import-range">Downloads extra clear Sentinel-2 observations from Element 84 Earth Search. Screens Landsat coverage through Microsoft Planetary Computer.</p>
     {status.total != null && <>
       {running && <JobProgress job={{ stage: "Screening Sentinel-2", done: status.examined, total: status.total, progressUnit: "dates checked" }}
@@ -187,7 +187,7 @@ function NdviSeriesControl({ source, job, loaded, pending, offline, begin, load,
   }[job.stage];
   const state = pending === source ? "starting" : tokenMissing && !failed ? "blocked" : job.state;
 
-  return <ImportCard title={title} state={state} kind={source === "saved" ? "local" : "download"} error={error}>
+  return <ImportCard title={title} job={source} state={state} kind={source === "saved" ? "local" : "download"} error={error}>
     {hls && <p className="import-range">Reads HLS v2.0 quality flags and red and near-infrared Landsat and Sentinel-2 bands via {hlsProvider}. Builds three-day greenness maps.</p>}
     {monthly && <p className="import-range">Reuses saved imagery. Downloads missing USGS Landsat, Copernicus Sentinel-2 and NASA HLS observations, then builds one map per month.</p>}
     {source === "saved" && <p className="import-range">Uses locally saved Copernicus Sentinel-2 maps to build three-day greenness maps.</p>}
@@ -227,7 +227,7 @@ function WildfireImport({ status, loaded, pending, offline, begin, load, error }
   const running = pending || status.state === "running";
   const progress = Number(status.total) || 0;
   const failed = !running && (status.failure || status.state === "failed");
-  return <ImportCard title="Wildfires and historical Landsat NDVI" state={pending ? "starting" : status.state} error={error}>
+  return <ImportCard title="Wildfires and historical Landsat NDVI" job="wildfires" state={pending ? "starting" : status.state} error={error}>
     <p className="import-range">Downloads fire records from REDIAM, Copernicus EMS and EFFIS, plus USGS Landsat imagery for historical NDVI and fire comparisons.</p>
     <p className="import-range">{count.format(status.events)} wildfire records · {count.format(status.months)} / 108 Landsat months ready · {count.format(status.comparisons)} paired comparisons</p>
     {!failed && status.stage && <p className="import-range">{status.stage}{status.detail && " · " + status.detail}
@@ -247,7 +247,8 @@ function WildfireImport({ status, loaded, pending, offline, begin, load, error }
   </ImportCard>;
 }
 
-export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSeries, loadedWildfires, loadMaps }) {
+export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSeries, loadedWildfires, loadMaps,
+  onStatusChange, importTarget }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState(null);
   const [pending, setPending] = useState(false);
@@ -260,6 +261,37 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSer
   const [selection, setSelection] = useState(null);
   const saves = useRef(Promise.resolve());
   const toggle = useRef(null);
+  const panel = useRef(null);
+  const focusedTarget = useRef(null);
+
+  useEffect(() => {
+    onStatusChange?.({ area, status: connectionError ? null : status });
+  }, [area, status, connectionError, onStatusChange]);
+
+  useEffect(() => {
+    if (!importTarget || focusedTarget.current === importTarget) return;
+    if (!open) {
+      setOpen(true);
+      return;
+    }
+    const container = panel.current;
+    if (!container) return;
+    if (!status && !connectionError) {
+      container.focus({ preventScroll: true });
+      return;
+    }
+    const card = container.querySelector(`[data-import-job="${importTarget.job}"]`);
+    const disclosure = card?.closest("details");
+    if (disclosure) disclosure.open = true;
+    if (importTarget.job === "selected") {
+      const products = card?.querySelector(".import-products");
+      if (products) products.open = true;
+    }
+    const target = card || container;
+    target.focus({ preventScroll: true });
+    container.scrollTop = card ? container.scrollTop + card.getBoundingClientRect().top - container.getBoundingClientRect().top - 12 : 0;
+    focusedTarget.current = importTarget;
+  }, [importTarget, open, status, connectionError]);
 
   useEffect(() => {
     if (pending) return;
@@ -387,14 +419,14 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSer
         Map import{activeJobs > 0 && <span className="import-badge" aria-hidden="true">{activeJobs} active</span>}
       </button>
       {open && (
-        <section className="import-panel" id="satellite-import-panel" aria-labelledby="satellite-import-heading">
+        <section ref={panel} className="import-panel" id="satellite-import-panel" aria-labelledby="satellite-import-heading" tabIndex={-1}>
           <div className="import-heading">
             <h2 id="satellite-import-heading">Map import</h2>
           </div>
           {connectionError && <ImportNotice title="Import status unavailable">{connectionError}</ImportNotice>}
           {!status && !connectionError && <p className="import-range">Reading import status…</p>}
           {status && <div className="import-cards">
-            <ImportCard title="Selected map layers" state={pending ? "starting" : status.state} error={errorFor("selected")}>
+            <ImportCard title="Selected map layers" job="selected" state={pending ? "starting" : status.state} error={errorFor("selected")}>
               {activeProducts.length > 0 && <p className="import-range">
                 <strong>{running ? "This run" : "Progress for"}</strong> {names(activeProducts)}
               </p>}

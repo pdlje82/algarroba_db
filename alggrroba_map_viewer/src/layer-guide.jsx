@@ -1,5 +1,8 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { layerStatus } from "./layer-status.js";
+import { niceDate } from "./timeline.js";
+import "./layer-status.css";
 
 function description(source, preprocessing, processing, use, compare) {
   return { source, preprocessing, processing, use, compare };
@@ -201,27 +204,194 @@ function guideFor(layer) {
     "Read the layer alongside its legend and source information.", null);
 }
 
-function LayerGuide({ detail, id, activeFrame, reference, updateReference, keepOpen, closeLater }) {
-  const { item, anchor } = detail;
+const wildfireLayer = { id: "wildfires", title: "Wildfires" };
+const toneIcons = { ready: "✓", running: "◐", warning: "!", failed: "!", muted: "○" };
+
+function statusDate(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? niceDate(value.slice(0, 10)) : "";
+}
+
+function statusRange(from, through) {
+  const first = statusDate(from);
+  const last = statusDate(through);
+  return first && last && first !== last ? first + " – " + last : first || last;
+}
+
+function StatusMark({ status, pill = false }) {
+  if (!status?.label) return null;
+  const tone = status.tone || "muted";
+  return <span className={"layer-status-mark" + (pill ? " layer-status-pill" : "")} data-tone={tone}>
+    <span aria-hidden="true">{toneIcons[tone] || toneIcons.muted}</span><span>{status.label}</span>
+  </span>;
+}
+
+function LayerRowText({ item, status }) {
+  const through = statusDate(status.history?.through);
+  return <span className="layer-row-text">
+    <span className="layer-row-title">{item.title}</span>
+    {status.sourceSummary && <span className="layer-row-source">{status.sourceSummary}</span>}
+    <span className="layer-row-status">
+      <StatusMark status={status.badge} pill />
+      {through && <span className="layer-row-through">Through {through}</span>}
+    </span>
+  </span>;
+}
+
+function StatusCell({ status }) {
+  return <>
+    <StatusMark status={status} />
+    {status?.detail && <span className="layer-checkpoint-detail">{status.detail}</span>}
+  </>;
+}
+
+function InputMatrix({ inputs }) {
+  return <div className="layer-input-scroll">
+    <table className="layer-input-table">
+      <thead><tr>{["Data source", "Source access", "On this PC", "In built maps"].map((heading) => (
+        <th key={heading} scope="col">{heading}</th>
+      ))}</tr></thead>
+      <tbody>{inputs.map((input) => <tr key={input.name + input.provider}>
+        <th scope="row">
+          <span className="layer-input-name">{input.name}</span>
+          {input.provider && input.provider !== input.name && <span className="layer-input-provider">{input.provider}</span>}
+        </th>
+        {["access", "onDisk", "inMaps"].map((field) => <td key={field}><StatusCell status={input[field]} /></td>)}
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}
+
+function LayerCheckpoints({ input, inViewer }) {
+  return <dl className="layer-checkpoints">
+    {[
+      ["Source access", input.access], ["On this PC", input.onDisk], ["Maps built", input.inMaps], ["In viewer", inViewer],
+    ].map(([label, status]) => <div key={label}>
+      <dt>{label}</dt>
+      <dd><StatusCell status={status} /></dd>
+    </div>)}
+  </dl>;
+}
+
+const dayNumber = (value) => typeof value === "string" ? Date.parse(value.slice(0, 10) + "T00:00:00Z") : NaN;
+
+function MapHistory({ history }) {
+  if (!history) return null;
+  const { from, through, frameCount, buildingDate, targetFrom, targetThrough, coverage, pilot } = history;
+  const prepared = statusRange(from, through);
+  const target = targetFrom || targetThrough ? statusRange(targetFrom || from, targetThrough || through) : "";
+  const pilotDates = pilot && statusRange(pilot.start, pilot.through);
+  if (!prepared && !target && !pilotDates) return null;
+  const first = dayNumber(targetFrom || from);
+  const last = dayNumber(targetThrough || through);
+  const duration = last - first;
+  const intervals = coverage?.length ? coverage : prepared ? [[from, through]] : [];
+  const preparedSpans = duration > 0 ? intervals.flatMap(([low, high]) => {
+    const start = Math.max(0, (dayNumber(low) - first) / duration);
+    const end = Math.min(1, (dayNumber(high) - first) / duration);
+    return end >= start ? [{ left: 100 * start + "%", width: Math.max(0, 100 * (end - start)) + "%" }] : [];
+  }) : [];
+  const built = statusDate(buildingDate);
+  return <div className="layer-history">
+    <div className="layer-history-heading">
+      <strong>{prepared ? "Prepared map history" : target ? "Target map history" : "Local pilot"}</strong>
+      <span>{prepared || target || pilotDates}</span>
+    </div>
+    {duration > 0 && <div className="layer-history-bar" aria-hidden="true">
+      {preparedSpans.map((style, index) => <span key={index} style={style} />)}
+    </div>}
+    {(frameCount > 0 || built || (target && target !== prepared && prepared) || (pilotDates && (prepared || target))) && <p className="layer-history-summary">
+      {[
+        frameCount > 0 && frameCount.toLocaleString("en-GB") + (frameCount === 1 ? " map" : " maps"),
+        built && "Built " + built,
+        target && target !== prepared && prepared && "Target " + target,
+        pilotDates && (prepared || target) && "Pilot saved on disk " + pilotDates,
+      ].filter(Boolean).join(" · ")}
+    </p>}
+  </div>;
+}
+
+function LayerUpdate({ update }) {
+  if (!update) return null;
+  const dates = statusRange(update.from, update.through);
+  const checked = statusDate(update.checkedDate);
+  return <div className="layer-status-update" data-tone={update.tone || "muted"}>
+    <strong>{update.label}</strong>
+    {(update.nextProvider || dates || checked) && <p>
+      {[update.nextProvider, dates, checked && "Last attempt " + checked].filter(Boolean).join(" · ")}
+    </p>}
+    {update.detail && <p>{update.detail}</p>}
+  </div>;
+}
+
+function ProcessingGuide({ item, activeFrame }) {
   const guide = guideFor(item);
+  const scenes = activeFrame?.sourceIds?.filter((scene) => typeof scene === "string" && !scene.includes("/"));
+  return <details className="layer-processing">
+    <summary>Processing and validation</summary>
+    <dl>
+      {[
+        ["Source data", guide.source],
+        ["Pre-processing", guide.preprocessing],
+        ["Viewer processing", guide.processing],
+        ["Use for", guide.use],
+        ["Compare with", guide.compare],
+      ].map(([label, text]) => text && <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}
+    </dl>
+    {(item.source || item.resolution) && <p className="layer-help-meta">
+      {[item.source, item.resolution && item.resolution + " source grid"].filter(Boolean).join(" · ")}
+    </p>}
+    {scenes?.length > 0 && <p className="layer-help-meta">Displayed source scenes {scenes.join(", ")}</p>}
+    {activeFrame?.interval === "month" && <p className="layer-help-meta">
+      {activeFrame.periodStart} to {activeFrame.periodEnd}
+      {activeFrame.sourceDates && <> · {activeFrame.sourceDates.length} clear dates</>}
+      {activeFrame.acquisitions && <> · {activeFrame.acquisitions.length} contributing Landsat scenes</>}
+    </p>}
+    {item.ndviSeries && <p className="layer-help-meta">Source dates and validation details are available with the map.</p>}
+    {item.sourceUrl && <a className="layer-source-link" href={item.sourceUrl} target="_blank" rel="noreferrer">Source documentation ↗</a>}
+  </details>;
+}
+
+function LayerGuide({ detail, item, status, id, activeFrame, active, reference, updateReference, openImport, dismiss, keepOpen, closeLater }) {
+  const { anchor, pinned, trigger } = detail;
   const opacity = useRef(null);
+  const closeButton = useRef(null);
   useEffect(() => {
-    if (detail.pinned) opacity.current?.focus({ preventScroll: true });
-  }, [detail.pinned, item.id]);
-  const width = Math.min(415, window.innerWidth - 24);
+    if (pinned) (opacity.current ?? closeButton.current)?.focus({ preventScroll: true });
+  }, [pinned, item.id]);
+  const inputs = status.inputs || [];
+  const desiredWidth = inputs.length > 1 ? 640 : 530;
+  const width = Math.min(desiredWidth, Math.max(Math.min(340, window.innerWidth - 24), window.innerWidth - anchor.right - 20));
   const left = Math.max(12, Math.min(anchor.right + 8, window.innerWidth - width - 12));
-  const mapArea = detail.trigger.closest(".workspace")?.querySelector(".maps")?.getBoundingClientRect();
+  const mapArea = trigger.closest(".workspace")?.querySelector(".maps")?.getBoundingClientRect();
   const upper = Math.max(12, (mapArea?.top ?? 0) + 8);
   const lower = Math.max(upper + 80, Math.min(window.innerHeight - 12, (mapArea?.bottom ?? window.innerHeight) - 8));
-  const top = Math.max(upper, Math.min(anchor.top, lower - (reference ? 385 : 325)));
-  const scenes = activeFrame?.sourceIds?.filter((scene) => typeof scene === "string" && !scene.includes("/"));
+  const desiredHeight = (inputs.length > 1 ? 415 : 325) + (pinned ? 45 : 0) + (reference ? 34 : 0);
+  const top = Math.max(upper, Math.min(anchor.top - 8, lower - desiredHeight));
+  const overlay = reference || item.id === "wildfires";
+  const inViewer = active ? { label: overlay ? "Overlay visible" : "Selected", tone: "ready" }
+    : status.ready ? { label: overlay ? "Overlay hidden" : "Ready to display", tone: "muted" }
+      : { label: "Not loaded", tone: "muted" };
+  const dialog = pinned || Boolean(reference);
+
   return createPortal(
-    <div id={id} role={reference ? "dialog" : "tooltip"} aria-labelledby={reference ? id + "-title" : undefined}
-      className="layer-help" style={{ width, left, top, maxHeight: lower - top }}
+    <div id={id} role={dialog ? "dialog" : "tooltip"} aria-labelledby={dialog ? id + "-title" : undefined}
+      className="layer-help layer-status-card" style={{ width, left, top, maxHeight: lower - top }}
       onPointerEnter={keepOpen} onPointerLeave={closeLater} onBlur={(event) => {
         if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) closeLater();
       }}>
-      <strong id={id + "-title"}>{item.title}</strong>
+      <div className="layer-card-heading">
+        <div>
+          <strong id={id + "-title"}>{item.title}</strong>
+          {(status.sourceSummary || item.resolution) && <p>
+            {[status.sourceSummary, item.resolution && item.resolution + " grid"].filter(Boolean).join(" · ")}
+          </p>}
+        </div>
+        <div className="layer-card-actions">
+          <StatusMark status={status.badge} pill />
+          {pinned && <button className="layer-close-card" ref={closeButton} type="button" aria-label="Close layer details"
+            onClick={() => dismiss(true)}>×</button>}
+        </div>
+      </div>
       {reference && <label className="reference-opacity">
         <span>Opacity</span>
         <input ref={opacity} type="range" min="0" max="100" value={reference.opacity}
@@ -229,78 +399,95 @@ function LayerGuide({ detail, id, activeFrame, reference, updateReference, keepO
           onChange={(event) => updateReference(item.id, { opacity: Number(event.target.value) })} />
         <output>{reference.opacity}%</output>
       </label>}
-      <dl>
-        {[
-          ["Source data", guide.source],
-          ["Pre-processing", guide.preprocessing],
-          ["Viewer processing", guide.processing],
-          ["Use for", guide.use],
-          ["Compare with", guide.compare],
-        ].map(([label, text]) => text && <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}
-      </dl>
-      {(item.source || item.resolution) && <p className="layer-help-meta">
-        {[item.source, item.resolution && item.resolution + " source grid"].filter(Boolean).join(" · ")}
-      </p>}
-      {scenes?.length > 0 && <p className="layer-help-meta">Displayed source scenes {scenes.join(", ")}</p>}
-      {activeFrame?.interval === "month" && <p className="layer-help-meta">
-        {activeFrame.periodStart} to {activeFrame.periodEnd}
-        {activeFrame.sourceDates && <> · {activeFrame.sourceDates.length} clear dates</>}
-        {activeFrame.acquisitions && <> · {activeFrame.acquisitions.length} contributing Landsat scenes</>}
-      </p>}
-      {item.ndviSeries && <p className="layer-help-meta">Source dates and validation details are available with the map.</p>}
+      {inputs.length > 0 && <div className="layer-status-sources">
+        <strong className="layer-section-title">Source data</strong>
+        {inputs.length === 1 ? <>
+          <p className="layer-source-origin">
+            {inputs[0].name}{inputs[0].provider && inputs[0].provider !== inputs[0].name && " · " + inputs[0].provider}
+          </p>
+          <LayerCheckpoints input={inputs[0]} inViewer={inViewer} />
+        </> : <>
+          <InputMatrix inputs={inputs} />
+          <p className="layer-viewer-state">In viewer <StatusMark status={inViewer} pill /></p>
+        </>}
+      </div>}
+      <MapHistory history={status.history} />
+      <LayerUpdate update={status.update} />
+      {pinned && <>
+        {status.jobId && openImport && <button className="layer-open-import" type="button" onClick={() => {
+          dismiss();
+          openImport(status.jobId);
+        }}>Open import status</button>}
+        <ProcessingGuide item={item} activeFrame={activeFrame} />
+      </>}
     </div>, document.body);
 }
 
-export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference }) {
+export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, manifest, importStatus, openImport, wildfires }) {
   const [detail, setDetail] = useState(null);
   const timer = useRef(null);
   const returnFocus = useRef(null);
+  const suppressFocus = useRef(null);
   const id = useId();
+  const showWildfires = Boolean(wildfires);
+  const { itemsById, statuses } = useMemo(() => {
+    const items = groups.flatMap(([, entries]) => entries);
+    if (showWildfires) items.push({ ...wildfireLayer, kind: manifest.wildfires?.available ? "event" : undefined });
+    return {
+      itemsById: new Map(items.map((item) => [item.id, item])),
+      statuses: new Map(items.map((item) => [item.id, layerStatus(item, manifest, importStatus)])),
+    };
+  }, [groups, showWildfires, manifest, importStatus]);
+  const openItem = detail && itemsById.get(detail.id);
+
   function keepOpen() {
     clearTimeout(timer.current);
   }
-  function hide() {
+
+  function dismiss(restoreFocus = false) {
     keepOpen();
+    const trigger = returnFocus.current;
     returnFocus.current = null;
     setDetail(null);
+    if (restoreFocus && trigger?.isConnected) {
+      suppressFocus.current = trigger;
+      trigger.focus({ preventScroll: true });
+      suppressFocus.current = null;
+    }
   }
+
   function show(event, item, pinned = false) {
-    if (!pinned && (event.pointerType === "touch" || detail?.pinned)) return;
+    if (!pinned && (event.pointerType === "touch" || detail?.pinned || suppressFocus.current === event.currentTarget)) return;
     keepOpen();
-    const trigger = event.currentTarget.closest(".reference-layer") ?? event.currentTarget;
+    const trigger = event.currentTarget.closest(".status-layer-row") ?? event.currentTarget;
     returnFocus.current = pinned ? event.currentTarget : null;
-    setDetail({ item, trigger, pinned, anchor: trigger.getBoundingClientRect() });
+    setDetail({ id: item.id, trigger, pinned, anchor: trigger.getBoundingClientRect() });
   }
+
   function closeLater() {
     keepOpen();
     if (detail?.pinned) return;
     timer.current = setTimeout(() => {
-      if (!document.activeElement?.closest(".layer-help")) setDetail(null);
+      if (!document.activeElement?.closest(".layer-status-card")) setDetail(null);
     }, 180);
   }
 
   useEffect(() => {
     const escape = (event) => {
-      if (event.key !== "Escape") return;
-      clearTimeout(timer.current);
-      const trigger = returnFocus.current;
-      returnFocus.current = null;
-      setDetail(null);
-      trigger?.focus();
+      if (event.key === "Escape") dismiss(true);
     };
     const dismissOutside = (event) => {
-      if (!returnFocus.current || event.target.closest?.(".layer-help")
-        || returnFocus.current.closest(".reference-layer").contains(event.target)) return;
-      returnFocus.current = null;
-      setDetail(null);
+      const pin = returnFocus.current;
+      if (!pin || event.target.closest?.(".layer-status-card") || pin.closest(".status-layer-row")?.contains(event.target)) return;
+      dismiss();
     };
     const positionHelp = (event) => {
-      if (event.target.closest?.(".layer-help")) return;
+      if (event.target.closest?.(".layer-status-card")) return;
       setDetail((current) => {
         if (!current?.trigger.isConnected) return null;
         const anchor = current.trigger.getBoundingClientRect();
-        const sidebar = current.trigger.closest(".sidebar").getBoundingClientRect();
-        return anchor.bottom <= sidebar.top || anchor.top >= sidebar.bottom ? null : { ...current, anchor };
+        const sidebar = current.trigger.closest(".sidebar")?.getBoundingClientRect();
+        return sidebar && (anchor.bottom <= sidebar.top || anchor.top >= sidebar.bottom) ? null : { ...current, anchor };
       });
     };
     window.addEventListener("keydown", escape);
@@ -316,45 +503,65 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     };
   }, []);
 
+  function detailToggle(item) {
+    const isPinned = detail?.id === item.id && detail.pinned;
+    return <button type="button" className="reference-details layer-detail-toggle" aria-label={item.title + " details"}
+      aria-haspopup="dialog" aria-expanded={isPinned} aria-controls={isPinned ? id : undefined}
+      onFocus={(event) => show(event, item)} onClick={(event) => {
+        if (isPinned) dismiss();
+        else show(event, item, true);
+      }}>ⓘ</button>;
+  }
+
   return <div className="layer-list">
+    {wildfires && <div className="status-layer-row wildfire-status-row"
+      onPointerEnter={(event) => show(event, itemsById.get("wildfires"))} onPointerLeave={closeLater}
+      onFocus={(event) => show(event, itemsById.get("wildfires"))} onBlur={closeLater}>
+      <div>
+        {wildfires.controls}
+        <p className="wildfire-status-summary">{statuses.get("wildfires").sourceSummary}
+          <StatusMark status={statuses.get("wildfires").badge} pill />
+        </p>
+      </div>
+      {detailToggle(itemsById.get("wildfires"))}
+    </div>}
     {groups.map(([group, items]) => (
       <section key={group} className="layer-group">
         <h3>{group}</h3>
         {items.map((item) => {
+          const status = statuses.get(item.id);
           const reference = references[item.id];
-          if (reference) return (
-            <div key={item.id} className="reference-layer" onPointerEnter={(event) => show(event, item)} onPointerLeave={closeLater}>
-              <button className={"layer-button" + (reference.enabled ? " selected" : "")}
-                role="switch" aria-checked={reference.enabled} onFocus={(event) => show(event, item)}
-                onBlur={closeLater} onClick={() => updateReference(item.id, { enabled: !reference.enabled })}>
-                <span>{item.title}</span>
-                <span className="reference-switch" aria-hidden="true" />
-              </button>
-              <button className="reference-details" aria-label={item.title + " details"} aria-haspopup="dialog"
-                aria-expanded={detail?.item.id === item.id} aria-controls={detail?.item.id === item.id ? id : undefined}
-                onClick={(event) => {
-                  if (detail?.pinned && detail.item.id === item.id) hide();
-                  else show(event, item, true);
-                }}>ⓘ</button>
-            </div>
-          );
-          return (
-            <button key={item.id} className={"layer-button " + (selected === item.id ? "selected" : "")}
-              aria-pressed={item.kind ? selected === item.id : undefined} aria-disabled={!item.kind || undefined}
-              aria-describedby={detail?.item.id === item.id ? id : undefined}
-              onPointerEnter={(event) => show(event, item)} onPointerLeave={closeLater}
-              onFocus={(event) => show(event, item)} onBlur={() => { if (detail?.item.id === item.id) hide(); }}
-              onClick={() => { if (item.kind) { hide(); chooseLayer(item.id); } }}>
-              <span className={"layer-mark " + (item.kind || "unavailable")} aria-hidden="true" />
-              <span>{item.title}</span>
-              {!item.kind && <span className="layer-availability">Not imported</span>}
+          const isOpen = detail?.id === item.id;
+          const isPinned = isOpen && detail.pinned;
+          const isSelected = reference ? reference.enabled : selected === item.id;
+          const description = [status.sourceSummary, status.badge?.label, statusDate(status.history?.through) && "Saved through " + statusDate(status.history.through)]
+            .filter(Boolean).join(". ");
+          return <div key={item.id} className={"status-layer-row" + (reference ? " reference-layer" : "")}
+            onPointerEnter={(event) => show(event, item)} onPointerLeave={closeLater}
+            onBlur={(event) => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) closeLater();
+            }}>
+            <button type="button" className={"layer-button" + (isSelected ? " selected" : "")}
+              role={reference ? "switch" : undefined} aria-checked={reference?.enabled}
+              aria-pressed={!reference && item.kind ? isSelected : undefined} aria-disabled={!item.kind || undefined}
+              aria-label={item.title} aria-description={description || undefined}
+              aria-describedby={isOpen && !isPinned ? id : undefined}
+              onFocus={(event) => show(event, item)} onClick={() => {
+                if (reference) updateReference(item.id, { enabled: !reference.enabled });
+                else if (item.kind) { dismiss(); chooseLayer(item.id); }
+              }}>
+              <LayerRowText item={item} status={status} />
+              {reference && <span className="reference-switch" aria-hidden="true" />}
             </button>
-          );
+            {detailToggle(item)}
+          </div>;
         })}
       </section>
     ))}
-    {detail && <LayerGuide detail={detail} id={id} activeFrame={selected === detail.item.id ? activeFrame : null}
-      reference={references[detail.item.id]} updateReference={updateReference}
-      keepOpen={keepOpen} closeLater={closeLater} />}
+    {openItem && <LayerGuide detail={detail} item={openItem} status={statuses.get(openItem.id)}
+      id={id} activeFrame={selected === openItem.id ? activeFrame : null}
+      active={openItem.id === "wildfires" ? wildfires?.active : references[openItem.id]?.enabled ?? (selected === openItem.id)}
+      reference={references[openItem.id]} updateReference={updateReference} openImport={openImport}
+      dismiss={dismiss} keepOpen={keepOpen} closeLater={closeLater} />}
   </div>;
 }

@@ -15,13 +15,13 @@ from zlib import compress, crc32
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from archive import ArchiveWriter, read_manifest
+from archive import ArchiveWriter, read_manifest, write_record
 from andarax_boundary import MARKED_GAPS, boundary_key, compatible_boundary, local_bookmarks, publish_boundary
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, REPORT_DIR
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
-from ndvi_series import MONTHLY_LAYER, archive_name
-from satellite_import import AL20_HOLD, import_status, run_import, start_import, window_counts
-from server import MapServer, TRANSPARENT, add_andarax_products, open_server
+from ndvi_series import MONTHLY_LAYER, REPORTS, archive_name, report_name
+from satellite_import import AL20_HOLD, import_status, run_import, series_status, start_import, window_counts
+from server import MapServer, TRANSPARENT, add_andarax_products, attach_series_provenance, open_server
 
 
 class ArchiveTests(unittest.TestCase):
@@ -104,6 +104,90 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(current["defaultLayer"], MONTHLY_LAYER)
             self.assertNotIn(NDVI_FILLED, {item["id"] for item in current["layers"] + current["layerCatalog"]})
             self.assertTrue(legacy.is_file())
+
+    @patch("satellite_import.earthdata_token", return_value="")
+    def test_monthly_provenance_keeps_the_local_pilot_separate_from_published_maps(self, _token):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base = self.manifest("base")
+            draft = self.manifest("monthly-data")
+            draft.update(start="2025-06-01", end="2025-06-30", base=MONTHLY_LAYER, monthlyRelease=False)
+            draft["layers"][0]["id"] = MONTHLY_LAYER
+            filename = archive_name("monthly")
+            pilot = root / filename.replace(".sqlite", ".pilot.sqlite")
+            with ArchiveWriter(pilot) as writer:
+                with writer.write_asset("monthly-data", {"asset": "monthly-data"}, allow_empty=True):
+                    pass
+                writer.publish(draft)
+            write_record(root / "andarax-ndvi-series-monthly-satellite-job.json",
+                         {"processStarted": 1_767_225_600_000_000_000})
+            status = series_status(root, "monthly", base)
+            self.assertEqual(status["pilot"], {"start": "2025-06-01", "through": "2025-06-30", "frames": 1})
+            self.assertIsNone(status["readyThrough"])
+            self.assertEqual(status["lastAttemptAt"], "2026-01-01T00:00:00+00:00")
+
+            draft.update(monthlyRelease=True, revision="published-1", preparedAt="2026-12-13T16:00:00+00:00")
+            with ArchiveWriter(root / filename) as writer:
+                with writer.write_asset("monthly-data", {"asset": "monthly-data"}, allow_empty=True):
+                    pass
+                writer.publish(draft)
+            reports = root / REPORTS
+            reports.mkdir(parents=True)
+            write_record(reports / report_name("monthly", draft["revision"]), {
+                "sources": {"sourceCounts": {"hls": 3, "unknown": 18}, "sourceRanges": {"hls": ["2025-06-02", "2025-06-27"]}},
+            })
+            current = add_andarax_products(root, base)
+            layer = next(item for item in current["layers"] if item["id"] == MONTHLY_LAYER)
+            self.assertEqual(layer["archiveStatus"], {
+                "start": "2025-06-01", "through": "2025-06-30", "preparedAt": draft["preparedAt"],
+                "inputCounts": {"hls": 3}, "inputRanges": {"hls": ["2025-06-02", "2025-06-27"]},
+            })
+            status = series_status(root, "monthly", base)
+            self.assertNotIn("pilot", status)
+            self.assertEqual(status["readyFrom"], "2025-06-01")
+            self.assertEqual(status["readyThrough"], "2025-06-30")
+
+    def test_hls_provenance_counts_only_verified_local_crop_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base = self.manifest("hls-data")
+            report_dir = root / REPORTS
+            report_dir.mkdir(parents=True)
+            saved = report_dir / "saved.tif"
+            saved.touch()
+            write_record(report_dir / report_name("hls", base["revision"]), {
+                "sourceArchive": "public-mirror",
+                "sourceDates": [
+                    {"raster": saved.relative_to(root).as_posix()},
+                    {"raster": (report_dir / "missing.tif").relative_to(root).as_posix()},
+                    {"raster": "outside.tif"},
+                    {"raster": None},
+                ],
+            })
+            layer = attach_series_provenance(root, base, "hls")
+            self.assertEqual(layer["archiveStatus"]["inputCache"], {"saved": 1, "recorded": 2})
+            self.assertEqual(layer["ndviSeries"]["sourceArchive"], "public-mirror")
+
+    def test_import_status_reports_each_saved_layer_without_using_the_selected_job_dates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base = self.manifest("greenness")
+            base["base"] = "elevation"
+            base["layers"] = [
+                {"id": "ndvi", "frames": [{"asset": "greenness", "captured": "2017-01-02"}]},
+                {"id": "pti-rain", "frames": [{"asset": "rain", "periodStart": "2017-01-03", "periodEnd": "2017-01-05"}]},
+                {"id": "elevation", "frames": [{"asset": "terrain", "captured": ""}]},
+            ]
+            with ArchiveWriter(root / "al20.sqlite") as writer:
+                for asset in ("greenness", "rain", "terrain"):
+                    with writer.write_asset(asset, {"asset": asset}, allow_empty=True):
+                        pass
+                writer.publish(base)
+            self.assertEqual(import_status(root, through=date(2017, 1, 6))["layerOutputs"], {
+                "ndvi": {"frames": 1, "start": "2017-01-02", "through": "2017-01-02"},
+                "pti-rain": {"frames": 1, "start": "2017-01-03", "through": "2017-01-05"},
+                "elevation": {"frames": 1},
+            })
 
     def test_interrupted_frame_keeps_published_archive_and_resumes(self):
         with tempfile.TemporaryDirectory() as directory:

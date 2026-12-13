@@ -2,11 +2,12 @@
 
 import argparse
 from contextlib import closing
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
 from threading import Thread
@@ -97,6 +98,16 @@ def windows_process_start(pid):
         return (created - 116444736000000000) * 100
     finally:
         kernel.CloseHandle(process)
+
+
+def last_attempt_at(job):
+    started = job.get("processStarted")
+    if type(started) is not int or started <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(started / 1_000_000_000, timezone.utc).isoformat(timespec="seconds")
+    except (OSError, OverflowError, ValueError):
+        return None
 
 
 def job_is_running(job_path, job):
@@ -213,6 +224,7 @@ def gap_fill_status(root, base):
         state = "idle"
     return {"state": state, "captures": prepared, "sourceCaptures": len(source), "through": base.get("end"),
             "revision": ready.get("revision") if prepared else None, "preview": ready.get("preview", False),
+            "lastAttemptAt": last_attempt_at(job),
             "detail": log_entry(log[-1])["text"] if log and state in ("running", "failed") else None}
 
 
@@ -242,11 +254,28 @@ def extra_status(root):
         if preliminary.get("through") == progress.get("through"):
             progress.update({field: value for field, value in preliminary.items() if field.startswith("landsat")})
     reports = [name for name in LANDSAT_FILES if (root / REPORT_DIR / name).is_file()]
-    return {**progress, "state": state, "detail": detail, "reports": reports}
+    return {**progress, "state": state, "detail": detail, "reports": reports, "lastAttemptAt": last_attempt_at(job)}
 
 
 def series_job_name(source):
     return f"{SERIES_COMMAND}-{source}"
+
+
+def monthly_pilot_status(root, base):
+    if not base:
+        return None
+    path = root / (series_archive("monthly").removesuffix(".sqlite") + ".pilot.sqlite")
+    try:
+        pilot = read_manifest(path) if path.is_file() else {}
+    except (OSError, sqlite3.Error, ValueError):
+        return None
+    if pilot.get("boundary") != base.get("boundary") or pilot.get("monthlyRelease"):
+        return None
+    layer = next((item for item in pilot.get("layers", ()) if item.get("id") == series_layer("monthly")), {})
+    frames = len(layer.get("frames", ()))
+    if frames:
+        return {"start": pilot.get("start"), "through": pilot.get("end"), "frames": frames}
+    return None
 
 
 def series_status(root, source, base):
@@ -279,9 +308,29 @@ def series_status(root, source, base):
     if state == "failed" and logfile and logfile[-1].startswith("Map preparation stopped"):
         detail = logfile[-1][:280]
     return {**stored, "state": state, "detail": detail, "layer": series_layer(source), "revision": product.get("revision"),
-            "frames": len(layer.get("frames", ())), "readyThrough": product.get("end"),
+            "frames": len(layer.get("frames", ())), "readyFrom": product.get("start"), "readyThrough": product.get("end"),
+            "lastAttemptAt": last_attempt_at(job),
+            **({"pilot": monthly_pilot_status(root, base)} if source == "monthly" and not product else {}),
             "available": bool(base) and (online or bool(observations(base))), "earthdata": earthdata,
             "sourceStart": str(MONTHLY_START if source == "monthly" else MIRROR_START if online and not earthdata else START)}
+
+
+def layer_outputs(manifest):
+    """Describe the saved frames for each product, independent of the selected import job."""
+    outputs = {}
+    for layer in manifest.get("layers", ()):
+        frames = layer.get("frames", ())
+        if not frames:
+            continue
+        summary = {"frames": len(frames)}
+        for bound, field, select in (("start", "periodStart", min), ("through", "periodEnd", max)):
+            dated = [frame.get(field) or frame.get("captured") for frame in frames]
+            date_bound = select((value for value in dated if isinstance(value, str) and re.fullmatch(DATE, value)),
+                                default=None)
+            if date_bound:
+                summary[bound] = date_bound
+        outputs[layer["id"]] = summary
+    return outputs
 
 
 def import_status(root, products=None, *, area="al20", through=None):
@@ -335,17 +384,19 @@ def import_status(root, products=None, *, area="al20", through=None):
     reused = sum(bool(frame.get("reusedPixels")) for layer in manifest.get("layers", ()) if layer["id"] == "ndvi"
                  for frame in layer["frames"])
     status = {"state": state, "start": str(START), "through": str(through), "failure": failure, "retryDetail": retry_detail,
+            "lastAttemptAt": last_attempt_at(job),
             "revision": manifest.get("revision"), "activity": (transfer or activity(log)) if running else None,
             "transfer": transfer, "recentLog": recent_log, "products": chosen, "productGroups": CATALOG, "reusedCaptures": reused,
             "preferredProducts": preferences, "readyReferences": ready_references, "totalReferences": len(reference), **counts}
     if area == "andarax":
-        combined = with_extra_observations(root, manifest)
-        status["revision"] = combined.get("revision")
+        manifest = with_extra_observations(root, manifest)
+        status["revision"] = manifest.get("revision")
         status["extraNdvi"] = extra_status(root)
-        status["ndviSeries"] = {source: series_status(root, source, combined) for source in SERIES_SOURCES}
+        status["ndviSeries"] = {source: series_status(root, source, manifest) for source in SERIES_SOURCES}
         if not status["ndviSeries"]["monthly"]["revision"]:
-            status["gapFill"] = gap_fill_status(root, combined)
-        status["wildfires"] = wildfire_status(root, combined)
+            status["gapFill"] = gap_fill_status(root, manifest)
+        status["wildfires"] = wildfire_status(root, manifest)
+    status["layerOutputs"] = layer_outputs(manifest)
     return status
 
 
@@ -370,6 +421,7 @@ def wildfire_status(root, base):
     revision = [catalogue.get("revision"), history.get("revision"), comparisons.get("revision")]
     recent = [log_entry(line) for line in tail(child_path(root, job.get("log"), ".log"))[-12:]]
     return {**activity, "state": "running" if running else status, "available": bool(base),
+            "lastAttemptAt": last_attempt_at(job),
             "events": len(catalogue.get("features", [])), "months": len(history["layers"][0]["frames"]) if history else 0,
             "comparisons": sum(bool(item["options"]) for item in comparisons.get("comparisons", {}).values()),
             "revision": "-".join(item for item in revision if item), "recentLog": recent or activity.get("recentLog", [])}

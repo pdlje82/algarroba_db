@@ -106,6 +106,7 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-card {
   min-width: 0; padding: 11px 12px; border: 1px solid #425349; border-radius: 9px; background: #1d2822;
 }
+.import-card:focus { outline: 2px solid #79cdb8; outline-offset: -2px; }
 .import-card[data-kind="local"] { margin-top: 8px; background: #202a24; }
 .import-card-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
 .import-card h3 { margin: 0; font-size: 13px; }

@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { layerStatus } from "../src/layer-status.js";
+
+test("the saved HLS build and a failed NASA refresh retain separate sources and dates", () => {
+  const item = {
+    id: "ndvi-3day-hls", kind: "satellite",
+    ndviSeries: { sourceArchive: "public-mirror", acquisitionDates: 1306 },
+    archiveStatus: { start: "2020-01-01", through: "2026-12-11", preparedAt: "2026-12-12T00:35:00Z" },
+    frames: [{ periodStart: "2020-01-01", periodEnd: "2020-01-03" }],
+  };
+  const manifest = { layers: [item], ndviSeriesRevisions: { hls: "loaded" } };
+  const status = { ndviSeries: { hls: {
+    state: "failed", earthdata: true, revision: "loaded", start: "2017-01-01", through: "2026-12-13",
+    lastAttemptAt: "2026-12-13T18:35:38Z", detail: "NASA Earthdata reported HTTP 502.",
+  } } };
+  const result = layerStatus(item, manifest, status);
+
+  assert.equal(result.ready, true);
+  assert.equal(result.badge.label, "Update failed");
+  assert.equal(result.inputs[0].provider, "Microsoft Planetary Computer");
+  assert.equal(result.inputs[0].onDisk.label, "Input cache unverified");
+  assert.equal(result.update.nextProvider, "NASA Earthdata (LP DAAC)");
+  assert.equal(result.update.checkedDate, "2026-12-13T18:35:38Z");
+  assert.equal(result.history.through, "2026-12-11");
+  assert.equal(result.history.targetFrom, "2017-01-01");
+});
+
+test("a local monthly pilot and a token do not imply a built monthly layer", () => {
+  const item = { id: "ndvi-monthly-fused" };
+  const pilot = { start: "2025-06-01", through: "2025-06-30", frames: 1 };
+  const manifest = { layers: [
+    { id: "ndvi", kind: "satellite" },
+    { id: "ndvi-3day-hls", kind: "satellite", ndviSeries: { sourceArchive: "public-mirror" } },
+  ] };
+  const status = { ndviSeries: { monthly: {
+    state: "blocked", start: "2008-01-01", through: "2026-11-30", earthdata: true, pilot,
+  } } };
+  const result = layerStatus(item, manifest, status);
+
+  assert.equal(result.ready, false);
+  assert.equal(result.history.through, null);
+  assert.equal(result.history.targetThrough, "2026-11-30");
+  assert.deepEqual(result.history.pilot, pilot);
+  assert.equal(result.inputs[2].access.label, "Token detected");
+  assert.equal(result.inputs[2].onDisk.label, "Public-mirror maps saved");
+  assert.ok(result.inputs.every((source) => source.inMaps.label === "Build pending"));
+});
+
+test("raw layers attribute new saved output and job failures only to the matching layer", () => {
+  const ndvi = { id: "ndvi", kind: "satellite", frames: [{ captured: "2026-12-10" }] };
+  const rainfall = { id: "era5-land-rain" };
+  const manifest = { layers: [ndvi], revision: "old" };
+  const status = {
+    state: "failed", revision: "new", products: ["ndvi"],
+    productGroups: [{ items: [
+      { id: "ndvi", layers: ["ndvi"] },
+      { id: "era5-land-weather", layers: ["era5-land-rain"] },
+    ] }],
+    layerOutputs: { "era5-land-rain": { frames: 12, through: "2026-12-11" } },
+  };
+  assert.equal(layerStatus(ndvi, manifest, status).badge.label, "Update failed");
+
+  const result = layerStatus(rainfall, manifest, status);
+  assert.equal(result.badge.label, "Ready to load");
+  assert.equal(result.history.through, null);
+  assert.equal(result.update.through, "2026-12-11");
+  assert.equal(result.inputs[0].onDisk.label, "Maps saved");
+});
+
+test("the historical Landsat extension retains its earliest prepared frame", () => {
+  const item = {
+    id: "ndvi-3day-saved", kind: "satellite", mixedCadence: true, historicalThrough: "2016-12-31",
+    coverage: [["2017-01-01", "2026-12-11"]],
+    archiveStatus: { start: "2017-01-01", through: "2026-12-11" },
+    frames: [
+      { periodStart: "2017-01-01", periodEnd: "2017-01-03" },
+      { periodStart: "2008-01-01", periodEnd: "2008-01-31" },
+    ],
+  };
+  const result = layerStatus(item, { layers: [item] }, null);
+  assert.equal(result.sourceSummary, "Landsat · Sentinel-2");
+  assert.equal(result.history.from, "2008-01-01");
+  assert.deepEqual(result.history.coverage, [["2008-01-01", "2016-12-31"], ["2017-01-01", "2026-12-11"]]);
+});
+
+test("an active supplemental import links the observations layer to the supplemental job", () => {
+  const item = { id: "ndvi", kind: "satellite" };
+  const manifest = { layers: [item] };
+  const status = {
+    state: "complete", products: ["ndvi"],
+    productGroups: [{ items: [{ id: "ndvi", layers: ["ndvi"] }] }],
+    extraNdvi: { state: "running" },
+  };
+  assert.equal(layerStatus(item, manifest, status).jobId, "extraNdvi");
+  assert.equal(layerStatus(item, manifest, { ...status, state: "running" }).jobId, "selected");
+});
+
+test("wildfire status attributes the saved catalogue only to published source records", () => {
+  const item = { id: "wildfires", kind: "event" };
+  const manifest = { wildfires: { available: true, sources: [
+    { name: "REDIAM · Junta de Andalucía", records: 13 },
+    { name: "JRC GlobFire · MODIS", records: 1 },
+  ] } };
+  const status = layerStatus(item, manifest, null);
+  assert.equal(status.sourceSummary, "REDIAM · JRC GlobFire");
+  assert.deepEqual(status.inputs.map((input) => input.onDisk.detail), ["13 records", "1 record"]);
+  const legacy = layerStatus(item, { wildfires: { available: true } }, null);
+  assert.ok(legacy.inputs.every((input) => input.inMaps.label === "Use not recorded"));
+});

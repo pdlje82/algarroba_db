@@ -62,12 +62,19 @@ try {
   const guide = page.getByRole("tooltip");
   await greennessHelp.hover();
   await guide.getByText("Source data", { exact: true }).waitFor();
-  await guide.getByText("Pre-processing", { exact: true }).waitFor();
-  await guide.getByText("Viewer processing", { exact: true }).waitFor();
-  await guide.getByText("Compare with", { exact: true }).waitFor();
+  await guide.getByText("On this PC", { exact: true }).waitFor();
+  await guide.getByText("In viewer", { exact: true }).waitFor();
   assert.match(await guide.textContent(), /Sentinel-2/);
   await page.keyboard.press("Escape");
   await guide.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Greenness · NDVI details", exact: true }).click();
+  const layerDetails = page.getByRole("dialog", { name: "Greenness · NDVI", exact: true });
+  await layerDetails.getByText("Processing and validation", { exact: true }).click();
+  await layerDetails.getByText("Pre-processing", { exact: true }).waitFor();
+  await layerDetails.getByText("Viewer processing", { exact: true }).waitFor();
+  await layerDetails.getByText("Compare with", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await layerDetails.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Elevation", exact: true }).focus();
   await guide.getByText("Elevation", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
@@ -100,11 +107,11 @@ try {
   assert.match(value.headers.get("content-disposition"), /ndvi-2017-02-28.*\.tif/);
   await value.body.cancel();
 
-  await page.getByRole("button", { name: "Rágol weather station" }).click();
+  await page.getByRole("button", { name: "Rágol weather station", exact: true }).click();
   await page.getByText("Station observations", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Find station on map" }).click();
 
-  await page.getByRole("button", { name: "Aerial photographs" }).click();
+  await page.getByRole("button", { name: "Aerial photographs", exact: true }).click();
   await page.getByTestId("display-date").filter({ hasText: "July 2022" }).waitFor();
   await page.getByRole("button", { name: "Previous frame" }).click();
   await page.getByTestId("display-date").filter({ hasText: "1956–57" }).waitFor();
@@ -168,7 +175,7 @@ try {
         ["1956", "1977", "1984", "1999", "2003", "2007"]);
       assert.deepEqual(landCover.frames.map((item) => item.values.column),
         ["DES_UC56", "DES_UC77", "DES_UC84", "DES_UC99", "DES_UC03", "DES_UC07"]);
-      await page.getByRole("button", { name: "Land-cover surveys" }).click();
+      await page.getByRole("button", { name: "Land-cover surveys", exact: true }).click();
       await date.filter({ hasText: /^2007$/ }).waitFor();
       await page.getByRole("button", { name: "Previous frame" }).click();
       await date.filter({ hasText: /^2003$/ }).waitFor();
@@ -205,14 +212,26 @@ try {
     }
     const unready = manifest.layerCatalog.filter((item) => !manifest.layers.some((ready) => ready.id === item.id));
     for (const layer of unready) {
-      const row = catalog.getByRole("button", { name: layer.title + " Not imported", exact: true });
+      const row = catalog.getByRole("button", { name: layer.title, exact: true });
       assert.equal(await row.isEnabled(), false);
     }
     if (unready.length > 0) {
-      await catalog.getByRole("button", { name: unready.at(-1).title + " Not imported", exact: true }).hover();
+      await catalog.getByRole("button", { name: unready.at(-1).title, exact: true }).hover();
       await guide.getByText("Source data", { exact: true }).waitFor();
       await page.keyboard.press("Escape");
       await guide.waitFor({ state: "hidden" });
+    }
+    const statusLayer = manifest.layerCatalog.find((item) => item.id === "ndvi-monthly-fused");
+    if (statusLayer) {
+      await catalog.getByRole("button", { name: statusLayer.title + " details", exact: true }).click();
+      const details = page.getByRole("dialog", { name: statusLayer.title, exact: true });
+      await details.getByRole("columnheader", { name: "On this PC" }).waitFor();
+      await details.getByRole("button", { name: "Open import status" }).click();
+      const monthlyImport = importPanel.getByRole("region", { name: "Monthly NDVI since 2008", exact: true });
+      await monthlyImport.waitFor();
+      assert.equal(await monthlyImport.evaluate((element) => document.activeElement === element), true);
+      await page.keyboard.press("Escape");
+      await importPanel.waitFor({ state: "hidden" });
     }
     await importToggle.click();
     await importPanel.getByText("Layers to import", { exact: false }).first().click();

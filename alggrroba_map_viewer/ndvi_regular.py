@@ -1,6 +1,6 @@
 """Prepare the Andarax three-day NDVI series and its validation report."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache, partial
 import json
 import shutil
@@ -179,6 +179,7 @@ def build_series(root, target, source, requested_start, through, *, title):
             manifest = {key: base[key] for key in ("title", "bounds", "boundary")} | {
                 "start": str(start), "end": str(through), "coverage": [[str(start), str(through)]],
                 "base": prefix, "defaultLayer": prefix, "revision": revision, "layers": [layer_entry],
+                "preparedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             }
             # Checkpoints persist throughout preparation. Publish the entire time axis together.
             write_record(root / REPORTS / report_name(source, revision), result)

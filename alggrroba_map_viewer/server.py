@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+from collections import Counter
 from contextlib import closing
 import errno
 from hashlib import sha256
@@ -66,6 +67,47 @@ def filled_archive(asset):
     return PREVIEW_ARCHIVE if asset.startswith(PREVIEW_PREFIX) else NDVI_ARCHIVE
 
 
+def attach_series_provenance(root, series, source):
+    """Expose audited input counts for the displayed revision, without opening raster files."""
+    layer = series["layers"][0]
+    details = layer.get("ndviSeries", {})
+    archive = {"start": series["start"], "through": series["end"]}
+    if series.get("preparedAt"):
+        archive["preparedAt"] = series["preparedAt"]
+    revision = series["revision"]
+    if source in ("hls", "monthly") and isinstance(revision, str) and TOKEN.fullmatch(revision):
+        try:
+            report = read_record(root / SERIES_REPORTS / report_name(source, revision))
+        except (OSError, ValueError):
+            report = {}
+        if isinstance(report, dict):
+            if source == "hls" and not details.get("sourceArchive") and report.get("sourceArchive") in ("earthdata", "public-mirror"):
+                layer = {**layer, "ndviSeries": {**details, "sourceArchive": report["sourceArchive"]}}
+            source_dates = report.get("sourceDates")
+            if source == "hls" and isinstance(source_dates, list):
+                crops = set()
+                for entry in source_dates:
+                    if not isinstance(entry, dict) or not isinstance(entry.get("raster"), str):
+                        continue
+                    crop = Path(entry["raster"])
+                    if crop.is_relative_to(SERIES_REPORTS) and ".." not in crop.parts and crop.suffix == ".tif":
+                        crops.add(crop)
+                if crops:
+                    archive["inputCache"] = {"saved": sum((root / crop).is_file() for crop in crops), "recorded": len(crops)}
+            sources = report.get("sources")
+            if source == "monthly" and isinstance(sources, dict):
+                families = ("landsat-5", "landsat-7", "landsat-8", "landsat-9", "sentinel-2", "hls")
+                counts, ranges = sources.get("sourceCounts"), sources.get("sourceRanges")
+                if isinstance(counts, dict):
+                    archive["inputCounts"] = {key: counts[key] for key in families
+                                              if type(counts.get(key)) is int and counts[key] >= 0}
+                if isinstance(ranges, dict):
+                    archive["inputRanges"] = {key: ranges[key] for key in families
+                                              if isinstance(ranges.get(key), list) and len(ranges[key]) == 2
+                                              and all(isinstance(day, str) and len(day) == 10 for day in ranges[key])}
+    return {**layer, "archiveStatus": archive}
+
+
 def add_andarax_products(root, manifest):
     manifest = with_extra_observations(root, manifest)
     monthly = ready_series(root, "monthly", manifest)
@@ -83,7 +125,12 @@ def add_andarax_products(root, manifest):
     fire_catalogue = fire_product(root, FIRE_CATALOG, manifest, vector=True)
     fire_comparisons = fire_product(root, FIRE_COMPARISONS, manifest)
     fire_revision = "-".join(item["revision"] for item in (fire_catalogue, history, fire_comparisons) if item)
-    manifest["wildfires"] = {"available": bool(fire_catalogue), "revision": fire_revision, "noticeSeconds": notice_seconds(root)}
+    fire_sources = Counter(feature.get("properties", {}).get("source") for feature in fire_catalogue.get("features", ()))
+    manifest["wildfires"] = {
+        "available": bool(fire_catalogue), "revision": fire_revision, "noticeSeconds": notice_seconds(root),
+        "sources": [{"name": source, "records": count} for source, count in fire_sources.most_common()
+                    if isinstance(source, str) and source],
+    }
     if fire_revision:
         manifest["revision"] += "-" + fire_revision
     revisions = {}
@@ -91,20 +138,12 @@ def add_andarax_products(root, manifest):
     for source in SERIES_SOURCES:
         series = monthly if source == "monthly" else ready_series(root, source, manifest)
         if series:
-            layer = series["layers"][0]
-            details = layer.get("ndviSeries", {})
-            if source == "hls" and not details.get("sourceArchive"):
-                try:
-                    report = read_record(root / SERIES_REPORTS / report_name(source, series["revision"]))
-                except (OSError, ValueError):
-                    report = {}
-                provider = report.get("sourceArchive")
-                if provider in ("earthdata", "public-mirror"):
-                    layer = {**layer, "ndviSeries": {**details, "sourceArchive": provider}}
+            layer = attach_series_provenance(root, series, source)
             if series["boundary"] != manifest["boundary"]:
                 layer = {**layer, "note": layer["note"] + " This series and its coverage figures use the previous study outline."}
             if source == "saved" and history and series["start"] == str(SERIES_START) and series["boundary"] == manifest["boundary"]:
                 layer = extend_saved_series(layer, history)
+                layer["archiveStatus"] = {"start": history["start"], "through": series["end"]}
             manifest["layers"].append(layer)
             revisions[source] = series["revision"]
             manifest["revision"] += "-" + series["revision"]
