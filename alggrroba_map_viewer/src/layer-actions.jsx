@@ -38,7 +38,7 @@ function layerAction(item, status, archive) {
   if (jobId === "wildfires") return { label: ready ? "Update wildfire history" : "Start wildfire import" };
   if (jobId === "monthly" && !job.earthdata) return { note: "Open import status for Earthdata token setup." };
   return {
-    label: seriesLabels[jobId].start,
+    label: jobId === "saved" && ready ? "Update from saved maps" : seriesLabels[jobId].start,
     note: item.mixedCadence ? "Rebuilds the three-day Sentinel-2 dates. Earlier Landsat months come from wildfire history." : null,
   };
 }
@@ -58,9 +58,6 @@ export function LayerActions({ imports, status, item, dismiss }) {
   const loadLabel = seriesLabels[jobId]?.load ?? (jobId === "gapFill" ? "Load gap-filled maps" : "Load new maps");
   const load = () => loadMaps([jobId === "wildfires" ? "ndvi-3day-saved" : item.id]);
   return <>
-    {series && <SeriesActivity job={series} source={jobId} pending={pending} />}
-    {errors[jobId] && <div className="import-notice" role="alert">{errors[jobId]}</div>}
-    {!status.loadable && note && <p className="layer-action-note">{note}</p>}
     <div className="layer-job-actions">
       {status.loadable ? <button className="layer-primary" type="button" onClick={load}>{loadLabel}</button>
         : label && <button className="layer-primary" type="button" disabled={Boolean(pendingJob) || !archive.token}
@@ -70,5 +67,8 @@ export function LayerActions({ imports, status, item, dismiss }) {
         openStatus(jobId);
       }}>Open import status</button>
     </div>
+    {!status.loadable && note && <p className="layer-action-note">{note}</p>}
+    {errors[jobId] && <div className="import-notice" role="alert">{errors[jobId]}</div>}
+    {series && <SeriesActivity job={series} source={jobId} pending={pending} />}
   </>;
 }

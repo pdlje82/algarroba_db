@@ -36,12 +36,17 @@ the approved boundary and hides data outside it by default. Check **Show
 surrounding map** above the map to see the wider IGN topography. The original
 AL20 maps remain available as a separate area, with their import on hold.
 
-Hover over a layer to compare its source, saved files, processing and display
-status. Hover over the individual fields or focus their information buttons
-for explanations. Select **ⓘ** beside a layer to start an import or rebuild,
-retry a failed job, or load a published update. The action applies to that
-layer's product, including all variables of a weather package. **Map import**
-keeps its separate batch selection and shows progress for every job.
+Hover over a layer to open its full menu. Use the buttons below the title
+to import, update, retry or load maps. Hovering alone starts no downloads.
+The menu stays open for half a second after the pointer leaves. Move back
+into the menu to keep using it. Select the **pushpin** beside a layer to
+keep its menu open or open it by keyboard or touch. A filled turquoise pin
+marks the pinned menu. Select it again, press **Esc** or select **×** to close.
+The information icons inside the menu explain individual status fields.
+
+An action applies to that layer's product, including all variables of a
+weather package. **Map import** keeps its separate batch selection and
+shows progress for every job.
 
 For monthly NDVI, expand **Current activity** in either location. During
 Sentinel-2 recovery, the counter advances after each observation date.
@@ -320,7 +325,7 @@ The original **Greenness · NDVI** shows each individual capture. The
 gap-filled analytical GeoTIFF has an NDVI band and a source-day band in days
 since 1 January 2017 UTC. A difference of zero between the source and map days
 means the value was observed on the map date. To include newly saved
-observations, open **ⓘ** beside **Greenness · Gap-filled NDVI**, choose
+observations, hover over **Greenness · Gap-filled NDVI**, choose
 **Update gap-filled maps**, then **Load gap-filled maps**. The annual chart
 compares distinct original and processed dates, including supplemental
 captures. **Update needed** flags a build that has fallen behind or needs

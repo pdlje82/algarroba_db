@@ -96,7 +96,8 @@ a { color: #a4e0ed; }
 .layer-list .status-layer-row:has(.layer-button.selected) { background: #263e34; border-color: #4f7766; }
 .layer-list .status-layer-row .layer-button.selected { color: #e2fff4; }
 .layer-list .status-layer-row .layer-button:focus-visible { outline-offset: -2px; }
-.layer-detail-toggle[aria-expanded="true"] { color: var(--accent); }
+.layer-detail-toggle:is(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--accent); }
+.layer-detail-toggle[aria-pressed="true"] { background: #20453d; border-color: #3a7366; }
 [aria-checked="true"] .reference-switch { background: #355d4d; border-color: #6b9785; }
 [aria-checked="true"] .reference-switch::before { background: #d3f4e3; }
 .layer-list .wildfire-status-row { background: #232e28; border-color: var(--line); }

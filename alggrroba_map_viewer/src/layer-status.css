@@ -23,7 +23,9 @@
 
 .layer-list .status-layer-row .layer-button[aria-disabled="true"] { opacity: 1; }
 .status-layer-row .reference-switch { margin-top: 2px; }
-.status-layer-row .layer-detail-toggle { color: #bdd2c4; margin-top: 2px; }
+.status-layer-row .layer-detail-toggle { display: grid; place-items: center; color: #bdd2c4; margin-top: 2px; }
+.layer-detail-toggle svg { transform: rotate(38deg); }
+.layer-detail-toggle[aria-pressed="true"] svg { transform: none; fill: currentColor; }
 .layer-row-text { min-width: 0; display: grid; gap: 2px; }
 .layer-row-title { font-size: 13px; font-weight: 650; line-height: 1.22; overflow-wrap: anywhere; }
 .layer-row-source { font-size: 11px; color: #aec5b8; line-height: 1.2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -59,6 +61,7 @@
 .layer-status-pill[data-tone="failed"] { background: #432b29; border-color: #925b53; }
 
 .layer-help.layer-status-card {
+  overscroll-behavior: contain;
   background: #1c2922;
   color: #e1eee5;
   border-color: #526b5d;
@@ -117,7 +120,6 @@
 .layer-status-card .layer-primary { color: #132d25; background: var(--accent); border-color: var(--accent); font-weight: 650; }
 .layer-status-card .layer-primary:hover:not(:disabled) { background: #9af4dd; }
 .layer-action-note { margin: 7px 0 0; color: var(--muted); font-size: 11px; }
-.layer-action-prompt { margin: 7px 0 0; color: var(--cyan); font-size: 11px; }
 .layer-status-card .import-notice { margin-bottom: 0; }
 .series-activity { font-size: 12px; }
 .series-activity .import-job-progress progress { display: block; width: 100%; margin-top: 6px; height: 8px; }

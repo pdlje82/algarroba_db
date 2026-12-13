@@ -59,15 +59,29 @@ try {
   await note.filter({ hasText: "Captured 29 Oct 2026" }).waitFor();
   assert.ok(tiles > 0, "observed map tiles loaded");
   const greennessHelp = page.getByRole("button", { name: "Greenness · NDVI", exact: true });
-  const guide = page.getByRole("tooltip");
+  const guide = page.locator(".layer-status-card");
   await greennessHelp.hover();
-  await guide.getByText("Source data", { exact: true }).waitFor();
+  await guide.locator(".layer-status-sources").getByText("Source data", { exact: true }).waitFor();
   await guide.getByText("On this PC", { exact: true }).waitFor();
   await guide.getByText("In viewer", { exact: true }).waitFor();
   assert.match(await guide.textContent(), /Sentinel-2/);
-  await page.keyboard.press("Escape");
-  await guide.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Greenness · NDVI details", exact: true }).click();
+  await guide.getByText("Processing and validation", { exact: true }).waitFor();
+  assert.equal(await guide.evaluate((card) => card.contains(document.activeElement)), false, "hover leaves keyboard focus alone");
+  const heading = guide.locator(".layer-card-heading");
+  await heading.hover();
+  await page.mouse.move(1380, 360);
+  await sleep(250);
+  assert.ok(await guide.isVisible(), "a short pointer slip does not close the menu");
+  await heading.hover();
+  await sleep(350);
+  assert.ok(await guide.isVisible(), "returning to the menu cancels closing");
+  await page.mouse.move(1380, 360);
+  await guide.waitFor({ state: "hidden", timeout: 1500 });
+  const pin = page.getByRole("button", { name: "Pin Greenness · NDVI details", exact: true });
+  await pin.click();
+  assert.equal(await pin.getAttribute("aria-pressed"), "true");
+  await page.mouse.move(1380, 360);
+  await sleep(600);
   const layerDetails = page.getByRole("dialog", { name: "Greenness · NDVI", exact: true });
   await layerDetails.getByText("Processing and validation", { exact: true }).click();
   await layerDetails.getByText("Pre-processing", { exact: true }).waitFor();
@@ -75,6 +89,8 @@ try {
   await layerDetails.getByText("Compare with", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await layerDetails.waitFor({ state: "hidden" });
+  assert.equal(await pin.getAttribute("aria-pressed"), "false");
+  assert.ok(await pin.evaluate((button) => button === document.activeElement));
   await page.getByRole("button", { name: "Elevation", exact: true }).focus();
   await guide.getByText("Elevation", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
@@ -216,22 +232,45 @@ try {
       assert.equal(await row.isEnabled(), false);
     }
     if (unready.length > 0) {
-      await catalog.getByRole("button", { name: unready.at(-1).title, exact: true }).hover();
-      await guide.getByText("Source data", { exact: true }).waitFor();
+      const name = unready.at(-1).title;
+      await catalog.getByRole("button", { name, exact: true }).hover();
+      const unreadyGuide = page.getByRole("dialog", { name, exact: true });
+      await unreadyGuide.locator(".layer-status-sources").getByText("Source data", { exact: true }).waitFor();
       await page.keyboard.press("Escape");
       await guide.waitFor({ state: "hidden" });
     }
     const statusLayer = manifest.layerCatalog.find((item) => item.id === "ndvi-monthly-fused");
     if (statusLayer) {
-      await catalog.getByRole("button", { name: statusLayer.title + " details", exact: true }).click();
+      // The monthly layer can be the row we just dismissed with Escape.
+      await page.mouse.move(1380, 360);
+      await catalog.getByRole("button", { name: statusLayer.title, exact: true }).hover();
       const details = page.getByRole("dialog", { name: statusLayer.title, exact: true });
       await details.getByRole("columnheader", { name: "On this PC" }).waitFor();
-      await details.getByRole("button", { name: "Open import status" }).click();
+      const openStatus = details.getByRole("button", { name: "Open import status" });
+      await openStatus.waitFor();
+      const bounds = await openStatus.boundingBox();
+      const card = await details.boundingBox();
+      assert.ok(bounds.y >= card.y && bounds.y + bounds.height <= card.y + card.height, "actions are visible without scrolling");
+      // Travel diagonally across other layer rows without pinning the menu.
+      await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 24 });
+      assert.ok(await openStatus.evaluate((button) => button.matches(":hover")), "the intended menu stays open");
+      await openStatus.click();
       const monthlyImport = importPanel.getByRole("region", { name: "Monthly NDVI since 2008", exact: true });
       await monthlyImport.waitFor();
       assert.equal(await monthlyImport.evaluate((element) => document.activeElement === element), true);
       await page.keyboard.press("Escape");
       await importPanel.waitFor({ state: "hidden" });
+
+      const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await mobile.route("**/*", (route) => route.request().url().startsWith(origin + "/") ? route.continue() : route.abort());
+      await mobile.goto(origin + "/?area=andarax");
+      const touchPin = mobile.getByRole("button", { name: "Pin " + statusLayer.title + " details", exact: true });
+      await touchPin.tap();
+      assert.equal(await touchPin.getAttribute("aria-pressed"), "true", "one tap pins the menu");
+      const menu = mobile.getByRole("dialog", { name: statusLayer.title, exact: true });
+      await menu.getByRole("button", { name: "Close layer details" }).tap();
+      await menu.waitFor({ state: "hidden" });
+      await mobile.close();
     }
     await importToggle.click();
     await importPanel.getByText("Layers to import", { exact: false }).first().click();

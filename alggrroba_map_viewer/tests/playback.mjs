@@ -104,13 +104,13 @@ export async function verifyBufferedPlayback(browser, origin) {
     await topo.check();
     await topo.hover();
     await topoOpacity.waitFor();
-    await page.getByRole("button", { name: "Topographic map details" }).click();
+    await page.getByRole("button", { name: "Pin Topographic map details" }).click();
     assert.ok(await topoOpacity.evaluate((input) => input === document.activeElement));
     await topoOpacity.press("End");
     await colorVisible(colors.base);
     await topoOpacity.press("Escape");
     await detailSwitch.check();
-    await page.getByRole("button", { name: "Detailed topography details" }).click();
+    await page.getByRole("button", { name: "Pin Detailed topography details" }).click();
     await detailedOpacity.press("End");
     await colorVisible(colors.red);
     await detailedOpacity.press("Home");

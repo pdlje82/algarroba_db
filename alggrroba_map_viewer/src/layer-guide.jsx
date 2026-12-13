@@ -337,17 +337,16 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
   const mapArea = trigger.closest(".workspace")?.querySelector(".maps")?.getBoundingClientRect();
   const upper = Math.max(12, (mapArea?.top ?? 0) + 8);
   const lower = Math.max(upper + 80, Math.min(window.innerHeight - 12, (mapArea?.bottom ?? window.innerHeight) - 8));
-  const desiredHeight = (inputs.length > 1 ? 440 : 365) + (pinned ? 115 : 0)
+  const desiredHeight = (inputs.length > 1 ? 555 : 480)
     + (reference ? 34 : 0) + (status.history.sourceDates?.length ? 55 : 0);
   const top = Math.max(upper, Math.min(anchor.top - 8, lower - desiredHeight));
   const overlay = reference || item.id === "wildfires";
   const inViewer = active ? { label: overlay ? "Overlay visible" : "Selected", tone: "ready" }
     : status.ready ? { label: overlay ? "Overlay hidden" : "Ready to display", tone: "muted" }
       : { label: "Not loaded", tone: "muted" };
-  const dialog = pinned || Boolean(reference);
 
   return createPortal(
-    <div id={id} role={dialog ? "dialog" : "tooltip"} aria-labelledby={dialog ? id + "-title" : undefined}
+    <div id={id} role="dialog" aria-labelledby={id + "-title"}
       className="layer-help layer-status-card" style={{ width, left, top, maxHeight: lower - top }}
       onPointerEnter={keepOpen} onPointerLeave={closeLater} onBlur={(event) => {
         if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) closeLater();
@@ -361,10 +360,11 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
         </div>
         <div className="layer-card-actions">
           <StatusMark status={status.badge} pill />
-          {pinned && <button className="layer-close-card" ref={closeButton} type="button" aria-label="Close layer details"
-            onClick={() => dismiss(true)}>×</button>}
+          <button className="layer-close-card" ref={closeButton} type="button" aria-label="Close layer details"
+            onClick={() => dismiss(true)}>×</button>
         </div>
       </div>
+      {imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />}
       {reference && <label className="reference-opacity">
         <span>Opacity</span>
         <input ref={opacity} type="range" min="0" max="100" value={reference.opacity}
@@ -387,15 +387,8 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
         </>}
       </div>}
       <MapHistory history={status.history} />
-      {!(pinned && imports?.status?.ndviSeries?.[status.jobId]?.state === "running") &&
-        <LayerUpdate update={status.update} />}
-      {!pinned && status.jobId && imports?.status && <p className="layer-action-prompt">
-        Select ⓘ for {status.loadable ? "new maps" : status.badge.tone === "running" ? "live progress" : "import options"}.
-      </p>}
-      {pinned && <>
-        {imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />}
-        <ProcessingGuide item={item} activeFrame={activeFrame} />
-      </>}
+      {imports?.status?.ndviSeries?.[status.jobId]?.state !== "running" && <LayerUpdate update={status.update} />}
+      <ProcessingGuide item={item} activeFrame={activeFrame} />
     </div>, document.body);
 }
 
@@ -436,19 +429,40 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
   }
 
   function show(event, item, pinned = false) {
+    // A touch focuses the pin before click. Opening now can cover it and swallow that tap.
+    if (event.type === "focus" && !event.target.matches(":focus-visible")) return;
     if (!pinned && (event.pointerType === "touch" || detail?.pinned || suppressFocus.current === event.currentTarget)) return;
     keepOpen();
-    const trigger = event.currentTarget.closest(".status-layer-row") ?? event.currentTarget;
-    returnFocus.current = pinned ? event.currentTarget : null;
-    setDetail({ id: item.id, trigger, pinned, anchor: trigger.getBoundingClientRect() });
+    const target = event.currentTarget;
+    const trigger = target.closest(".status-layer-row") ?? target;
+    const open = () => {
+      returnFocus.current = pinned ? target : null;
+      setDetail({ id: item.id, trigger, pinned, anchor: trigger.getBoundingClientRect() });
+    };
+    // A diagonal path to a button can cross several neighbouring rows.
+    // Entering the card cancels the switch. Clicks and keyboard focus are immediate.
+    if (!pinned && event.pointerType && detail && detail.id !== item.id) timer.current = setTimeout(open, 220);
+    else open();
+  }
+
+  function hoverEvents(item) {
+    return {
+      onPointerEnter: (event) => show(event, item),
+      onPointerMove: (event) => {
+        if (detail && detail.id !== item.id && event.movementX > 0) show(event, item);
+      },
+      onPointerLeave: closeLater,
+    };
   }
 
   function closeLater() {
     keepOpen();
     if (detail?.pinned) return;
     timer.current = setTimeout(() => {
-      if (!document.activeElement?.closest(".layer-status-card")) setDetail(null);
-    }, 180);
+      // Keyboard users can stay in the menu even after the pointer moves away.
+      const card = document.getElementById(id);
+      if (!card?.matches(":hover") && !card?.querySelector(":focus-visible")) setDetail(null);
+    }, 500);
   }
 
   useEffect(() => {
@@ -483,18 +497,25 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
   }, []);
 
   function detailToggle(item) {
-    const isPinned = detail?.id === item.id && detail.pinned;
-    return <button type="button" className="reference-details layer-detail-toggle" aria-label={item.title + " details"}
-      aria-haspopup="dialog" aria-expanded={isPinned} aria-controls={isPinned ? id : undefined}
+    const isOpen = detail?.id === item.id;
+    const isPinned = isOpen && detail.pinned;
+    return <button type="button" className="reference-details layer-detail-toggle" aria-label={"Pin " + item.title + " details"}
+      title={isPinned ? "Unpin and close layer details" : "Pin layer details open"} aria-pressed={isPinned}
+      aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={isOpen ? id : undefined}
       onFocus={(event) => show(event, item)} onClick={(event) => {
         if (isPinned) dismiss();
         else show(event, item, true);
-      }}>ⓘ</button>;
+      }}>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M7 3h10v2l-1.5 1v5l3.5 3.5V16H5v-1.5L8.5 11V6L7 5zM12 16v6" />
+      </svg>
+    </button>;
   }
 
   return <div className="layer-list">
     {wildfires && <div className="status-layer-row wildfire-status-row"
-      onPointerEnter={(event) => show(event, itemsById.get("wildfires"))} onPointerLeave={closeLater}
+      {...hoverEvents(itemsById.get("wildfires"))}
       onFocus={(event) => show(event, itemsById.get("wildfires"))} onBlur={closeLater}>
       <div>
         {wildfires.controls}
@@ -510,13 +531,11 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
         {items.map((item) => {
           const status = statuses.get(item.id);
           const reference = references[item.id];
-          const isOpen = detail?.id === item.id;
-          const isPinned = isOpen && detail.pinned;
           const isSelected = reference ? reference.enabled : selected === item.id;
           const description = [status.sourceSummary, status.badge?.label, statusDate(status.history?.through) && "Saved through " + statusDate(status.history.through)]
             .filter(Boolean).join(". ");
           return <div key={item.id} className={"status-layer-row" + (reference ? " reference-layer" : "")}
-            onPointerEnter={(event) => show(event, item)} onPointerLeave={closeLater}
+            {...hoverEvents(item)}
             onBlur={(event) => {
               if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) closeLater();
             }}>
@@ -524,7 +543,6 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
               role={reference ? "switch" : undefined} aria-checked={reference?.enabled}
               aria-pressed={!reference && item.kind ? isSelected : undefined} aria-disabled={!item.kind || undefined}
               aria-label={item.title} aria-description={description || undefined}
-              aria-describedby={isOpen && !isPinned ? id : undefined}
               onFocus={(event) => show(event, item)} onClick={() => {
                 if (reference) updateReference(item.id, { enabled: !reference.enabled });
                 else if (item.kind) { dismiss(); chooseLayer(item.id); }
@@ -537,7 +555,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
         })}
       </section>
     ))}
-    {openItem && <LayerGuide detail={detail} item={openItem} status={statuses.get(openItem.id)}
+    {openItem && <LayerGuide key={openItem.id} detail={detail} item={openItem} status={statuses.get(openItem.id)}
       id={id} activeFrame={selected === openItem.id ? activeFrame : null}
       active={openItem.id === "wildfires" ? wildfires?.active : references[openItem.id]?.enabled ?? (selected === openItem.id)}
       reference={references[openItem.id]} updateReference={updateReference} imports={imports}
