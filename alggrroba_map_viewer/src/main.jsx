@@ -299,7 +299,8 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const [referenceSettings, setReferenceSettings] = useState(() => {
     const initiallyVisible = references.find((item) => item.id === preferred)?.id ?? (layerId ? null : manifest.base);
     return Object.fromEntries(references.map(({ id }) =>
-      [id, { enabled: id === initiallyVisible, opacity: layerId ? 35 : 100 }]));
+      [id, { enabled: id === initiallyVisible, opacity: layerId ? 35 : 100,
+        ...(id === "mtn25" && { coresOnly: false, coreOpacity: 100 }) }]));
   });
   const [cadenceChoice, setCadenceChoice] = useState(null);
   const [monthlyView, setMonthlyView] = useState("ndvi");

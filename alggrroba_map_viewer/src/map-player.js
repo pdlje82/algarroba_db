@@ -2,6 +2,9 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PlaybackCache, rasterView } from "./playback-cache.js";
 import { visibleFireDate } from "./wildfire-timeline.js";
+import { villageProtocol, villageTile } from "./village-cores.js";
+
+maplibregl.addProtocol(villageProtocol, villageTile);
 
 const backgroundColor = "#1c2623";
 const tileGrid = "{z}/{x}/{y}";
@@ -125,7 +128,15 @@ export class MapPlayer {
     this.focusedFires = new Map();
     this.viewport = 0;
     this.closed = false;
-    const overlays = references.map((layer) => ({ id: "reference-" + layer.id, frame: layer.frames[0] }));
+    const overlays = references.flatMap(({ id, frames }) => {
+      const frame = frames[0];
+      const url = tileUrl(archiveId, manifest.revision, frame, tileGrid, false);
+      const full = { id: "reference-" + id, layer: id, frame, url, coresOnly: false };
+      if (id !== "mtn25") return [full];
+      return [full, { ...full, id: full.id + "-cores", coresOnly: true,
+        url: villageProtocol + "://local" + url.slice(location.origin.length) }];
+    });
+    this.overlays = overlays;
     const preview = manifest.boundaryPreview;
     const southSlope = preview?.southSlope;
     const clipped = manifest.contextMap;
@@ -145,8 +156,7 @@ export class MapPlayer {
         version: 8,
         transition: { duration: 0, delay: 0 },
         sources: {
-          ...Object.fromEntries(overlays.map(({ id, frame }) =>
-            [id, tileSource(frame, tileUrl(archiveId, manifest.revision, frame, tileGrid, false))])),
+          ...Object.fromEntries(overlays.map(({ id, frame, url }) => [id, tileSource(frame, url)])),
           study: { type: "geojson", data: { type: "Feature", properties: {}, geometry: manifest.boundary }, attribution: "IGN / CNIG" },
           [noteSource]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           [fireSource]: { type: "geojson", promoteId: "id", data: { type: "FeatureCollection", features: [] } },
@@ -368,10 +378,14 @@ export class MapPlayer {
   setReferenceOverlays(settings) {
     this.ready.then(() => {
       if (this.closed) return;
-      for (const [layer, { enabled, opacity }] of Object.entries(settings)) {
-        const id = "reference-" + layer;
-        this.map.setLayoutProperty(id, "visibility", enabled ? "visible" : "none");
-        this.map.setPaintProperty(id, "raster-opacity", opacity / 100);
+      for (const { id, layer, coresOnly } of this.overlays) {
+        const setting = settings[layer];
+        const visible = setting?.enabled && Boolean(setting.coresOnly) === coresOnly;
+        this.map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+        if (visible) {
+          const opacity = coresOnly ? setting.coreOpacity : setting.opacity;
+          this.map.setPaintProperty(id, "raster-opacity", opacity / 100);
+        }
       }
     });
   }

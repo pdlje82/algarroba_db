@@ -35,9 +35,9 @@ const guides = {
     "The local topographic map gives a closer view of Alhama. The elevation layer supplies numeric heights.",
   ),
   mtn25: description(
-    "IGN / CNIG Mapa Topográfico Nacional at 1:25,000",
+    "IGN / CNIG Mapa Topográfico Nacional at 1:25,000 and IECA’s SIPob settlement boundaries for Andalucía.",
     "IGN renders the national topographic data with paths, place names, contours and shaded terrain.",
-    "The viewer saves a 4 m extract as offline tiles. You can overlay it on the active data layer and adjust its opacity.",
+    "Village cores only clips the local 4 m tiles to mapped settlement footprints. The same outlines apply to every date, so they cannot show historical village growth. Map labels outside the outlines are also clipped. This setting leaves the analysis data unchanged.",
     "Zoom in to trace local paths, ravines and contour lines around places such as Serbalillo and Terque.",
     "The standard topographic map provides a regional overview. Aerial imagery helps identify visible features in a particular campaign.",
   ),
@@ -218,7 +218,7 @@ function StatusMark({ status, pill = false }) {
   </span>;
 }
 
-function LayerRowText({ item, status }) {
+function LayerRowText({ item, status, coresOnly }) {
   const through = statusDate(status.history?.through);
   const missing = status.badge.label === "Update needed" && status.history?.missingCaptures;
   return <span className="layer-row-text">
@@ -226,6 +226,7 @@ function LayerRowText({ item, status }) {
     {status.sourceSummary && <span className="layer-row-source">{status.sourceSummary}</span>}
     <span className="layer-row-status">
       <StatusMark status={status.badge} pill />
+      {coresOnly && <span className="layer-row-through">Village cores only</span>}
       {missing > 0 ? <span className="layer-row-missing">{missing.toLocaleString("en-GB")} missing</span>
         : through && <span className="layer-row-through">Through {through}</span>}
     </span>
@@ -319,6 +320,11 @@ function ProcessingGuide({ item, activeFrame }) {
       {activeFrame.acquisitions && <> · {activeFrame.acquisitions.length} contributing Landsat scenes</>}
     </p>}
     {item.ndviSeries && <p className="layer-help-meta">Source dates and validation details are available with the map.</p>}
+    {item.id === "mtn25" && <p className="layer-help-meta">
+      Boundaries adapted from <a href="https://www.juntadeandalucia.es/institutodeestadisticaycartografia/dega/sistema-de-informacion-de-poblaciones-de-andalucia-sipob"
+        target="_blank" rel="noreferrer">IECA · SIPob</a> · <a href="https://creativecommons.org/licenses/by/4.0/"
+        target="_blank" rel="noreferrer">CC BY 4.0</a>
+    </p>}
     {item.sourceUrl && <a className="layer-source-link" href={item.sourceUrl} target="_blank" rel="noreferrer">Source documentation ↗</a>}
   </details>;
 }
@@ -326,6 +332,8 @@ function ProcessingGuide({ item, activeFrame }) {
 function LayerGuide({ detail, item, status, id, activeFrame, active, reference, updateReference, imports, dismiss, keepOpen, closeLater }) {
   const { anchor, pinned, trigger } = detail;
   const opacity = useRef(null);
+  const opacityKey = reference?.coresOnly ? "coreOpacity" : "opacity";
+  const amount = reference?.[opacityKey];
   const closeButton = useRef(null);
   useEffect(() => {
     if (pinned) (opacity.current ?? closeButton.current)?.focus({ preventScroll: true });
@@ -338,7 +346,7 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
   const upper = Math.max(12, (mapArea?.top ?? 0) + 8);
   const lower = Math.max(upper + 80, Math.min(window.innerHeight - 12, (mapArea?.bottom ?? window.innerHeight) - 8));
   const desiredHeight = (inputs.length > 1 ? 555 : 480)
-    + (reference ? 34 : 0) + (status.history.sourceDates?.length ? 55 : 0);
+    + (reference ? 34 : 0) + (item.id === "mtn25" ? 78 : 0) + (status.history.sourceDates?.length ? 55 : 0);
   const top = Math.max(upper, Math.min(anchor.top - 8, lower - desiredHeight));
   const overlay = reference || item.id === "wildfires";
   const inViewer = active ? { label: overlay ? "Overlay visible" : "Selected", tone: "ready" }
@@ -365,12 +373,23 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
         </div>
       </div>
       {imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />}
+      {reference && item.id === "mtn25" && <>
+        <div className="reference-extent" role="group" aria-label="Topographic coverage">
+          <button type="button" aria-pressed={!reference.coresOnly}
+            onClick={() => updateReference(item.id, { enabled: true, coresOnly: false })}>Full map</button>
+          <button type="button" aria-pressed={reference.coresOnly}
+            onClick={() => updateReference(item.id, { enabled: true, coresOnly: true })}>Village cores only</button>
+        </div>
+        <p className="reference-extent-hint">{reference.coresOnly
+          ? "Only village interiors show topography. The rest of this layer is transparent."
+          : "Choose Village cores only to keep the surrounding landscape visible."}</p>
+      </>}
       {reference && <label className="reference-opacity">
         <span>Opacity</span>
-        <input ref={opacity} type="range" min="0" max="100" value={reference.opacity}
-          aria-label={item.title + " opacity"} aria-valuetext={reference.opacity + "%"}
-          onChange={(event) => updateReference(item.id, { opacity: Number(event.target.value) })} />
-        <output>{reference.opacity}%</output>
+        <input ref={opacity} type="range" min="0" max="100" value={amount}
+          aria-label={item.title + " opacity"} aria-valuetext={amount + "%"}
+          onChange={(event) => updateReference(item.id, { [opacityKey]: Number(event.target.value) })} />
+        <output>{amount}%</output>
       </label>}
       {inputs.length > 0 && <div className="layer-status-sources">
         <strong className="layer-section-title">Source data</strong>
@@ -547,7 +566,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
                 if (reference) updateReference(item.id, { enabled: !reference.enabled });
                 else if (item.kind) { dismiss(); chooseLayer(item.id); }
               }}>
-              <LayerRowText item={item} status={status} />
+              <LayerRowText item={item} status={status} coresOnly={reference?.coresOnly} />
               {reference && <span className="reference-switch" aria-hidden="true" />}
             </button>
             {detailToggle(item)}

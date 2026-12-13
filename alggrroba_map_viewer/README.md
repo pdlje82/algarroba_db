@@ -431,4 +431,20 @@ Prepare it on another local installation with
 `Prepare Maps.cmd andarax-mtn25`.
 [IGN / CNIG Mapa Topográfico Nacional](https://centrodedescargas.cnig.es/CentroDescargas/mtn25-raster)
 
+In the **IGN topography · 1:25,000** details, choose **Village cores only**
+to turn on the overlay at 100% opacity inside settlements. Everything else
+in this reference layer is transparent, including parts of map labels
+outside the boundaries. **Full map** restores the previous full-map opacity.
+Each mode keeps its own slider value during the session. Both comparison
+panes use the same setting. Other reference maps remain independent.
+
+The viewer bundles the settlement polygons from the Instituto de Estadística y
+Cartografía de Andalucía [SIPob service](https://www.juntadeandalucia.es/institutodeestadisticaycartografia/dega/sistema-de-informacion-de-poblaciones-de-andalucia-sipob)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The local `src/andarax-village-cores.geojson` records the source request
+for `sipob:d_ine_nucleo`. The extract keeps names and IDs, clipped to the
+reference extent rounded outwards to 0.001°. The same boundaries apply
+to all dates. They provide orientation and do not change NDVI analysis,
+downloads or the study outline.
+
 See [PLAN.md](PLAN.md) for the architecture and the scope of the first function.

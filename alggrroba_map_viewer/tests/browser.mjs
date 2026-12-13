@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { hasSatelliteGaps, niceDate } from "../src/timeline.js";
 import { verifyMapNotes } from "./map-notes.mjs";
 import { verifyBufferedPlayback } from "./playback.mjs";
+import { verifyVillageCores } from "./village-cores.mjs";
 import { verifyWildfires } from "./wildfires.mjs";
 
 const port = 18772;
@@ -297,6 +298,7 @@ try {
   }
   await page.close();
   await verifyBufferedPlayback(browser, origin);
+  await verifyVillageCores(browser, origin);
   await verifyMapNotes(browser, origin, python, folder);
   await verifyWildfires(browser, origin, folder);
   console.log("Verified offline reference maps, hover and keyboard layer guides, and buffered playback.");
