@@ -4,7 +4,7 @@ import { ImportPanel } from "./import-panel.jsx";
 import { LayerList } from "./layer-guide.jsx";
 import { MapDatePanel } from "./map-date-panel.jsx";
 import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
-import { MapPlayer } from "./map-player.js";
+import { MapPlayer, mapSymbolColors } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import {
   entryTitle, frameDescription, hasSatelliteGaps, isPlayableEntry, isSparseLandsatFrame,
@@ -181,6 +181,40 @@ function referenceLabel(frame) {
   if (frame.periodStart && frame.periodEnd) return niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
   const date = frame.label || niceDate(frame.captured);
   return frame.interval === "slot" ? date + " · " + frame.days + " days" : date;
+}
+
+const wildfireSymbols = [
+  { label: "Official fire perimeter", detail: "Solid red outline", color: mapSymbolColors.fire },
+  { label: "Provisional fire perimeter", detail: "Dashed red outline from a satellite record",
+    color: mapSymbolColors.fire, shape: "dashed" },
+  { label: "Active fire", detail: "Gold outline on fire dates or during a playback alert", color: mapSymbolColors.activeFire, shape: "thick" },
+  { label: "Selected fire", detail: "Thicker red outline for the fire you’re browsing", color: mapSymbolColors.fire, shape: "thick" },
+  { label: "Reported fire location", detail: "Red dot for a point report", color: mapSymbolColors.fire, shape: "point" },
+  { label: "Flame marker", detail: "Playback alert or the fire you selected", shape: "flame" },
+];
+
+function MapSymbols({ manifest }) {
+  const symbols = [
+    ...(manifest.wildfires ? wildfireSymbols : []),
+    ...(!manifest.boundaryPreview ? [{ label: "Study area boundary", color: mapSymbolColors.study,
+      shape: manifest.contextMap ? "line" : "dashed" }] : []),
+    { label: "Saved marker", detail: "Gold pin for a point of interest", color: mapSymbolColors.marker, shape: "pin" },
+    { label: "Region of interest", detail: "Turquoise outline, dashed while drawing", color: mapSymbolColors.region, shape: "region" },
+  ];
+  return (
+    <details className="map-symbols">
+      <summary>Map symbols</summary>
+      <dl>
+        {symbols.map(({ label, detail, color, shape = "line" }) => (
+          <div key={label}>
+            <dt><span className="map-symbol" data-shape={shape} aria-hidden="true"
+              style={{ "--symbol-color": color }}>{shape === "flame" ? "🔥" : ""}</span>{label}</dt>
+            {detail && <dd>{detail}</dd>}
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
 }
 
 function BoundaryReview({ preview }) {
@@ -590,6 +624,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
         {manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />}
         <h2>Map layers</h2>
         {manifest.wildfires && <WildfireToggle fire={fire} />}
+        <MapSymbols manifest={manifest} />
         <LayerList groups={groups} selected={layerId} activeFrame={entry?.frame} chooseLayer={chooseLayer}
           references={referenceSettings} updateReference={updateReference} />
         {!fireFrames && <Legend archiveId={archiveId} layer={layer} entry={entry} point={point} showDataAge={showDataAge}

@@ -206,8 +206,10 @@ outline starts on the mapping date or the best date available in the source.
 Selecting an event in **Browse fires** shows its flame marker and emphasises
 its perimeter while the details panel is open. Click a marker or footprint to
 see the dates, source, full mapped area, area inside Andarax and overlap with
-a saved region of interest. Solid outlines represent
-official perimeters. Dashed outlines represent supplementary satellite records.
+a saved region of interest. Solid outlines represent official perimeters.
+Dashed outlines represent supplementary satellite records. Fire outlines thin
+as you zoom out. Expand **Map symbols** in the sidebar for the boundary,
+wildfire and map note symbols.
 [REDIAM historical perimeters](https://www.ideandalucia.es/catalogo/inspire/srv/api/records/933fa6f2-1316-4e99-9baa-49c86d0cfc0c)
 · [Copernicus EFFIS](https://forest-fire.emergency.copernicus.eu/applications/data-and-services)
 

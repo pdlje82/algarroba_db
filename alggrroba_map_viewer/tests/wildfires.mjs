@@ -97,6 +97,15 @@ export async function verifyWildfires(browser, origin, folder) {
 
     assert.ok(await page.getByRole("checkbox", { name: "Wildfires", exact: true }).isChecked(),
       "the wildfire overlay is enabled by default when available");
+    const symbols = page.locator(".map-symbols");
+    const symbolToggle = symbols.getByText("Map symbols", { exact: true });
+    const dashedOutline = symbols.getByText("Dashed red outline from a satellite record", { exact: true });
+    assert.ok(!await dashedOutline.isVisible(), "the map symbols legend starts collapsed");
+    await symbolToggle.press("Enter");
+    await dashedOutline.waitFor();
+    await symbols.getByText("Region of interest", { exact: true }).waitFor();
+    await symbolToggle.click();
+    await dashedOutline.waitFor({ state: "hidden" });
     await page.locator("input[aria-label='Start date']").fill("2019-06-25");
     await page.locator("input[aria-label='End date']").fill("2019-07-26");
     await page.getByTestId("display-date").filter({ hasText: /Jul 2019/ }).waitFor();

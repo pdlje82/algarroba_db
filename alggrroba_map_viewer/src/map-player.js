@@ -8,12 +8,18 @@ const tileGrid = "{z}/{x}/{y}";
 const noteSource = "map-notes";
 const fireSource = "wildfires";
 const noFires = [];
-const fireRed = "#e52b3c";
+export const mapSymbolColors = {
+  study: "#f8e4ae",
+  marker: "#f2c463",
+  region: "#78eee5",
+  fire: "#e52b3c",
+  activeFire: "#ffc247",
+};
 const fireLight = "#fff7ef";
 const fireDark = "#201319";
 const fireFocus = ["feature-state", "focus"];
 const focusedFire = ["match", fireFocus, ["active", "selected"], true, false];
-const fireColor = ["case", ["==", fireFocus, "active"], "#ffc247", fireRed];
+const fireColor = ["case", ["==", fireFocus, "active"], mapSymbolColors.activeFire, mapSymbolColors.fire];
 const firePolygon = ["==", ["geometry-type"], "Polygon"];
 const firePoint = ["==", ["geometry-type"], "Point"];
 const officialFire = ["in", ["get", "status"], ["literal", ["Official perimeter", "Official mapped perimeter"]]];
@@ -28,7 +34,11 @@ function perimeterLayers(id, filter, dashed = false) {
     id: id + suffix, type: "line", source: fireSource, filter,
     layout: { "line-join": "round" },
     paint: {
-      "line-color": color, "line-width": ["case", focusedFire, width * 1.5, width],
+      "line-color": color,
+      "line-width": ["interpolate", ["linear"], ["zoom"],
+        ...[[7, 0.62], [10, 0.8], [12, 1]].flatMap(([zoom, scale]) =>
+          [zoom, ["case", focusedFire, width * scale * 1.5, width * scale]]),
+      ],
       // MapLibre measures dashes in stroke widths. Keep the pixel pattern aligned across strokes.
       ...(dashed && { "line-dasharray": [9 / width, 6 / width] }),
     },
@@ -50,12 +60,12 @@ const noteLayers = [
   { id: "region-fill", type: "fill", source: noteSource, filter: ["==", ["geometry-type"], "Polygon"],
     paint: { "fill-color": "#63d8d1", "fill-opacity": 0.18 } },
   { id: "region-outline", type: "line", source: noteSource, filter: ["==", ["geometry-type"], "Polygon"],
-    paint: { "line-color": "#78eee5", "line-width": 2.4 } },
+    paint: { "line-color": mapSymbolColors.region, "line-width": 2.4 } },
   { id: "region-draft", type: "line", source: noteSource, filter: ["==", ["geometry-type"], "LineString"],
     paint: { "line-color": "#b6fff4", "line-width": 2.2, "line-dasharray": [2, 1.5] } },
   { id: "map-note-corners", type: "circle", source: noteSource,
     filter: ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "draft"], true]],
-    paint: { "circle-color": ["case", ["==", ["get", "marker"], true], "#f2c463", "#b6fff4"],
+    paint: { "circle-color": ["case", ["==", ["get", "marker"], true], mapSymbolColors.marker, "#b6fff4"],
       "circle-radius": 4.5, "circle-stroke-width": 1.8, "circle-stroke-color": "#202820" } },
 ];
 
@@ -160,7 +170,7 @@ export class MapPlayer {
           {
             id: "study-outline", type: "line", source: "study",
             paint: preview ? { "line-color": "#985013", "line-width": 2.9 } :
-              { "line-color": "#f8e4ae", "line-width": 1.6, "line-opacity": 0.87, ...(!clipped && { "line-dasharray": [3, 2] }) },
+              { "line-color": mapSymbolColors.study, "line-width": 1.6, "line-opacity": 0.87, ...(!clipped && { "line-dasharray": [3, 2] }) },
           },
           ...fireShapes,
           ...noteLayers,
@@ -245,7 +255,7 @@ export class MapPlayer {
         active.add(id);
         const previous = this.noteMarkers.get(id);
         if (previous?.note === note) continue;
-        const marker = previous?.marker ?? new maplibregl.Marker({ color: "#f2c463", scale: 0.8 });
+        const marker = previous?.marker ?? new maplibregl.Marker({ color: mapSymbolColors.marker, scale: 0.8 });
         const element = marker.getElement();
         element.classList.add("map-note-marker");
         element.setAttribute("role", "img");
