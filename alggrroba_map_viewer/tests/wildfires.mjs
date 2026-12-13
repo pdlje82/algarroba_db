@@ -7,6 +7,7 @@ export async function verifyWildfires(browser, origin, folder) {
   if (!archive.ok) return;
   const manifest = await archive.json();
   if (!manifest.wildfires?.available) return;
+  const noticeSeconds = 2.5;
   const fires = await fetch(endpoint + "/wildfires").then((response) => response.json());
   const terque = fires.features.find((item) => item.id === "terque-2019-07-13");
   const alhama = fires.features.find((item) => item.id === "alhama-2014-03-25");
@@ -20,6 +21,9 @@ export async function verifyWildfires(browser, origin, folder) {
   const ring = geometry.type === "MultiPolygon" ? geometry.coordinates[0] : geometry.coordinates;
   await page.route("**/*", (route) => {
     const url = route.request().url();
+    if (url === endpoint) {
+      return route.fulfill({ json: { ...manifest, wildfires: { ...manifest.wildfires, noticeSeconds } } });
+    }
     if (url === origin + "/api/map-notes") {
       return route.fulfill({ json: { notes: { type: "FeatureCollection", features: [{
         id: "qa-fire-roi", type: "Feature", properties: { name: "QA study polygon" },
@@ -61,14 +65,39 @@ export async function verifyWildfires(browser, origin, folder) {
     await page.getByTestId("display-date").filter({ hasText: /Jul 2019/ }).waitFor();
     await scrubber.press("Home");
     await page.getByTestId("display-date").filter({ hasText: /Jun 2019/ }).waitFor();
-    assert.equal(await page.getByRole("status", { name: "Wildfires starting in playback" }).count(), 0);
+    const playback = page.getByRole("region", { name: "Playback map" });
+    const notices = playback.locator(".maplibregl-popup.wildfire-notice");
+    const popupName = "Open wildfire " + terque.properties.name;
+    const notice = notices.filter({ has: page.getByRole("button", { name: popupName, exact: true }) });
+    assert.equal(await notices.count(), 0, "scrubbing does not announce a fire");
     await page.getByRole("checkbox", { name: "Loop" }).uncheck();
+    await playback.evaluate((map, name) => {
+      let appeared;
+      const observer = new MutationObserver(() => {
+        const visible = [...map.querySelectorAll(".wildfire-notice button")].some((button) => button.ariaLabel === name);
+        if (visible) appeared ??= performance.now();
+        else if (appeared != null) {
+          window.fireNoticeDuration = performance.now() - appeared;
+          observer.disconnect();
+        }
+      });
+      observer.observe(map, { childList: true, subtree: true });
+    }, popupName);
     await page.getByRole("button", { name: "Play", exact: true }).click();
-    const notices = page.getByRole("status", { name: "Wildfires starting in playback" });
-    await notices.getByRole("button", { name: /Terque/ }).waitFor();
-    await page.getByRole("button", { name: "Open wildfire Terque · Sierra de Gádor" }).waitFor();
+    await notice.getByText(niceDate(terque.properties.start), { exact: false }).waitFor();
     await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
-    await notices.getByRole("button", { name: /Terque/ }).waitFor({ state: "hidden", timeout: 12_000 });
+    const initial = await notice.boundingBox();
+    const canvas = await playback.locator(".maplibregl-canvas").boundingBox();
+    const x = canvas.x + canvas.width / 2;
+    const y = canvas.y + canvas.height / 5;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 60, y, { steps: 4 });
+    await page.mouse.up();
+    assert.ok((await notice.boundingBox()).x < initial.x - 30, "the notice follows its map location during a pan");
+    await notice.waitFor({ state: "detached", timeout: 6000 });
+    const duration = await page.evaluate(() => window.fireNoticeDuration);
+    assert.ok(Math.abs(duration - noticeSeconds * 1000) < 800, "the notice expires on the configured timer");
 
     await page.getByRole("checkbox", { name: "Loop" }).check();
     await page.getByRole("slider", { name: "Playback speed" }).press("End");

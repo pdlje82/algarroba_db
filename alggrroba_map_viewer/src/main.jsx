@@ -7,7 +7,7 @@ import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
 import { MapPlayer } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, niceDate, timeline, upcomingFrames } from "./timeline.js";
-import { useWildfires, WildfireMapLabel, WildfireNotices, WildfirePanel, WildfireToggle } from "./wildfires.jsx";
+import { useWildfires, WildfireMapLabel, WildfirePanel, WildfireToggle } from "./wildfires.jsx";
 import { wildfireDay } from "./wildfire-timeline.js";
 import "./style.css";
 
@@ -629,7 +629,6 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
                 <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
               </>}
             </MapDatePanel>
-            <WildfireNotices notices={fire.notices} select={selectFire} />
             {cacheProgress && <div className="map-status" role="status">
               <span>Preparing {cacheProgress.done.toLocaleString()} of {cacheProgress.total.toLocaleString()} maps for this view…</span>
               <progress aria-label="Playback cache" value={cacheProgress.done} max={cacheProgress.total || 1} />

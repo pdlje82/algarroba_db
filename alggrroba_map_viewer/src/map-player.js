@@ -87,7 +87,7 @@ export class MapPlayer {
     this.showingCache = false;
     this.observations = new Map();
     this.noteMarkers = new Map();
-    this.fireMarkers = new Map();
+    this.fireNotices = new Map();
     this.fireFeatures = noFires;
     this.fireFilter = null;
     this.viewport = 0;
@@ -269,24 +269,41 @@ export class MapPlayer {
     this.ready.then(() => {
       if (this.closed) return;
       const active = new Set(notices.map(({ feature }) => feature.id));
-      for (const [id, marker] of this.fireMarkers) {
+      for (const [id, popup] of this.fireNotices) {
         if (active.has(id)) continue;
-        marker.remove();
-        this.fireMarkers.delete(id);
+        popup.remove();
+        this.fireNotices.delete(id);
       }
-      for (const { feature: { id, properties } } of notices) {
-        if (this.fireMarkers.has(id)) continue;
-        const element = document.createElement("button");
-        element.type = "button";
-        element.className = "wildfire-marker";
-        element.textContent = "🔥";
-        element.setAttribute("aria-label", "Open wildfire " + properties.name);
-        element.addEventListener("click", (event) => {
+      for (const { feature: { id, properties }, summary } of notices) {
+        if (this.fireNotices.has(id)) continue;
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-label", "Open wildfire " + properties.name);
+        button.addEventListener("click", (event) => {
           event.stopPropagation();
           this.onPoint(maplibregl.LngLat.convert(properties.coordinates), id);
         });
-        const marker = new maplibregl.Marker({ element }).setLngLat(properties.coordinates).addTo(this.map);
-        this.fireMarkers.set(id, marker);
+
+        const flame = document.createElement("span");
+        flame.textContent = "🔥";
+        flame.setAttribute("aria-hidden", "true");
+        const title = document.createElement("strong");
+        title.textContent = properties.name;
+        const details = document.createElement("small");
+        details.textContent = summary;
+        const label = document.createElement("span");
+        label.append(title, details);
+        button.append(flame, label);
+
+        const notice = document.createElement("div");
+        notice.setAttribute("role", "status");
+        notice.append(button);
+        const popup = new maplibregl.Popup({
+          className: "wildfire-notice", maxWidth: "245px",
+          closeButton: false, closeOnClick: false, closeOnMove: false, focusAfterOpen: false,
+        }).setLngLat(properties.coordinates).setDOMContent(notice).addTo(this.map);
+        this.fireNotices.set(id, popup);
       }
     });
   }
@@ -496,6 +513,8 @@ export class MapPlayer {
     this.closed = true;
     for (const { marker } of this.noteMarkers.values()) marker.remove();
     this.noteMarkers.clear();
+    for (const popup of this.fireNotices.values()) popup.remove();
+    this.fireNotices.clear();
     this.playbackCache?.dispose();
     this.map.remove();
   }

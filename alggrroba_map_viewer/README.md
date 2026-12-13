@@ -198,10 +198,11 @@ the errors at the scales and seasons of interest.
 ### Wildfires and the Landsat history
 
 In Andarax, enable **Wildfires** under **Map layers** to see documented
-perimeters during playback. A flame and notice appear when playback crosses
-a fire's start. The perimeter appears on its mapping date or the best date
-available in the source and persists in later frames. Click a footprint or
-open **Browse fires** to see the dates, source, full mapped area, area inside
+perimeters during playback. When playback crosses a fire's start, a timed
+notice appears at its mapped location. The perimeter appears on its mapping
+date or the best date available in the source and persists in later frames.
+Click the notice or a footprint, or open **Browse fires**, to see the dates,
+source, full mapped area, area inside
 Andarax and overlap with a saved region of interest. Solid outlines represent
 official perimeters. Dashed outlines represent supplementary satellite records.
 [REDIAM historical perimeters](https://www.ideandalucia.es/catalogo/inspire/srv/api/records/933fa6f2-1316-4e99-9baa-49c86d0cfc0c)

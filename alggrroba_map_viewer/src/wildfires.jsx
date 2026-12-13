@@ -64,7 +64,11 @@ export function useWildfires(configuration) {
     const until = performance.now() + 1000 * (configuration?.noticeSeconds ?? 4);
     setNotices((active) => {
       const byId = new Map(active.map((notice) => [notice.feature.id, notice]));
-      for (const feature of crossed) byId.set(feature.id, { feature, until });
+      for (const feature of crossed) {
+        const fire = feature.properties;
+        const area = fire.studyAreaHa == null ? "Reported location" : hectares(fire.studyAreaHa) + " in Andarax";
+        byId.set(feature.id, { feature, until, summary: fireDate(fire) + " · " + area });
+      }
       return [...byId.values()];
     });
   }
@@ -91,19 +95,6 @@ export function WildfireToggle({ fire }) {
     {!fire.available && <span>Prepare in Map import</span>}
     {fire.error && <button onClick={fire.reload}>Retry catalogue</button>}
   </section>;
-}
-
-export function WildfireNotices({ notices, select }) {
-  if (!notices.length) return null;
-  return <div className="wildfire-notices" role="status" aria-label="Wildfires starting in playback">
-    {notices.map(({ feature }) => {
-      const fire = feature.properties;
-      return <button key={feature.id} onClick={() => select(feature.id)}>
-        <span aria-hidden="true">🔥</span>
-        <span><strong>{fire.name}</strong><small>{fireDate(fire)} · {fire.studyAreaHa == null ? "Reported location" : hectares(fire.studyAreaHa) + " in Andarax"}</small></span>
-      </button>;
-    })}
-  </div>;
 }
 
 function RoiOverlap({ feature, rois }) {

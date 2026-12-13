@@ -276,20 +276,22 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .wildfire-coverage summary { color: var(--muted); cursor: pointer; }
 .wildfire-key { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 11px; margin-top: 5px; }
 .wildfire-key i { display: block; width: 56px; height: 7px; background: linear-gradient(90deg, #8c302c, #f5eded, #225f4c); }
-.wildfire-notices {
-  position: absolute; left: 14px; top: 14px; z-index: 3; display: grid; gap: 4px; overflow: auto;
-  max-height: 38%; max-width: min(350px, calc(100% - 42px));
+.wildfire-notice {
+  --wildfire-notice-edge: #bc7850;
+  z-index: 3;
 }
-.wildfire-notices button {
-  display: flex; align-items: center; text-align: left; gap: 8px; padding: 6px 9px;
-  background: #322821; border: 1px solid #bc7850; border-radius: 6px;
+.wildfire-notice .maplibregl-popup-content { padding: 0; background: transparent; }
+.wildfire-notice button {
+  display: flex; align-items: center; width: 100%; text-align: left; white-space: normal;
+  gap: 7px; padding: 5px 8px; font-size: 12px; line-height: 1.25;
+  background: #322821; border: 1px solid var(--wildfire-notice-edge); border-radius: 6px;
 }
-.wildfire-notices small { display: block; color: #f0c4aa; font-size: 11px; margin-top: 2px; }
-.wildfire-marker {
-  min-height: 26px; width: 26px; display: grid; place-items: center; padding: 0; border-radius: 50%;
-  border: 1px solid #e48b4f; background: #39271e; line-height: 1; font-size: 14px; cursor: pointer;
-}
-.maplibregl-map:has(.placing-map-note) .wildfire-marker { pointer-events: none; }
+.wildfire-notice small { display: block; color: #f0c4aa; font-size: 11px; margin-top: 2px; }
+.wildfire-notice[class*="maplibregl-popup-anchor-top"] .maplibregl-popup-tip { border-bottom-color: var(--wildfire-notice-edge); }
+.wildfire-notice[class*="maplibregl-popup-anchor-bottom"] .maplibregl-popup-tip { border-top-color: var(--wildfire-notice-edge); }
+.wildfire-notice.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--wildfire-notice-edge); }
+.wildfire-notice.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--wildfire-notice-edge); }
+.maplibregl-map:has(.placing-map-note) .wildfire-notice .maplibregl-popup-content { pointer-events: none; }
 .maplibregl-canvas.placing-map-note ~ .map-note-marker { pointer-events: none; }
 .map-notes-control { position: relative; }
 .map-notes-control > button[aria-expanded="true"] { border-color: #b29d6f; }
