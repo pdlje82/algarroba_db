@@ -39,9 +39,11 @@ export async function verifyWildfires(browser, origin, folder) {
     await page.goto(origin + "/?area=andarax");
     const layer = manifest.layers.find((item) => item.id === "ndvi-3day-saved");
     assert.ok(layer);
-    await page.getByRole("button", { name: layer.title, exact: true }).click();
+    const layerButton = page.getByRole("button", { name: layer.title, exact: true });
+    if ((await layerButton.getAttribute("aria-pressed")) !== "true") await layerButton.click();
     const scrubber = page.getByRole("slider", { name: "Timeline position" });
     const text = page.getByTestId("capture-note");
+    await text.filter({ hasText: niceDate(layer.frames.at(-1).periodEnd) }).waitFor();
     if (layer.mixedCadence) {
       const months = layer.frames.filter((item) => item.interval === "month");
       assert.equal(months.length, 108);

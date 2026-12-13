@@ -243,6 +243,6 @@ try {
   await verifyWildfires(browser, origin, folder);
   console.log("Verified offline reference maps, hover and keyboard layer guides, and buffered playback.");
 } finally {
-  await browser?.close();
   server.kill();
+  await browser?.close();
 }
