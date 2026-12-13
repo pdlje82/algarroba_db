@@ -1,8 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import "./map-toolbar.css";
 
-const featuredPlaces = ["Sierra Nevada", "Laujar"];
-
 function PlacesMenu({ places, locate }) {
   const menu = useRef(null);
   const trigger = useRef(null);
@@ -48,20 +46,16 @@ function PlacesMenu({ places, locate }) {
 export function MapToolbar({
   bookmarks = [], fit, locate, notesMenu, compare, toggleCompare, compareDisabled, boundaryPreview, children,
 }) {
-  const featured = bookmarks.filter((place) => featuredPlaces.includes(place.label));
-  const otherPlaces = bookmarks.filter((place) => !featuredPlaces.includes(place.label));
-
   return <div className="map-toolbar" role="group" aria-label="Map controls">
     <div className="map-toolbar-row">
       <div className="map-toolbar-nav" role="group" aria-label="Map navigation">
         <button className="map-toolbar-fit" type="button" onClick={fit}>
           <span className="map-toolbar-fit-icon" aria-hidden="true">⌖</span> Fit area
         </button>
-        {bookmarks.length > 0 && <span className="map-toolbar-divider" aria-hidden="true" />}
-        {featured.map((place) => <button key={place.label} type="button" onClick={() => locate(place)}>
-          {place.label}
-        </button>)}
-        {otherPlaces.length > 0 && <PlacesMenu places={otherPlaces} locate={locate} />}
+        {bookmarks.length > 0 && <>
+          <span className="map-toolbar-divider" aria-hidden="true" />
+          <PlacesMenu places={bookmarks} locate={locate} />
+        </>}
       </div>
       <div className="map-toolbar-actions">
         {notesMenu}
