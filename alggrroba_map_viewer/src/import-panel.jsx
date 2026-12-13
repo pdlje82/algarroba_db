@@ -128,29 +128,31 @@ function SupplementalNdvi({ status, busy, offline, begin, load }) {
   </section>;
 }
 
-function NdviSeriesControls({ series, loaded, pending, offline, begin, load }) {
-  return <section className="import-gap" aria-label="Three-day NDVI">
-    <h3>Three-day NDVI</h3>
-    {Object.entries(series).map(([source, job]) => {
+function NdviSeriesControls({ series, loaded, pending, offline, begin, load, monthly = false }) {
+  const title = monthly ? "Monthly NDVI since 2008" : "Three-day NDVI";
+  return <section className="import-gap" aria-label={title}>
+    <h3>{title}</h3>
+    {Object.entries(series).filter(([source]) => monthly === (source === "monthly")).map(([source, job]) => {
       const building = pending === source || job.state === "running";
       const satellite = source === "hls";
       return <div key={source} className="ndvi-import-source">
-        <strong>{satellite ? "Harmonized Landsat and Sentinel-2" : "Saved Sentinel-2 observations"}</strong>
+        <strong>{monthly ? "Landsat, Sentinel-2 and HLS" : satellite ? "Harmonized Landsat and Sentinel-2" : "Saved Sentinel-2 observations"}</strong>
         <p className="import-range">
-          {job.frames ? `${count.format(job.frames)} windows through ${niceDate(job.readyThrough)}` : `Source starts ${niceDate(job.sourceStart)}`}
+          {job.frames ? `${count.format(job.frames)} ${monthly ? "months" : "windows"} through ${niceDate(job.readyThrough)}` : `Source starts ${niceDate(job.sourceStart)}`}
           {satellite && !job.earthdata ? " · Public mirror from 2020" : ""}
         </p>
-        {(building || job.state === "failed") && <p className="import-range" role="status">
+        {monthly && <p className="import-range">Restores missing parts of earlier crops from original satellite observations before estimating gaps.</p>}
+        {(building || job.state === "failed" || job.state === "blocked") && <p className="import-range" role="status">
           {job.stage || (building ? "Starting…" : "Preparation stopped")}
           {job.total > 0 && ` · ${count.format(job.done)} of ${count.format(job.total)}`}
           {job.detail && ` · ${job.detail}`}
         </p>}
-        {building && job.total > 0 && <progress aria-label={`Three-day NDVI ${source} progress`} value={job.done} max={job.total} />}
+        {building && job.total > 0 && <progress aria-label={`${title} ${source} progress`} value={job.done} max={job.total} />}
         <div className="import-actions">
           <button onClick={() => begin(source)} disabled={building || !!pending || offline || !job.available}>
-            {building ? "Preparing…" : satellite ? "Import and build HLS" : "Build from saved maps"}
+            {building ? "Preparing…" : monthly ? "Backfill and build monthly NDVI" : satellite ? "Import and build HLS" : "Build from saved maps"}
           </button>
-          <button onClick={() => load(job.layer)} disabled={!job.revision || loaded?.[source] === job.revision}>Load three-day NDVI</button>
+          <button onClick={() => load(job.layer)} disabled={!job.revision || loaded?.[source] === job.revision}>{monthly ? "Load monthly NDVI" : "Load three-day NDVI"}</button>
         </div>
       </div>;
     })}
@@ -346,6 +348,8 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSer
             begin={() => beginAnalysis("/wildfires", "wildfires", setPendingWildfires)}
             load={() => loadMaps(["ndvi-3day-saved"])} />}
           {status?.ndviSeries && <NdviSeriesControls series={status.ndviSeries} loaded={loadedSeries}
+            pending={pendingSeries} offline={!!connectionError} begin={beginSeries} load={(id) => loadMaps([id])} />}
+          {status?.ndviSeries?.monthly && <NdviSeriesControls monthly series={status.ndviSeries} loaded={loadedSeries}
             pending={pendingSeries} offline={!!connectionError} begin={beginSeries} load={(id) => loadMaps([id])} />}
           {status?.extraNdvi && <SupplementalNdvi status={status.extraNdvi} busy={pendingExtra} offline={!!connectionError}
             begin={() => beginAnalysis("/extra-ndvi", "extraNdvi", setPendingExtra)}

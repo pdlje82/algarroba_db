@@ -12,12 +12,15 @@ PERIOD_DAYS = 3
 MAX_SPAN = 28
 METHOD = "three-day-ndvi-v1"
 REPORTS = "sources/andarax/ndvi-series"
-SOURCES = ("saved", "hls")
-TITLES = {"saved": "Greenness · 3-day NDVI (saved Sentinel-2)", "hls": "Greenness · 3-day NDVI (HLS)"}
+MONTHLY_START = date(2008, 1, 1)
+MONTHLY_LAYER = "ndvi-monthly-fused"
+SOURCES = ("saved", "hls", "monthly")
+TITLES = {"saved": "Greenness · 3-day NDVI (saved Sentinel-2)", "hls": "Greenness · 3-day NDVI (HLS)",
+          "monthly": "Greenness · Monthly NDVI since 2008"}
 
 
 def layer_id(source):
-    return f"ndvi-3day-{source}"
+    return MONTHLY_LAYER if source == "monthly" else f"ndvi-3day-{source}"
 
 
 def archive_name(source):
@@ -40,6 +43,9 @@ def ready_series(root, source, base):
     path = root / archive_name(source)
     if path.is_file() and base:
         product = read_manifest(path)
+        if source == "monthly":
+            if product["boundary"] != base["boundary"] or not product.get("monthlyRelease"):
+                return {}
         if compatible_boundary(base, product) and product["layers"][0]["frames"]:
             return product
     return {}

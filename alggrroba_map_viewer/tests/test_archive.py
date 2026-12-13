@@ -19,8 +19,9 @@ from archive import ArchiveWriter, read_manifest
 from andarax_boundary import MARKED_GAPS, boundary_key, compatible_boundary, local_bookmarks, publish_boundary
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, REPORT_DIR
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
+from ndvi_series import MONTHLY_LAYER, archive_name
 from satellite_import import AL20_HOLD, import_status, run_import, start_import, window_counts
-from server import MapServer, TRANSPARENT
+from server import MapServer, TRANSPARENT, add_andarax_products
 
 
 class ArchiveTests(unittest.TestCase):
@@ -69,6 +70,40 @@ class ArchiveTests(unittest.TestCase):
         bookmarks = local_bookmarks(existing)
         self.assertEqual([item["label"] for item in bookmarks], ["Alhama", "Serbalillo", "Terque"])
         self.assertEqual(local_bookmarks(bookmarks), bookmarks)
+
+    def test_monthly_release_replaces_only_the_old_visible_gap_fill(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base = self.manifest("base")
+            legacy = root / NDVI_ARCHIVE
+            old = self.manifest("old")
+            old["base"] = old["layers"][0]["id"] = NDVI_FILLED
+            with ArchiveWriter(legacy) as writer:
+                with writer.write_asset("old", {"asset": "old"}, allow_empty=True):
+                    pass
+                writer.publish(old)
+
+            path = root / archive_name("monthly")
+            monthly = self.manifest(MONTHLY_LAYER + "-sample")
+            monthly.update(start="2008-01-01", monthlyRelease=False)
+            monthly["base"] = monthly["layers"][0]["id"] = MONTHLY_LAYER
+            with ArchiveWriter(path) as writer:
+                for asset in monthly["layers"][0]["frames"]:
+                    with writer.write_asset(asset["asset"], asset, allow_empty=True):
+                        pass
+                writer.publish(monthly)
+
+            current = add_andarax_products(root, self.manifest("base"))
+            self.assertIn(NDVI_FILLED, {item["id"] for item in current["layers"]})
+            self.assertNotIn(MONTHLY_LAYER, {item["id"] for item in current["layers"]})
+
+            with ArchiveWriter(path, append=True) as writer:
+                writer.publish({**monthly, "monthlyRelease": True})
+
+            current = add_andarax_products(root, self.manifest("base"))
+            self.assertEqual(current["defaultLayer"], MONTHLY_LAYER)
+            self.assertNotIn(NDVI_FILLED, {item["id"] for item in current["layers"] + current["layerCatalog"]})
+            self.assertTrue(legacy.is_file())
 
     def test_interrupted_frame_keeps_published_archive_and_resumes(self):
         with tempfile.TemporaryDirectory() as directory:

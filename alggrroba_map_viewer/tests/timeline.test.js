@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { playCachedTimeline } from "../src/playback-cache.js";
-import { frameDescription, hasSatelliteGaps, nextPlayableIndex, slots, timeline, upcomingFrames } from "../src/timeline.js";
+import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, slots, timeline, upcomingFrames } from "../src/timeline.js";
 
 const manifest = {
   start: "2017-01-01", end: "2017-01-20",
@@ -135,4 +135,25 @@ test("three-day NDVI keeps blank windows and matches the same calendar day acros
   assert.deepEqual(matched.map((entry) => entry.date), ["2020-02-29", "2021-02-28"]);
   assert.match(frameDescription(matched[0], layer), /No supported NDVI/);
   assert.equal(matched[1].frame.captured, "2021-03-01");
+});
+
+test("monthly NDVI preserves blank frames and compares the same calendar month", () => {
+  function month(captured, start, end, coverage) {
+    return { ...capture(captured, coverage), interval: "month", periodStart: start, periodEnd: end };
+  }
+  const february = month("2008-02-15", "2008-02-01", "2008-02-29", 87);
+  const march = month("2008-03-16", "2008-03-01", "2008-03-31", 0);
+  const nextFebruary = month("2009-02-14", "2009-02-01", "2009-02-28", 95);
+  const layer = {
+    title: "Greenness · Monthly NDVI since 2008", kind: "satellite", ndviSeries: { cadence: "monthly" },
+    frames: [february, march, nextFebruary],
+  };
+  const regular = timeline(layer, manifest, { cadence: "regular" });
+  assert.equal(regular.length, 3);
+  assert.equal(nextPlayableIndex(regular, 0, 1), 1);
+  assert.equal(entryTitle(regular[1], layer), "March 2008");
+  assert.match(frameDescription(regular[1], layer), /1 Mar 2008 to 31 Mar 2008 · No supported NDVI/);
+  const sameMonth = timeline(layer, manifest, { cadence: "same-season", monthDay: "02-29" });
+  assert.deepEqual(sameMonth.map(({ date, frame }) => [date, frame]),
+    [["2008-02-29", february], ["2009-02-28", nextFebruary]]);
 });

@@ -156,6 +156,48 @@ observations. **Show observation age** tints observations over 45 days old
 gray and later observations used for the start blue. Pixels without a
 usable observation stay empty.
 
+### Monthly NDVI since 2008
+
+In **Map import → Monthly NDVI since 2008**, choose **Backfill and build
+monthly NDVI**. The build reuses local observations and prepares additional
+Landsat and HLS imagery on the approved Andarax outline. Before estimating
+gaps, it looks for clear original satellite values in parts of older crops
+omitted by their boundary. It uses the same acquisition date for that recovery.
+
+Give the launcher access to an Earthdata Login token through the
+`EARTHDATA_TOKEN` environment variable for NASA HLS before 2020. The public
+mirror starts in 2020. A build with an outstanding backfill requirement reports
+the blocker in **Map import**. Resume it after resolving the reported issue.
+[HLS access and providers](https://hls.gsfc.nasa.gov/data-access-and-tools/)
+
+```powershell
+& '.\Prepare Maps.cmd' andarax-ndvi-series --source monthly
+& '.\Prepare Maps.cmd' andarax-ndvi-series --source monthly --local-only
+& '.\Prepare Maps.cmd' andarax-ndvi-series --source monthly --restore-cutouts
+```
+
+The second command builds a standalone pilot from saved data for inspecting
+coverage and validation. Its archive is
+`andarax.ndvi-monthly-fused.pilot.sqlite`. The third command checks and recovers
+original Sentinel-2 cutouts independently of Earthdata access. It can resume
+from the saved observations and accepts `--start` and `--through` to check a
+subset of dates. A full build uses the validated release archive. **Load monthly NDVI** adds the release to the viewer and retires the
+older **Gap-filled NDVI** layer from the map list. Its generated files and the
+original satellite observations are available for recovery and reuse.
+
+The layer has one frame per completed calendar month on the 30 m grid.
+Each pixel first uses a median of its clear, sensor-calibrated observations
+across distinct dates. A missing pixel can be estimated from short brackets
+where local validation supports the method. **Monthly NDVI view** switches
+between the fused map, **Observed only**, **Evidence**, and **Seasonal
+difference**. The last view compares each pixel to its usual NDVI for the
+same calendar month in the fixed 2017–2025 reference period.
+
+The monthly analysis GeoTIFF includes the NDVI, evidence class, contributing
+date range, number of observed dates, source families, estimated error where
+validated, and seasonal difference. **Download NDVI validation report** gives
+the outcomes of the source recovery, sensor comparisons, and fill checks.
+
 ### Three-day NDVI
 
 In **Map import → Three-day NDVI**, build from saved Sentinel-2 observations

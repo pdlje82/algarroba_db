@@ -22,7 +22,7 @@ from ndvi_extras import (
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, observations, published_product, signature
 
 from ndvi_series import (
-    COMMAND as SERIES_COMMAND, MIRROR_START, REPORTS as SERIES_REPORTS, SOURCES as SERIES_SOURCES,
+    COMMAND as SERIES_COMMAND, MIRROR_START, MONTHLY_START, REPORTS as SERIES_REPORTS, SOURCES as SERIES_SOURCES,
     archive_name as series_archive, layer_id as series_layer, ready_series,
 )
 
@@ -247,10 +247,12 @@ def series_status(root, source, base):
     stored = read_record(root / SERIES_REPORTS / f"{source}-progress.json")
     product = ready_series(root, source, base)
     layer = product["layers"][0] if product else {}
-    online = source == "hls"
+    online = source in ("hls", "monthly")
     earthdata = online and bool(os.environ.get("EARTHDATA_TOKEN", "").strip())
     if (job and job_is_running(job_path, job)) or preparation_active(root / series_archive(source)):
         state = "running"
+    elif stored.get("state") == "blocked":
+        state = "blocked"
     elif stored.get("state") in ("running", "failed"):
         state = "failed"
     elif product:
@@ -260,14 +262,14 @@ def series_status(root, source, base):
     logfile = tail(child_path(root, job.get("log"), ".log"))
     result_path = child_path(root, job.get("result"), ".result.json")
     if result_path and read_record(result_path).get("exitCode"):
-        state = "failed" if state != "running" else state
+        state = "failed" if state not in ("running", "blocked") else state
     detail = stored.get("detail")
     if state == "failed" and logfile and logfile[-1].startswith("Map preparation stopped"):
         detail = logfile[-1][:280]
     return {**stored, "state": state, "detail": detail, "layer": series_layer(source), "revision": product.get("revision"),
             "frames": len(layer.get("frames", ())), "readyThrough": product.get("end"),
             "available": bool(base) and (online or bool(observations(base))), "earthdata": earthdata,
-            "sourceStart": str(MIRROR_START if online and not earthdata else START)}
+            "sourceStart": str(MONTHLY_START if source == "monthly" else MIRROR_START if online and not earthdata else START)}
 
 
 def import_status(root, products=None, *, area="al20", through=None):
@@ -323,9 +325,10 @@ def import_status(root, products=None, *, area="al20", through=None):
     if area == "andarax":
         combined = with_extra_observations(root, manifest)
         status["revision"] = combined.get("revision")
-        status["gapFill"] = gap_fill_status(root, combined)
         status["extraNdvi"] = extra_status(root)
         status["ndviSeries"] = {source: series_status(root, source, combined) for source in SERIES_SOURCES}
+        if not status["ndviSeries"]["monthly"]["revision"]:
+            status["gapFill"] = gap_fill_status(root, combined)
         status["wildfires"] = wildfire_status(root, combined)
     return status
 

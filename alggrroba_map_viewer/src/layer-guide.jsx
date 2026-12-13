@@ -63,6 +63,13 @@ const guides = {
     "Compare greenness through time with measurements from both satellite families. Use the quality bands and validation report to check estimated pixels and source dates.",
     "Saved three-day NDVI draws on locally available Sentinel-2 captures. HLS uses both missions at 30 m to add clear observations when available.",
   ),
+  "ndvi-monthly-fused": description(
+    "Clear Landsat, Sentinel-2 and HLS observations, including original scenes used to restore omitted crops",
+    "Quality-screened daily observations share the approved 30 m grid. Sensor corrections are checked on paired dates.",
+    "Each month uses the median of clear, unique days. Estimates are limited to gaps supported by withheld-date tests.",
+    "Compare monthly greenness since 2008 or view the difference from the usual value for the same calendar month.",
+    "Observed only and Evidence show what was measured and what was estimated. Download the validation report and GeoTIFF for analysis.",
+  ),
   rgb: description(
     "Copernicus Sentinel-2 Level-2A red, green and blue bands",
     "The satellite product provides corrected surface reflectance. Scene quality flags identify usable observations.",

@@ -62,7 +62,10 @@ def main():
     supplemental = commands.add_parser(EXTRA_COMMAND, help="Screen additional Andarax Sentinel-2 dates and compare Landsat gaps")
     supplemental.add_argument("--through", type=iso_date, default=date.today())
 
-    series = commands.add_parser(SERIES_COMMAND, help="Build three-day NDVI with bounded interpolation")
+    series = commands.add_parser(SERIES_COMMAND, help="Build a regular NDVI series")
+    modes = series.add_mutually_exclusive_group()
+    modes.add_argument("--local-only", action="store_true", help="Build an unpublished monthly pilot from saved data")
+    modes.add_argument("--restore-cutouts", action="store_true", help="Restore omitted parts of original Sentinel-2 crops without estimating gaps")
     series.add_argument("--source", choices=SERIES_SOURCES, default="saved")
     series.add_argument("--start", type=iso_date)
     series.add_argument("--through", type=iso_date, default=date.today())
@@ -113,13 +116,19 @@ def main():
         elif args.command == EXTRA_COMMAND:
             filename = EXTRA_ARCHIVE
         elif args.command == SERIES_COMMAND:
+            if (args.local_only or args.restore_cutouts) and args.source != "monthly":
+                raise ValueError("--local-only and --restore-cutouts are available with --source monthly.")
             filename = archive_name(args.source)
+            if args.local_only:
+                filename = filename.removesuffix(".sqlite") + ".pilot.sqlite"
         elif args.command == "andarax-boundary":
             filename = "andarax.sqlite"
         elif args.command == MTN25_COMMAND:
             filename = MTN25_ARCHIVE
         target = args.data_dir / filename
-        with preparation_lock(target):
+        # The monthly pilot, source repair and release share the dated observation cache.
+        lock_target = args.data_dir / archive_name("monthly") if args.command == SERIES_COMMAND and args.source == "monthly" else target
+        with preparation_lock(lock_target):
             if args.command == "alhama":
                 from alhama import build_alhama
                 build_alhama(args.qfield_folder.resolve(), target, resume=args.resume)
@@ -142,8 +151,15 @@ def main():
                 from wildfire_prepare import prepare_wildfires
                 prepare_wildfires(args.data_dir, args.phase)
             elif args.command == SERIES_COMMAND:
-                from ndvi_regular import build_series
-                build_series(args.data_dir, target, args.source, args.start, args.through, title=SERIES_TITLES[args.source])
+                if args.source == "monthly":
+                    from ndvi_monthly import build_monthly, restore_cutouts
+                    if args.restore_cutouts:
+                        restore_cutouts(args.data_dir, args.through, start=args.start)
+                    else:
+                        build_monthly(args.data_dir, target, args.through, start=args.start, backfill=not args.local_only)
+                else:
+                    from ndvi_regular import build_series
+                    build_series(args.data_dir, target, args.source, args.start, args.through, title=SERIES_TITLES[args.source])
             elif args.command == EXTRA_COMMAND:
                 from ndvi_extra_screen import build_extra_ndvi
                 build_extra_ndvi(args.data_dir, target, args.through)

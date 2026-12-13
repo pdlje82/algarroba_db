@@ -44,7 +44,7 @@ from wildfire_data import (
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/16"
+VIEWER_SERVER = "AlgarrobaMapViewer/17"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -69,12 +69,13 @@ def filled_archive(asset):
 
 def add_andarax_products(root, manifest):
     manifest = with_extra_observations(root, manifest)
-    manifest["layerCatalog"] = LAYER_CATALOG + [
+    monthly = ready_series(root, "monthly", manifest)
+    manifest["layerCatalog"] = [item for item in LAYER_CATALOG if not monthly or item["id"] != NDVI_FILLED] + [
         {"id": series_layer(source), "title": SERIES_TITLES[source], "group": GROUP_VEGETATION} for source in SERIES_SOURCES
     ]
     manifest["dataRevision"] = manifest["revision"]
     product = published_product(root)
-    if product and compatible_boundary(manifest, product):
+    if not monthly and product and compatible_boundary(manifest, product):
         manifest["layers"].append({**product["layers"][0], "note": gap_fill_note(product.get("preview"))})
         manifest["defaultLayer"] = NDVI_FILLED
         manifest["gapFillRevision"] = product["revision"]
@@ -89,7 +90,7 @@ def add_andarax_products(root, manifest):
     revisions = {}
     selected = None
     for source in SERIES_SOURCES:
-        series = ready_series(root, source, manifest)
+        series = monthly if source == "monthly" else ready_series(root, source, manifest)
         if series:
             layer = series["layers"][0]
             if series["boundary"] != manifest["boundary"]:
