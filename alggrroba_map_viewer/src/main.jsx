@@ -6,6 +6,8 @@ import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
 import { MapPlayer } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, niceDate, timeline, upcomingFrames } from "./timeline.js";
+import { useWildfires, WildfireMapLabel, WildfireNotices, WildfirePanel, WildfireToggle } from "./wildfires.jsx";
+import { wildfireDay } from "./wildfire-timeline.js";
 import "./style.css";
 
 async function getJSON(url, signal) {
@@ -131,7 +133,8 @@ function MonthAndDay({ value, onChange }) {
 function Legend({ archiveId, layer, entry, point, go, showDataAge, references }) {
   const values = entry?.frame?.values || layer?.values;
   const download = layer && "/api/archives/" + archiveId + "/values/" + layer.id + (entry?.frame?.asset ? "/" + entry.frame.asset : "");
-  const sourceUrl = entry?.frame?.sourceUrl || layer?.sourceUrl;
+  const historical = entry?.frame?.interval === "month";
+  const sourceUrl = (historical && layer?.historicalSourceUrl) || entry?.frame?.sourceUrl || layer?.sourceUrl;
   if (!layer && !point && !references.length) return null;
   return (
     <section className="legend" aria-label="Legend and source">
@@ -149,11 +152,15 @@ function Legend({ archiveId, layer, entry, point, go, showDataAge, references })
         {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />}
         {layer.ndviSeries && <>
           <NdviQuality quality={entry?.frame?.ndviQuality} />
-          <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>Download NDVI validation report</a></p>
+          {historical && <p>{entry.frame.sourceDates.length} clear acquisition dates in this month
+            {entry.frame.sourceDates.length > 0 ? " · " + entry.frame.sourceDates.map(niceDate).join(", ") : "."}</p>}
+          {layer.historyOverlap?.pairs.length > 0 && <p>2017 overlap check across {layer.historyOverlap.pairs.length} pairs · mean Landsat minus Sentinel-2 NDVI {layer.historyOverlap.mean.toFixed(3)}.
+            <br /><a href="/api/archives/andarax/validation/ndvi-history" download="landsat-sentinel-overlap.json">Download Landsat overlap check</a></p>}
+          {!historical && <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>Download NDVI validation report</a></p>}
         </>}
         {layer.kind === "station" && <Station layer={layer} go={go} />}
         {values && <p className="retained"><a href={download} download>Download analysis data</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
-        <a href={sourceUrl} target="_blank" rel="noreferrer">{layer.source} ↗</a>
+        <a href={sourceUrl} target="_blank" rel="noreferrer">{entry?.frame?.dataSource || layer.source} ↗</a>
       </>}
       {point && <p className="coordinates">{point.lat.toFixed(5)}° N, {Math.abs(point.lng).toFixed(5)}° {point.lng < 0 ? "W" : "E"}</p>}
       {references.map((reference) => <p key={reference.id}>{reference.title} <a href={reference.sourceUrl}
@@ -167,7 +174,7 @@ function frameChoice(frame) {
 }
 
 function referenceLabel(frame) {
-  if (frame.interval === "3-day") return niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
+  if (frame.periodStart && frame.periodEnd) return niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
   const date = frame.label || niceDate(frame.captured);
   return frame.interval === "slot" ? date + " · " + frame.days + " days" : date;
 }
@@ -180,6 +187,10 @@ function BoundaryReview({ preview }) {
     {preview.southSlope && <p className="boundary-legend slopes"><i /> Upper Gádor slopes kept for review</p>}
     {preview.notes.map((note) => <p key={note}>{note}</p>)}
   </section>;
+}
+
+function playableDay(entry, layer, manifest) {
+  return layer?.kind === "static" || layer?.kind === "station" || !layer ? manifest.end : wildfireDay(entry);
 }
 
 function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowContext, cameras }) {
@@ -216,6 +227,14 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const [pinned, setPinned] = useState(null);
   const [pinnedVisible, setPinnedVisible] = useState(null);
   const notes = useMapNotes();
+  const fire = useWildfires(manifest.wildfires);
+  const [fireMode, setFireMode] = useState(null);
+  const [displayedFireFrame, setDisplayedFireFrame] = useState(null);
+  const fireOption = fire.comparison?.options[fire.optionIndex];
+  const fireFrames = fireMode ? fireOption?.frames : null;
+  const fireFrame = fireMode === "pair" ? fireFrames?.after : fireFrames?.change;
+  const split = fireFrames ? fireMode === "pair" : compare;
+  const fireInteraction = useRef(null);
   const noteClick = useRef(notes.click);
   noteClick.current = notes.click;
   const lastPresentation = useRef(0);
@@ -235,7 +254,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     const choices = new Map(visible.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
     return [...choices.values()].sort((a, b) => a.captured.localeCompare(b.captured));
   }, [layer, seasonalComparison, series]);
-  const referenceFrame = dateChoices.find((item) => frameChoice(item) === pinned) || dateChoices[0];
+  const referenceFrame = fireFrames?.before ?? dateChoices.find((item) => frameChoice(item) === pinned) ?? dateChoices[0];
   const position = presented?.series === series ? presented.index : -1;
   const entry = series[position];
   const previous = nextPlayableIndex(series, position, -1);
@@ -244,6 +263,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const canPlay = first >= 0 && nextPlayableIndex(series, first, 1) >= 0;
   const fast = playing && fps > MAX_LIVE_FPS;
   playbackPosition.current = { position, wanted, fast };
+  fireInteraction.current = { advance: fire.advance, select: selectFire };
 
   const attach = useMemo(() => {
     function pane(name, setMap) {
@@ -265,8 +285,10 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
                 if (position >= 0) setWanted(position);
               }
             },
-            onPoint(coordinate) {
-              if (!noteClick.current(coordinate)) setPoint(coordinate);
+            onPoint(coordinate, fireId) {
+              if (noteClick.current(coordinate)) return;
+              if (fireId) fireInteraction.current.select(fireId);
+              else setPoint(coordinate);
             },
             onError: setError,
           });
@@ -290,6 +312,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   useEffect(() => {
     setPlaying(false);
     setPresented(null);
+    fire.clear();
     const latest = series.findLastIndex((item) => item.frame);
     setWanted(latest === -1 ? (series.length ? series.length - 1 : null) : latest);
   }, [series]);
@@ -316,12 +339,29 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   }, [notes.overlay, drawingNote, mainMap, leftMap]);
 
   useEffect(() => {
+    mainMap?.setWildfireData(fire.features);
+    leftMap?.setWildfireData(fire.features);
+  }, [fire.features, mainMap, leftMap]);
+
+  const selectedFire = fireFrames ? fire.selected?.id : null;
+  const fireDay = fireFrames ? "" : playableDay(entry, layer, manifest);
+  const referenceFireDay = fireFrames ? "" : referenceFrame?.periodEnd ?? referenceFrame?.captured;
+  useEffect(() => {
+    mainMap?.setWildfireDate(fireDay, fire.enabled, selectedFire);
+    leftMap?.setWildfireDate(referenceFireDay, fire.enabled, selectedFire);
+  }, [fire.features, fire.enabled, fireDay, referenceFireDay, selectedFire, mainMap, leftMap]);
+
+  useEffect(() => {
+    mainMap?.setWildfireNotices(fire.notices);
+  }, [mainMap, fire.notices]);
+
+  useEffect(() => {
     setPinned(null);
     setPinnedVisible(null);
   }, [layerId]);
 
   useEffect(() => {
-    if (!leftMap || !compare) return;
+    if (!leftMap || !split) return;
     const controller = new AbortController();
     leftMap.stage(referenceFrame, controller.signal, { showDataAge }).then(async (commit) => {
       controller.signal.throwIfAborted();
@@ -330,7 +370,23 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       setPinnedVisible(referenceFrame);
     }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
-  }, [leftMap, compare, referenceFrame, showDataAge]);
+  }, [leftMap, split, referenceFrame, showDataAge]);
+
+  useEffect(() => {
+    if (!mainMap || !fireFrame) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    mainMap.stage(fireFrame, signal).then(async (commit) => {
+      signal.throwIfAborted();
+      await commit();
+      signal.throwIfAborted();
+      setDisplayedFireFrame(fireFrame);
+      setError("");
+    }).catch((reason) => { if (!signal.aborted) setError(reason.message); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [mainMap, fireFrame]);
 
   useEffect(() => {
     if (!mainMap || !fast || first < 0) return;
@@ -351,6 +407,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
           if (render) await mainMap.showCached(cache, bitmap, signal);
           signal.throwIfAborted();
           lastPresentation.current = performance.now();
+          fireInteraction.current.advance(series[index], true);
           setPresented({ series, index });
           setWanted(null);
           setError("");
@@ -374,7 +431,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   }, [mainMap, fast, first, series, fps, loop, showDataAge]);
 
   useEffect(() => {
-    if (!mainMap || fast) return;
+    if (!mainMap || fast || fireFrame) return;
     if (series.length === 0) {
       const controller = new AbortController();
       mainMap.stage(null, controller.signal).then((clear) => {
@@ -411,6 +468,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       await commit();
       signal.throwIfAborted();
       lastPresentation.current = performance.now();
+      fireInteraction.current.advance(series[next], playing);
       setPresented({ series, index: next });
       setWanted(null);
       setLoading(false);
@@ -426,9 +484,29 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       controller.abort();
       clearTimeout(buffering);
     };
-  }, [series, first, following, wanted, playing, mainMap, fps, loop, fast, showDataAge]);
+  }, [series, first, following, wanted, playing, mainMap, fps, loop, fast, showDataAge, fireFrame]);
+
+  function changeFireMode(mode) {
+    setPlaying(false);
+    fire.clear();
+    setError("");
+    setDisplayedFireFrame(null);
+    setFireMode(mode);
+    if (!mode && position >= 0) setWanted(position);
+  }
+
+  function selectFire(id) {
+    if (fireMode) changeFireMode(null);
+    fire.select(id);
+  }
+
+  function closeFire() {
+    if (fireMode) changeFireMode(null);
+    fire.close();
+  }
 
   function chooseLayer(id) {
+    if (fireMode) changeFireMode(null);
     setPlaying(false);
     setPoint(null);
     setRange({ from: "", through: "" });
@@ -443,11 +521,12 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
 
   function seek(index) {
     setPlaying(false);
+    fire.clear();
     setWanted(Math.max(0, Math.min(series.length - 1, index)));
   }
 
   function togglePlay() {
-    if (!canPlay) return;
+    if (!canPlay || fireFrame) return;
     lastPresentation.current = 0;
     if (playing) {
       setPlaying(false);
@@ -471,7 +550,9 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const playable = dynamic || layer?.kind === "event";
   const shown = layer && entryTitle(entry, layer);
   const onSlots = cadence === "slots" && filter === "all";
-  const calendarLabel = layer?.ndviSeries ? "Three-day window" : onSlots ? "Playback date" : "Date";
+  const calendarLabel = layer?.ndviSeries
+    ? (entry?.frame?.interval === "month" ? "Monthly Landsat window" : "Three-day window")
+    : onSlots ? "Playback date" : "Date";
   const timelineCount = layer?.ndviSeries
     ? `${series.length.toLocaleString()} ${seasonalComparison ? "years" : "windows"}`
     : layer?.kind === "satellite" && onSlots
@@ -485,11 +566,12 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       <aside className="sidebar">
         {manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />}
         <h2>Map layers</h2>
+        {manifest.wildfires && <WildfireToggle fire={fire} />}
         <LayerList groups={groups} selected={layerId} activeFrame={entry?.frame} chooseLayer={chooseLayer}
           references={referenceSettings} updateReference={updateReference} />
-        <Legend archiveId={archiveId} layer={layer} entry={entry} point={point} showDataAge={showDataAge}
+        {!fireFrames && <Legend archiveId={archiveId} layer={layer} entry={entry} point={point} showDataAge={showDataAge}
           references={references.filter((item) => referenceSettings[item.id].enabled)}
-          go={() => mainMap?.bookmark(layer.position, 14)} />
+          go={() => mainMap?.bookmark(layer.position, 14)} />}
       </aside>
 
       <main className="viewer">
@@ -513,14 +595,15 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
               Show observation age
             </label>}
             {layer && <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>}
-            <button className={compare ? "active" : ""} onClick={() => setCompare(!compare)} aria-pressed={compare} disabled={dateChoices.length < 2}>Compare dates</button>
+            <button className={compare ? "active" : ""} onClick={() => setCompare(!compare)} aria-pressed={compare} disabled={dateChoices.length < 2 || Boolean(fireFrames)}>Compare dates</button>
           </div>}
         </div>
 
-        <div className={"maps " + (compare ? "split" : "")}>
-          {compare && (
+        <div className={"maps" + (split ? " split" : "") + (fire.open ? " with-wildfire-panel" : "")}>
+          {split && (
             <section className="map-panel" aria-label="Reference date map">
               <MapPane ariaLabel="Reference map" attach={attach.left} />
+              {fireFrames ? <WildfireMapLabel frame={pinnedVisible === referenceFrame ? pinnedVisible : null} /> :
               <div className="map-label reference">
                 <label>Reference date
                   <select value={referenceFrame ? frameChoice(referenceFrame) : ""} aria-label="Reference date" onChange={(event) => setPinned(event.target.value)}>
@@ -528,12 +611,13 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
                   </select>
                 </label>
                 {pinnedVisible && <div className="capture-note">Showing {referenceLabel(pinnedVisible)}</div>}
-              </div>
+              </div>}
             </section>
           )}
           <section className="map-panel" aria-label="Playback map">
             <MapPane ariaLabel="Map" attach={attach.main} />
-            {layer && <div className={"map-label " + (entry?.status === "reused" ? "reused" : "")}>
+            {fireFrames ? <WildfireMapLabel frame={displayedFireFrame === fireFrame ? displayedFireFrame : null} mode={fireMode} /> :
+              layer && <div className={"map-label " + (entry?.status === "reused" ? "reused" : "")}>
               {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
               <strong data-testid="display-date">{shown}</strong>
               <div className="capture-note" data-testid="capture-note">{frameDescription(entry, layer)}</div>
@@ -545,11 +629,18 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
             </div>}
             {!cacheProgress && loading && <div className="map-status" role="status">{playing ? "Buffering the next map…" : "Loading map tiles"}</div>}
           </section>
+          <WildfirePanel fire={fire} rois={notes.saved.filter((note) => note.geometry.type === "Polygon")}
+            mode={fireMode} setMode={changeFireMode} close={closeFire} select={selectFire}
+            selectOption={fire.selectOption} locate={(feature) => mainMap?.locateNote(feature)} />
+          <WildfireNotices notices={fire.notices} select={selectFire} />
           <MapNoteEditor notes={notes} />
         </div>
 
-        {error && <div className="error" role="alert">{error} <button onClick={() => seek(wanted ?? Math.max(position, 0))}>Retry date</button></div>}
-        {playable && (
+        {error && <div className="error" role="alert">{error} <button onClick={() => {
+          if (fireFrames) changeFireMode(null);
+          else seek(wanted ?? Math.max(position, 0));
+        }}>{fireFrames ? "Return to timeline" : "Retry date"}</button></div>}
+        {playable && !fireFrames && (
           <section className="timeline" aria-label="Timeline">
             <div className="timeline-tools">
               <div className="transport">
@@ -569,7 +660,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
                       if (event.target.value === "same-season" && entry?.date) setMonthDay(entry.date.slice(5));
                       setCadenceChoice(event.target.value);
                     }}>
-                      <option value="regular">Every three days</option>
+                      <option value="regular">{layer.mixedCadence ? "Monthly, then every three days" : "Every three days"}</option>
                       <option value="same-season">Same time each year</option>
                     </select>
                   ) : (
@@ -658,6 +749,7 @@ function App() {
             loadedRevision={loaded?.id === importArea ? loaded.manifest.dataRevision ?? loaded.manifest.revision : null}
             loadedGapRevision={loaded?.id === importArea ? loaded.manifest.gapFillRevision : null}
             loadedSeries={loaded?.id === importArea ? loaded.manifest.ndviSeriesRevisions : null}
+            loadedWildfires={loaded?.id === importArea ? loaded.manifest.wildfires?.revision : null}
             loadMaps={(chosen) => { setArchiveId(importArea); setImportedLayers(chosen); setReload((value) => value + 1); }} />}
         </div>
       </header>

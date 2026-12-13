@@ -13,6 +13,7 @@ from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, PREVIEW_
 
 from mtn25 import ARCHIVE as MTN25_ARCHIVE, COMMAND as MTN25_COMMAND
 from ndvi_series import COMMAND as SERIES_COMMAND, SOURCES as SERIES_SOURCES, TITLES as SERIES_TITLES, archive_name
+from wildfire_data import COMMAND as WILDFIRE_COMMAND
 
 # The QGIS distribution is used only for data preparation.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -65,6 +66,9 @@ def main():
     series.add_argument("--source", choices=SERIES_SOURCES, default="saved")
     series.add_argument("--start", type=iso_date)
     series.add_argument("--through", type=iso_date, default=date.today())
+
+    wildfire = commands.add_parser(WILDFIRE_COMMAND, help="Prepare Andarax fire perimeters and observed Landsat NDVI")
+    wildfire.add_argument("--phase", choices=("all", "pilots", "catalog", "history", "comparisons"), default="all")
 
     climate = commands.add_parser("weather-sources", help="Download available public CSIC daily weather subsets for AL20")
     climate.add_argument("--provider", action="append", choices=("pti", "era5-land"))
@@ -134,6 +138,9 @@ def main():
             elif args.command == NDVI_COMMAND:
                 from ndvi_composite import build_composite
                 build_composite(args.data_dir, target, preview=args.local_preview)
+            elif args.command == WILDFIRE_COMMAND:
+                from wildfire_prepare import prepare_wildfires
+                prepare_wildfires(args.data_dir, args.phase)
             elif args.command == SERIES_COMMAND:
                 from ndvi_regular import build_series
                 build_series(args.data_dir, target, args.source, args.start, args.through, title=SERIES_TITLES[args.source])

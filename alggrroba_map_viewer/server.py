@@ -34,11 +34,17 @@ from ndvi_series import (
 )
 from satellite_import import (
     AREAS, import_status, products_for, save_product_preferences, start_extra_ndvi, start_gap_fill, start_import, start_series,
+    start_wildfires,
+)
+
+from wildfire_data import (
+    CATALOG as FIRE_CATALOG, COMPARISONS as FIRE_COMPARISONS, HISTORY as FIRE_HISTORY,
+    archive_for_asset as fire_archive_for_asset, extend_saved_series, notice_seconds, product as fire_product, wildfire_payload,
 )
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/15"
+VIEWER_SERVER = "AlgarrobaMapViewer/16"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -52,6 +58,7 @@ NOTES_ENDPOINT = "/api/map-notes"
 IMPORT_ENDPOINTS = {f"/api/import/{area}": area for area in AREAS}
 PREFERENCES_ENDPOINTS = {path + "/selection": area for path, area in IMPORT_ENDPOINTS.items()}
 GAP_FILL_ENDPOINT = "/api/import/andarax/gap-fill"
+WILDFIRE_ENDPOINT = "/api/import/andarax/wildfires"
 EXTRA_NDVI_ENDPOINT = "/api/import/andarax/extra-ndvi"
 SERIES_ENDPOINTS = {f"/api/import/andarax/ndvi-series/{source}": source for source in SERIES_SOURCES}
 
@@ -72,6 +79,13 @@ def add_andarax_products(root, manifest):
         manifest["defaultLayer"] = NDVI_FILLED
         manifest["gapFillRevision"] = product["revision"]
         manifest["revision"] += "-" + product["revision"]
+    history = fire_product(root, FIRE_HISTORY, manifest)
+    fire_catalogue = fire_product(root, FIRE_CATALOG, manifest, vector=True)
+    fire_comparisons = fire_product(root, FIRE_COMPARISONS, manifest)
+    fire_revision = "-".join(item["revision"] for item in (fire_catalogue, history, fire_comparisons) if item)
+    manifest["wildfires"] = {"available": bool(fire_catalogue), "revision": fire_revision, "noticeSeconds": notice_seconds(root)}
+    if fire_revision:
+        manifest["revision"] += "-" + fire_revision
     revisions = {}
     selected = None
     for source in SERIES_SOURCES:
@@ -80,6 +94,8 @@ def add_andarax_products(root, manifest):
             layer = series["layers"][0]
             if series["boundary"] != manifest["boundary"]:
                 layer = {**layer, "note": layer["note"] + " This series and its coverage figures use the previous study outline."}
+            if source == "saved" and history and series["start"] == str(SERIES_START) and series["boundary"] == manifest["boundary"]:
+                layer = extend_saved_series(layer, history)
             manifest["layers"].append(layer)
             revisions[source] = series["revision"]
             manifest["revision"] += "-" + series["revision"]
@@ -88,10 +104,12 @@ def add_andarax_products(root, manifest):
     if selected:
         manifest["defaultLayer"] = selected
     manifest["ndviSeriesRevisions"] = revisions
-    if reference := ready_reference(root, manifest["bounds"]):
+    reference = ready_reference(root, manifest["bounds"])
+    if reference:
         manifest["layers"].extend(reference["layers"])
-        revision = manifest["revision"] + "-" + reference["revision"]
-        manifest["revision"] = sha256(revision.encode()).hexdigest()[:24]
+        manifest["revision"] += "-" + reference["revision"]
+    if fire_revision or reference:
+        manifest["revision"] = sha256(manifest["revision"].encode()).hexdigest()[:24]
     return manifest
 
 
@@ -170,6 +188,8 @@ class Handler(BaseHTTPRequestHandler):
                 filename = series_archive(source)
             elif asset.startswith(MTN25_PREFIX):
                 filename = MTN25_ARCHIVE
+            elif wildfire := fire_archive_for_asset(asset):
+                filename, _ = wildfire
         path = self.server.archives / filename
         if not path.is_file():
             self.json(404, {"error": "The map archive is unavailable."})
@@ -248,12 +268,20 @@ class Handler(BaseHTTPRequestHandler):
                             manifest = add_andarax_products(self.server.archives, manifest)
                         self.json(200, manifest)
                         return
+                    if archive_id == "andarax" and tail == ["wildfires"]:
+                        self.json(200, wildfire_payload(self.server.archives, read_manifest(archive_path)))
+                        return
                     if archive_id == "andarax" and len(tail) == 1 and tail[0] in LANDSAT_FILES:
                         source = self.server.archives / REPORT_DIR / tail[0]
                         if source.is_file():
                             self.download(source)
                             return
                     if archive_id == "andarax" and len(tail) == 2 and tail[0] == "validation":
+                        if tail[1] == "ndvi-history":
+                            history = fire_product(self.server.archives, FIRE_HISTORY, read_manifest(archive_path))
+                            if history:
+                                self.json(200, history["overlap"])
+                                return
                         source = source_for_layer(tail[1])
                         series = ready_series(self.server.archives, source, read_manifest(archive_path)) if source else {}
                         if series:
@@ -264,6 +292,13 @@ class Handler(BaseHTTPRequestHandler):
                         self.json(404, {"error": "The NDVI validation report is unavailable."})
                         return
                     if len(tail) in (2, 3) and tail[0] == "values" and all(TOKEN.fullmatch(token) for token in tail[1:]):
+                        if archive_id == "andarax" and len(tail) == 3 and (wildfire := fire_archive_for_asset(tail[2])):
+                            filename, layer = wildfire
+                            if not fire_product(self.server.archives, filename, read_manifest(archive_path)):
+                                self.json(404, {"error": "The historical NDVI analysis data is unavailable."})
+                                return
+                            self.values(self.server.archives / filename, layer, tail[2])
+                            return
                         if archive_id == "andarax" and tail[1] == NDVI_FILLED:
                             archive_path = self.server.archives / filled_archive(tail[2] if len(tail) == 3 else "")
                             if not archive_path.is_file():
@@ -331,9 +366,10 @@ class Handler(BaseHTTPRequestHandler):
         preferences = self.path in PREFERENCES_ENDPOINTS
         fill_gaps = self.path == GAP_FILL_ENDPOINT
         extra_ndvi = self.path == EXTRA_NDVI_ENDPOINT
+        wildfires = self.path == WILDFIRE_ENDPOINT
         area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
         series_source = SERIES_ENDPOINTS.get(self.path)
-        if not (area or notes or fill_gaps or extra_ndvi or series_source):
+        if not (area or notes or fill_gaps or extra_ndvi or series_source or wildfires):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
             return
@@ -357,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         products = None
         if int(length):
-            if fill_gaps or extra_ndvi or series_source:
+            if fill_gaps or extra_ndvi or series_source or wildfires:
                 self.close_connection = True
                 self.json(400, {"error": "This action uses the approved Andarax area."})
                 return
@@ -381,6 +417,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"gapFill": start_gap_fill(self.server.archives)}
             elif extra_ndvi:
                 result = {"extraNdvi": start_extra_ndvi(self.server.archives)}
+            elif wildfires:
+                result = {"wildfires": start_wildfires(self.server.archives)}
             elif series_source:
                 result = {"ndviSeries": start_series(self.server.archives, series_source)}
             elif preferences:

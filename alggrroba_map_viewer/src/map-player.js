@@ -1,10 +1,29 @@
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PlaybackCache, rasterView } from "./playback-cache.js";
+import { visibleFireDate } from "./wildfire-timeline.js";
 
 const backgroundColor = "#1c2623";
 const tileGrid = "{z}/{x}/{y}";
 const noteSource = "map-notes";
+const fireSource = "wildfires";
+const noFires = [];
+const fireShapes = [
+  { id: "wildfire-fill", type: "fill", source: fireSource,
+    paint: { "fill-color": "#f58a45", "fill-opacity": 0.1 } },
+  { id: "wildfire-official", type: "line", source: fireSource,
+    paint: { "line-color": "#f9975d", "line-width": 1.65 } },
+  { id: "wildfire-provisional", type: "line", source: fireSource,
+    paint: { "line-color": "#ffb474", "line-width": 1.65, "line-dasharray": [3, 2] } },
+  { id: "wildfire-location", type: "circle", source: fireSource,
+    paint: { "circle-color": "#ffa462", "circle-radius": 4, "circle-stroke-width": 1.2, "circle-stroke-color": "#52201c" } },
+];
+const fireFilters = [
+  ["==", ["geometry-type"], "Polygon"],
+  ["all", ["==", ["geometry-type"], "Polygon"], ["in", ["get", "status"], ["literal", ["Official perimeter", "Official mapped perimeter"]]]],
+  ["all", ["==", ["geometry-type"], "Polygon"], ["!", ["in", ["get", "status"], ["literal", ["Official perimeter", "Official mapped perimeter"]]]]],
+  ["==", ["geometry-type"], "Point"],
+];
 const noteLayers = [
   { id: "region-fill", type: "fill", source: noteSource, filter: ["==", ["geometry-type"], "Polygon"],
     paint: { "fill-color": "#63d8d1", "fill-opacity": 0.18 } },
@@ -68,6 +87,9 @@ export class MapPlayer {
     this.showingCache = false;
     this.observations = new Map();
     this.noteMarkers = new Map();
+    this.fireMarkers = new Map();
+    this.fireFeatures = noFires;
+    this.fireFilter = null;
     this.viewport = 0;
     this.closed = false;
     const overlays = references.map((layer) => ({ id: "reference-" + layer.id, frame: layer.frames[0] }));
@@ -94,6 +116,7 @@ export class MapPlayer {
             [id, tileSource(frame, tileUrl(archiveId, manifest.revision, frame, tileGrid, false))])),
           study: { type: "geojson", data: { type: "Feature", properties: {}, geometry: manifest.boundary }, attribution: "IGN / CNIG" },
           [noteSource]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+          [fireSource]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           ...(clipped && { outside: { type: "geojson", data: outsideBoundary(manifest.boundary) } }),
           ...(preview && { previous: { type: "geojson", data: { type: "Feature", properties: {}, geometry: preview.previous } } }),
           ...(southSlope && { slopes: { type: "geojson", data: { type: "Feature", properties: {}, geometry: southSlope } } }),
@@ -116,6 +139,7 @@ export class MapPlayer {
             paint: preview ? { "line-color": "#985013", "line-width": 2.9 } :
               { "line-color": "#f8e4ae", "line-width": 1.6, "line-opacity": 0.87, ...(!clipped && { "line-dasharray": [3, 2] }) },
           },
+          ...fireShapes,
           ...noteLayers,
         ],
       },
@@ -133,7 +157,12 @@ export class MapPlayer {
       this.viewport += 1;
       onViewportChange();
     });
-    map.on("click", (event) => onPoint(event.lngLat));
+    this.onPoint = onPoint;
+    map.on("click", (event) => {
+      const match = map.getLayer("wildfire-fill") ? map.queryRenderedFeatures(event.point,
+        { layers: fireShapes.map(({ id }) => id) })[0] : null;
+      onPoint(event.lngLat, match?.properties.id);
+    });
     map.on("error", (event) => {
       const source = event.sourceId ?? event.source?.id;
       const error = event.error || new Error("A map tile failed to load.");
@@ -171,7 +200,10 @@ export class MapPlayer {
       return;
     }
     const bounds = new maplibregl.LngLatBounds();
-    for (const point of geometry.coordinates[0]) bounds.extend(point);
+    const polygons = geometry.type === "MultiPolygon" ? geometry.coordinates : [geometry.coordinates];
+    for (const [outer] of polygons) {
+      for (const point of outer) bounds.extend(point);
+    }
     this.map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 350 });
   }
 
@@ -204,6 +236,57 @@ export class MapPlayer {
         if (active.has(id)) continue;
         marker.remove();
         this.noteMarkers.delete(id);
+      }
+    });
+  }
+
+  setWildfireData(features) {
+    if (this.fireFeatures === features) return;
+    this.fireFeatures = features;
+    this.ready.then(() => {
+      if (!this.closed && this.fireFeatures === features) {
+        this.map.getSource(fireSource).setData({ type: "FeatureCollection", features });
+      }
+    });
+  }
+
+  setWildfireDate(day, enabled, selectedId) {
+    const visible = enabled ? visibleFireDate(this.fireFeatures, day) : "0000-00-00";
+    const selected = enabled ? selectedId ?? "" : "";
+    const key = visible + selected;
+    if (this.fireFilter === key) return;
+    this.fireFilter = key;
+    this.ready.then(() => {
+      if (this.closed || this.fireFilter !== key) return;
+      fireShapes.forEach(({ id }, index) => {
+        this.map.setFilter(id, ["all", fireFilters[index],
+          ["any", ["<=", ["get", "visibleFrom"], visible], ["==", ["get", "id"], selected]]]);
+      });
+    });
+  }
+
+  setWildfireNotices(notices) {
+    this.ready.then(() => {
+      if (this.closed) return;
+      const active = new Set(notices.map(({ feature }) => feature.id));
+      for (const [id, marker] of this.fireMarkers) {
+        if (active.has(id)) continue;
+        marker.remove();
+        this.fireMarkers.delete(id);
+      }
+      for (const { feature: { id, properties } } of notices) {
+        if (this.fireMarkers.has(id)) continue;
+        const element = document.createElement("button");
+        element.type = "button";
+        element.className = "wildfire-marker";
+        element.textContent = "🔥";
+        element.setAttribute("aria-label", "Open wildfire " + properties.name);
+        element.addEventListener("click", (event) => {
+          event.stopPropagation();
+          this.onPoint(maplibregl.LngLat.convert(properties.coordinates), id);
+        });
+        const marker = new maplibregl.Marker({ element }).setLngLat(properties.coordinates).addTo(this.map);
+        this.fireMarkers.set(id, marker);
       }
     });
   }

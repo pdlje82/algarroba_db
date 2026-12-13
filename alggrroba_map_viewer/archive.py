@@ -83,6 +83,9 @@ def relocate_archive(source, target):
         locks.enter_context(preparation_lock(notes))
         if notes.is_file():
             files.append(notes)
+        settings = source / "map-viewer-settings.json"
+        if settings.is_file():
+            files.append(settings)
         for subdir in ("sources", "values"):
             files.extend(path for path in (source / subdir).rglob("*") if path.is_file())
         if any(not path.resolve().is_relative_to(source) for path in files):

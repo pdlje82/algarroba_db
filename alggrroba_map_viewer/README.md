@@ -195,6 +195,54 @@ elevation strata where a prepared elevation map covers the sampled cells.
 The 28-day limit should be revisited for a specific trend analysis using
 the errors at the scales and seasons of interest.
 
+### Wildfires and the Landsat history
+
+In Andarax, enable **Wildfires** under **Map layers** to see documented
+perimeters during playback. A flame and notice appear when playback crosses
+a fire's start. The perimeter appears on its mapping date or the best date
+available in the source and persists in later frames. Click a footprint or
+open **Browse fires** to see the dates, source, full mapped area, area inside
+Andarax and overlap with a saved region of interest. Solid outlines represent
+official perimeters. Dashed outlines represent supplementary satellite records.
+[REDIAM historical perimeters](https://www.ideandalucia.es/catalogo/inspire/srv/api/records/933fa6f2-1316-4e99-9baa-49c86d0cfc0c)
+· [Copernicus EFFIS](https://forest-fire.emergency.copernicus.eu/applications/data-and-services)
+
+**Before / after** opens two linked maps at the same pan and zoom. **NDVI
+change** shows after minus before on pixels with clear observations on both
+dates inside the mapped footprint. The detail panel shows the actual dates
+and paired coverage. Where suitable observations exist, choose follow-ups in
+the same season. These comparisons use individual observations and mask
+unsupported pixels. The change describes the observed difference between two
+dates and may also reflect seasonal conditions.
+
+In **Map import → Wildfires and historical Landsat NDVI**, start or resume
+preparation and use **Load wildfire maps** when available. The **Greenness ·
+NDVI since 2008 (Landsat / Sentinel-2)** layer adds 108 calendar months to the
+saved Sentinel-2 timeline. From January 2008 through December 2016, each pixel
+is the median of clear observed dates from Landsat Collection 2 Level-2 on the
+30 m grid. The input quality flags mask cloud, shadow, snow and saturation
+as well as fill, including Landsat 7 scan-line gaps. The original three-day
+Sentinel-2 series resumes in January 2017. Its temporal interpolation is
+confined to that product. Both products retain observation dates and coverage.
+The 2017 overlap check compares near-contemporaneous clear observations at
+paired 30 m cells. It reports the difference without adjusting either product.
+[USGS Landsat surface reflectance](https://www.usgs.gov/landsat-missions/landsat-collection-2-level-2-science-products)
+
+Landsat crops are saved under `sources/andarax/wildfires/landsat` in the
+selected map data directory. Repeated preparation reuses those crops and
+finished tiles. The settings file `map-viewer-settings.json` in the same data
+directory can set `wildfireNoticeSeconds` to a positive number. The default is
+four seconds. An optional `sources/andarax/wildfires/inputs/reported-locations.geojson`
+can add documented point locations with GeoJSON Point geometry and the
+properties `name`, `start`, `source` and `sourceUrl`. The start can be a
+day, month or year. The viewer reports area only for mapped perimeters.
+An annual REDIAM export named `rediam-YYYY.gpkg`, `.shp` or `.geojson`
+in that inputs directory can also supply perimeters locally.
+
+```powershell
+& '.\Prepare Maps.cmd' andarax-wildfires
+```
+
 ### Individual captures and original compositing
 
 The original **Greenness · NDVI** shows each individual capture. The

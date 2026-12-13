@@ -176,6 +176,13 @@ const weatherVariables = {
 };
 
 function guideFor(layer) {
+  if (layer.mixedCadence) return description(
+    "USGS Landsat 5, 7 and 8 Collection 2 Level-2 (2008–2016), followed by saved Copernicus Sentinel-2 L2A (2017 onwards).",
+    "Both datasets are on the 30 m study grid. Landsat surface reflectance is scaled and filtered with QA_PIXEL and QA_RADSAT for clouds, shadows, snow, missing scans and saturation. Sentinel-2 aggregates at least six clear 10 m subpixels per cell.",
+    "Each Landsat month uses a median across clear observed dates. Each Sentinel-2 three-day window uses clear observations and bounded interpolation over short gaps. The NDVI validation and 2017 overlap reports describe the transition.",
+    "Follow seasonal change across years or compare the same time of year. Check source, clear-date counts and coverage before interpreting changes near 2017.",
+    "The HLS three-day layer harmonizes more recent Landsat and Sentinel-2 observations. The Wildfires comparison uses individual clear before and after observations and excludes interpolated pixels.",
+  );
   if (guides[layer.id]) return guides[layer.id];
   const weather = /^(pti|era5-land)-(rain|tmin|tmax)$/.exec(layer.id);
   if (weather) {
@@ -228,7 +235,10 @@ function LayerGuide({ detail, id, activeFrame, reference, updateReference, keepO
         {[item.source, item.resolution && item.resolution + " source grid"].filter(Boolean).join(" · ")}
       </p>}
       {scenes?.length > 0 && <p className="layer-help-meta">Displayed source scenes {scenes.join(", ")}</p>}
-      {item.ndviSeries && <p className="layer-help-meta">Acquisition dates and validation details are included in the NDVI validation report.</p>}
+      {activeFrame?.interval === "month" && <p className="layer-help-meta">
+        {activeFrame.periodStart} to {activeFrame.periodEnd} · {activeFrame.sourceDates.length} clear dates · {activeFrame.acquisitions.length} contributing Landsat scenes.
+      </p>}
+      {item.ndviSeries && <p className="layer-help-meta">Source dates and validation details are available with the map.</p>}
     </div>, document.body);
 }
 

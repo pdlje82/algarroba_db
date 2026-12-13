@@ -9,6 +9,8 @@
     "test:browser": "node tests/browser.mjs"
   },
   "dependencies": {
+    "@turf/area": "7.3.0",
+    "@turf/intersect": "7.3.0",
     "maplibre-gl": "5.12.0",
     "react": "19.2.0",
     "react-dom": "19.2.0"

@@ -123,6 +123,7 @@ export function timeline(layer, manifest, { cadence = "slots", filter = "all", f
 }
 
 const dates = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const months = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 export function niceDate(date) {
   return date ? dates.format(new Date(toTime(date))) : "";
 }
@@ -135,7 +136,9 @@ export function frameDescription(entry, layer) {
   const { frame } = entry;
   if (layer.ndviSeries) {
     const dates = niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
-    return frame.coverage ? dates + " · " + frame.coverage.toFixed(1) + "% coverage" : dates + " · No supported NDVI";
+    const source = frame.dataSource || (layer.mixedCadence ? "Saved Sentinel-2" : "");
+    const coverage = frame.coverage ? frame.coverage.toFixed(1) + "% coverage" : "No supported NDVI";
+    return [dates, source, coverage].filter(Boolean).join(" · ");
   }
   if (layer.kind === "satellite") {
     const date = niceDate(frame.captured);
@@ -156,6 +159,7 @@ export function frameDescription(entry, layer) {
 export function entryTitle(entry, layer) {
   if (!entry) return layer.title;
   if (layer.kind === "event") return entry.label;
+  if (!entry.comparison && entry.frame?.interval === "month") return months.format(new Date(toTime(entry.date)));
   if (entry.date) return niceDate(entry.date);
   return layer.title;
 }

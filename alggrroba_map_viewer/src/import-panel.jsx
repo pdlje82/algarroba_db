@@ -61,10 +61,10 @@ function TransferDetails({ transfer }) {
   </div>;
 }
 
-function RecentImportLog({ entries }) {
+function RecentImportLog({ entries, title = "Recent import log" }) {
   const recent = [...entries].reverse().filter((entry, index, list) => entry.text !== list[index - 1]?.text);
   return <details className="import-log">
-    <summary>Recent import log</summary>
+    <summary>{title}</summary>
     {recent.length ? <ol aria-label="Import log entries">
       {recent.map(({ time, text, issue }, index) => <li className={issue ? "import-log-issue" : ""} key={index}>
         {time && <time>{time}</time>}<span>{text}</span>
@@ -157,13 +157,35 @@ function NdviSeriesControls({ series, loaded, pending, offline, begin, load }) {
   </section>;
 }
 
-export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSeries, loadMaps }) {
+function WildfireImport({ status, loaded, pending, offline, begin, load }) {
+  const running = pending || status.state === "running";
+  const progress = Number(status.total) || 0;
+  return <section className="import-gap" aria-label="Wildfire history import">
+    <h3>Wildfires and historical Landsat NDVI</h3>
+    <p className="import-range">{count.format(status.events)} wildfire records · {count.format(status.months)} / 108 Landsat months ready · {count.format(status.comparisons)} paired comparisons</p>
+    {status.stage && <p className="import-range">{status.stage}{status.detail && " · " + status.detail}
+      {running && progress > 0 && " · " + count.format(status.done) + " / " + count.format(progress)}</p>}
+    {running && <progress aria-label="Wildfire preparation progress" value={progress ? status.done : undefined} max={progress || 1} />}
+    {!running && status.failure && <p className="import-notice">{status.failure}</p>}
+    <div className="import-actions">
+      <button onClick={begin} disabled={!status.available || running || offline}>
+        {running ? "Preparing wildfire history…" : status.state === "paused" || status.state === "failed" ? "Resume wildfire import"
+          : status.revision ? "Update wildfire history" : "Start wildfire import"}
+      </button>
+      <button onClick={load} disabled={!status.revision || status.revision === loaded}>Load wildfire maps</button>
+    </div>
+    {status.recentLog?.length > 0 && <RecentImportLog entries={status.recentLog} title="Wildfire preparation log" />}
+  </section>;
+}
+
+export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSeries, loadedWildfires, loadMaps }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState(null);
   const [pending, setPending] = useState(false);
   const [pendingGap, setPendingGap] = useState(false);
   const [pendingExtra, setPendingExtra] = useState(false);
   const [pendingSeries, setPendingSeries] = useState(null);
+  const [pendingWildfires, setPendingWildfires] = useState(false);
   const [connectionError, setConnectionError] = useState("");
   const [actionError, setActionError] = useState("");
   const [selection, setSelection] = useState(null);
@@ -281,6 +303,7 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSer
     <div className="import-control" onKeyDown={closeOnEscape}>
       <button ref={toggle} className="import-toggle" aria-expanded={open} aria-controls="satellite-import-panel" onClick={() => setOpen(!open)}>
         Map import{running && <span className="import-badge" aria-hidden="true">{progress}</span>}
+        {status?.wildfires?.state === "running" && <span className="import-badge" aria-hidden="true">Wildfires</span>}
       </button>
       {open && (
         <section className="import-panel" id="satellite-import-panel" aria-labelledby="satellite-import-heading">
@@ -318,6 +341,10 @@ export function ImportPanel({ area, loadedRevision, loadedGapRevision, loadedSer
             <button onClick={() => loadMaps(preferredLayers)} disabled={review || !status?.revision || status.revision === loadedRevision}>Load new maps</button>
           </div>
           {status && <RecentImportLog entries={status.recentLog || []} />}
+          {status?.wildfires && <WildfireImport status={status.wildfires} loaded={loadedWildfires}
+            pending={pendingWildfires} offline={!!connectionError}
+            begin={() => beginAnalysis("/wildfires", "wildfires", setPendingWildfires)}
+            load={() => loadMaps(["ndvi-3day-saved"])} />}
           {status?.ndviSeries && <NdviSeriesControls series={status.ndviSeries} loaded={loadedSeries}
             pending={pendingSeries} offline={!!connectionError} begin={beginSeries} load={(id) => loadMaps([id])} />}
           {status?.extraNdvi && <SupplementalNdvi status={status.extraNdvi} busy={pendingExtra} offline={!!connectionError}
