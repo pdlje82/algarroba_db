@@ -70,9 +70,13 @@ class RegularNdviTests(unittest.TestCase):
             self.assertIsNone(body)
             return json.dumps({"features": [item(4, "S30", "B8A")], "links": []})
 
+        progress = []
         with patch("satellite_inventory.fetch", side_effect=fetch_page) as fetch:
-            acquired = hls_catalogue(base, date(2017, 1, 1), date(2017, 12, 31), True)
+            acquired = hls_catalogue(base, date(2017, 1, 1), date(2017, 12, 31), True,
+                                     progress=lambda **fields: progress.append(fields))
 
+        self.assertEqual([(item["done"], item["total"], item["progressUnit"]) for item in progress],
+                         [(0, 1, "HLS catalogue years checked"), (1, 1, "HLS catalogue years checked")])
         self.assertEqual(fetch.call_count, 2)
         self.assertEqual(list(acquired), [date(2017, 1, 3), date(2017, 1, 4)])
         self.assertEqual(acquired[date(2017, 1, 4)][0]["assets"]["B8A"], "https://example.com/B8A.tif")

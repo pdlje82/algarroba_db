@@ -197,7 +197,7 @@ def calibrate_sources(observations, sample, progress=None):
                 tested.add((family, target))
                 if progress:
                     progress(stage="Checking sensors on held-out dates", done=len(bridges), total=total,
-                             detail=f"{family} to {target}")
+                             progressUnit="possible sensor comparisons checked", detail=f"{family} to {target}")
                 matches = sorted(matched_values(by_family[family], by_family[target], samples, lag,
                                                 observations, product), key=lambda match: match[0])
                 published = ROY_SURFACE_NDVI if (family, target) == ("landsat-7", "landsat-8") else None

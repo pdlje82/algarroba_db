@@ -56,15 +56,17 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-toggle[aria-expanded="true"] { border-color: #b29d6f; }
 .import-badge { color: #242d23; background: #bbcb8e; padding: 2px 6px; border-radius: 5px; font-variant-numeric: tabular-nums; }
 .import-panel {
-  position: absolute; z-index: 20; top: calc(100% + 10px); right: 0; width: min(390px, calc(100vw - 32px));
+  position: absolute; z-index: 20; top: calc(100% + 10px); right: 0; width: min(450px, calc(100vw - 32px));
   max-height: calc(100dvh - 116px); overflow: auto;
   padding: 16px; border: 1px solid #63745f; border-radius: 9px; background: #232e27;
   color: #f0ecdf; box-shadow: 0 12px 30px #121a17a3;
 }
 .import-heading, .import-progress-label, .import-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .import-heading h2 { margin: 0; font-size: 15px; }
-.import-state { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.import-state[data-state="running"], .import-state[data-state="complete"] { color: #c4d29e; }
+.import-state { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.import-state[data-state="starting"], .import-state[data-state="running"] { color: #9de3d5; }
+.import-state[data-state="complete"] { color: #c4d29e; }
+.import-state[data-state="blocked"], .import-state[data-state="review"] { color: #f2d89e; }
 .import-state[data-state="failed"] { color: #ffc9bd; }
 .import-progress-label { margin-top: 15px; font-size: 12px; }
 .import-progress-label strong { color: #d3e2aa; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -100,10 +102,38 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-log li + li { border-top: 1px solid #354135; }
 .import-log time { flex: 0 0 auto; color: #b7c5aa; }
 .import-log .import-log-issue { color: #facfa5; }
-.import-gap { border-top: 1px solid var(--line); margin-top: 13px; padding-top: 10px; }
-.import-gap h3 { margin: 0; font-size: 13px; }
-.import-gap .import-actions { margin-top: 6px; flex-wrap: wrap; }
-.import-gap button { font-size: 12px; }
+.import-cards { display: grid; gap: 10px; margin-top: 11px; }
+.import-card {
+  min-width: 0; padding: 11px 12px; border: 1px solid #425349; border-radius: 9px; background: #1d2822;
+}
+.import-card[data-kind="local"] { margin-top: 8px; background: #202a24; }
+.import-card-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.import-card h3 { margin: 0; font-size: 13px; }
+.import-card .import-range { margin: 6px 0; overflow-wrap: anywhere; }
+.import-card .import-range strong { color: #e0e9df; font-weight: 650; }
+.import-card .import-actions { margin-top: 8px; flex-wrap: wrap; }
+.import-card button { font-size: 12px; }
+.import-card .import-progress-label { margin-top: 9px; }
+.import-saved { margin: 8px 0; display: flex; gap: 7px; flex-wrap: wrap; align-items: baseline; font-size: 12px; color: var(--muted); }
+.import-saved strong { color: #dde8dd; }
+.import-job-progress { margin: 9px 0; padding: 7px 8px; border-radius: 7px; background: #28372f; }
+.import-job-progress .import-progress-label { margin-top: 0; flex-wrap: wrap; gap: 4px 8px; }
+.import-job-progress .import-progress-label strong { color: #e1ebe2; font-size: 12px; }
+.import-job-progress .import-progress-label span { color: #a9ddd0; }
+.import-job-progress progress { margin-bottom: 0; }
+.import-job-progress progress::-webkit-progress-value { background: #79cdb8; }
+.import-job-progress progress::-moz-progress-bar { background: #79cdb8; }
+.import-job-progress progress:not([value])::-webkit-progress-bar {
+  background: repeating-linear-gradient(120deg, #374b42, #374b42 8px, #4a665a 8px, #4a665a 16px);
+}
+.import-job-progress .import-range { margin-bottom: 0; }
+.import-details, .import-local-builds { color: #d3ddce; font-size: 12px; }
+.import-details { margin: 8px 0; }
+.import-transfer-details[open] { background: #28372f; border-radius: 6px; padding: 6px 8px; }
+.import-card .import-log { margin-top: 8px; padding-top: 0; border-top: 0; }
+.import-details summary, .import-local-builds summary { cursor: pointer; }
+.import-local-builds { padding: 6px 4px 1px; }
+.import-local-builds summary { font-weight: 650; }
 .import-report a { color: #ead9a6; font-size: 12px; }
 .import-report .import-range { margin: 0; }
 .import-products { margin-top: 9px; font-size: 12px; }
@@ -194,8 +224,6 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .legend-values.numeric { display: flex; flex-wrap: wrap; gap: 6px 9px; }
 .legend-values.numeric li { font-variant-numeric: tabular-nums; }
 .legend .retained { color: #e2d4a6; }
-.ndvi-import-source + .ndvi-import-source { margin-top: 12px; }
-.ndvi-import-source progress { margin-bottom: 8px; }
 .gap-quality { display: grid; gap: 5px; margin: 10px 0; }
 .gap-quality div { display: flex; justify-content: space-between; gap: 6px; }
 .gap-quality dt { display: flex; align-items: center; gap: 5px; }

@@ -132,7 +132,7 @@ def hls_day(granules, grid, signer, earthdata):
     return np.where(np.isfinite(combined), combined, NODATA), paired
 
 
-def hls_catalogue(base, first, last, earthdata):
+def hls_catalogue(base, first, last, earthdata, *, progress=None):
     years = range(first.year, last.year + 1)
     endpoint = NASA if earthdata else PC
     collections = ["HLSL30_2.0", "HLSS30_2.0"] if earthdata else ["hls2-l30", "hls2-s30"]
@@ -158,11 +158,16 @@ def hls_catalogue(base, first, last, earthdata):
                                                       "kind": kind, "assets": assets})
         return result
 
+    status = {"stage": "Finding HLS acquisitions", "total": len(years), "progressUnit": "HLS catalogue years checked"}
+    if progress is not None:
+        progress(**status, done=0)
     acquired = {}
     with ThreadPoolExecutor(max_workers=3) as executor:
-        for year, result in zip(years, executor.map(read_year, years)):
+        for checked, (year, result) in enumerate(zip(years, executor.map(read_year, years)), 1):
             acquired.update(result)
             log_message(f"Found {len(result):,} HLS acquisition dates in {year}.")
+            if progress is not None:
+                progress(**status, done=checked, detail=f"Through {year}")
     return {day: sorted({scene["id"]: scene for scene in items}.values(), key=lambda scene: scene["id"])
             for day, items in acquired.items()}
 
@@ -186,10 +191,9 @@ def prepare_observations(root, base, mode, grid, first, last, progress, earthdat
     folder.mkdir(parents=True, exist_ok=True)
     signer = PublicAssetSigner() if mode == "hls" and not earthdata else None
     if mode == "hls":
-        progress(stage="Finding HLS acquisitions", done=0, total=0)
         provider = "NASA Earthdata" if earthdata else "Microsoft Planetary Computer"
         try:
-            acquired = hls_catalogue(base, first, last, earthdata)
+            acquired = hls_catalogue(base, first, last, earthdata, progress=progress)
         except (KeyError, OSError, RuntimeError, ValueError) as error:
             detail = describe_download_failure(error, provider, earthdata=bool(earthdata))
             raise DownloadFailed(detail or f"{provider} did not supply a readable HLS catalogue. Retry the download.") from None
@@ -224,14 +228,17 @@ def prepare_observations(root, base, mode, grid, first, last, progress, earthdat
         raise ValueError("There are no observations in this date range.")
     ordered = sorted(acquired.items())
     dates = []
-    progress(stage="Preparing clear observations", done=0, total=len(ordered))
+    phase = {"stage": "Preparing HLS observations" if mode == "hls" else "Preparing saved Sentinel-2 observations",
+             "total": len(ordered),
+             "progressUnit": "HLS acquisition dates prepared" if mode == "hls" else "saved Sentinel-2 dates prepared"}
+    progress(**phase, done=0)
     # Limit the in-flight window. A retry reuses completed dated crops.
     with ThreadPoolExecutor(max_workers=3 if mode == "hls" else 2) as executor:
         for offset in range(0, len(ordered), 12):
             for number, result in enumerate(executor.map(prepare, ordered[offset:offset + 12]), offset + 1):
                 day, entry = result
                 dates.append(result)
-                progress(stage="Preparing clear observations", done=number, total=len(ordered), detail=str(day))
+                progress(**phase, done=number, detail=str(day))
                 if number == 1 or number % 12 == 0:
                     log_message(f"Prepared {number:,} of {len(ordered):,} observation dates through {day}.")
     return dates

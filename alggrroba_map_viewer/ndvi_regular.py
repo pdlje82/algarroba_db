@@ -93,7 +93,8 @@ def render_series(writer, dated, dates, grid, base, prefix, errors, start, throu
     boundary = base["boundary"]
     blank_asset = f"{prefix}-empty-{signature([METHOD, boundary])}"
     windows = list(periods(start, through))
-    progress(stage="Rendering three-day maps", done=0, total=len(windows))
+    phase = {"stage": "Rendering three-day maps", "total": len(windows), "progressUnit": "three-day maps rendered"}
+    progress(**phase, done=0)
     for number, (first, last, center) in enumerate(windows, 1):
         window = {"captured": str(center), "periodStart": str(first), "periodEnd": str(last), "interval": "3-day"}
         local_errors = errors[season(center)]
@@ -119,7 +120,7 @@ def render_series(writer, dated, dates, grid, base, prefix, errors, start, throu
                 found = pack_raster(writer, asset, dataset, spec, base["bounds"], MAX_ZOOM, palette=NDVI)
         frames.append(found)
         if number == 1 or number % 12 == 0 or number == len(windows):
-            progress(stage="Rendering three-day maps", done=number, total=len(windows), detail=str(first))
+            progress(**phase, done=number, detail=str(first))
             log_message(f"Rendered {number:,} of {len(windows):,} three-day maps through {last}.")
     return frames
 
@@ -146,17 +147,17 @@ def build_series(root, target, source, requested_start, through, *, title):
     updated = {"start": str(start), "through": str(through), "state": "running", "source": source}
 
     def progress(**fields):
-        updated.update(fields)
+        updated.update({"done": 0, "total": 0, "detail": None, "progressUnit": None, **fields})
         write_record(status_path, updated)
 
-    progress(stage="Preparing the study grid", done=0, total=0, detail=None)
+    progress(stage="Preparing the study grid")
     try:
         dates = prepare_observations(root, base, source, grid, max(earliest, start - timedelta(days=MAX_SPAN)),
                                      through, progress, earthdata)
         dated = [(day, item["raster"]) for day, item in dates if item["raster"]]
         if not dated:
             raise ValueError("The requested observations contain no usable pixels on the study grid.")
-        progress(stage="Validating short-gap estimates", done=0, total=0, detail=None)
+        progress(stage="Validating short-gap estimates")
         errors, report = calibrate(root, dated, base, grid)
         source_note = "NASA Harmonized Landsat and Sentinel-2 v2.0" if source == "hls" else "Saved Copernicus Sentinel-2"
         note = ("Median of clear dates in each three-day window. Missing pixels use the nearest clear observations "
@@ -183,7 +184,7 @@ def build_series(root, target, source, requested_start, through, *, title):
             write_record(root / REPORTS / report_name(source, revision), result)
             writer.publish(manifest)
         progress(state="complete", stage="Three-day series ready", done=len(frames), total=len(frames),
-                 detail=str(through), revision=revision)
+                 progressUnit="three-day maps published", detail=str(through), revision=revision)
         log_message(f"Published {len(frames):,} three-day maps from {len(dated):,} dates with clear observations.")
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         progress(state="failed", stage="Preparation stopped", detail=str(error).splitlines()[0][:240])

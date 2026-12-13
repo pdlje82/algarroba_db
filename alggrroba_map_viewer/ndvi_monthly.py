@@ -168,6 +168,8 @@ def assemble_observations(root, grid, indices, samples, records, windows, transf
     for day, members in sorted(dated.items()):
         by_month[day.replace(day=1)].append((day, members))
     sampled_dates, sampled_values, source_months = [], [], []
+    phase = {"stage": "Compositing restored observations", "total": len(windows), "progressUnit": "months composited"}
+    progress(**phase, done=0)
     for index, (first, last, _) in enumerate(windows):
         observed_days, values, contributors = [], [], []
         scene_ids = set()
@@ -196,7 +198,7 @@ def assemble_observations(root, grid, indices, samples, records, windows, transf
         source_months.append({"month": first.isoformat(), "clearDates": [str(day) for day, pixels in zip(observed_days, values)
                               if source_is_valid(pixels).any()], "acquisitions": sorted(scene_ids)})
         if index % 8 == 0 or index + 1 == len(windows):
-            progress(stage="Compositing restored observations", done=index + 1, total=len(windows), detail=str(first))
+            progress(**phase, done=index + 1, detail=str(first))
     return source_months, sampled_dates, np.asarray(sampled_values, dtype=np.float32).reshape(len(sampled_dates), len(samples))
 
 
@@ -224,6 +226,8 @@ def encode_variant(writer, asset, grid, indices, image, base, palette, count, bl
 def render_months(writer, grid, indices, windows, reconstructed, base, key, source_months, progress):
     frames, quality_rows = [], []
     total = len(indices)
+    phase = {"stage": "Rendering monthly maps", "total": len(windows), "progressUnit": "monthly maps rendered"}
+    progress(**phase, done=0)
     for index, (first, last, center) in enumerate(windows):
         item = {field: reconstructed[column, index] for column, field in enumerate(RESULT_FIELDS)}
         status = item["evidence"]
@@ -268,7 +272,7 @@ def render_months(writer, grid, indices, windows, reconstructed, base, key, sour
                                       sourceDates=source_months[index]["clearDates"])})
         quality_rows.append({**source_months[index], **quality, "seasonalReferencePixels": seasonal_count})
         if index % 6 == 0 or index + 1 == len(windows):
-            progress(stage="Publishing monthly maps", done=index + 1, total=len(windows), detail=str(first))
+            progress(**phase, done=index + 1, detail=str(first))
             log_message(f"Rendered {index + 1:,} of {len(windows):,} monthly maps through {last}.")
     return frames, quality_rows
 
@@ -313,6 +317,8 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
                 raise ValueError("The monthly release did not pass the sensor continuity and gap validation checks. "
                                  "See monthly-validation-audit.json in the map data directory.")
         block = 16384
+        phase = {"stage": "Filling supported gaps", "total": len(indices), "progressUnit": "grid cells processed"}
+        progress(**phase, done=0)
         for start in range(0, len(indices), block):
             stop = min(start + block, len(indices))
             inputs = MonthlyObserved(**{field: observed[index, :, start:stop] for index, field in enumerate(OBSERVED_FIELDS)})
@@ -323,7 +329,7 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
             for column, field in enumerate(RESULT_FIELDS):
                 result[column, :, start:stop] = getattr(estimates, field)
             if start % (block * 8) == 0 or stop == len(indices):
-                progress(stage="Filling supported gaps", done=stop, total=len(indices))
+                progress(**phase, done=stop)
         key = signature([METHOD, base["boundary"], grid["bounds"]])
         revision = uuid4().hex[:16]
         note = ("Median of clear, unique acquisition days on the approved 30 m grid. "
@@ -406,25 +412,25 @@ def build_monthly(root, target, through, *, start=None, backfill=True):
     status = {"source": "monthly", "start": str(first), "through": str(last), "state": "running"}
 
     def progress(**fields):
-        status.update(fields)
+        status.update({"done": 0, "total": 0, "detail": None, "progressUnit": None, **fields})
         write_record(directory / f"{tag}-progress.json", status)
 
     try:
-        progress(stage="Checking the approved study outline", done=0, total=0)
+        progress(stage="Checking the approved study outline")
         grid = approved_grid(base)
         if shutil.disk_usage(root).free < 2 * 1024**3:
             raise ValueError("Disk space is low. Free space in the map data directory before preparing the monthly series.")
         preflight = monthly_backfill_blockers(first, last) if backfill else []
         if preflight:
             detail = " ".join(preflight)
-            progress(state="blocked", stage="Waiting for original satellite data", detail=detail, done=0, total=0)
+            progress(state="blocked", stage="Waiting for original satellite data", detail=detail)
             raise ValueError(detail)
         records, source_report = prepare_monthly_sources(root, base, grid, first, last, progress, backfill=backfill)
         write_record(directory / f"{tag}-source-audit.json", source_report)
         if backfill and not source_report.get("backfillComplete"):
             blockers = source_report.get("blockers", [])
             detail = " ".join(map(str, blockers)) or "The requested original satellite backfill is incomplete."
-            progress(state="blocked", stage="Waiting for original satellite data", detail=detail[:500], done=0, total=0)
+            progress(state="blocked", stage="Waiting for original satellite data", detail=detail[:500])
             raise ValueError(detail)
         if not records:
             raise ValueError("No quality-screened original observations are available for this period.")
@@ -434,7 +440,8 @@ def build_monthly(root, target, through, *, start=None, backfill=True):
         with tempfile.TemporaryDirectory(prefix=f"{tag}-work-", dir=directory, ignore_cleanup_errors=True) as work:
             frames, revision, _ = build_from_sources(root, target, base, grid, windows, records, source_report, work, progress)
         progress(state="complete", stage="Monthly NDVI ready" if backfill else "Monthly pilot ready",
-                 done=len(frames), total=len(frames), detail=str(last), revision=revision)
+                 done=len(frames), total=len(frames), progressUnit="monthly maps published",
+                 detail=str(last), revision=revision)
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         if status["state"] != "blocked":
             progress(state="failed", stage="Monthly preparation stopped", detail=str(error).splitlines()[0][:300])

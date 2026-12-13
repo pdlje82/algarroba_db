@@ -190,6 +190,9 @@ def _sentinel(root, base, grid, cache, first, through, progress, backfill):
     directory.mkdir(parents=True, exist_ok=True)
     totals = {"cutoutSubpixels10m": int(omitted.sum()), "restoredPixels": 0, "cutoutDaysPending": 0}
     records = []
+    phase = {"stage": "Restoring omitted Sentinel-2 cutouts", "total": len(days),
+             "progressUnit": "Sentinel-2 dates checked"}
+    progress(**phase, done=0)
     for index, day in enumerate(days, 1):
         frame, regional_frame = original.get(day), saved.get(day)
         identity = signature([cutout_version, (frame or {}).get("values"), (regional_frame or {}).get("values")])
@@ -200,8 +203,7 @@ def _sentinel(root, base, grid, cache, first, through, progress, backfill):
         if prepared["path"]:
             records.append(prepared)
         if index == 1 or index % 8 == 0 or index == len(days):
-            progress(stage="Restoring omitted Sentinel-2 cutouts from original observations",
-                     done=index, total=len(days), detail=f"{day} · {totals['restoredPixels']:,} restored 30 m pixels")
+            progress(**phase, done=index, detail=f"{day} · {totals['restoredPixels']:,} restored 30 m pixels")
     return records, totals
 
 
@@ -222,10 +224,12 @@ def _landsat_records(root, base, grid, cache, first, through, progress, backfill
                 by_scene[item["id"]] = item
 
     if backfill:
-        for index, year in enumerate(range(first.year, through.year + 1), 1):
+        years = range(first.year, through.year + 1)
+        catalogue = {"stage": "Checking the Landsat catalogue", "total": len(years),
+                     "progressUnit": "Landsat catalogue years searched"}
+        progress(**catalogue, done=0)
+        for index, year in enumerate(years, 1):
             start, end = max(first, date(year, 1, 1)), min(through, date(year, 12, 31))
-            progress(stage="Checking the Landsat catalogue", done=index - 1, total=through.year - first.year + 1,
-                     detail=str(year))
             try:
                 by_scene.update((item["id"], item) for item in catalog(root, base, start, end))
             except _CLEAN_SOURCE_ERRORS as error:
@@ -233,6 +237,7 @@ def _landsat_records(root, base, grid, cache, first, through, progress, backfill
                 blocker = message or f"The Landsat catalogue for {year} was unavailable."
                 if blocker not in blockers:
                     blockers.append(blocker)
+            progress(**catalogue, done=index, detail=f"Through {year}")
 
     day_groups = defaultdict(list)
     for item in by_scene.values():
@@ -275,6 +280,9 @@ def _landsat_records(root, base, grid, cache, first, through, progress, backfill
 
     records, failures = [], []
     ordered = sorted(day_groups.items())
+    phase = {"stage": "Preparing Landsat observations", "total": len(ordered),
+             "progressUnit": "Landsat date and sensor groups prepared"}
+    progress(**phase, done=0)
     # Cap threads to limit memory held by simultaneously cropped band arrays.
     with ThreadPoolExecutor(max_workers=3) as executor:
         for index, (record, errors) in enumerate(executor.map(prepare, ordered), 1):
@@ -282,8 +290,7 @@ def _landsat_records(root, base, grid, cache, first, through, progress, backfill
                 records.append(record)
             failures.extend(errors)
             if index == 1 or index % 12 == 0 or index == len(ordered):
-                progress(stage="Preparing clear Landsat observations", done=index, total=len(ordered),
-                         detail=ordered[index - 1][0][0])
+                progress(**phase, done=index, detail=ordered[index - 1][0][0])
     if failures:
         blockers.append(f"{len(failures):,} Landsat source crops could not be read.")
     return records, sorted(failures)
