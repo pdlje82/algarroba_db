@@ -12,6 +12,7 @@ from uuid import uuid4
 import numpy as np
 from osgeo import gdal, ogr
 
+from download_failure import DownloadFailed, describe_download_failure
 from geodata import ANALYSIS_CRS, NODATA, make_raster
 from landsat_gap_screen import PublicAssetSigner
 from ndvi_extras import with_extra_observations
@@ -73,22 +74,19 @@ def from_saved(root, entry, grid):
 @contextmanager
 def remote_band(asset, signer, earthdata):
     address = urlsplit(asset)
-    if earthdata:
-        if address.netloc != "data.lpdaac.earthdatacloud.nasa.gov" or address.scheme != "https":
-            raise ValueError("Unexpected Earthdata band address.")
-        path = asset
-    else:
-        path = signer.sign(asset)
+    if earthdata and (address.netloc != "data.lpdaac.earthdatacloud.nasa.gov" or address.scheme != "https"):
+        raise ValueError("Unexpected Earthdata band address.")
+    provider = "NASA Earthdata" if earthdata else "Microsoft Planetary Computer"
     # Keep SAS strings and access tokens out of errors and job logs.
     gdal.PushErrorHandler("CPLQuietErrorHandler")
     options = {"GDAL_HTTP_HEADERS": f"Authorization: Bearer {earthdata}"} if earthdata else {}
     try:
+        path = asset if earthdata else signer.sign(asset)
         with gdal.config_options(options, thread_local=True), gdal.Open("/vsicurl/" + path) as source:
             yield source
     except (OSError, RuntimeError) as error:
-        if earthdata and ("401" in str(error) or "403" in str(error)):
-            raise ValueError("Earthdata denied access. Check the Earthdata token and LP DAAC permissions.") from None
-        raise RuntimeError("Could not read the HLS band.") from None
+        detail = describe_download_failure(error, provider, earthdata=bool(earthdata))
+        raise DownloadFailed(detail or f"{provider} did not supply a readable HLS image. Retry the download.") from None
     finally:
         gdal.PopErrorHandler()
 
@@ -110,8 +108,8 @@ def hls_day(granules, grid, signer, earthdata):
                 red = resample(source, grid).astype(np.float32)
             with remote_band(scene["assets"][HLS_NIR[scene["kind"]]], signer, earthdata) as source:
                 nir = resample(source, grid).astype(np.float32)
-        except RuntimeError as error:
-            raise RuntimeError(f"{scene['id']}: {error}") from None
+        except DownloadFailed as error:
+            raise DownloadFailed(f"{error} Scene {scene['id']}.") from None
         # Both HLS reflectance bands have the same scale (0.0001) and zero offset.
         values = normalized_difference(nir, red, clear & (red >= 0) & (nir >= 0))
         np.copyto(platform, values, where=valid(values))
@@ -187,7 +185,12 @@ def prepare_observations(root, base, mode, grid, first, last, progress, earthdat
     signer = PublicAssetSigner() if mode == "hls" and not earthdata else None
     if mode == "hls":
         progress(stage="Finding HLS acquisitions", done=0, total=0)
-        acquired = hls_catalogue(base, first, last, earthdata)
+        provider = "NASA Earthdata" if earthdata else "Microsoft Planetary Computer"
+        try:
+            acquired = hls_catalogue(base, first, last, earthdata)
+        except (KeyError, OSError, RuntimeError, ValueError) as error:
+            detail = describe_download_failure(error, provider, earthdata=bool(earthdata))
+            raise DownloadFailed(detail or f"{provider} did not supply a readable HLS catalogue. Retry the download.") from None
     else:
         acquired = {date.fromisoformat(item["captured"]): item
                     for item in observations(with_extra_observations(root, base))

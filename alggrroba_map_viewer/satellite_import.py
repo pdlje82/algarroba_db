@@ -14,6 +14,7 @@ import time
 from uuid import uuid4
 
 from archive import preparation_active, preparation_lock, read_manifest, read_record, readonly, write_record
+from download_failure import describe_download_failure
 from earthdata import TOKEN_REQUIRED, earthdata_token
 from import_products import CATALOG, SATELLITE as LAYER_IDS, preparation_options, published_layers, satellite_checkpoint_keys, selected_products
 from ndvi_extras import (
@@ -218,11 +219,17 @@ def gap_fill_status(root, base):
 def extra_status(root):
     job_path = root / f"{EXTRA_COMMAND}-satellite-job.json"
     job = read_record(job_path)
-    progress = read_record(root / REPORT_DIR / PROGRESS_NAME)
+    progress_path = root / REPORT_DIR / PROGRESS_NAME
+    progress = read_record(progress_path)
+    result_path = child_path(root, job.get("result"), ".result.json")
     if (job and job_is_running(job_path, job)) or preparation_active(root / EXTRA_ARCHIVE):
         state = "running"
     elif progress.get("phase") == "complete" and progress.get("through", "") >= str(date.today()):
         state = "complete"
+    elif (result_path and result_path.is_file()
+          and (not progress_path.exists() or result_path.stat().st_mtime_ns >= progress_path.stat().st_mtime_ns)
+          and read_record(result_path).get("exitCode")):
+        state = "failed"
     elif job or progress:
         state = "paused"
     else:
@@ -300,6 +307,9 @@ def import_status(root, products=None, *, area="al20", through=None):
     transfer = live_transfer(child_path(root, job.get("transfer"), ".transfer.json")) if running else None
     result_path = child_path(root, job.get("result"), ".result.json")
     result = read_record(result_path) if result_path else {}
+    recent_lines = (log_entry(line)["text"] for line in reversed(log))
+    retry_detail = next((message for line in recent_lines if FAILED_WINDOW.match(line)
+                         and (message := describe_download_failure(line, "the imagery provider"))), None)
     failure = None
     if running:
         state = "running" if writer_active or log else "starting"
@@ -315,15 +325,16 @@ def import_status(root, products=None, *, area="al20", through=None):
         state = "complete"
     elif chosen == previous_products and (result.get("exitCode") or errors):
         state = "failed"
-        failure = next((line[:280] for line in reversed(log + errors)
+        summary = next((line[:280] for line in reversed(log + errors)
                         if line.startswith(("Map preparation stopped", "Set QGIS_PYTHON", "Import stopped"))),
                        "The import stopped. Resume to retry unfinished windows.")
+        failure = describe_download_failure(summary, "the imagery provider") or retry_detail or summary
     else:
         state = "paused" if job or counts["checkedWindows"] else "idle"
     recent_log = [log_entry(line) for line in log[-16:]] + [log_entry(line, error=True) for line in errors[-4:]]
     reused = sum(bool(frame.get("reusedPixels")) for layer in manifest.get("layers", ()) if layer["id"] == "ndvi"
                  for frame in layer["frames"])
-    status = {"state": state, "start": str(START), "through": str(through), "failure": failure,
+    status = {"state": state, "start": str(START), "through": str(through), "failure": failure, "retryDetail": retry_detail,
             "revision": manifest.get("revision"), "activity": (transfer or activity(log)) if running else None,
             "transfer": transfer, "recentLog": recent_log, "products": chosen, "productGroups": CATALOG, "reusedCaptures": reused,
             "preferredProducts": preferences, "readyReferences": ready_references, "totalReferences": len(reference), **counts}

@@ -12,6 +12,7 @@ from osgeo import gdal, ogr
 
 from andarax_boundary import compatible_boundary
 from archive import read_manifest, read_record, write_record
+from download_failure import DownloadFailed, describe_download_failure
 from earthdata import TOKEN_REQUIRED, earthdata_token
 from geodata import ANALYSIS_CRS, NODATA, cutline_mask, lonlat_bounds, subset_grid, transform_geometry
 from landsat_gap_screen import PublicAssetSigner
@@ -227,8 +228,11 @@ def _landsat_records(root, base, grid, cache, first, through, progress, backfill
                      detail=str(year))
             try:
                 by_scene.update((item["id"], item) for item in catalog(root, base, start, end))
-            except _CLEAN_SOURCE_ERRORS:
-                blockers.append(f"The Landsat catalogue for {year} was unavailable.")
+            except _CLEAN_SOURCE_ERRORS as error:
+                message = describe_download_failure(error, "Microsoft Planetary Computer")
+                blocker = message or f"The Landsat catalogue for {year} was unavailable."
+                if blocker not in blockers:
+                    blockers.append(blocker)
 
     day_groups = defaultdict(list)
     for item in by_scene.values():
@@ -325,8 +329,11 @@ def _hls(root, base, grid, first, through, progress, backfill, blockers):
                 row = _hls_record(str(day), saved)
                 if row["path"]:
                     dates[str(day)] = row
-        except _CLEAN_SOURCE_ERRORS:
-            blockers.append("The HLS catalogue or original quality-screened bands could not be read. Resume to retry.")
+        except _CLEAN_SOURCE_ERRORS as error:
+            if isinstance(error, DownloadFailed):
+                blockers.insert(0, str(error))
+            else:
+                blockers.append("The HLS catalogue or original quality-screened bands could not be read. Resume to retry.")
             dates.update(_cached_hls(root, base, first, through))
     return list(dates.values()), "NASA Earthdata" if earthdata else "public mirror"
 

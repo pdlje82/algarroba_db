@@ -65,15 +65,23 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-heading h2 { margin: 0; font-size: 15px; }
 .import-state { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .import-state[data-state="running"], .import-state[data-state="complete"] { color: #c4d29e; }
-.import-state[data-state="failed"], .import-notice { color: #facfa5; }
+.import-state[data-state="failed"] { color: #ffc9bd; }
 .import-progress-label { margin-top: 15px; font-size: 12px; }
 .import-progress-label strong { color: #d3e2aa; font-size: 14px; font-variant-numeric: tabular-nums; }
 .import-panel progress { display: block; appearance: none; width: 100%; height: 8px; margin: 6px 0; border: 0; border-radius: 6px; background: #3a473b; }
 .import-panel progress::-webkit-progress-bar { border-radius: 6px; background: #3a473b; }
 .import-panel progress::-webkit-progress-value { border-radius: 6px; background: #bbcb8e; }
 .import-panel progress::-moz-progress-bar { border-radius: 6px; background: #bbcb8e; }
-.import-range, .import-notice { margin: 6px 0 12px; color: var(--muted); font-size: 12px; }
-.import-notice { margin: 8px 0; color: #facfa5; }
+.import-range { margin: 6px 0 12px; color: var(--muted); font-size: 12px; }
+.import-notice {
+  margin: 8px 0; padding: 8px 10px; border: 1px solid #a8584e; border-inline-start-width: 4px;
+  border-radius: 6px; background: #422827; color: #ffe4dc; font-size: 12px; overflow-wrap: anywhere;
+}
+.import-notice[data-tone="warning"] { background: #3e331f; border-color: #b48840; color: #ffedbe; }
+.import-notice-detail { margin-top: 3px; }
+.import-notice-detail p { margin: 0; }
+.import-notice-detail p + p { margin-top: 5px; }
+.import-notice a { color: inherit; text-decoration: underline; }
 .import-activity { display: grid; gap: 4px; background: #2f3c30; border-radius: 6px; padding: 9px 10px; font-size: 12px; }
 .import-activity span { color: #cdd7c7; }
 .import-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 13px 0; }
