@@ -1,9 +1,11 @@
 # Algarroba landscape time-lapse
 
-Open **Open Map Viewer.cmd** from this folder. It serves the app on
-[127.0.0.1:8770](http://127.0.0.1:8770/) and opens the default browser. Keep the
-launcher running while you use the viewer. For a fresh checkout, run these once
-from this folder.
+Run the map viewer launcher from this folder. Its command window runs the
+viewer and opens it in your browser. The window shows the local address, which
+starts at port 8770 when that port is free. Close the window or press **Ctrl+C**
+there to stop that viewer. Satellite imports run separately.
+
+For a fresh checkout, run these once from this folder.
 
 ```powershell
 npm.cmd ci

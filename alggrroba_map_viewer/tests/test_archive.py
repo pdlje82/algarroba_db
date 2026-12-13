@@ -21,7 +21,7 @@ from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, REPORT_DIR
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
 from ndvi_series import MONTHLY_LAYER, archive_name
 from satellite_import import AL20_HOLD, import_status, run_import, start_import, window_counts
-from server import MapServer, TRANSPARENT, add_andarax_products
+from server import MapServer, TRANSPARENT, add_andarax_products, open_server
 
 
 class ArchiveTests(unittest.TestCase):
@@ -138,6 +138,24 @@ class ArchiveTests(unittest.TestCase):
                 self.assertFalse(path.with_suffix(".partial").exists())
                 writer.publish(self.manifest("new"), verify=False)
                 self.assertEqual(read_manifest(path)["layers"][0]["frames"][0]["asset"], "new")
+
+    def test_browser_launch_owns_a_server_when_the_preferred_port_is_in_use(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with MapServer(0, root, root) as existing:
+                preferred_port = existing.server_port
+                thread = threading.Thread(target=existing.serve_forever)
+                thread.start()
+                try:
+                    with patch("server.VIEWER_PORT", preferred_port):
+                        with open_server(preferred_port, root, root, open_browser=True) as owned:
+                            self.assertGreater(owned.server_port, preferred_port)
+                    endpoint = f"http://127.0.0.1:{preferred_port}/api/archives"
+                    with urlopen(endpoint, timeout=3) as response:
+                        self.assertEqual(json.load(response), {"archives": []})
+                finally:
+                    existing.shutdown()
+                    thread.join()
 
     def test_local_tile_and_authorized_value_download(self):
         with tempfile.TemporaryDirectory() as directory:

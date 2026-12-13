@@ -5,7 +5,6 @@ import base64
 from contextlib import closing
 import errno
 from hashlib import sha256
-from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
@@ -435,22 +434,9 @@ class Handler(BaseHTTPRequestHandler):
             self.json(500, {"error": f"Cannot start the import. {error}"})
 
 
-def existing_viewer(port):
-    with closing(HTTPConnection("127.0.0.1", port, timeout=1)) as connection:
-        try:
-            connection.request("HEAD", "/api/import/al20")
-            response = connection.getresponse()
-            return response.status == 200 and response.getheader("Server", "").startswith(VIEWER_SERVER + " ")
-        except (OSError, HTTPException):
-            return False
-
-
-def open_server(port, archives, build, open_browser, *, reuse_existing=True):
+def open_server(port, archives, build, open_browser):
     ports = tuple(range(port, port + 6)) if open_browser and port == VIEWER_PORT else (port,)
     for candidate in ports:
-        if open_browser and reuse_existing and existing_viewer(candidate):
-            webbrowser.open(f"http://127.0.0.1:{candidate}/")
-            return None
         try:
             return MapServer(candidate, archives, build)
         except OSError as error:
@@ -471,13 +457,11 @@ def main():
         parser.exit(1, "The viewer build is missing. Run npm ci and npm run build in alggrroba_map_viewer.\n")
     archives = (args.data_dir or data_directory()).resolve()
     archives.mkdir(parents=True, exist_ok=True)
-    server = open_server(args.port, archives, build, args.open, reuse_existing=args.data_dir is None)
-    if server is None:
-        return
-    with server:
+    with open_server(args.port, archives, build, args.open) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Algarroba map viewer is ready at {url}", flush=True)
         if args.open:
+            print("Close this window or press Ctrl+C to stop the viewer.", flush=True)
             webbrowser.open(url)
         try:
             server.serve_forever()
