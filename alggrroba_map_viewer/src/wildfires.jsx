@@ -209,12 +209,12 @@ export function WildfirePanel({ fire, rois, locate, mode, setMode, close, select
 
 export function WildfireMapLabel({ frame, mode }) {
   if (!frame) return null;
-  return <div className="map-label wildfire-map-label">
+  return <>
     <span className="map-date-label">{mode === "change" ? "Observed greenness change" : frame.label + " the fire"}</span>
     <strong>{mode === "change"
       ? frame.acquisitions.map(({ datetime }) => niceDate(datetime.slice(0, 10))).join(" → ")
       : niceDate(frame.captured)}</strong>
     <div className="capture-note">{frame.dataSource} · {figure.format(frame.coverage)}% clear{mode === "change" ? " on both dates" : ""}</div>
     {mode === "change" && <div className="wildfire-key"><span>−0.6 · decline</span><i /><span>+0.6 · increase</span></div>}
-  </div>;
+  </>;
 }

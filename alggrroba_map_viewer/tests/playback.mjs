@@ -77,6 +77,26 @@ export async function verifyBufferedPlayback(browser, origin) {
     await page.goto(origin + "/?area=playback");
     await colorVisible(colors.purple);
     assert.ok(requested.has("red") && requested.has("green"), "the next two maps start loading before playback");
+
+    const playbackMap = page.getByRole("region", { name: "Playback map" });
+    const datePanel = playbackMap.locator(".map-label");
+    const grip = datePanel.getByRole("button", { name: "Move date panel" });
+    const mapBounds = await playbackMap.boundingBox();
+    const initial = await datePanel.boundingBox();
+    assert.ok(initial.x - mapBounds.x < 24 && mapBounds.y + mapBounds.height - initial.y - initial.height < 45,
+      "the date panel starts next to the playback controls");
+    const handle = await grip.boundingBox();
+    const x = handle.x + handle.width / 2;
+    const y = handle.y + handle.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 95, y - 70, { steps: 4 });
+    await page.mouse.up();
+    const moved = await datePanel.boundingBox();
+    assert.ok(moved.x > initial.x + 80 && moved.y < initial.y - 60, "the date panel follows a pointer drag");
+    await grip.press("ArrowRight");
+    assert.ok((await datePanel.boundingBox()).x > moved.x, "the date panel can be moved by keyboard");
+    const offset = await datePanel.evaluate((node) => [node.style.left, node.style.bottom]);
     const topo = page.getByRole("switch", { name: "Topographic map", exact: true });
     const detailSwitch = page.getByRole("switch", { name: "Detailed topography" });
     const topoOpacity = page.getByRole("slider", { name: "Topographic map opacity" });
@@ -107,6 +127,10 @@ export async function verifyBufferedPlayback(browser, origin) {
     releaseRed();
     await colorVisible(colors.red);
     await colorVisible(colors.green);
+    assert.deepEqual(await datePanel.evaluate((node) => [node.style.left, node.style.bottom]), offset,
+      "changing dates preserves the panel position");
+    await grip.press("Home");
+    assert.equal(await datePanel.evaluate((node) => node.style.left), "", "Home returns to the default position");
     const samples = await page.evaluate((first) => window.mapSamples.slice(first), firstSample);
     assert.ok(samples.every((pixel) => [colors.purple, colors.red, colors.green].some((color) => near(pixel, color))),
       "no basemap flash or partly faded frame was drawn");

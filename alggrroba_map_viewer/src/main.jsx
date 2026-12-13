@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ImportPanel } from "./import-panel.jsx";
 import { LayerList } from "./layer-guide.jsx";
+import { MapDatePanel } from "./map-date-panel.jsx";
 import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
 import { MapPlayer } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
@@ -546,6 +547,8 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     return () => window.removeEventListener("keydown", keyDown);
   });
 
+  const visibleFireFrame = displayedFireFrame === fireFrame ? displayedFireFrame : null;
+  const visibleReferenceFireFrame = pinnedVisible === referenceFrame ? pinnedVisible : null;
   const dynamic = layer?.kind === "satellite" || layer?.kind === "weather";
   const playable = dynamic || layer?.kind === "event";
   const shown = layer && entryTitle(entry, layer);
@@ -603,26 +606,30 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
           {split && (
             <section className="map-panel" aria-label="Reference date map">
               <MapPane ariaLabel="Reference map" attach={attach.left} />
-              {fireFrames ? <WildfireMapLabel frame={pinnedVisible === referenceFrame ? pinnedVisible : null} /> :
-              <div className="map-label reference">
-                <label>Reference date
-                  <select value={referenceFrame ? frameChoice(referenceFrame) : ""} aria-label="Reference date" onChange={(event) => setPinned(event.target.value)}>
-                    {dateChoices.map((frame) => <option value={frameChoice(frame)} key={frameChoice(frame)}>{referenceLabel(frame)}</option>)}
-                  </select>
-                </label>
-                {pinnedVisible && <div className="capture-note">Showing {referenceLabel(pinnedVisible)}</div>}
-              </div>}
+              <MapDatePanel className="reference" hidden={Boolean(fireFrames && !visibleReferenceFireFrame)}>
+                {fireFrames ? <WildfireMapLabel frame={visibleReferenceFireFrame} /> : <>
+                  <label>Reference date
+                    <select value={referenceFrame ? frameChoice(referenceFrame) : ""} aria-label="Reference date" onChange={(event) => setPinned(event.target.value)}>
+                      {dateChoices.map((frame) => <option value={frameChoice(frame)} key={frameChoice(frame)}>{referenceLabel(frame)}</option>)}
+                    </select>
+                  </label>
+                  {pinnedVisible && <div className="capture-note">Showing {referenceLabel(pinnedVisible)}</div>}
+                </>}
+              </MapDatePanel>
             </section>
           )}
           <section className="map-panel" aria-label="Playback map">
             <MapPane ariaLabel="Map" attach={attach.main} />
-            {fireFrames ? <WildfireMapLabel frame={displayedFireFrame === fireFrame ? displayedFireFrame : null} mode={fireMode} /> :
-              layer && <div className={"map-label " + (entry?.status === "reused" ? "reused" : "")}>
-              {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
-              <strong data-testid="display-date">{shown}</strong>
-              <div className="capture-note" data-testid="capture-note">{frameDescription(entry, layer)}</div>
-              <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
-            </div>}
+            <MapDatePanel className={!fireFrames && entry?.status === "reused" ? "reused" : ""}
+              hidden={fireFrames ? !visibleFireFrame : !layer}>
+              {fireFrames ? <WildfireMapLabel frame={visibleFireFrame} mode={fireMode} /> : layer && <>
+                {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
+                <strong data-testid="display-date">{shown}</strong>
+                <div className="capture-note" data-testid="capture-note">{frameDescription(entry, layer)}</div>
+                <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
+              </>}
+            </MapDatePanel>
+            <WildfireNotices notices={fire.notices} select={selectFire} />
             {cacheProgress && <div className="map-status" role="status">
               <span>Preparing {cacheProgress.done.toLocaleString()} of {cacheProgress.total.toLocaleString()} maps for this view…</span>
               <progress aria-label="Playback cache" value={cacheProgress.done} max={cacheProgress.total || 1} />
@@ -632,7 +639,6 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
           <WildfirePanel fire={fire} rois={notes.saved.filter((note) => note.geometry.type === "Polygon")}
             mode={fireMode} setMode={changeFireMode} close={closeFire} select={selectFire}
             selectOption={fire.selectOption} locate={(feature) => mainMap?.locateNote(feature)} />
-          <WildfireNotices notices={fire.notices} select={selectFire} />
           <MapNoteEditor notes={notes} />
         </div>
 
