@@ -1,0 +1,220 @@
+.map-toolbar {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  flex: 0 0 auto;
+  font-size: 13px;
+}
+
+.map-toolbar-row,
+.map-toolbar-nav,
+.map-toolbar-actions,
+.map-toolbar-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.map-toolbar-row {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+
+.map-toolbar-nav {
+  min-width: 0;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #46564d;
+  border-radius: 12px;
+  background: #17201c;
+  box-shadow: 0 4px 12px #10151250;
+}
+
+.map-toolbar-nav > button,
+.map-toolbar-places > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #e4ede6;
+  background: transparent;
+  font-weight: 560;
+}
+
+.map-toolbar-nav > button:hover,
+.map-toolbar-places > summary:hover,
+.map-toolbar-places[open] > summary {
+  background: #283830;
+}
+
+.map-toolbar-fit-icon,
+.map-toolbar-compare-icon {
+  line-height: 1;
+  font-size: 16px;
+}
+
+.map-toolbar-divider {
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin-inline: 1px;
+  background: #3a4b41;
+}
+
+.map-toolbar-places {
+  position: relative;
+}
+
+.map-toolbar-places > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.map-toolbar-places > summary::-webkit-details-marker {
+  display: none;
+}
+
+.map-toolbar-places > summary:focus-visible {
+  outline: 2px solid var(--cyan, #83d7f6);
+  outline-offset: -2px;
+}
+
+.map-toolbar-chevron {
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 2px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.map-toolbar-places[open] .map-toolbar-chevron {
+  transform: translateY(1px) rotate(225deg);
+}
+
+.map-toolbar-place-list {
+  position: absolute;
+  z-index: 10;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  width: max-content;
+  min-width: 158px;
+  max-width: min(230px, calc(100vw - 32px));
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border: 1px solid #496255;
+  border-radius: 10px;
+  background: #1a2721;
+  box-shadow: 0 8px 18px #10151290;
+}
+
+.map-toolbar-place-list button {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: start;
+  white-space: normal;
+}
+
+.map-toolbar-actions {
+  gap: 6px;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.map-toolbar-actions .map-notes-control > button,
+.map-toolbar-compare {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 11px;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px #10151250;
+  font-weight: 620;
+}
+
+.map-toolbar-actions .map-notes-control > button {
+  border-color: #5c7053;
+  color: #e3ebd1;
+  background: #333d2e;
+}
+
+.map-toolbar-actions .map-notes-control > button::before {
+  width: 8px;
+  height: 8px;
+  margin-inline: 2px;
+  border: 1.5px solid var(--sage, #b6ca96);
+  border-radius: 2px;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.map-toolbar-actions .map-notes-control > button:hover:not(:disabled),
+.map-toolbar-actions .map-notes-control > button[aria-expanded="true"] {
+  border-color: var(--sage, #b6ca96);
+  background: #414f38;
+}
+
+.map-toolbar-compare {
+  border-color: #527883;
+  color: #dcf4fb;
+  background: #243a40;
+}
+
+.map-toolbar-compare-icon {
+  color: var(--cyan, #83d7f6);
+}
+
+.map-toolbar-compare:hover:not(:disabled),
+.map-toolbar-compare[aria-pressed="true"] {
+  border-color: var(--cyan, #83d7f6);
+  background: #2c4a54;
+}
+
+.map-toolbar-options {
+  justify-content: flex-end;
+  gap: 5px 14px;
+}
+
+.map-toolbar-options:empty {
+  display: none;
+}
+
+.map-toolbar-options select {
+  max-width: 100%;
+  min-height: 30px;
+  font-size: 12px;
+}
+
+.map-toolbar-options .opacity {
+  font-size: 12px;
+}
+
+@media (max-width: 700px) {
+  .map-toolbar-nav,
+  .map-toolbar-actions {
+    position: relative;
+  }
+
+  .map-toolbar-places,
+  .map-toolbar-actions .map-notes-control {
+    position: static;
+  }
+
+  .map-toolbar-place-list {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+}

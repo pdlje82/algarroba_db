@@ -4,6 +4,7 @@ import { ImportPanel } from "./import-panel.jsx";
 import { LayerList } from "./layer-guide.jsx";
 import { MapDatePanel } from "./map-date-panel.jsx";
 import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
+import { MapToolbar } from "./map-toolbar.jsx";
 import { MapPlayer, mapSymbolColors } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import {
@@ -13,6 +14,7 @@ import {
 import { useWildfires, WildfireMapLabel, WildfirePanel, WildfireToggle } from "./wildfires.jsx";
 import { firesInWindow, wildfireDay } from "./wildfire-timeline.js";
 import "./style.css";
+import "./viewer-theme.css";
 
 async function getJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -116,6 +118,29 @@ function NdviQuality({ quality }) {
       <dt>{label}</dt><dd>{(100 * count / quality.areaPixels).toFixed(1)}%</dd>
     </div>)}
   </dl>;
+}
+
+const tickDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+function timelineTicks(series) {
+  if (series.length < 2) return [];
+  const last = series.length - 1;
+  const spansYears = series[0].date.slice(0, 4) !== series[last].date.slice(0, 4);
+  const labelAt = (index) => spansYears
+    ? series[index].date.slice(0, 4)
+    : tickDate.format(new Date(series[index].date));
+  const endLabel = labelAt(last);
+  const ticks = [{ label: labelAt(0), position: 0 }];
+  const intervals = Math.min(4, last);
+  for (let i = 1; i < intervals; i += 1) {
+    const index = Math.round(i * last / intervals);
+    const label = labelAt(index);
+    if (label !== ticks.at(-1).label && label !== endLabel) {
+      ticks.push({ label, position: 100 * index / last });
+    }
+  }
+  if (endLabel !== ticks.at(-1).label) ticks.push({ label: endLabel, position: 100 });
+  return ticks;
 }
 
 function MonthAndDay({ value, onChange, monthOnly = false }) {
@@ -314,6 +339,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const seasonalComparison = cadence === "same-season";
   const dateSeries = useMemo(() => layer ? timeline(layer, manifest, { cadence, filter, monthDay, ...range }) : [],
     [layer, manifest, cadence, filter, monthDay, range]);
+  const ticks = useMemo(() => timelineTicks(dateSeries), [dateSeries]);
   const monthly = layer?.ndviSeries?.cadence === "monthly";
   const displayedFrame = useMemo(() => (frame) => {
     const variant = monthly && frame?.monthlyViews?.[monthlyView];
@@ -335,6 +361,8 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const referenceFrame = fireFrames?.before ?? dateChoices.find((item) => frameChoice(item) === pinned) ?? dateChoices[0];
   const position = presented?.series === series ? presented.index : -1;
   const entry = series[position];
+  const scrubberPosition = Math.max(0, wanted ?? position);
+  const scrubberMax = Math.max(0, series.length - 1);
   const previous = nextPlayableIndex(series, position, -1);
   const following = nextPlayableIndex(series, position, 1);
   const first = nextPlayableIndex(series, -1, 1, skipSparseMonths);
@@ -669,35 +697,31 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       </aside>
 
       <main className="viewer">
-        <div className="map-tools">
-          <div className="map-tools-left">
-            <button onClick={() => mainMap?.fit()}>Fit area</button>
-            {manifest.bookmarks?.map((mark) => <button key={mark.label} onClick={() => mainMap?.bookmark(mark.position, mark.zoom)}>{mark.label}</button>)}
-            <MapNotesMenu notes={notes} begin={(kind, note) => { setPlaying(false); notes.begin(kind, note); }}
-              locate={(note) => mainMap?.locateNote(note)} />
-          </div>
-          {!manifest.boundaryPreview && <div className="map-tools-right">
-            {manifest.contextMap && <label className="map-context">
-              <input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} />
-              Show surrounding map
-            </label>}
-            {monthly && !fireFrames && <select aria-label="Monthly NDVI view" value={monthlyView} onChange={(event) => {
+        <MapToolbar bookmarks={manifest.bookmarks} fit={() => mainMap?.fit()}
+          locate={(mark) => mainMap?.bookmark(mark.position, mark.zoom)}
+          notesMenu={<MapNotesMenu notes={notes} begin={(kind, note) => { setPlaying(false); notes.begin(kind, note); }}
+            locate={(note) => mainMap?.locateNote(note)} />}
+          compare={compare} toggleCompare={() => setCompare(!compare)}
+          compareDisabled={dateChoices.length < 2 || Boolean(fireFrames)} boundaryPreview={manifest.boundaryPreview}>
+          {manifest.contextMap && <label className="map-context">
+            <input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} />
+            Show surrounding map
+          </label>}
+          {monthly && !fireFrames && <select aria-label="Monthly NDVI view" value={monthlyView} onChange={(event) => {
+            if (position >= 0) seek(position);
+            setMonthlyView(event.target.value);
+          }}>
+            {monthlyMapViews.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>}
+          {layer?.gapFill && <label className="map-context">
+            <input type="checkbox" checked={showDataAge} onChange={(event) => {
+              setShowDataAge(event.target.checked);
               if (position >= 0) seek(position);
-              setMonthlyView(event.target.value);
-            }}>
-              {monthlyMapViews.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-            </select>}
-            {layer?.gapFill && <label className="map-context">
-              <input type="checkbox" checked={showDataAge} onChange={(event) => {
-                setShowDataAge(event.target.checked);
-                if (position >= 0) seek(position);
-              }} />
-              Show observation age
-            </label>}
-            {layer && <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>}
-            <button className={compare ? "active" : ""} onClick={() => setCompare(!compare)} aria-pressed={compare} disabled={dateChoices.length < 2 || Boolean(fireFrames)}>Compare dates</button>
-          </div>}
-        </div>
+            }} />
+            Show observation age
+          </label>}
+          {layer && <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>}
+        </MapToolbar>
 
         <div className={"maps" + (split ? " split" : "") + (fire.open ? " with-wildfire-panel" : "")}>
           {split && (
@@ -745,16 +769,21 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
         {playable && !fireFrames && (
           <section className="timeline" aria-label="Timeline">
             <div className="timeline-tools">
-              <div className="transport">
-                <button onClick={() => seek(previous)} disabled={previous === -1} title="Previous frame" aria-label="Previous frame">‹</button>
-                <button className="play" onClick={togglePlay} disabled={!canPlay}>{playing ? "Pause" : "Play"}</button>
-                <button onClick={() => seek(following)} disabled={following === -1} title="Next frame" aria-label="Next frame">›</button>
-                <label className="loop"><input type="checkbox" checked={loop} onChange={(event) => setLoop(event.target.checked)} /> Loop</label>
+              <div className="timeline-playback">
+                <div className="transport">
+                  <button onClick={() => seek(previous)} disabled={previous === -1} title="Previous frame" aria-label="Previous frame">‹</button>
+                  <button className="play" onClick={togglePlay} disabled={!canPlay}>
+                    <span className="play-icon" aria-hidden="true">{playing ? "Ⅱ" : "▶"}</span>
+                    {playing ? "Pause" : "Play"}
+                  </button>
+                  <button onClick={() => seek(following)} disabled={following === -1} title="Next frame" aria-label="Next frame">›</button>
+                  <label className="loop"><input type="checkbox" checked={loop} onChange={(event) => setLoop(event.target.checked)} /> Loop</label>
+                </div>
+                <label className="speed">Speed
+                  <input type="range" min="1" max={MAX_PLAYBACK_FPS} value={fps} aria-label="Playback speed" onChange={(event) => setFps(Number(event.target.value))} />
+                  <span>{fps} fps</span>
+                </label>
               </div>
-              <label className="speed">Speed
-                <input type="range" min="1" max={MAX_PLAYBACK_FPS} value={fps} aria-label="Playback speed" onChange={(event) => setFps(Number(event.target.value))} />
-                <span>{fps} fps</span>
-              </label>
               {layer.mixedCadence && <label className="landsat-playback" title="Use the timeline slider to inspect every month.">
                 <input type="checkbox" checked={skipSparseLandsat} onChange={(event) => {
                   setPlaying(false);
@@ -786,8 +815,13 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
                 </div>
               )}
             </div>
-            <input className="scrubber" type="range" min="0" max={Math.max(0, series.length - 1)} value={Math.max(0, wanted ?? position)} disabled={series.length < 2}
+            <input className="scrubber" type="range" min="0" max={scrubberMax} value={scrubberPosition} disabled={series.length < 2}
+              style={{ "--timeline-progress": (scrubberMax ? 100 * scrubberPosition / scrubberMax : 0) + "%" }}
               aria-label="Timeline position" aria-valuetext={entry?.date || "No date"} onChange={(event) => seek(Number(event.target.value))} />
+            {ticks.length > 0 && <div className="timeline-ticks" aria-hidden="true">
+              {ticks.map(({ label, position: tickPosition }) => <span className="timeline-tick" key={label}
+                style={{ "--tick-position": tickPosition + "%" }}>{label}</span>)}
+            </div>}
             <div className="timeline-footer">
               <div className="range">
                 <label>From <input type="date" aria-label="Start date" value={range.from} onChange={(event) => setRange({ ...range, from: event.target.value })} /></label>
