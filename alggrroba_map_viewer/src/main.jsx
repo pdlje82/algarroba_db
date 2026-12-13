@@ -301,7 +301,7 @@ function Navigation({ player }) {
   return <TerrainNavigation camera={camera} navigate={change => player.terrain.navigate(change)} />;
 }
 
-function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowContext, cameras, terrain }) {
+function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, setShowContext, cameras, terrain }) {
   const preferred = preferredLayers?.find((id) => manifest.layers.some((item) => item.id === id)) || manifest.defaultLayer;
   const references = useMemo(() => manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
     .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base)), [manifest]);
@@ -380,7 +380,6 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const skipSparseMonths = skipSparseLandsat && Boolean(layer?.mixedCadence);
   const skippedMonths = useMemo(() => skipSparseMonths
     ? series.filter(({ frame }) => isSparseLandsatFrame(frame)).length : 0, [series, skipSparseMonths]);
-  const groups = useMemo(() => layerGroups(manifest), [manifest]);
   const dateChoices = useMemo(() => {
     const visible = seasonalComparison ? series.map((entry) => entry.frame) : (layer?.frames ?? []).map(displayedFrame);
     const choices = new Map(visible.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
@@ -904,6 +903,7 @@ function App() {
   const cameras = useRef(new Map());
   const terrain = useTerrain(archiveId === "andarax");
   const importArea = archiveId === "andarax" ? "andarax" : "al20";
+  const groups = useMemo(() => loaded ? layerGroups(loaded.manifest) : [], [loaded]);
   useEffect(() => {
     const controller = new AbortController();
     setError("");
@@ -948,6 +948,7 @@ function App() {
             <span className="offline"><i /> Local archive</span>
             <button onClick={() => setReload(reload + 1)} title="Read the latest locally prepared archive">Reload archive</button>
             {archives && <ImportPanel
+              layerGroups={loaded?.id === importArea ? groups : []}
               loadedRevision={loaded?.id === importArea ? loaded.manifest.dataRevision ?? loaded.manifest.revision : null}
               loadedGapRevision={loaded?.id === importArea ? loaded.manifest.gapFillRevision : null}
               loadedSeries={loaded?.id === importArea ? loaded.manifest.ndviSeriesRevisions : null}
@@ -960,7 +961,7 @@ function App() {
         {loaded && loaded.id === archiveId && (
           <>
             <div className="coverage">{loaded.manifest.subtitle}</div>
-            <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest}
+            <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest} groups={groups}
               preferredLayers={loaded.id === importArea ? importedLayers : []}
               showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} terrain={terrain} />
           </>

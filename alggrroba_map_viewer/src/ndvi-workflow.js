@@ -6,6 +6,13 @@ export function otherBuild(source, series, pending) {
   return pending === other || ["starting", "running"].includes(series?.[other]?.state) ? other : null;
 }
 
+// A failed attempt can outlive the lock that caused it.
+export function seriesDetail(job, waitFor) {
+  const conflict = job.detail?.match(/(Three-day HLS|Monthly NDVI) is already running\. Wait for it to finish/);
+  if (!waitFor && conflict) return conflict[1] + " was running when this build was requested. You can retry now and reuse the saved HLS observations.";
+  return job.detail || job.stage || "Start the build again to retry.";
+}
+
 export function seriesState(source, job) {
   // A server already open during the upgrade may return the stopped worker's
   // exit code. Honour its pause marker only for that particular attempt.
@@ -43,4 +50,18 @@ export const monthlySteps = [
 export function monthlyStep(job) {
   if (job.state === "complete" && job.revision) return monthlySteps.length;
   return monthlySteps.findIndex((step) => step.phases.includes(job.workflowStep));
+}
+
+// Both three-day builds report stage names, unlike the monthly workflowStep.
+export const threeDaySteps = [
+  { title: "Grid & dates", stages: ["Preparing the study grid", "Finding HLS acquisitions"] },
+  { title: "Daily NDVI", stages: ["Preparing saved Sentinel-2 observations", "Preparing HLS observations"] },
+  { title: "Test gaps", stages: ["Validating short-gap estimates"] },
+  { title: "Build maps", stages: ["Rendering three-day maps"] },
+];
+
+export function threeDayStep(job) {
+  if (job.state === "complete" && job.revision) return threeDaySteps.length;
+  if (job.state !== "running") return -1;
+  return threeDaySteps.findIndex((step) => step.stages.includes(job.stage));
 }

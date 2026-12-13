@@ -309,6 +309,52 @@ a { color: #a4e0ed; }
 .import-panel :is(.series-work > p, .import-log li:not(.import-log-issue)) { color: #cfdef2; }
 .import-panel .import-log li + li { border-color: var(--line); }
 .import-panel .import-log time { color: var(--muted); }
+.import-heading { background: #0e1929; }
+.import-views { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.import-views button {
+  min-height: 28px; font-size: 12px; font-weight: 600; color: var(--muted);
+  background: transparent; border: 0; border-radius: 7px;
+}
+.import-views button[aria-pressed="true"] { background: #20517b; color: #f3fbff; }
+.import-group-heading {
+  display: flex; align-items: center; gap: 10px; margin: 6px 2px 0;
+  font-size: 11px; font-weight: 650; color: #9dc1e8; text-transform: uppercase; letter-spacing: .06em;
+}
+.import-group-heading::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+.import-card h3 { font-size: 14px; }
+.import-card .import-range { line-height: 1.4; }
+.import-card .import-state { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; }
+.import-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.import-state:is([data-state="saved"], [data-state="current"]) { color: #84e2bd; }
+.import-state:is([data-state="shared"], [data-state="running"]) { color: var(--cyan); }
+.import-state[data-state="partial"] { color: #f2d89e; }
+.import-source-links { display: flex; gap: 6px; flex-wrap: wrap; margin-block: 9px; }
+.import-source-links button, .import-panel .import-batch-link {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 8px;
+  background: #142f4b; border-color: #325779; border-radius: 7px; color: #a4dcff; font-weight: 600; font-size: 11px;
+}
+.import-source-links button span { font-size: 17px; line-height: 1; }
+.import-date-count {
+  display: flex; align-items: center; gap: 10px; margin: 10px 0; padding: 10px 12px;
+  font-size: 12px; border-radius: 8px; background: #071321a6; font-variant-numeric: tabular-nums;
+}
+.import-date-count strong { font-size: 24px; color: var(--cyan); letter-spacing: -.03em; }
+.import-date-count span { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.import-date-range { flex: 0 0 auto; margin-left: auto; text-align: right; font-size: 11px; color: var(--muted); }
+.import-card.compact { position: relative; padding-block: 8px; }
+.import-card.compact .import-card-heading { margin: 0; }
+.import-card.compact .import-range { margin: 3px 0; }
+.import-card .import-expand {
+  min-height: 24px; white-space: normal; text-align: left; padding: 0; font-size: 13px;
+  color: inherit; background: transparent; border: 0;
+}
+.import-expand span { margin-left: 6px; color: var(--cyan); }
+.import-expand[aria-expanded="false"]::after { content: ""; position: absolute; inset: 0; }
+.import-card.compact:not([aria-current]):hover { border-color: var(--accent); }
+.import-panel .import-guide, .import-panel .monthly-guide { color: #cadbf0; }
+.import-panel .import-products h3 { font-size: 12px; margin-top: 12px; }
+.import-panel .import-product-list label { min-height: 21px; cursor: pointer; }
+.import-panel .import-product-list legend { color: #97cffa; font-weight: 600; margin-bottom: 4px; }
 
 .layer-checkpoints > div, .layer-history { border-radius: 9px; }
 .layer-help .reference-opacity { color: #cfe7d9; }
@@ -337,6 +383,12 @@ a { color: #a4e0ed; }
   .archive-tools { position: relative; justify-content: flex-start; }
   .import-control { position: static; }
   .import-panel { inset-inline: 0 auto; max-height: calc(100dvh - 140px); }
+  .import-body { padding-inline: 9px; }
+  .import-heading { flex-wrap: wrap; padding: 8px 10px; }
+  .import-date-count { gap: 7px; padding: 8px; }
+  .import-date-count strong { font-size: 20px; }
+  .import-views button { padding-inline: 8px; }
+  .import-card .import-actions button { white-space: normal; }
   .import-panel .monthly-steps { grid-template-columns: repeat(2, 1fr); }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .sidebar {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { layerStatus } from "../src/layer-status.js";
-import { monthlyStep, monthlySteps, otherBuild, seriesState, startLabel } from "../src/ndvi-workflow.js";
+import { monthlyStep, monthlySteps, otherBuild, seriesState, startLabel, threeDayStep, threeDaySteps } from "../src/ndvi-workflow.js";
 
 const monthly = { id: "ndvi-monthly-fused" };
 const hls = { id: "ndvi-3day-hls" };
@@ -59,4 +59,18 @@ test("the phase indicator distinguishes checking coverage from extra downloads a
   assert.equal(phase("validation"), 3);
   assert.equal(phase("render"), 3);
   assert.equal(monthlyStep({ state: "complete", revision: "ready" }), monthlySteps.length);
+});
+
+test("three-day progress follows saved and HLS stages and waits for publication", () => {
+  const phase = (stage) => threeDayStep({ state: "running", stage });
+  assert.equal(phase("Preparing the study grid"), 0);
+  assert.equal(phase("Finding HLS acquisitions"), 0);
+  assert.equal(phase("Preparing saved Sentinel-2 observations"), 1);
+  assert.equal(phase("Preparing HLS observations"), 1);
+  assert.equal(phase("Validating short-gap estimates"), 2);
+  assert.equal(phase("Rendering three-day maps"), 3);
+  assert.equal(phase(undefined), -1);
+  assert.equal(threeDayStep({ state: "failed", stage: "Rendering three-day maps" }), -1);
+  assert.equal(threeDayStep({ state: "complete" }), -1);
+  assert.equal(threeDayStep({ state: "complete", revision: "published" }), threeDaySteps.length);
 });

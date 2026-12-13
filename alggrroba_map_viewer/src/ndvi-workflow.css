@@ -5,7 +5,7 @@
   overflow-wrap: anywhere;
 }
 .series-workflow p { margin: 6px 0; }
-.series-workflow .monthly-guide strong { color: #e6f4ef; font-size: inherit; }
+.series-workflow :is(.monthly-guide, .import-guide) strong { color: #e6f4ef; font-size: inherit; }
 .series-wait {
   display: flex;
   flex-wrap: wrap;
@@ -46,9 +46,9 @@
 .monthly-steps span { display: block; font-size: 12px; }
 .monthly-steps [data-done="true"] { color: var(--accent); }
 .monthly-steps [aria-current] { color: #b8ebff; border-color: #6199ac; background: #233e49; }
-.monthly-guide summary, .monthly-plan summary { color: #bde3dc; }
-.monthly-guide ol { padding-left: 18px; margin: 6px 0; }
-.monthly-guide li { margin-block: 4px; }
+:is(.monthly-guide, .import-guide, .monthly-plan) summary { color: #bde3dc; }
+:is(.monthly-guide, .import-guide) ol { padding-left: 18px; margin: 6px 0; }
+:is(.monthly-guide, .import-guide) li { margin-block: 4px; }
 .monthly-plan dl { display: grid; gap: 3px; margin: 8px 0; }
 .monthly-plan dl div { display: flex; gap: 8px; justify-content: space-between; }
 .monthly-plan dd { flex-shrink: 0; margin: 0; color: var(--accent); font-variant-numeric: tabular-nums; }

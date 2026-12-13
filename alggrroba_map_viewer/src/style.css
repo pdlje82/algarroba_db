@@ -57,10 +57,11 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-badge { color: #242d23; background: #bbcb8e; padding: 2px 6px; border-radius: 5px; font-variant-numeric: tabular-nums; }
 .import-panel {
   position: absolute; z-index: 20; top: calc(100% + 10px); right: 0; width: min(450px, calc(100vw - 32px));
-  max-height: calc(100dvh - 116px); overflow: auto;
-  padding: 16px; border: 1px solid #63745f; border-radius: 9px; background: #232e27;
-  color: #f0ecdf; box-shadow: 0 12px 30px #121a17a3;
+  max-height: calc(100dvh - 116px); overflow: hidden; display: flex; flex-direction: column;
+  border: 1px solid;
 }
+.import-body { overflow: auto; overscroll-behavior: contain; padding: 12px 14px 14px; }
+.import-heading { padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .import-heading, .import-progress-label, .import-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .import-heading h2 { margin: 0; font-size: 15px; }
 .import-state { color: var(--muted); font-size: 11px; white-space: nowrap; }
@@ -102,11 +103,10 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-log li + li { border-top: 1px solid #354135; }
 .import-log time { flex: 0 0 auto; color: #b7c5aa; }
 .import-log .import-log-issue { color: #facfa5; }
-.import-cards { display: grid; gap: 10px; margin-top: 11px; }
+.import-cards { display: grid; gap: 10px; }
 .import-card {
   min-width: 0; padding: 11px 12px; border: 1px solid #425349; border-radius: 9px; background: #1d2822;
 }
-.import-card[data-kind="local"] { margin-top: 8px; }
 .import-card-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
 .import-card h3 { margin: 0; font-size: 13px; }
 .import-card .import-range { margin: 6px 0; overflow-wrap: anywhere; }
@@ -127,19 +127,16 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
   background: repeating-linear-gradient(120deg, var(--line) 0 8px, var(--control-edge) 8px 16px);
 }
 .import-job-progress .import-range { margin-bottom: 0; }
-.import-details, .import-local-builds { color: #d3ddce; font-size: 12px; }
+.import-details { color: #d3ddce; font-size: 12px; }
 .import-details { margin: 8px 0; }
 .import-transfer-details[open] { background: #28372f; border-radius: 6px; padding: 6px 8px; }
 .import-card .import-log { margin-top: 8px; padding-top: 0; border-top: 0; }
-.import-details summary, .import-local-builds summary { cursor: pointer; }
-.import-local-builds { padding: 6px 4px 1px; }
-.import-local-builds summary { font-weight: 650; }
+.import-details summary { cursor: pointer; }
 .import-report a { color: #ead9a6; font-size: 12px; }
 .import-report .import-range { margin: 0; }
 .import-products { margin-top: 9px; font-size: 12px; }
-.import-products summary { cursor: pointer; color: #ead9a6; }
-.import-products summary span { float: right; color: var(--muted); }
-.import-product-list { max-height: 225px; overflow: auto; margin: 8px 0 0; padding: 3px 4px; background: #19241d; border-radius: 6px; }
+.import-products h3 span { float: right; color: var(--muted); font-weight: 400; }
+.import-product-list { max-height: min(33dvh, 300px); overflow: auto; margin: 8px 0 0; padding: 3px 4px; background: #19241d; border-radius: 6px; }
 .import-product-list fieldset { display: grid; gap: 5px; margin: 6px 6px 8px; padding: 3px 5px 5px; border: 0; }
 .import-product-list legend { color: var(--muted); padding: 1px 0; }
 .import-product-list label { color: #e1efff; }

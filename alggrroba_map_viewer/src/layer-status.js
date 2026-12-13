@@ -1,4 +1,4 @@
-import { otherBuild, seriesState } from "./ndvi-workflow.js";
+import { otherBuild, seriesDetail, seriesState } from "./ndvi-workflow.js";
 
 const labels = new Intl.NumberFormat("en");
 
@@ -57,7 +57,7 @@ function hlsAccess(provider, job) {
   return mark("Access not recorded");
 }
 
-function knownSources(item) {
+export function knownSources(item) {
   if (/^pti-(rain|tmin|tmax)$/.test(item.id)) return { name: "CSIC PTI-grid", provider: "CSIC PTI-grid" };
   if (/^era5-land-(rain|tmin|tmax)$/.test(item.id)) {
     const cds = item.sourceUrl?.includes("cds.climate.copernicus.eu");
@@ -225,7 +225,8 @@ function jobUpdate(item, manifest, { id, job, output, waitFor }, history) {
   }
   if (!badge && !job?.lastAttemptAt) return null;
   const loadable = badge?.label === "Ready to load";
-  const progress = job?.state === "running" ? job.stage || job.detail : job?.detail || job?.stage;
+  const progress = job?.state === "running" ? job.stage || job.detail
+    : SERIES[item.id] && state === "failed" ? seriesDetail(job, waitFor) : job?.detail || job?.stage;
   return {
     hasNewMaps,
     label: badge?.label || "Last import attempt",

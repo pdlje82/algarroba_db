@@ -89,12 +89,18 @@ keep its menu open or open it by keyboard or touch. A filled turquoise pin
 marks the pinned menu. Select it again, press **Esc** or select **×** to close.
 The information icons inside the menu explain individual status fields.
 
-An action applies to that layer's product, including all variables of a
-weather package. **Map import** keeps its separate batch selection and
-shows progress for every job. Choose **Open import status** from a layer
-menu to jump to its section. The cyan highlight stays until you close the
-popup or follow another status link. For shared imports, the matching
-product is highlighted too. Your checkboxes stay unchanged.
+**Map import → By layer** follows the sidebar order. Choose **Open import
+status** in a layer menu to highlight its card. Expand the guide to see
+where the data come from and what the viewer builds. **View NDVI source**
+jumps to the original Sentinel-2 captures. **View extra dates** opens the
+additional screening job. These links only navigate.
+
+**Greenness · NDVI** counts distinct saved dates, including extra captures.
+The regular import counts windows checked, even if they had no usable image.
+For a shared run, **Batch import** shows its combined progress. **View in
+batch** highlights the product without changing your selection. Each weather
+package covers rainfall and both temperature extremes. Starting a single
+product from **By layer** leaves your saved batch unchanged.
 
 For monthly NDVI, expand **Current activity** in either location. During
 Sentinel-2 recovery, the counter advances after each observation date.
@@ -110,7 +116,7 @@ checkboxes under **Layers to import** set the products for the next run.
 The import uses the approved boundary. Run `Prepare Maps.cmd andarax --through
 YYYY-MM-DD` to prepare or resume NDVI from the command line.
 
-Open **Map import** in the viewer toolbar and tick the products under **Layers
+Open **Map import → Batch import** in the viewer toolbar and tick the products under **Layers
 to import** before selecting **Start import** or **Resume import**. The viewer
 saves the selection with the local archives. **Load new maps** opens a selected
 layer from the updated local archive. The panel shows how many twice-weekly windows have been
@@ -291,7 +297,7 @@ the outcomes of the source recovery, sensor comparisons, and fill checks.
 
 ### Three-day NDVI
 
-In **Map import → Three-day NDVI**, build from saved Sentinel-2 observations
+In **Map import → By layer → Regular NDVI timelines**, build from saved Sentinel-2 observations
 or import the Harmonized Landsat and Sentinel-2 (HLS) v2.0 series. The saved
 series starts in 2017 and uses the acquisitions available locally. It averages
 10 m NDVI into each 30 m cell with at least six clear subpixels. The HLS

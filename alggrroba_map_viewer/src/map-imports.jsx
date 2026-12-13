@@ -22,6 +22,7 @@ async function requestImport(area, options, suffix = "") {
 export function MapImportProvider({ area, loadMaps, children }) {
   const [status, setStatus] = useState(null);
   const [pendingJob, setPendingJob] = useState(null);
+  const [requestedProducts, setRequestedProducts] = useState([]);
   const [connectionError, setConnectionError] = useState("");
   const [errors, setErrors] = useState({});
   const [selection, setSelection] = useState(null);
@@ -79,6 +80,7 @@ export function MapImportProvider({ area, loadMaps, children }) {
     setErrors((previous) => ({ ...previous, [job]: null }));
     try {
       if (job === "selected") {
+        setRequestedProducts(products);
         await saves.current;
         setStatus(await requestImport(area, selectionRequest(products)));
       } else {
@@ -101,7 +103,7 @@ export function MapImportProvider({ area, loadMaps, children }) {
   }
 
   return <MapImports.Provider value={{
-    area, status, connectionError, pendingJob, errors, startJob, chosen, updateProduct, loadMaps,
+    area, status, connectionError, pendingJob, requestedProducts, errors, startJob, chosen, updateProduct, loadMaps,
     target, openStatus: (job, productId) => setTarget({ job, productId }), closeStatus: () => setTarget(null),
   }}>{children}</MapImports.Provider>;
 }

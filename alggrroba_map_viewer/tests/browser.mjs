@@ -47,6 +47,11 @@ try {
   const importToggle = page.getByRole("button", { name: "Map import", exact: true });
   await importToggle.click();
   const importPanel = page.getByRole("region", { name: "Map import" });
+  const byLayer = importPanel.getByRole("button", { name: "By layer", exact: true });
+  const batch = importPanel.getByRole("button", { name: "Batch import", exact: true });
+  const cardFor = (job) => importPanel.locator(`.import-card[data-import-job="${job}"]`);
+  await cardFor("ndvi").waitFor();
+  await batch.click();
   await importPanel.getByRole("progressbar", { name: "Twice-weekly import progress" }).waitFor();
   await importPanel.getByText(/windows checked/).waitFor();
   await importPanel.getByText("Recent import log", { exact: true }).click();
@@ -58,6 +63,10 @@ try {
   const note = page.getByTestId("capture-note");
   const date = page.getByTestId("display-date");
   await note.filter({ hasText: "Captured 29 Oct 2026" }).waitFor();
+  await importToggle.click();
+  await cardFor("ndvi").waitFor();
+  assert.equal(await importPanel.getByRole("button", { name: /^View (NDVI source|extra dates)$/ }).count(), 0);
+  await importToggle.press("Escape");
   assert.ok(tiles > 0, "observed map tiles loaded");
   const greennessHelp = page.getByRole("button", { name: "Greenness · NDVI", exact: true });
   const guide = page.locator(".layer-status-card");
@@ -279,31 +288,50 @@ try {
     }
     const status = await fetch(origin + "/api/import/andarax").then((response) => response.json());
     const products = status.productGroups.flatMap((group) => group.items);
-    const rainLayer = [...manifest.layers, ...manifest.layerCatalog].find((item) => item.id === "era5-land-rain");
-    const weather = products.find((product) => product.layers.includes(rainLayer?.id));
-    if (weather) {
-      await catalog.getByRole("button", { name: "Pin " + rainLayer.title + " details", exact: true }).click();
-      await page.getByRole("dialog", { name: rainLayer.title, exact: true })
+    const layers = [...manifest.layers, ...manifest.layerCatalog];
+    for (const id of ["ndvi", "era5-land-rain"]) {
+      const layer = layers.find((item) => item.id === id);
+      const product = products.find((item) => item.layers.includes(id));
+      if (id !== "ndvi" && (!layer || !product)) continue;
+      await catalog.getByRole("button", { name: "Pin " + layer.title + " details", exact: true }).click();
+      await page.getByRole("dialog", { name: layer.title, exact: true })
         .getByRole("button", { name: "Open import status" }).click();
-      const row = highlighted.locator('label[aria-current="true"]');
-      await row.getByRole("checkbox", { name: weather.label, exact: true }).waitFor();
-      assert.equal(await row.getByRole("checkbox").isChecked(), status.preferredProducts.includes(weather.id));
+      assert.equal(await highlighted.getAttribute("data-import-job"), product.id);
       await importToggle.click();
     }
     await importToggle.click();
-    await importPanel.waitFor();
+    await cardFor("ndvi").waitFor();
     assert.equal(await highlighted.count(), 0, "opening Map import directly clears the previous destination");
-    if (status.state !== "review") await importPanel.getByText("Layers to import", { exact: false }).first().click();
+    const jobs = await importPanel.locator(".import-card[data-import-job]:visible").evaluateAll(
+      (cards) => cards.map((card) => card.dataset.importJob));
+    const order = ["wildfires", "ndvi", "extraNdvi", "gapFill", "saved", "hls", "monthly"].filter((job) => jobs.includes(job));
+    assert.deepEqual(jobs.slice(0, order.length), order, "import cards follow the sidebar order");
+    assert.deepEqual(jobs.slice(order.length).sort(), products.map(({ id }) => id).filter((id) => id !== "ndvi").sort());
+    assert.equal(await importPanel.getByText("Builds from saved maps", { exact: true }).count(), 0);
+    const local = jobs.includes("gapFill") ? "gapFill" : "saved";
+    if (jobs.includes(local)) {
+      await cardFor(local).getByRole("button", { name: "View NDVI source", exact: true }).click();
+      assert.equal(await highlighted.getAttribute("data-import-job"), "ndvi");
+      assert.equal(await highlighted.evaluate((card) => document.activeElement === card), true);
+    }
+    if (jobs.includes("saved") && jobs.includes("extraNdvi")) {
+      await cardFor("saved").getByRole("button", { name: "View extra dates", exact: true }).click();
+      assert.equal(await highlighted.getAttribute("data-import-job"), "extraNdvi");
+    }
+    await batch.click();
+    const selected = cardFor("selected");
+    await selected.waitFor();
     for (const product of products) {
-      assert.equal(await importPanel.getByRole("checkbox", { name: product.label, exact: true }).isChecked(),
+      assert.equal(await selected.getByRole("checkbox", { name: product.label, exact: true }).isChecked(),
         status.preferredProducts.includes(product.id));
     }
+    await byLayer.click();
     const additional = manifest.layers.find((layer) => layer.id === "ndvi")?.frames.find((frame) => frame.supplemental);
-    if (additional && status.extraNdvi.imported > 0) {
+    if (additional && status.extraNdvi?.imported > 0) {
       const endpoint = origin + "/api/archives/andarax";
       await page.route(endpoint, (route) => route.fulfill({ json: manifest }));
       const loaded = page.waitForResponse(endpoint);
-      await importPanel.getByRole("button", { name: "Load NDVI captures" }).click();
+      await cardFor("extraNdvi").getByRole("button", { name: "Load NDVI captures" }).click();
       await loaded;
       await catalog.getByRole("button", { name: "Greenness · NDVI", exact: true, pressed: true }).waitFor();
       assert.equal(await page.getByRole("combobox", { name: "Timeline cadence" }).inputValue(), "captures");
