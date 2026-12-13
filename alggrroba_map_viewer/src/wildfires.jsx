@@ -19,7 +19,7 @@ function fireDate(fire) {
 
 export function useWildfires(configuration) {
   const [payload, setPayload] = useState(null);
-  const [enabled, setEnabled] = useState(false);
+  const [enabled, setEnabled] = useState(Boolean(configuration?.available));
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState("");

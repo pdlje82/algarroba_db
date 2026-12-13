@@ -197,8 +197,9 @@ the errors at the scales and seasons of interest.
 
 ### Wildfires and the Landsat history
 
-In Andarax, enable **Wildfires** under **Map layers** to see documented
-perimeters during playback. When playback crosses a fire's start, a timed
+In Andarax, **Wildfires** is enabled by default under **Map layers** when the
+catalogue is available. Clear the checkbox to hide the overlay. When playback
+crosses a fire's start, a timed
 notice appears at its mapped location. The perimeter appears on its mapping
 date or the best date available in the source and persists in later frames.
 Click the notice or a footprint, or open **Browse fires**, to see the dates,

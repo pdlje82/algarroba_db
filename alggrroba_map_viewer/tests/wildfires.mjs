@@ -95,7 +95,8 @@ export async function verifyWildfires(browser, origin, folder) {
       await skipSparse.check();
     }
 
-    await page.getByRole("checkbox", { name: "Wildfires", exact: true }).check();
+    assert.ok(await page.getByRole("checkbox", { name: "Wildfires", exact: true }).isChecked(),
+      "the wildfire overlay is enabled by default when available");
     await page.locator("input[aria-label='Start date']").fill("2019-06-25");
     await page.locator("input[aria-label='End date']").fill("2019-07-26");
     await page.getByTestId("display-date").filter({ hasText: /Jul 2019/ }).waitFor();
