@@ -1,7 +1,9 @@
 """Regression checks for the three-day raster and HLS masks."""
 
 from datetime import date, timedelta
+import json
 import unittest
+from unittest.mock import patch
 
 try:
     import numpy as np
@@ -9,7 +11,7 @@ try:
 except ImportError as error:
     raise unittest.SkipTest("Run the raster tests with QGIS Python.") from error
 
-from ndvi_observations import clear_hls_pixels
+from ndvi_observations import NASA, clear_hls_pixels, hls_catalogue
 from ndvi_reconstruction import NODATA, Reconstruction, day_number, periods, validate
 
 
@@ -45,6 +47,35 @@ class RegularNdviTests(unittest.TestCase):
         quality = np.array([0, 1, 2, 4, 8, 16, 32, 64, 128, 192, 255], dtype=np.uint8)
         np.testing.assert_array_equal(clear_hls_pixels(quality),
                                       [True, True, False, False, False, False, False, True, True, False, False])
+
+    def test_nasa_catalogue_uses_small_pages_and_includes_later_results(self):
+        boundary = {"type": "Polygon", "coordinates": [[[-3, 36], [-2, 36], [-2, 37], [-3, 37], [-3, 36]]]}
+        base = {"boundary": boundary, "bounds": [-3, 36, -2, 37]}
+        next_page = NASA + "?page=2&limit=24"
+
+        def item(day, kind, nir):
+            return {
+                "id": f"HLS.{kind}.T30SWF.2017{day:03}T104413.v2.0",
+                "geometry": boundary,
+                "properties": {"datetime": f"2017-01-{day:02}T10:44:13Z"},
+                "assets": {band: {"href": f"https://example.com/{band}.tif"} for band in ("Fmask", "B04", nir)},
+            }
+
+        def fetch_page(url, *, body, timeout):
+            if url == NASA:
+                self.assertEqual(body["limit"], 24)
+                self.assertEqual(body["datetime"], "2017-01-01T00:00:00Z/2017-12-31T23:59:59Z")
+                return json.dumps({"features": [item(3, "L30", "B05")], "links": [{"rel": "next", "href": next_page}]})
+            self.assertEqual(url, next_page)
+            self.assertIsNone(body)
+            return json.dumps({"features": [item(4, "S30", "B8A")], "links": []})
+
+        with patch("satellite_inventory.fetch", side_effect=fetch_page) as fetch:
+            acquired = hls_catalogue(base, date(2017, 1, 1), date(2017, 12, 31), True)
+
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(list(acquired), [date(2017, 1, 3), date(2017, 1, 4)])
+        self.assertEqual(acquired[date(2017, 1, 4)][0]["assets"]["B8A"], "https://example.com/B8A.tif")
 
     def test_holdout_years_are_excluded_from_the_error_calibration(self):
         dates = [date(year, 1, day) for year in (2019, 2020, 2021) for day in range(1, 26)]

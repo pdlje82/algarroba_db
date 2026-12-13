@@ -136,11 +136,13 @@ def hls_catalogue(base, first, last, earthdata):
     years = range(first.year, last.year + 1)
     endpoint = NASA if earthdata else PC
     collections = ["HLSL30_2.0", "HLSS30_2.0"] if earthdata else ["hls2-l30", "hls2-s30"]
+    # Large NASA STAC pages can fail at the gateway while smaller pages succeed.
+    page_size = 24 if earthdata else 100
 
     def read_year(year):
         study = ogr.CreateGeometryFromJson(json.dumps(base["boundary"]))
         start, end = max(first, date(year, 1, 1)), min(last, date(year, 12, 31))
-        query = {"collections": collections, "bbox": base["bounds"], "limit": 100,
+        query = {"collections": collections, "bbox": base["bounds"], "limit": page_size,
                  "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z"}
         result = {}
         for item in pages(endpoint, query):
