@@ -11,7 +11,7 @@ try:
 except ImportError as error:
     raise unittest.SkipTest("Run the raster tests with QGIS Python.") from error
 
-from ndvi_observations import NASA, clear_hls_pixels, hls_catalogue
+from ndvi_observations import NASA, clear_hls_pixels, hls_catalogue, remote_band
 from ndvi_reconstruction import NODATA, Reconstruction, day_number, periods, validate
 
 
@@ -47,6 +47,19 @@ class RegularNdviTests(unittest.TestCase):
         quality = np.array([0, 1, 2, 4, 8, 16, 32, 64, 128, 192, 255], dtype=np.uint8)
         np.testing.assert_array_equal(clear_hls_pixels(quality),
                                       [True, True, False, False, False, False, False, True, True, False, False])
+
+    def test_protected_hls_uses_range_gets_without_forwarding_authentication(self):
+        asset = "https://data.lpdaac.earthdatacloud.nasa.gov/some-band.tif"
+        with (patch("ndvi_observations.gdal.config_options") as configure,
+              patch("ndvi_observations.gdal.Open") as open_band):
+            with remote_band(asset, None, "test-earthdata-token") as dataset:
+                self.assertIs(dataset, open_band.return_value.__enter__.return_value)
+        configure.assert_called_once_with({
+            "GDAL_HTTP_HEADERS": "Authorization: Bearer test-earthdata-token",
+            "CPL_VSIL_CURL_USE_HEAD": "NO",
+            "CPL_VSIL_CURL_AUTHORIZATION_HEADER_ALLOWED_IF_REDIRECT": "IF_SAME_HOST",
+        }, thread_local=True)
+        open_band.assert_called_once_with("/vsicurl/" + asset)
 
     def test_nasa_catalogue_uses_small_pages_and_includes_later_results(self):
         boundary = {"type": "Polygon", "coordinates": [[[-3, 36], [-2, 36], [-2, 37], [-3, 37], [-3, 36]]]}

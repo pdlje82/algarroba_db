@@ -79,7 +79,14 @@ def remote_band(asset, signer, earthdata):
     provider = "NASA Earthdata" if earthdata else "Microsoft Planetary Computer"
     # Keep SAS strings and access tokens out of errors and job logs.
     gdal.PushErrorHandler("CPLQuietErrorHandler")
-    options = {"GDAL_HTTP_HEADERS": f"Authorization: Bearer {earthdata}"} if earthdata else {}
+    options = {}
+    if earthdata:
+        # LP DAAC's signed redirects can reject HEAD even when range GETs succeed.
+        options = {
+            "GDAL_HTTP_HEADERS": f"Authorization: Bearer {earthdata}",
+            "CPL_VSIL_CURL_USE_HEAD": "NO",
+            "CPL_VSIL_CURL_AUTHORIZATION_HEADER_ALLOWED_IF_REDIRECT": "IF_SAME_HOST",
+        }
     try:
         path = asset if earthdata else signer.sign(asset)
         with gdal.config_options(options, thread_local=True), gdal.Open("/vsicurl/" + path) as source:
