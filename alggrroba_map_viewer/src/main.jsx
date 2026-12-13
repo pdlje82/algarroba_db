@@ -40,17 +40,23 @@ const monthOptions = Array.from({ length: 12 }, (_, index) =>
   [String(index + 1), new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" })
     .format(new Date(Date.UTC(2020, index, 1)))]);
 
+function vegetationOrder({ id }) {
+  if (id === "ndvi") return 0;
+  if (id === "ndvi-filled") return 1;
+  return id.startsWith("ndvi-") ? 2 : 3;
+}
+
 function layerGroups(manifest) {
-  const catalog = manifest.layerCatalog ?? [];
-  const filled = manifest.layers.filter((layer) => layer.gapFill);
-  const listed = [...catalog.slice(0, 1), ...filled, ...catalog.slice(1), ...manifest.layers];
+  const listed = [...(manifest.layerCatalog ?? []), ...manifest.layers];
   const layers = new Map(listed.map((item) => [item.id, item]));
   const groups = new Map();
   for (const layer of layers.values()) {
     if (!groups.has(layer.group)) groups.set(layer.group, []);
     groups.get(layer.group).push(layer);
   }
-  const order = ["Reference maps", "Vegetation and ecosystem condition", "Water, moisture and climate", "Landscape, terrain and soils"];
+  const vegetation = "Vegetation and ecosystem condition";
+  groups.get(vegetation)?.sort((a, b) => vegetationOrder(a) - vegetationOrder(b));
+  const order = ["Reference maps", vegetation, "Water, moisture and climate", "Landscape, terrain and soils"];
   return [...groups].sort(([first], [second]) => order.indexOf(first) - order.indexOf(second));
 }
 
