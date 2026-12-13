@@ -335,6 +335,7 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
                                 "USGS Landsat, Copernicus Sentinel-2 and NASA HLS", HLS_URL,
                                 resolution="30 m", legend=ramp_legend(NDVI), note=note,
                                 ndviSeries={"cadence": "monthly", "report": report_name("monthly", revision),
+                                            "hlsProvider": source_report.get("hlsProvider"),
                                             "views": {"difference": {"legend": ramp_legend(DIFFERENCE)},
                                                       "evidence": {"legend": [
                                                           {"text": name, "color": color}

@@ -18,7 +18,7 @@ from urllib.parse import unquote, urlsplit
 import webbrowser
 
 from andarax_boundary import compatible_boundary
-from archive import TOKEN, PreparationBusy, data_directory, read_manifest, readonly
+from archive import TOKEN, PreparationBusy, data_directory, read_manifest, read_record, readonly
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
 from map_notes import NoteConflict, read_notes, store_note
 from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, ready_reference
@@ -92,6 +92,15 @@ def add_andarax_products(root, manifest):
         series = monthly if source == "monthly" else ready_series(root, source, manifest)
         if series:
             layer = series["layers"][0]
+            details = layer.get("ndviSeries", {})
+            if source == "hls" and not details.get("sourceArchive"):
+                try:
+                    report = read_record(root / SERIES_REPORTS / report_name(source, series["revision"]))
+                except (OSError, ValueError):
+                    report = {}
+                provider = report.get("sourceArchive")
+                if provider in ("earthdata", "public-mirror"):
+                    layer = {**layer, "ndviSeries": {**details, "sourceArchive": provider}}
             if series["boundary"] != manifest["boundary"]:
                 layer = {**layer, "note": layer["note"] + " This series and its coverage figures use the previous study outline."}
             if source == "saved" and history and series["start"] == str(SERIES_START) and series["boundary"] == manifest["boundary"]:

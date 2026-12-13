@@ -166,10 +166,13 @@ Landsat and HLS imagery on the approved Andarax outline. Before estimating
 gaps, it looks for clear original satellite values in parts of older crops
 omitted by their boundary. It uses the same acquisition date for that recovery.
 
-Give the launcher access to an Earthdata Login token through the
-`EARTHDATA_TOKEN` environment variable for NASA HLS before 2020. The public
-mirror starts in 2020. A build with an outstanding backfill requirement reports
-the blocker in **Map import**. Resume it after resolving the reported issue.
+Save your [Earthdata Login user token](https://urs.earthdata.nasa.gov/documentation/for_users/user_token)
+on one line in `%LOCALAPPDATA%\Algarroba\earthdata-token.txt`. This file lives
+outside the repository and the map archives. Each build reads it when it starts.
+The `EARTHDATA_TOKEN` environment variable is an alternative when the file has
+no usable token. NASA Earthdata (LP DAAC) supplies the pre-2020 HLS archive.
+Microsoft Planetary Computer supplies public HLS from 2020 onward. **Map import**
+shows any remaining backfill blockers.
 [HLS access and providers](https://hls.gsfc.nasa.gov/data-access-and-tools/)
 
 ```powershell
@@ -208,9 +211,9 @@ series starts in 2017 and uses the acquisitions available locally. It averages
 10 m NDVI into each 30 m cell with at least six clear subpixels. The HLS
 series uses the masked red and narrow near-infrared bands from all intersecting
 S30 and L30 acquisitions. Its public Planetary Computer source starts in 2020.
-To use the NASA archive from 2017, set an Earthdata Login user token in
-`EARTHDATA_TOKEN` before starting the launcher. Downloaded crops are kept
-under the selected map data directory and reused on subsequent runs.
+To fetch HLS from NASA Earthdata (LP DAAC) starting in 2017, use the same local
+token file as the monthly build. The viewer keeps downloaded crops in the selected
+map data directory for reuse.
 [HLS access and providers](https://hls.gsfc.nasa.gov/data-access-and-tools/)
 · [HLS quality flags](https://lpdaac.usgs.gov/documents/1698/HLS_User_Guide_V2.pdf#page=22)
 

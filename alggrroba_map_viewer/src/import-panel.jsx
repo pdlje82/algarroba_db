@@ -4,6 +4,8 @@ import { niceDate } from "./timeline.js";
 const count = new Intl.NumberFormat();
 const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const percentage = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+const earthdataTokenFile = "%LOCALAPPDATA%\\Algarroba\\earthdata-token.txt";
+const earthdataTokenHelp = "https://urs.earthdata.nasa.gov/documentation/for_users/user_token";
 const states = {
   idle: "Ready to start",
   starting: "Starting",
@@ -77,6 +79,7 @@ function GapFillControls({ status, loadedRevision, pending, offline, begin, load
   const building = pending || status.state === "running";
   return <section className="import-gap" aria-label="Gap-filled NDVI">
     <h3>Gap-filled NDVI</h3>
+    <p className="import-range">Locally saved Copernicus Sentinel-2 observations from Element 84 Earth Search.</p>
     <p className="import-range">{status.preview ? "Preview from saved maps · " : ""}
       {count.format(status.captures)} of {count.format(status.sourceCaptures)} saved captures ready</p>
     {status.detail && <p className="import-range">{status.detail}</p>}
@@ -95,6 +98,7 @@ function SupplementalNdvi({ status, busy, offline, begin, load }) {
   const reports = status.reports ?? [];
   return <section className="import-gap" aria-label="Additional NDVI captures">
     <h3>Additional NDVI captures</h3>
+    <p className="import-range">Checks Copernicus Sentinel-2 from Element 84 Earth Search and screens Landsat coverage through Microsoft Planetary Computer.</p>
     {status.total != null && <>
       <div className="import-progress-label">
         <span>{count.format(status.examined)} of {count.format(status.total)} Sentinel-2 dates checked</span>
@@ -136,12 +140,25 @@ function NdviSeriesControls({ series, loaded, pending, offline, begin, load, mon
       const building = pending === source || job.state === "running";
       const satellite = source === "hls";
       return <div key={source} className="ndvi-import-source">
-        <strong>{monthly ? "Landsat, Sentinel-2 and HLS" : satellite ? "Harmonized Landsat and Sentinel-2" : "Saved Sentinel-2 observations"}</strong>
+        <strong>{monthly ? "USGS Landsat, Copernicus Sentinel-2 and NASA HLS" : satellite ? "NASA Harmonized Landsat and Sentinel-2 (HLS) v2.0" : "Saved Copernicus Sentinel-2 observations"}</strong>
         <p className="import-range">
           {job.frames ? `${count.format(job.frames)} ${monthly ? "months" : "windows"} through ${niceDate(job.readyThrough)}` : `Source starts ${niceDate(job.sourceStart)}`}
-          {satellite && !job.earthdata ? " · Public mirror from 2020" : ""}
         </p>
-        {monthly && <p className="import-range">Restores missing parts of earlier crops from original satellite observations before estimating gaps.</p>}
+        {monthly && <>
+          <p className="import-range">Landsat Collection 2 comes from Microsoft Planetary Computer, Sentinel-2 from Element 84 Earth Search, and historical HLS from NASA Earthdata (LP DAAC). The build reuses saved observations.</p>
+          <p className="import-range">Restores omitted crop areas from clear original imagery before estimating gaps.</p>
+        </>}
+        {satellite && <p className="import-range">{job.earthdata
+          ? "New HLS downloads use NASA Earthdata (LP DAAC)."
+          : "New HLS downloads use the Microsoft Planetary Computer public mirror from 2020."}</p>}
+        {!monthly && !satellite && <p className="import-range">Uses locally saved Level-2A observations from Element 84 Earth Search.</p>}
+        {(monthly || satellite) && (job.earthdata
+          ? <p className="import-range">NASA Earthdata token found.</p>
+          : <p className="import-range">
+            {monthly ? "Historical HLS needs a NASA Earthdata user token." : "Use a NASA Earthdata user token for earlier HLS coverage."}
+            {" "}Save it as one line in <code>{earthdataTokenFile}</code>.{" "}
+            <a href={earthdataTokenHelp} target="_blank" rel="noreferrer">Get an Earthdata token</a>
+          </p>)}
         {(building || job.state === "failed" || job.state === "blocked") && <p className="import-range" role="status">
           {job.stage || (building ? "Starting…" : "Preparation stopped")}
           {job.total > 0 && ` · ${count.format(job.done)} of ${count.format(job.total)}`}
@@ -164,6 +181,7 @@ function WildfireImport({ status, loaded, pending, offline, begin, load }) {
   const progress = Number(status.total) || 0;
   return <section className="import-gap" aria-label="Wildfire history import">
     <h3>Wildfires and historical Landsat NDVI</h3>
+    <p className="import-range">Fire records come from REDIAM and Copernicus EMS and EFFIS. Historical NDVI uses USGS Landsat Collection 2 Level-2.</p>
     <p className="import-range">{count.format(status.events)} wildfire records · {count.format(status.months)} / 108 Landsat months ready · {count.format(status.comparisons)} paired comparisons</p>
     {status.stage && <p className="import-range">{status.stage}{status.detail && " · " + status.detail}
       {running && progress > 0 && " · " + count.format(status.done) + " / " + count.format(progress)}</p>}

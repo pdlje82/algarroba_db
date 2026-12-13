@@ -4,7 +4,6 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 import json
-import os
 from pathlib import Path
 import re
 
@@ -13,6 +12,7 @@ from osgeo import gdal, ogr
 
 from andarax_boundary import compatible_boundary
 from archive import read_manifest, read_record, write_record
+from earthdata import TOKEN_REQUIRED, earthdata_token
 from geodata import ANALYSIS_CRS, NODATA, cutline_mask, lonlat_bounds, subset_grid, transform_geometry
 from landsat_gap_screen import PublicAssetSigner
 from landsat_history import VERSION as LANDSAT_VERSION, catalog, crop_folder, cropped_bands, surface_ndvi
@@ -72,8 +72,8 @@ def _cache_folder(root, base, grid):
 
 
 def monthly_backfill_blockers(first, through):
-    if through >= HLS_FIRST and first < MIRROR_START and not os.environ.get("EARTHDATA_TOKEN", "").strip():
-        return ["NASA HLS before 2020 requires an Earthdata Login token (EARTHDATA_TOKEN)."]
+    if through >= HLS_FIRST and first < MIRROR_START and not earthdata_token():
+        return [TOKEN_REQUIRED]
     return []
 
 
@@ -316,7 +316,7 @@ def _hls(root, base, grid, first, through, progress, backfill, blockers):
     if not backfill or through < HLS_FIRST:
         return list(dates.values()), "saved"
 
-    earthdata = os.environ.get("EARTHDATA_TOKEN", "").strip()
+    earthdata = earthdata_token()
     blockers.extend(monthly_backfill_blockers(first, through))
     start = max(first, HLS_FIRST if earthdata else MIRROR_START)
     if start <= through:

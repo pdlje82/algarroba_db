@@ -36,49 +36,49 @@ const guides = {
     "The standard topographic map provides a regional overview. Aerial imagery helps identify visible features in a particular campaign.",
   ),
   ndvi: description(
-    "Copernicus Sentinel-2 red and near-infrared observations",
+    "Copernicus Sentinel-2 Level-2A red and near-infrared bands from Element 84 Earth Search",
     "The Level-2A source provides surface reflectance. The regional import uses scene quality to screen clouds and shadows.",
     "NDVI is the difference between near-infrared and red reflectance divided by their sum. Each capture keeps its original date and usable footprint.",
     "Inspect greenness at an actual acquisition date. Compare the same season when studying changes across years.",
     "Three-day NDVI gives a regular timeline with short gaps estimated. NDMI responds to vegetation and surface moisture.",
   ),
   "ndvi-filled": description(
-    "Saved Copernicus Sentinel-2 greenness captures",
+    "Locally saved Copernicus Sentinel-2 greenness captures from Element 84 Earth Search",
     "The inputs are clear pixels from dated NDVI maps, including available supplemental captures.",
     "The viewer carries forward the last clear pixel where a new observation is missing. The first map may draw on later captures. Show observation age highlights older values.",
     "Follow broad vegetation patterns through sparse dates and check pixel age when looking for change.",
     "Raw NDVI shows the usable part of one capture. Three-day NDVI uses nearby dates on both sides for short gaps.",
   ),
   "ndvi-3day-saved": description(
-    "Saved Copernicus Sentinel-2 greenness captures and supplemental clear pixels",
+    "Locally saved Copernicus Sentinel-2 Level-2A from Element 84 Earth Search, including supplemental observations",
     "Clear 10 m data within each 30 m cell is averaged where at least six of the nine subpixels are valid.",
     "Clear daily values are combined by median in three-day windows. Empty pixels use clear observations on both sides within a 28-day span when available.",
     "Compare seasonal or long-term greenness patterns. Use the evidence band and source days in the GeoTIFF to distinguish measurements from estimates.",
     "Raw NDVI retains the individual 10 m footprints. HLS three-day NDVI also draws on Landsat observations on a common 30 m grid.",
   ),
   "ndvi-3day-hls": description(
-    "NASA HLS v2.0 Landsat 8/9 L30 and Sentinel-2 S30 surface reflectance",
+    "NASA Harmonized Landsat and Sentinel-2 (HLS) v2.0 L30 and S30 surface reflectance. The viewer downloads it from NASA Earthdata (LP DAAC) or the Microsoft Planetary Computer public mirror from 2020.",
     "NASA puts both sensor families on a common 30 m grid and adjusts reflectance for atmosphere, viewing geometry and spectral differences. The import screens out poor-quality pixels using HLS flags.",
     "The viewer calculates NDVI from the red and near-infrared bands, combines clear dates in three-day windows, and estimates short gaps from observations on both sides.",
     "Compare greenness through time with measurements from both satellite families. Use the quality bands and validation report to check estimated pixels and source dates.",
     "Saved three-day NDVI draws on locally available Sentinel-2 captures. HLS uses both missions at 30 m to add clear observations when available.",
   ),
   "ndvi-monthly-fused": description(
-    "Clear Landsat, Sentinel-2 and HLS observations, including original scenes used to restore omitted crops",
-    "Quality-screened daily observations share the approved 30 m grid. Sensor corrections are checked on paired dates.",
-    "Each month uses the median of clear, unique days. Estimates are limited to gaps supported by withheld-date tests.",
+    "USGS Landsat Collection 2 Level-2 via Microsoft Planetary Computer, Copernicus Sentinel-2 Level-2A via Element 84 Earth Search, and NASA Harmonized Landsat and Sentinel-2 (HLS) v2.0 via Earthdata (LP DAAC). The build also reuses locally saved observations.",
+    "Quality-screened daily observations share the approved 30 m grid. NASA harmonizes HLS reflectance across sensors. The viewer checks adjustments for the other observations against paired dates.",
+    "The viewer restores omitted crop areas from original same-date imagery where clear pixels are available. Each month uses the median of clear, unique dates. Gap estimates require support from validation tests.",
     "Compare monthly greenness since 2008 or view the difference from the usual value for the same calendar month.",
     "Observed only and Evidence show what was measured and what was estimated. Download the validation report and GeoTIFF for analysis.",
   ),
   rgb: description(
-    "Copernicus Sentinel-2 Level-2A red, green and blue bands",
+    "Copernicus Sentinel-2 Level-2A red, green and blue bands from Element 84 Earth Search",
     "The satellite product provides corrected surface reflectance. Scene quality flags identify usable observations.",
     "The viewer combines visible bands to form a dated natural-colour image and stretches reflectance for display.",
     "Identify visible vegetation, bare ground, settlements and the context of a particular acquisition.",
     "NDVI quantifies greenness from red and near-infrared reflectance. Aerial photographs can show finer detail for survey dates.",
   ),
   ndmi: description(
-    "Copernicus Sentinel-2 Level-2A near-infrared and shortwave-infrared bands",
+    "Copernicus Sentinel-2 Level-2A near-infrared and shortwave-infrared bands from Element 84 Earth Search",
     "The two inputs are aligned at 20 m and screened using scene quality.",
     "The viewer calculates the normalized difference moisture index from near-infrared and shortwave-infrared reflectance.",
     "Compare how moist or dry vegetation appears. Vegetation cover and exposed ground also affect the signal.",
@@ -184,7 +184,7 @@ const weatherVariables = {
 
 function guideFor(layer) {
   if (layer.mixedCadence) return description(
-    "USGS Landsat 5, 7 and 8 Collection 2 Level-2 (2008–2016), followed by saved Copernicus Sentinel-2 L2A (2017 onwards).",
+    "USGS Landsat 5, 7 and 8 Collection 2 Level-2 via Microsoft Planetary Computer (2008–2016), followed by locally saved Copernicus Sentinel-2 Level-2A from Element 84 Earth Search (2017 onward).",
     "Both datasets are on the 30 m study grid. Landsat surface reflectance is scaled and filtered with QA_PIXEL and QA_RADSAT for clouds, shadows, snow, missing scans and saturation. Sentinel-2 aggregates at least six clear 10 m subpixels per cell.",
     "Each Landsat month uses a median across clear observed dates. Each Sentinel-2 three-day window uses clear observations and bounded interpolation over short gaps. The NDVI validation and 2017 overlap reports describe the transition.",
     "Follow seasonal change across years or compare the same time of year. Check source, clear-date counts and coverage before interpreting changes near 2017.",
@@ -243,7 +243,9 @@ function LayerGuide({ detail, id, activeFrame, reference, updateReference, keepO
       </p>}
       {scenes?.length > 0 && <p className="layer-help-meta">Displayed source scenes {scenes.join(", ")}</p>}
       {activeFrame?.interval === "month" && <p className="layer-help-meta">
-        {activeFrame.periodStart} to {activeFrame.periodEnd} · {activeFrame.sourceDates.length} clear dates · {activeFrame.acquisitions.length} contributing Landsat scenes.
+        {activeFrame.periodStart} to {activeFrame.periodEnd}
+        {activeFrame.sourceDates && <> · {activeFrame.sourceDates.length} clear dates</>}
+        {activeFrame.acquisitions && <> · {activeFrame.acquisitions.length} contributing Landsat scenes</>}
       </p>}
       {item.ndviSeries && <p className="layer-help-meta">Source dates and validation details are available with the map.</p>}
     </div>, document.body);

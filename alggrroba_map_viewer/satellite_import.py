@@ -14,6 +14,7 @@ import time
 from uuid import uuid4
 
 from archive import preparation_active, preparation_lock, read_manifest, read_record, readonly, write_record
+from earthdata import TOKEN_REQUIRED, earthdata_token
 from import_products import CATALOG, SATELLITE as LAYER_IDS, preparation_options, published_layers, satellite_checkpoint_keys, selected_products
 from ndvi_extras import (
     ARCHIVE as EXTRA_ARCHIVE, COMMAND as EXTRA_COMMAND, LANDSAT_FILES, LANDSAT_PROGRESS,
@@ -248,7 +249,7 @@ def series_status(root, source, base):
     product = ready_series(root, source, base)
     layer = product["layers"][0] if product else {}
     online = source in ("hls", "monthly")
-    earthdata = online and bool(os.environ.get("EARTHDATA_TOKEN", "").strip())
+    earthdata = online and bool(earthdata_token())
     if (job and job_is_running(job_path, job)) or preparation_active(root / series_archive(source)):
         state = "running"
     elif stored.get("state") == "blocked":
@@ -264,6 +265,10 @@ def series_status(root, source, base):
     if result_path and read_record(result_path).get("exitCode"):
         state = "failed" if state not in ("running", "blocked") else state
     detail = stored.get("detail")
+    if state == "blocked" and detail in (
+        TOKEN_REQUIRED, "NASA HLS before 2020 requires an Earthdata Login token (EARTHDATA_TOKEN).",
+    ):
+        detail = "Earthdata token found. Start the build again." if earthdata else TOKEN_REQUIRED
     if state == "failed" and logfile and logfile[-1].startswith("Map preparation stopped"):
         detail = logfile[-1][:280]
     return {**stored, "state": state, "detail": detail, "layer": series_layer(source), "revision": product.get("revision"),

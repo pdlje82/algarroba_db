@@ -135,6 +135,11 @@ function MonthAndDay({ value, onChange, monthOnly = false }) {
   </>;
 }
 
+const hlsSources = {
+  earthdata: { name: "NASA Earthdata (LP DAAC)", url: "https://hls.gsfc.nasa.gov/data-access-and-tools/" },
+  "public-mirror": { name: "Microsoft Planetary Computer", url: "https://planetarycomputer.microsoft.com/dataset/group/hls2" },
+};
+
 const monthlyMapViews = [
   ["ndvi", "Monthly NDVI"],
   ["difference", "Seasonal difference"],
@@ -147,6 +152,10 @@ function Legend({ archiveId, layer, entry, point, go, showDataAge, references, m
   const asset = entry?.frame?.asset;
   const download = layer && "/api/archives/" + archiveId + "/values/" + layer.id + (asset ? "/" + asset : "");
   const historical = entry?.frame?.interval === "month";
+  const monthly = layer?.ndviSeries?.cadence === "monthly";
+  const hlsProvider = layer?.ndviSeries?.hlsProvider;
+  const hlsAccess = hlsSources[layer?.ndviSeries?.sourceArchive]
+    ?? (hlsProvider === "NASA Earthdata" ? hlsSources.earthdata : hlsProvider === "public mirror" ? hlsSources["public-mirror"] : null);
   const sourceUrl = (historical && layer?.historicalSourceUrl) || entry?.frame?.sourceUrl || layer?.sourceUrl;
   if (!layer && !point && !references.length) return null;
   return (
@@ -173,7 +182,14 @@ function Legend({ archiveId, layer, entry, point, go, showDataAge, references, m
         </>}
         {layer.kind === "station" && <Station layer={layer} go={go} />}
         {values && <p className="retained"><a href={download} download>Download analysis data</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
-        <a href={sourceUrl} target="_blank" rel="noreferrer">{entry?.frame?.dataSource || layer.source} ↗</a>
+        {monthly ? <p>
+          <a href="https://planetarycomputer.microsoft.com/dataset/landsat-c2-l2" target="_blank" rel="noreferrer">USGS Landsat ↗</a>
+          {" · "}
+          <a href="https://element84.com/geospatial/introducing-earth-search-v1-new-datasets-now-available/" target="_blank" rel="noreferrer">Copernicus Sentinel-2 ↗</a>
+          {" · "}
+          <a href={sourceUrl} target="_blank" rel="noreferrer">NASA HLS ↗</a>
+        </p> : <a href={sourceUrl} target="_blank" rel="noreferrer">{entry?.frame?.dataSource || layer.source} ↗</a>}
+        {hlsAccess && <p>HLS downloads for this build via <a href={hlsAccess.url} target="_blank" rel="noreferrer">{hlsAccess.name} ↗</a></p>}
       </>}
       {point && <p className="coordinates">{point.lat.toFixed(5)}° N, {Math.abs(point.lng).toFixed(5)}° {point.lng < 0 ? "W" : "E"}</p>}
       {references.map((reference) => <p key={reference.id}>{reference.title} <a href={reference.sourceUrl}

@@ -3,7 +3,6 @@
 from datetime import timedelta
 from functools import lru_cache, partial
 import json
-import os
 import shutil
 from uuid import uuid4
 
@@ -12,6 +11,7 @@ from osgeo import gdal, ogr
 
 from alhama import GROUP_VEGETATION, frame, layer
 from archive import ArchiveWriter, read_manifest
+from earthdata import earthdata_token
 from geodata import ANALYSIS_CRS, NDVI, NODATA, geometry_bounds, keep_values, make_raster, pack_raster, ramp_legend, transform_geometry
 from ndvi_observations import HLS_URL, open_local, prepare_observations, resample, signature, source_start
 from ndvi_reconstruction import Reconstruction, periods, season, validate
@@ -126,11 +126,11 @@ def render_series(writer, dated, dates, grid, base, prefix, errors, start, throu
 
 def build_series(root, target, source, requested_start, through, *, title):
     base = read_manifest(root / "andarax.sqlite")
-    earthdata = os.environ.get("EARTHDATA_TOKEN", "").strip() if source == "hls" else ""
+    earthdata = earthdata_token() if source == "hls" else ""
     earliest = source_start(source, earthdata)
     start = requested_start or earliest
     if start < earliest:
-        detail = " Earlier HLS data requires an Earthdata token." if source == "hls" and not earthdata else ""
+        detail = " Earlier NASA HLS data requires a token in the local earthdata-token.txt file." if source == "hls" and not earthdata else ""
         raise ValueError(f"{title} starts on {earliest}.{detail}")
     if through < start:
         raise ValueError("The last date must be on or after the first date.")
@@ -174,7 +174,7 @@ def build_series(root, target, source, requested_start, through, *, title):
             layer_entry = layer(prefix, title, GROUP_VEGETATION, "satellite", frames, source_note,
                                 HLS_URL if source == "hls" else STAC, resolution="30 m", legend=ramp_legend(NDVI), note=note,
                                 ndviSeries={"days": PERIOD_DAYS, "maxSpan": MAX_SPAN, "report": report_name(source, revision),
-                                            "acquisitionDates": len(dates), "testYears": report["testYears"]})
+                                            "sourceArchive": provider, "acquisitionDates": len(dates), "testYears": report["testYears"]})
             manifest = {key: base[key] for key in ("title", "bounds", "boundary")} | {
                 "start": str(start), "end": str(through), "coverage": [[str(start), str(through)]],
                 "base": prefix, "defaultLayer": prefix, "revision": revision, "layers": [layer_entry],
