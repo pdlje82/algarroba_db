@@ -55,7 +55,6 @@ class Observations:
         self.revision = combined["revision"]
         self.saved_by_asset = {item["asset"]: item for item in self.saved}
         self.landsat = partial(scene_ndvi, folder=crop_folder(root, base), grid=grid, signer=PublicAssetSigner())
-        self.cached_sentinel = lru_cache(maxsize=12)(lambda asset: from_saved(root, self.saved_by_asset[asset], grid))
         self.cached_catalog = lru_cache(maxsize=18)(self.year_catalog)
 
     def year_catalog(self, year):
@@ -75,10 +74,11 @@ class Observations:
                 if str(first) <= scene["date"] <= str(last)
                 and (source == "landsat" or scene["platform"] == source)]
 
-    def read(self, scene, indices):
+    def read(self, scene, clip):
         if scene["source"] == "sentinel":
-            return self.cached_sentinel(scene["id"])[indices]
-        return self.landsat(scene)[indices]
+            # Use the same aligned 30 m cells and the same clear-subpixel rule on just this footprint.
+            return from_saved(self.root, self.saved_by_asset[scene["id"]], clip)
+        return self.landsat(scene)[clip["slices"]]
 
 
 def ordered(scenes, target):
@@ -86,20 +86,23 @@ def ordered(scenes, target):
                                             item["id"]))
 
 
-def useful(source, candidates, indices, mask, *, minimum=MIN_PAIRED, limit=3):
+def useful(source, candidates, clip, *, limit=3):
     kept = []
+    mask = clip["mask"]
+    cells = int(mask.sum())
     for item in candidates:
-        raster = source.read(item, indices)
+        raster = source.read(item, clip)
         supported = valid(raster) & mask
-        fraction = int(supported.sum()) / int(mask.sum())
-        if fraction >= minimum:
+        fraction = int(supported.sum()) / cells
+        if fraction >= MIN_PAIRED:
             kept.append((item, raster, supported, fraction))
         if len(kept) == limit:
             break
     return kept
 
 
-def choose_pair(source, props, indices, mask):
+def choose_pair(source, props, clip):
+    mask = clip["mask"]
     start = date.fromisoformat(props["start"])
     last = max(start, date.fromisoformat(props["end"] or props["mapped"] or props["start"]))
     left = start - timedelta(days=WINDOW)
@@ -112,8 +115,8 @@ def choose_pair(source, props, indices, mask):
         if props["id"] == ALHAMA:
             before_scenes = [item for item in before_scenes if "_200034_" in item["id"]]
             after_scenes = [item for item in after_scenes if "_200034_" in item["id"]]
-        before = useful(source, before_scenes, indices, mask, limit=1)
-        after = useful(source, after_scenes, indices, mask, limit=1)
+        before = useful(source, before_scenes, clip, limit=1)
+        after = useful(source, after_scenes, clip, limit=1)
         if before and after and paired_fraction(before[0], after[0], mask) >= MIN_PAIRED:
             return before[0], after[0], True
 
@@ -124,8 +127,8 @@ def choose_pair(source, props, indices, mask):
         pre = source.candidates(left, start - timedelta(days=1), provider)
         post = source.candidates(last + timedelta(days=1), right, provider)
         for platform in sorted({item["platform"] for item in pre} & {item["platform"] for item in post}):
-            previous = useful(source, ordered([item for item in pre if item["platform"] == platform], start), indices, mask)
-            following = useful(source, ordered([item for item in post if item["platform"] == platform], last), indices, mask)
+            previous = useful(source, ordered([item for item in pre if item["platform"] == platform], start), clip)
+            following = useful(source, ordered([item for item in post if item["platform"] == platform], last), clip)
             for before in previous:
                 for after in following:
                     paired = int((before[2] & after[2]).sum()) / denominator
@@ -140,7 +143,7 @@ def paired_fraction(before, after, mask):
     return int((before[2] & after[2]).sum()) / int(mask.sum())
 
 
-def recovery_dates(source, before, after, indices, mask):
+def recovery_dates(source, before, after, clip):
     day = date.fromisoformat(after[0]["date"])
     high = date.today()
     offsets = (1, 3, 5)
@@ -150,8 +153,8 @@ def recovery_dates(source, before, after, indices, mask):
         if target > high:
             continue
         options = ordered(source.candidates(target - timedelta(days=21), min(target + timedelta(days=21), high), kind), target)
-        for later in useful(source, options, indices, mask, limit=3):
-            if paired_fraction(before, later, mask) >= MIN_PAIRED:
+        for later in useful(source, options, clip):
+            if paired_fraction(before, later, clip["mask"]) >= MIN_PAIRED:
                 yield f"{offset}-year follow-up", later
                 break
 
@@ -230,14 +233,14 @@ def build_comparisons(root, base, grid, fires, progress, *, pilots_only=False):
             clip = fire_grid(grid, entry)
             result = {"eventRevision": props["eventRevision"], "options": [], "complete": not pilots_only,
                       "checkpoint": checkpoint}
-            pair = choose_pair(source, props, clip["slices"], clip["mask"]) if clip else None
+            pair = choose_pair(source, props, clip) if clip else None
             if pair:
                 before, after, requested = pair
                 options = result["options"]
                 options.append(build_maps(writer, props, clip, before, after, "First post-fire comparison"))
                 result["requestedPilotDates"] = requested
                 if not pilots_only:
-                    for label, later in recovery_dates(source, before, after, clip["slices"], clip["mask"]):
+                    for label, later in recovery_dates(source, before, after, clip):
                         options.append(build_maps(writer, props, clip, before, later, label))
                 summary = options[0]
                 log_message(f"{props['name']} · {before[0]['date']} to {after[0]['date']} · "
