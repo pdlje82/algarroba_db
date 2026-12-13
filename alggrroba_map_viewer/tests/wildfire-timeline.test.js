@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { frameDescription, timeline } from "../src/timeline.js";
-import { firesCrossed, visibleFireDate, wildfireDay } from "../src/wildfire-timeline.js";
+import { firesCrossed, firesInWindow, visibleFireDate, wildfireDay } from "../src/wildfire-timeline.js";
 
 const event = (id, start, visibleFrom) => ({ id, properties: { start, visibleFrom } });
 const features = [
@@ -16,6 +16,23 @@ test("a playback interval reports every crossed start and a loop resets at the f
   assert.deepEqual(firesCrossed(features, "2020-05-07", "2014-03-31", "2014-03-01"), features.slice(0, 1));
   assert.deepEqual(firesCrossed(features, "2020-05-07", "2008-01-31", "2008-01-01"), []);
   assert.deepEqual(firesCrossed(features, "2019-07-13", "2019-07-13"), []);
+});
+
+test("only fires that overlap the displayed window are active, even before mapping", () => {
+  const last = { ...features[1], properties: { ...features[1].properties, end: "2019-07-15" } };
+  const events = [features[0], last, features[2]];
+  const july = { date: "2019-07-12", frame: { periodStart: "2019-07-11", periodEnd: "2019-07-13" } };
+  assert.deepEqual(firesInWindow(events, july), [last]);
+  assert.deepEqual(firesInWindow(events, { ...july, comparison: true }), []);
+  assert.deepEqual(firesInWindow(events, { date: "2019-07-15" }), [last]);
+  assert.deepEqual(firesInWindow(events, { date: "2019-07-16" }), []);
+  assert.deepEqual(firesInWindow(events, null), []);
+});
+
+test("a reported location uses its available date and weekly slots use the whole interval", () => {
+  const report = event("report", null, "2020-05-04");
+  assert.deepEqual(firesInWindow([report], { start: "2020-05-04", date: "2020-05-07" }), [report]);
+  assert.deepEqual(firesInWindow([report], { date: "2020-05-07" }), []);
 });
 
 test("mapped perimeters remain visible from their availability date, independently of notices", () => {

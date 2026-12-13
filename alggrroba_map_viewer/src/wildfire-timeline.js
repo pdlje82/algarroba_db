@@ -2,6 +2,21 @@ export function wildfireDay(entry) {
   return entry?.comparison ? entry.date : entry?.frame?.periodEnd ?? entry?.date ?? "";
 }
 
+export function wildfireWindowStart(entry) {
+  return entry?.comparison ? entry.date : entry?.frame?.periodStart ?? entry?.start ?? entry?.date ?? "";
+}
+
+export function firesInWindow(features, entry) {
+  const end = wildfireDay(entry);
+  if (!end) return [];
+  const start = wildfireWindowStart(entry);
+  return features.filter(({ properties }) => {
+    const first = properties.start || properties.visibleFrom;
+    const last = properties.end >= first ? properties.end : first;
+    return first <= end && last >= start;
+  });
+}
+
 export function firesCrossed(features, previous, current, windowStart) {
   if (!current || previous === current) return [];
   const reset = !previous || current < previous;

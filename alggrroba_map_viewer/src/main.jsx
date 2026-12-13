@@ -11,7 +11,7 @@ import {
   MIN_LANDSAT_PLAYBACK_COVERAGE, nextPlayableIndex, niceDate, timeline, upcomingFrames,
 } from "./timeline.js";
 import { useWildfires, WildfireMapLabel, WildfirePanel, WildfireToggle } from "./wildfires.jsx";
-import { wildfireDay } from "./wildfire-timeline.js";
+import { firesInWindow, wildfireDay } from "./wildfire-timeline.js";
 import "./style.css";
 
 async function getJSON(url, signal) {
@@ -247,6 +247,8 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const playbackPosition = useRef(null);
 
   const layer = manifest.layers.find((item) => item.id === layerId);
+  const dynamic = layer?.kind === "satellite" || layer?.kind === "weather";
+  const playable = dynamic || layer?.kind === "event";
   const satelliteGaps = layer && hasSatelliteGaps(layer, manifest);
   const cadence = cadenceChoice ?? (layer?.ndviSeries ? "regular" : satelliteGaps || layer?.gapFill || layer?.hasSupplementalCaptures ? "captures" : "slots");
   const seasonalComparison = cadence === "same-season";
@@ -352,17 +354,27 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
     leftMap?.setWildfireData(fire.features);
   }, [fire.features, mainMap, leftMap]);
 
-  const selectedFire = fireFrames ? fire.selected?.id : null;
+  const selectedFire = fire.open ? fire.selected?.id : null;
   const fireDay = fireFrames ? "" : playableDay(entry, layer, manifest);
   const referenceFireDay = fireFrames ? "" : referenceFrame?.periodEnd ?? referenceFrame?.captured;
-  useEffect(() => {
-    mainMap?.setWildfireDate(fireDay, fire.enabled, selectedFire);
-    leftMap?.setWildfireDate(referenceFireDay, fire.enabled, selectedFire);
-  }, [fire.features, fire.enabled, fireDay, referenceFireDay, selectedFire, mainMap, leftMap]);
+  const activeFireIds = useMemo(() => {
+    if (!fire.enabled || !playable || fireFrames) return [];
+    const ids = new Set(firesInWindow(fire.features, entry).map(({ id }) => id));
+    for (const { feature } of fire.notices) ids.add(feature.id);
+    return [...ids];
+  }, [fire.enabled, playable, fireFrames, fire.features, fire.notices, entry]);
 
   useEffect(() => {
-    mainMap?.setWildfireNotices(fire.notices);
-  }, [mainMap, fire.notices]);
+    mainMap?.setWildfireDate(fireDay, fire.enabled, selectedFire, activeFireIds);
+  }, [fire.features, fire.enabled, fireDay, selectedFire, activeFireIds, mainMap]);
+
+  useEffect(() => {
+    leftMap?.setWildfireDate(referenceFireDay, fire.enabled, selectedFire);
+  }, [fire.features, fire.enabled, referenceFireDay, selectedFire, leftMap]);
+
+  useEffect(() => {
+    mainMap?.setWildfireMarkers(fire.markers);
+  }, [mainMap, fire.markers]);
 
   useEffect(() => {
     setPinned(null);
@@ -506,6 +518,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   }
 
   function selectFire(id) {
+    if (fire.open && id === fire.selected?.id) return;
     if (fireMode) changeFireMode(null);
     fire.select(id);
   }
@@ -558,8 +571,6 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
 
   const visibleFireFrame = displayedFireFrame === fireFrame ? displayedFireFrame : null;
   const visibleReferenceFireFrame = pinnedVisible === referenceFrame ? pinnedVisible : null;
-  const dynamic = layer?.kind === "satellite" || layer?.kind === "weather";
-  const playable = dynamic || layer?.kind === "event";
   const shown = layer && entryTitle(entry, layer);
   const onSlots = cadence === "slots" && filter === "all";
   const calendarLabel = layer?.ndviSeries

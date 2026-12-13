@@ -198,13 +198,15 @@ the errors at the scales and seasons of interest.
 ### Wildfires and the Landsat history
 
 In Andarax, **Wildfires** is enabled by default under **Map layers** when the
-catalogue is available. Clear the checkbox to hide the overlay. When playback
-crosses a fire's start, a timed
-notice appears at its mapped location. The perimeter appears on its mapping
-date or the best date available in the source and persists in later frames.
-Click the notice or a footprint, or open **Browse fires**, to see the dates,
-source, full mapped area, area inside
-Andarax and overlap with a saved region of interest. Solid outlines represent
+catalogue is available. Clear the checkbox to hide the overlay. The recorded
+footprint is highlighted in gold when the playhead overlaps the reported fire
+dates. Crossing a start date during playback shows a timed flame marker and
+keeps the gold highlight visible for the same interval. The historical red
+outline starts on the mapping date or the best date available in the source.
+Selecting an event in **Browse fires** shows its flame marker and emphasises
+its perimeter while the details panel is open. Click a marker or footprint to
+see the dates, source, full mapped area, area inside Andarax and overlap with
+a saved region of interest. Solid outlines represent
 official perimeters. Dashed outlines represent supplementary satellite records.
 [REDIAM historical perimeters](https://www.ideandalucia.es/catalogo/inspire/srv/api/records/933fa6f2-1316-4e99-9baa-49c86d0cfc0c)
 · [Copernicus EFFIS](https://forest-fire.emergency.copernicus.eu/applications/data-and-services)

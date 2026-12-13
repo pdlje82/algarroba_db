@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { area } from "@turf/area";
 import { intersect } from "@turf/intersect";
 import { niceDate } from "./timeline.js";
-import { firesCrossed, wildfireDay } from "./wildfire-timeline.js";
+import { firesCrossed, wildfireDay, wildfireWindowStart } from "./wildfire-timeline.js";
 
 const emptyFeatures = [];
 const figure = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -15,6 +15,12 @@ function fireDate(fire) {
   if (fire.datePrecision === "year") return fire.visibleFrom.slice(0, 4);
   if (fire.datePrecision === "month") return month.format(new Date(fire.visibleFrom + "T00:00:00Z"));
   return niceDate(fire.start || fire.visibleFrom);
+}
+
+function fireMarker(feature) {
+  const fire = feature.properties;
+  const area = fire.studyAreaHa == null ? "Reported location" : hectares(fire.studyAreaHa) + " in Andarax";
+  return { feature, summary: fireDate(fire) + " · " + area };
 }
 
 export function useWildfires(configuration) {
@@ -30,6 +36,11 @@ export function useWildfires(configuration) {
   const features = payload?.features ?? emptyFeatures;
   const selected = useMemo(() => features.find((feature) => feature.id === selectedId), [features, selectedId]);
   const comparison = payload?.comparisons?.[selectedId] ?? null;
+  const markers = useMemo(() => {
+    if (!enabled) return [];
+    if (!open || !selected || notices.some(({ feature }) => feature.id === selected.id)) return notices;
+    return [...notices, fireMarker(selected)];
+  }, [enabled, open, selected, notices]);
 
   useEffect(() => {
     if (!configuration?.available) return;
@@ -58,23 +69,21 @@ export function useWildfires(configuration) {
   function advance(entry, playing) {
     const current = wildfireDay(entry);
     const crossed = playing && enabled ? firesCrossed(features, previous.current, current,
-      entry?.comparison ? current : entry?.frame?.periodStart) : [];
+      wildfireWindowStart(entry)) : [];
     previous.current = current;
     if (!crossed.length) return;
     const until = performance.now() + 1000 * (configuration?.noticeSeconds ?? 4);
     setNotices((active) => {
       const byId = new Map(active.map((notice) => [notice.feature.id, notice]));
       for (const feature of crossed) {
-        const fire = feature.properties;
-        const area = fire.studyAreaHa == null ? "Reported location" : hectares(fire.studyAreaHa) + " in Andarax";
-        byId.set(feature.id, { feature, until, summary: fireDate(fire) + " · " + area });
+        byId.set(feature.id, { ...fireMarker(feature), until });
       }
       return [...byId.values()];
     });
   }
 
   return { available: configuration?.available, features, coverage: payload?.coverage, enabled, error, open, selected,
-    notices, comparison, optionIndex,
+    notices, markers, comparison, optionIndex,
     advance, clear() { previous.current = ""; setNotices((active) => active.length ? [] : active); },
     toggle(checked) { setEnabled(checked); if (!checked) setNotices([]); },
     browse() { setOpen(true); setEnabled(true); },

@@ -150,11 +150,20 @@ export async function verifyWildfires(browser, origin, folder) {
     const measured = 24 * 1000 / (times.at(-1) - times[0]);
     assert.ok(measured >= 20, "cached wildfire playback reached " + measured.toFixed(1) + " fps");
     await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await scrubber.press("End");
+    await notice.waitFor({ state: "detached" });
 
     await page.getByRole("button", { name: "Browse fires" }).click();
     const details = page.getByRole("complementary", { name: "Wildfire details" });
     await details.getByRole("combobox", { name: "Wildfire event" }).selectOption(alhama.id);
     await details.getByText("Official perimeter", { exact: true }).waitFor();
+    const selectedMarker = playback.getByRole("button", { name: "Open wildfire " + alhama.properties.name, exact: true });
+    await selectedMarker.waitFor();
+    const overlay = page.getByRole("checkbox", { name: "Wildfires", exact: true });
+    await overlay.uncheck();
+    await selectedMarker.waitFor({ state: "detached" });
+    await overlay.check();
+    await selectedMarker.waitFor();
     await page.getByRole("switch", { name: "Topographic map", exact: true }).check();
     await details.getByRole("button", { name: "Zoom to perimeter" }).click();
     await details.getByRole("combobox", { name: "Saved region of interest" }).selectOption("qa-fire-roi");
@@ -166,6 +175,8 @@ export async function verifyWildfires(browser, origin, folder) {
     await reference.getByText(niceDate(observed.frames.before.captured), { exact: true }).waitFor();
     await page.getByRole("region", { name: "Playback map" })
       .getByText(niceDate(observed.frames.after.captured), { exact: true }).waitFor();
+    await selectedMarker.click();
+    assert.equal(await reference.count(), 1, "clicking the selected marker keeps the comparison open");
     await details.getByRole("button", { name: "NDVI change", exact: true }).click();
     await page.getByText("Observed greenness change", { exact: true }).waitFor();
     assert.equal(await reference.count(), 0);
@@ -173,6 +184,7 @@ export async function verifyWildfires(browser, origin, folder) {
     assert.equal((await fetch(origin + difference, { method: "HEAD" })).status, 200);
     await page.screenshot({ path: folder + "/wildfire-change.png" });
     await details.getByRole("button", { name: "Close wildfire details" }).click();
+    await selectedMarker.waitFor({ state: "detached" });
     await scrubber.waitFor();
     assert.deepEqual(external, []);
     assert.deepEqual(failures, []);

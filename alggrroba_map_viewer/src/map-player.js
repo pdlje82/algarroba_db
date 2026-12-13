@@ -11,6 +11,9 @@ const noFires = [];
 const fireRed = "#e52b3c";
 const fireLight = "#fff7ef";
 const fireDark = "#201319";
+const fireFocus = ["feature-state", "focus"];
+const focusedFire = ["match", fireFocus, ["active", "selected"], true, false];
+const fireColor = ["case", ["==", fireFocus, "active"], "#ffc247", fireRed];
 const firePolygon = ["==", ["geometry-type"], "Polygon"];
 const firePoint = ["==", ["geometry-type"], "Point"];
 const officialFire = ["in", ["get", "status"], ["literal", ["Official perimeter", "Official mapped perimeter"]]];
@@ -19,13 +22,13 @@ function perimeterLayers(id, filter, dashed = false) {
   const strokes = [
     { suffix: "-edge", color: fireDark, width: 7 },
     { suffix: "-halo", color: fireLight, width: 4.8 },
-    { suffix: "", color: fireRed, width: 2.4 },
+    { suffix: "", color: fireColor, width: 2.4 },
   ];
   return strokes.map(({ suffix, color, width }) => ({
     id: id + suffix, type: "line", source: fireSource, filter,
     layout: { "line-join": "round" },
     paint: {
-      "line-color": color, "line-width": width,
+      "line-color": color, "line-width": ["case", focusedFire, width * 1.5, width],
       // MapLibre measures dashes in stroke widths. Keep the pixel pattern aligned across strokes.
       ...(dashed && { "line-dasharray": [9 / width, 6 / width] }),
     },
@@ -34,13 +37,14 @@ function perimeterLayers(id, filter, dashed = false) {
 
 const fireShapes = [
   { id: "wildfire-fill", type: "fill", source: fireSource, filter: firePolygon,
-    paint: { "fill-color": fireRed, "fill-opacity": 0.06 } },
+    paint: { "fill-color": fireColor, "fill-opacity": ["match", fireFocus, "active", 0.17, "selected", 0.12, 0.06] } },
   ...perimeterLayers("wildfire-official", ["all", firePolygon, officialFire]),
   ...perimeterLayers("wildfire-provisional", ["all", firePolygon, ["!", officialFire]], true),
   { id: "wildfire-location-edge", type: "circle", source: fireSource, filter: firePoint,
-    paint: { "circle-color": fireDark, "circle-radius": 6.5 } },
+    paint: { "circle-color": fireDark, "circle-radius": ["case", focusedFire, 9.5, 6.5] } },
   { id: "wildfire-location", type: "circle", source: fireSource, filter: firePoint,
-    paint: { "circle-color": fireRed, "circle-radius": 3.6, "circle-stroke-width": 1.6, "circle-stroke-color": fireLight } },
+    paint: { "circle-color": fireColor, "circle-radius": ["case", focusedFire, 5.4, 3.6],
+      "circle-stroke-width": ["case", focusedFire, 2.4, 1.6], "circle-stroke-color": fireLight } },
 ];
 const noteLayers = [
   { id: "region-fill", type: "fill", source: noteSource, filter: ["==", ["geometry-type"], "Polygon"],
@@ -105,9 +109,10 @@ export class MapPlayer {
     this.showingCache = false;
     this.observations = new Map();
     this.noteMarkers = new Map();
-    this.fireNotices = new Map();
+    this.fireMarkers = new Map();
     this.fireFeatures = noFires;
-    this.fireFilter = null;
+    this.fireDisplay = null;
+    this.focusedFires = new Map();
     this.viewport = 0;
     this.closed = false;
     const overlays = references.map((layer) => ({ id: "reference-" + layer.id, frame: layer.frames[0] }));
@@ -134,7 +139,7 @@ export class MapPlayer {
             [id, tileSource(frame, tileUrl(archiveId, manifest.revision, frame, tileGrid, false))])),
           study: { type: "geojson", data: { type: "Feature", properties: {}, geometry: manifest.boundary }, attribution: "IGN / CNIG" },
           [noteSource]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
-          [fireSource]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+          [fireSource]: { type: "geojson", promoteId: "id", data: { type: "FeatureCollection", features: [] } },
           ...(clipped && { outside: { type: "geojson", data: outsideBoundary(manifest.boundary) } }),
           ...(preview && { previous: { type: "geojson", data: { type: "Feature", properties: {}, geometry: preview.previous } } }),
           ...(southSlope && { slopes: { type: "geojson", data: { type: "Feature", properties: {}, geometry: southSlope } } }),
@@ -268,32 +273,43 @@ export class MapPlayer {
     });
   }
 
-  setWildfireDate(day, enabled, selectedId) {
+  setWildfireDate(day, enabled, selectedId, activeIds = noFires) {
     const visible = enabled ? visibleFireDate(this.fireFeatures, day) : "0000-00-00";
-    const selected = enabled ? selectedId ?? "" : "";
-    const key = visible + selected;
-    if (this.fireFilter === key) return;
-    this.fireFilter = key;
+    const focused = new Map();
+    if (enabled && selectedId) focused.set(selectedId, "selected");
+    if (enabled) for (const id of activeIds) focused.set(id, "active");
+    const key = JSON.stringify([visible, [...focused]]);
+    if (this.fireDisplay === key) return;
+    this.fireDisplay = key;
     this.ready.then(() => {
-      if (this.closed || this.fireFilter !== key) return;
-      fireShapes.forEach(({ id, filter }) => {
-        this.map.setFilter(id, ["all", filter,
-          ["any", ["<=", ["get", "visibleFrom"], visible], ["==", ["get", "id"], selected]]]);
-      });
+      if (this.closed || this.fireDisplay !== key) return;
+      const available = ["any", ["<=", ["get", "visibleFrom"], visible],
+        ["in", ["get", "id"], ["literal", [...focused.keys()]]]];
+      for (const { id, filter } of fireShapes) this.map.setFilter(id, ["all", filter, available]);
+      for (const id of this.focusedFires.keys()) {
+        if (!focused.has(id)) this.map.removeFeatureState({ source: fireSource, id }, "focus");
+      }
+      for (const [id, focus] of focused) {
+        if (this.focusedFires.get(id) !== focus) this.map.setFeatureState({ source: fireSource, id }, { focus });
+      }
+      this.focusedFires = focused;
     });
   }
 
-  setWildfireNotices(notices) {
+  setWildfireMarkers(markers) {
     this.ready.then(() => {
       if (this.closed) return;
-      const active = new Set(notices.map(({ feature }) => feature.id));
-      for (const [id, popup] of this.fireNotices) {
-        if (active.has(id)) continue;
+      const visible = new Set(markers.map(({ feature }) => feature.id));
+      for (const [id, { popup }] of this.fireMarkers) {
+        if (visible.has(id)) continue;
         popup.remove();
-        this.fireNotices.delete(id);
+        this.fireMarkers.delete(id);
       }
-      for (const { feature: { id, properties }, summary } of notices) {
-        if (this.fireNotices.has(id)) continue;
+      for (const { feature, summary } of markers) {
+        const { id, properties } = feature;
+        const previous = this.fireMarkers.get(id);
+        if (previous?.feature === feature && previous.summary === summary) continue;
+        previous?.popup.remove();
 
         const button = document.createElement("button");
         button.type = "button";
@@ -321,7 +337,7 @@ export class MapPlayer {
           className: "wildfire-notice", maxWidth: "245px",
           closeButton: false, closeOnClick: false, closeOnMove: false, focusAfterOpen: false,
         }).setLngLat(properties.coordinates).setDOMContent(notice).addTo(this.map);
-        this.fireNotices.set(id, popup);
+        this.fireMarkers.set(id, { popup, feature, summary });
       }
     });
   }
@@ -531,8 +547,8 @@ export class MapPlayer {
     this.closed = true;
     for (const { marker } of this.noteMarkers.values()) marker.remove();
     this.noteMarkers.clear();
-    for (const popup of this.fireNotices.values()) popup.remove();
-    this.fireNotices.clear();
+    for (const { popup } of this.fireMarkers.values()) popup.remove();
+    this.fireMarkers.clear();
     this.playbackCache?.dispose();
     this.map.remove();
   }
