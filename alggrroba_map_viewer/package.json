@@ -6,7 +6,8 @@
   "scripts": {
     "build": "vite build",
     "test": "node --test tests/*.test.js",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "test:terrain": "node tests/terrain.mjs && node tests/terrain-playback.mjs"
   },
   "dependencies": {
     "@turf/area": "7.3.0",

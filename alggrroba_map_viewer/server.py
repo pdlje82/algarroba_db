@@ -22,6 +22,8 @@ from andarax_boundary import compatible_boundary
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, read_record, readonly
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
 from map_notes import NoteConflict, read_notes, store_note
+from terrain import (ACTIONS as TERRAIN_ACTIONS, ENDPOINT as TERRAIN_ENDPOINT, TILE_PATH as TERRAIN_TILE,
+                     control as terrain_control, terrain_status, terrain_tile)
 from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, ready_reference
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
 from ndvi_fill import (
@@ -44,7 +46,7 @@ from wildfire_data import (
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/17"
+VIEWER_SERVER = "AlgarrobaMapViewer/18"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -167,6 +169,8 @@ def add_andarax_products(root, manifest):
 
 class MapServer(ThreadingHTTPServer):
     daemon_threads = True
+    # Both panes can request imagery, height tiles and vectors in the same frame.
+    request_queue_size = 64
     allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
 
     def __init__(self, port, archives, build):
@@ -297,6 +301,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         path = unquote(url.path)
+        if path == TERRAIN_ENDPOINT:
+            self.json(200, {**terrain_status(self.server.archives), "token": self.server.import_token})
+            return
+        if match := TERRAIN_TILE.fullmatch(path):
+            tile = terrain_tile(self.server.archives, match)
+            if tile is None:
+                # MapLibre treats a 404 as an intentional gap. Elevation gaps
+                # must instead trigger the viewer's 2D fallback.
+                self.json(503 if match[1] == "dem" else 404, {"error": "Terrain tile unavailable. Check the terrain archive."})
+            else:
+                content, mime = tile
+                self.respond(200 if content else 204, content, mime, CACHE_TILES)
+            return
         if path == NOTES_ENDPOINT:
             self.json(200, {"notes": read_notes(self.server.archives), "token": self.server.import_token})
             return
@@ -421,7 +438,8 @@ class Handler(BaseHTTPRequestHandler):
         wildfires = self.path == WILDFIRE_ENDPOINT
         area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
         series_source = SERIES_ENDPOINTS.get(self.path)
-        if not (area or notes or fill_gaps or extra_ndvi or series_source or wildfires):
+        terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
+        if not (area or notes or fill_gaps or extra_ndvi or series_source or wildfires or terrain):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
             return
@@ -445,7 +463,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         products = None
         if int(length):
-            if fill_gaps or extra_ndvi or series_source or wildfires:
+            if fill_gaps or extra_ndvi or series_source or wildfires or terrain:
                 self.close_connection = True
                 self.json(400, {"error": "This action uses the approved Andarax area."})
                 return
@@ -465,7 +483,9 @@ class Handler(BaseHTTPRequestHandler):
             self.json(400, {"error": "Provide the map layer selection."})
             return
         try:
-            if fill_gaps:
+            if terrain:
+                result = terrain_control(self.server.archives, terrain)
+            elif fill_gaps:
                 result = {"gapFill": start_gap_fill(self.server.archives)}
             elif extra_ndvi:
                 result = {"extraNdvi": start_extra_ndvi(self.server.archives)}

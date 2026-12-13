@@ -6,6 +6,8 @@ import { LayerList } from "./layer-guide.jsx";
 import { MapDatePanel } from "./map-date-panel.jsx";
 import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
 import { MapToolbar } from "./map-toolbar.jsx";
+import { TerrainToolbar, TerrainNavigation } from "./TerrainControls.jsx";
+import { useTerrain } from "./use-terrain.js";
 import { MapPlayer, mapSymbolColors } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import {
@@ -288,7 +290,18 @@ function playableDay(entry, layer, manifest) {
   return layer?.kind === "static" || layer?.kind === "station" || !layer ? manifest.end : wildfireDay(entry);
 }
 
-function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowContext, cameras }) {
+function Navigation({ player }) {
+  const [camera, setCamera] = useState(() => player.camera());
+  useEffect(() => {
+    const update = () => setCamera(player.camera());
+    player.map.on("move", update);
+    update();
+    return () => player.map.off("move", update);
+  }, [player]);
+  return <TerrainNavigation camera={camera} navigate={change => player.terrain.navigate(change)} />;
+}
+
+function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowContext, cameras, terrain }) {
   const preferred = preferredLayers?.find((id) => manifest.layers.some((item) => item.id === id)) || manifest.defaultLayer;
   const references = useMemo(() => manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
     .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base)), [manifest]);
@@ -338,6 +351,13 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const lastPresentation = useRef(0);
   const maps = useRef({ main: null, left: null });
   const playbackPosition = useRef(null);
+  const terrainAvailable = archiveId === "andarax" && manifest.contextMap;
+  const [terrainError, setTerrainError] = useState("");
+  const dem = terrainError ? null : terrain.status?.dem;
+  const osm = terrain.status?.osm;
+  const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
+  useEffect(() => { setTerrainError(""); }, [terrain.status?.dem?.revision]);
+  const reduced = in3D && playing && terrain.settings.quality === "smooth" && fps >= 5;
 
   const layer = manifest.layers.find((item) => item.id === layerId);
   const dynamic = layer?.kind === "satellite" || layer?.kind === "weather";
@@ -376,7 +396,9 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   const first = nextPlayableIndex(series, -1, 1, skipSparseMonths);
   const nextPlayback = nextPlayableIndex(series, position, 1, skipSparseMonths);
   const canPlay = first >= 0 && nextPlayableIndex(series, first, 1, skipSparseMonths) >= 0;
-  const fast = playing && fps > MAX_LIVE_FPS;
+  // The flat viewport cache cannot cover the full ground footprint of a tilted map.
+  // In 3D both speed modes stage georeferenced tiles through MapLibre.
+  const fast = playing && !in3D && fps > MAX_LIVE_FPS;
   playbackPosition.current = { position, wanted, fast };
   fireInteraction.current = { advance: fire.advance, select: selectFire };
 
@@ -406,6 +428,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
               else setPoint(coordinate);
             },
             onError: setError,
+            onTerrainError: message => setTerrainError("Returned to 2D. " + message),
           });
         } catch (reason) {
           setError(reason.message);
@@ -438,9 +461,15 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
   }, [opacity, mainMap, leftMap]);
 
   useEffect(() => {
-    mainMap?.setShowContext(showContext);
-    leftMap?.setShowContext(showContext);
-  }, [showContext, mainMap, leftMap]);
+    if (terrainError && terrain.settings.enabled) terrain.change({ enabled: false });
+  }, [terrainError, terrain.settings.enabled]);
+
+  useEffect(() => {
+    for (const player of [mainMap, leftMap]) {
+      if (terrainAvailable) player?.setTerrain({ settings: terrain.settings, dem, osm, showContext, reduced });
+      else player?.setShowContext(showContext);
+    }
+  }, [showContext, mainMap, leftMap, terrainAvailable, terrain.settings, dem, osm, reduced]);
 
   useEffect(() => {
     mainMap?.setReferenceOverlays(referenceSettings);
@@ -577,23 +606,30 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
         next = first;
       }
     }
+    // Replace a reduced frame (or the final flat cached image) at full resolution
+    // when paused, including when a non-looping timeline ends.
+    if (!playing && next === null && position >= 0 && (mainMap.current?.reduced ||
+        (in3D && mainMap.showingCache))) next = position;
     if (next === null || !series[next]) return;
     const controller = new AbortController();
     const { signal } = controller;
     setLoading(false);
     const duration = 1000 / fps;
     const now = performance.now();
-    const delay = wanted === null ? Math.max(0, (lastPresentation.current || now) + duration - now) : 0;
+    const target = wanted === null && playing ? (lastPresentation.current || now) + duration : now;
+    const delay = Math.max(0, target - now);
     const buffering = setTimeout(() => setLoading(true), delay + (playing ? 400 : 200));
     const buffered = upcomingFrames(series, next, loop, playing ? 3 : 2, playing && skipSparseMonths);
     Promise.all([
-      mainMap.stage(series[next].frame, signal, { upcoming: buffered, showDataAge }),
+      mainMap.stage(series[next].frame, signal, { upcoming: buffered, showDataAge, reduced }),
       delay ? wait(delay, signal) : Promise.resolve(),
     ]).then(async ([commit]) => {
       signal.throwIfAborted();
       await commit();
       signal.throwIfAborted();
-      lastPresentation.current = performance.now();
+      // Budget tile composition and GPU presentation inside the frame interval.
+      // A slow frame delays the sequence. Never fast-forward past an observation.
+      lastPresentation.current = in3D ? Math.max(target, performance.now() - duration) : performance.now();
       fireInteraction.current.advance(series[next], playing);
       setPresented({ series, index: next });
       setWanted(null);
@@ -610,7 +646,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
       controller.abort();
       clearTimeout(buffering);
     };
-  }, [series, first, nextPlayback, wanted, playing, mainMap, fps, loop, fast, showDataAge, fireFrame, skipSparseMonths]);
+  }, [series, first, nextPlayback, wanted, playing, mainMap, fps, loop, fast, showDataAge, fireFrame, skipSparseMonths, in3D, reduced]);
 
   function changeFireMode(mode) {
     setPlaying(false);
@@ -706,6 +742,11 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
 
       <main className="viewer">
         <MapToolbar bookmarks={manifest.bookmarks} fit={() => mainMap?.fit()}
+          terrain={terrainAvailable && <TerrainToolbar {...terrain} error={terrainError || terrain.error}
+            change={options => {
+              if (options.enabled) setTerrainError("");
+              terrain.change(options);
+            }} />}
           locate={(mark) => mainMap?.bookmark(mark.position, mark.zoom)}
           notesMenu={<MapNotesMenu notes={notes} begin={(kind, note) => { setPlaying(false); notes.begin(kind, note); }}
             locate={(note) => mainMap?.locateNote(note)} />}
@@ -749,6 +790,11 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
           )}
           <section className="map-panel" aria-label="Playback map">
             <MapPane ariaLabel="Map" attach={attach.main} />
+            {in3D && mainMap && <Navigation player={mainMap} />}
+            {terrainAvailable && dem && (in3D || showContext) && <div className="terrain-credit">
+              IGN / CNIG · MDT05{showContext && osm && <> · <a href="https://www.openstreetmap.org/copyright"
+                target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></>}
+            </div>}
             <MapDatePanel className={!fireFrames && entry?.status === "reused" ? "reused" : ""}
               hidden={fireFrames ? !visibleFireFrame : !layer}>
               {fireFrames ? <WildfireMapLabel frame={visibleFireFrame} mode={fireMode} /> : layer && <>
@@ -770,6 +816,7 @@ function Viewer({ archiveId, manifest, preferredLayers, showContext, setShowCont
           <MapNoteEditor notes={notes} />
         </div>
 
+        {terrainError && <div className="error" role="alert">{terrainError} <button onClick={() => setTerrainError("")}>Dismiss</button></div>}
         {error && <div className="error" role="alert">{error} <button onClick={() => {
           if (fireFrames) changeFireMode(null);
           else seek(wanted ?? Math.max(position, 0));
@@ -855,6 +902,7 @@ function App() {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const cameras = useRef(new Map());
+  const terrain = useTerrain(archiveId === "andarax");
   const importArea = archiveId === "andarax" ? "andarax" : "al20";
   useEffect(() => {
     const controller = new AbortController();
@@ -914,7 +962,7 @@ function App() {
             <div className="coverage">{loaded.manifest.subtitle}</div>
             <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest}
               preferredLayers={loaded.id === importArea ? importedLayers : []}
-              showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} />
+              showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} terrain={terrain} />
           </>
         )}
       </MapImportProvider>

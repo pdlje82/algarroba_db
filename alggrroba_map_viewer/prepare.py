@@ -55,6 +55,9 @@ def main():
     commands.add_parser("andarax-draft", help="Prepare the topographic boundary preview for the Alpujarra and Andarax valley")
     commands.add_parser("andarax-boundary", help="Add approved local areas and reuse saved Andarax maps")
     commands.add_parser(MTN25_COMMAND, help="Prepare the IGN 1:25,000 reference map for Andarax")
+    terrain = commands.add_parser("terrain-3d", help="Prepare Andarax terrain and offline surroundings")
+    terrain.add_argument("--refresh-osm", action="store_true", help="Refresh the saved OpenStreetMap extract")
+    terrain.add_argument("--repair", action="store_true", help="Rebuild the terrain tiles from saved heights")
     andarax = commands.add_parser("andarax", help="Prepare selected maps for the approved Alpujarra–Andarax area")
     andarax.add_argument("--through", type=iso_date, default=date.today())
     regional_products(andarax)
@@ -102,6 +105,10 @@ def main():
             print(f"Verified and selected map archives in {target}", flush=True)
             return 0
         args.data_dir.mkdir(parents=True, exist_ok=True)
+        if args.command == "terrain-3d":
+            from terrain import run_preparation
+            run_preparation(args.data_dir, refresh=args.refresh_osm, repair=args.repair)
+            return 0
         if args.command == "weather-cds":
             from cds_weather import download_current_era5
             download_current_era5(args.data_dir, args.through)

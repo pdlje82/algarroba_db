@@ -3,6 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { PlaybackCache, rasterView } from "./playback-cache.js";
 import { visibleFireDate } from "./wildfire-timeline.js";
 import { villageProtocol, villageTile } from "./village-cores.js";
+import { TerrainView } from "./terrain-map.js";
 
 maplibregl.addProtocol(villageProtocol, villageTile);
 
@@ -111,7 +112,7 @@ function raster(id, source, opacity) {
 }
 
 export class MapPlayer {
-  constructor(node, archiveId, manifest, { camera, references, onMove, onViewportChange, onPoint, onError }) {
+  constructor(node, archiveId, manifest, { camera, references, onMove, onViewportChange, onPoint, onError, onTerrainError }) {
     this.archiveId = archiveId;
     this.manifest = manifest;
     this.opacity = 0.96;
@@ -147,7 +148,8 @@ export class MapPlayer {
       minZoom: 7,
       maxZoom: 18,
       dragRotate: false,
-      pitchWithRotate: false,
+      pitchWithRotate: true,
+      maxPitch: 75,
       attributionControl: false,
       renderWorldCopies: false,
       fadeDuration: 0,
@@ -188,6 +190,11 @@ export class MapPlayer {
       },
     });
     this.map = map;
+    this.onTerrainError = onTerrainError;
+    if (archiveId === "andarax" && clipped) {
+      this.terrain = new TerrainView(map, manifest.boundary, outsideBoundary);
+      if (camera?.pitch || camera?.bearing) this.terrain.look = { pitch: camera.pitch, bearing: camera.bearing };
+    }
     this.ready = new Promise((resolve) => map.once("load", resolve));
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 105, unit: "metric" }), "bottom-left");
@@ -195,10 +202,19 @@ export class MapPlayer {
       this.viewport += 1;
       if (!this.syncing) onMove(this.camera());
     });
-    map.on("movestart", onViewportChange);
+    map.on("movestart", () => { if (!this.updatingTerrain) onViewportChange(); });
+    map.on("render", () => {
+      // Upcoming layers finish loading independently. Remember which camera
+      // they covered so a prepared frame never needs a redundant render pass.
+      for (const observation of this.observations.values()) {
+        if (observation.viewport !== this.viewport && map.isSourceLoaded(observation.id)) {
+          observation.viewport = this.viewport;
+        }
+      }
+    });
     map.on("resize", () => {
       this.viewport += 1;
-      onViewportChange();
+      if (!this.updatingTerrain) onViewportChange();
     });
     this.onPoint = onPoint;
     map.on("click", (event) => {
@@ -209,6 +225,10 @@ export class MapPlayer {
     map.on("error", (event) => {
       const source = event.sourceId ?? event.source?.id;
       const error = event.error || new Error("A map tile failed to load.");
+      if (source === "terrain-dem" || source === "terrain-light" || source === "terrain-relief") {
+        this.onTerrainError("A local elevation tile could not be loaded. Open Terrain to repair the saved tiles.");
+        return;
+      }
       const observation = [...this.observations.values()].find((item) => item.id === source);
       if (observation) observation.error = error;
       if (this.cachedLayer?.id === source) this.cachedLayer.error = error;
@@ -217,7 +237,24 @@ export class MapPlayer {
   }
 
   camera() {
-    return { center: this.map.getCenter(), zoom: this.map.getZoom() };
+    return { center: this.map.getCenter(), zoom: this.map.getZoom(),
+      pitch: this.map.getPitch(), bearing: this.map.getBearing() };
+  }
+
+  setTerrain(options) {
+    if (!this.terrain) return;
+    this.terrainOptions = options;
+    this.ready.then(() => {
+      if (this.closed || this.terrainOptions !== options) return;
+      this.updatingTerrain = true;
+      try {
+        this.terrain.update(options);
+      } finally {
+        this.updatingTerrain = false;
+      }
+    }).catch(error => {
+      if (!this.closed) this.onTerrainError(error.message);
+    });
   }
 
   sync(camera) {
@@ -230,7 +267,8 @@ export class MapPlayer {
   }
 
   fit() {
-    this.map.fitBounds(this.manifest.bounds, { padding: 62, duration: 250 });
+    this.map.fitBounds(this.manifest.bounds, { padding: 62, duration: 250,
+      pitch: this.map.getPitch(), bearing: this.map.getBearing() });
   }
 
   bookmark(position, zoom) {
@@ -247,7 +285,8 @@ export class MapPlayer {
     for (const [outer] of polygons) {
       for (const point of outer) bounds.extend(point);
     }
-    this.map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 350 });
+    this.map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 350,
+      pitch: this.map.getPitch(), bearing: this.map.getBearing() });
   }
 
   setNotes(notes, drawing) {
@@ -354,7 +393,7 @@ export class MapPlayer {
         notice.setAttribute("role", "status");
         notice.append(button);
         const popup = new maplibregl.Popup({
-          className: "wildfire-notice", maxWidth: "245px",
+          className: "wildfire-notice", maxWidth: "245px", locationOccludedOpacity: 0.2,
           closeButton: false, closeOnClick: false, closeOnMove: false, focusAfterOpen: false,
         }).setLngLat(properties.coordinates).setDOMContent(notice).addTo(this.map);
         this.fireMarkers.set(id, { popup, feature, summary });
@@ -390,22 +429,27 @@ export class MapPlayer {
     });
   }
 
-  retire({ id, url }) {
-    this.observations.delete(url);
+  retire({ id, key }) {
+    this.observations.delete(key);
     if (this.map.getLayer(id)) this.map.removeLayer(id);
     if (this.map.getSource(id)) this.map.removeSource(id);
   }
 
-  prepare(frame, url) {
+  prepare({ frame, key, url }, reduced) {
     if (!frame) return null;
-    const saved = this.observations.get(url);
+    const saved = this.observations.get(key);
     if (saved && (!saved.error || saved === this.current)) return saved;
     if (saved) this.retire(saved);
     const id = "observation-" + ++this.serial;
-    const observation = { id, url, viewport: null, error: null };
-    this.observations.set(url, observation);
+    const observation = { id, key, viewport: null, error: null, reduced };
+    this.observations.set(key, observation);
     try {
-      this.map.addSource(id, tileSource(frame, url));
+      const source = tileSource(frame, url);
+      if (this.terrain) source.bounds = this.manifest.bounds;
+      // Keep canonical XYZ coordinates. A larger logical tile requests one level
+      // less detail across the visible slopes, including at a high pitch.
+      if (reduced) source.tileSize = 512;
+      this.map.addSource(id, source);
       // Keep the layer in the style so its tiles load while its pixels are hidden.
       this.map.addLayer(raster(id, id, 0), this.observationBefore);
     } catch (error) {
@@ -444,22 +488,25 @@ export class MapPlayer {
     });
   }
 
-  async stage(frame, signal, { upcoming = [], showDataAge = false } = {}) {
+  async stage(frame, signal, { upcoming = [], showDataAge = false, reduced = false } = {}) {
     await this.ready;
     signal.throwIfAborted();
     if (this.closed) throw new DOMException("Map closed", "AbortError");
-    const template = (item) => item && tileUrl(this.archiveId, this.manifest.revision, item, tileGrid, showDataAge);
-    const url = template(frame);
-    const buffer = upcoming.map((item) => ({ frame: item, url: template(item) }));
-    const keep = new Set([this.current?.url, url, ...buffer.map((item) => item.url)]);
+    const template = (item) => {
+      const url = item && tileUrl(this.archiveId, this.manifest.revision, item, tileGrid, showDataAge);
+      return { frame: item, url, key: reduced ? "overview:" + url : url };
+    };
+    const current = template(frame);
+    const buffer = upcoming.map(template);
+    const keep = new Set([this.current?.key, current.key, ...buffer.map((item) => item.key)]);
     for (const observation of this.observations.values()) {
-      if (!keep.has(observation.url)) this.retire(observation);
+      if (!keep.has(observation.key)) this.retire(observation);
     }
 
-    const next = this.prepare(frame, url);
+    const next = this.prepare(current, reduced);
     if (next && next !== this.current) await this.waitForTiles(next, signal);
     signal.throwIfAborted();
-    for (const item of buffer) this.prepare(item.frame, item.url);
+    for (const item of buffer) this.prepare(item, reduced);
 
     return async () => {
       signal.throwIfAborted();
@@ -574,6 +621,7 @@ export class MapPlayer {
     for (const { popup } of this.fireMarkers.values()) popup.remove();
     this.fireMarkers.clear();
     this.playbackCache?.dispose();
+    this.terrain?.release();
     this.map.remove();
   }
 }

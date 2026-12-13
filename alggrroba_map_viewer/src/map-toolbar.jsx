@@ -44,7 +44,7 @@ function PlacesMenu({ places, locate }) {
 }
 
 export function MapToolbar({
-  bookmarks = [], fit, locate, notesMenu, compare, toggleCompare, compareDisabled, boundaryPreview, children,
+  bookmarks = [], fit, locate, terrain, notesMenu, compare, toggleCompare, compareDisabled, boundaryPreview, children,
 }) {
   return <div className="map-toolbar" role="group" aria-label="Map controls">
     <div className="map-toolbar-row">
@@ -56,6 +56,7 @@ export function MapToolbar({
           <span className="map-toolbar-divider" aria-hidden="true" />
           <PlacesMenu places={bookmarks} locate={locate} />
         </>}
+        {terrain}
       </div>
       <div className="map-toolbar-actions">
         {notesMenu}

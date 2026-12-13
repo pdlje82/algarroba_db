@@ -29,11 +29,56 @@ click **Save marker** or **Save ROI**. Use **Edit** beside a saved note to
 rename it or change its placement. The viewer restores all saved notes
 from `map-notes.geojson` in the local map directory at startup.
 
+## Explore Alpujarra–Andarax in 3D
+
+Select **3D** beside **Places**. If the terrain is missing, choose **Prepare
+3D terrain**. The **Terrain** menu shows progress, pause, resume and retry.
+It uses the same QGIS installation as map preparation and needs about 3 GB
+of free space during a first build. You can keep using the flat map while it
+runs. Elevation becomes available before OpenStreetMap finishes. Satellite
+imports run independently, and changing the view never downloads imagery.
+
+Drag to pan, right-drag to rotate and tilt, and scroll to zoom. On touch
+screens, use two fingers to tilt, rotate or zoom. Drag the compass ring or
+click it to face north. Reset orientation returns to a 45° tilt facing north.
+The map opens in 2D each session and remembers your terrain preferences.
+**Compare dates** links both cameras.
+
+The source is Spain's [IGN / CNIG MDT05](https://datos.gob.es/es/catalogo/e00125901-spaignmdt05).
+The viewer uses 5 m elevation spacing inside the boundary and blends into
+a 20 m grid outside. One terrain surface serves all dates. A historical
+photo shows the same terrain model as today's map. It cannot reveal past
+changes in elevation or add detail to the source image.
+
+Use **1×** and leave **Terrain shading** off to read the original map colours.
+Shading and vertical exaggeration affect the display only. Analysis downloads
+keep their source values, and ROI areas remain horizontal map areas.
+**Smooth playback** reduces display detail at 5 fps and above and restores it
+on pause. **Maximum detail** can run more slowly. Both preload upcoming
+georeferenced tiles for the tilted view and keep the selected dates in order.
+
+**Show surrounding map** adds muted relief and OpenStreetMap context up to
+20 km beyond the study area in both modes. Roads, paths, waterways, settlement
+outlines and labels come from the [Geofabrik Andalucía extract](https://download.geofabrik.de/europe/spain/andalucia.html)
+and represent the saved snapshot for all dates. Outlines use mapped residential
+areas. Coverage varies. © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+ODbL. Select **Refresh OpenStreetMap** for a newer snapshot.
+
+All terrain files are in `sources/andarax/terrain` under the map data directory.
+The viewer reuses compatible Alhama and AL20 height samples and verified
+download blocks. **Repair terrain tiles** rebuilds the display from these
+heights. The last published version stays available until a replacement is
+verified. The command-line equivalent is `"Prepare Maps.cmd" terrain-3d`,
+with optional `--repair` or `--refresh-osm`. After building the viewer,
+`npm run test:terrain` checks the prepared maps in a separate read-only Edge
+session and measures playback at 5, 12, 20 and 25 fps.
+
 ## Prepare and update the maps
 
 Select **Alpujarra–Andarax** for the approved study area. The map shows
 the approved boundary and hides data outside it by default. Check **Show
-surrounding map** above the map to see the wider IGN topography. The original
+surrounding map** above the map to see the surroundings. Until the terrain
+is available, this reveals any saved IGN reference coverage. The original
 AL20 maps remain available as a separate area, with their import on hold.
 
 Hover over a layer to open its full menu. Use the buttons below the title
