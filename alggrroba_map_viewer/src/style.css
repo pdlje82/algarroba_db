@@ -64,16 +64,16 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-heading, .import-progress-label, .import-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .import-heading h2 { margin: 0; font-size: 15px; }
 .import-state { color: var(--muted); font-size: 11px; white-space: nowrap; }
-.import-state[data-state="starting"], .import-state[data-state="running"] { color: #9de3d5; }
-.import-state[data-state="complete"], .import-state[data-state="current"] { color: #c4d29e; }
+.import-state[data-state="starting"], .import-state[data-state="running"] { color: var(--cyan); }
+.import-state[data-state="complete"], .import-state[data-state="current"] { color: #84e2bd; }
 .import-state[data-state="blocked"], .import-state[data-state="review"], .import-state[data-state="outdated"] { color: #f2d89e; }
 .import-state[data-state="failed"] { color: #ffc9bd; }
 .import-progress-label { margin-top: 15px; font-size: 12px; }
 .import-progress-label strong { color: #d3e2aa; font-size: 14px; font-variant-numeric: tabular-nums; }
-.import-panel progress { display: block; appearance: none; width: 100%; height: 8px; margin: 6px 0; border: 0; border-radius: 6px; background: #3a473b; }
-.import-panel progress::-webkit-progress-bar { border-radius: 6px; background: #3a473b; }
-.import-panel progress::-webkit-progress-value { border-radius: 6px; background: #bbcb8e; }
-.import-panel progress::-moz-progress-bar { border-radius: 6px; background: #bbcb8e; }
+.import-panel progress { display: block; appearance: none; width: 100%; height: 8px; margin: 6px 0; border: 0; border-radius: 6px; background: var(--line); }
+.import-panel progress::-webkit-progress-bar { border-radius: 6px; background: var(--line); }
+.import-panel progress::-webkit-progress-value { border-radius: 6px; background: var(--accent); }
+.import-panel progress::-moz-progress-bar { border-radius: 6px; background: var(--accent); }
 .import-range { margin: 6px 0 12px; color: var(--muted); font-size: 12px; }
 .import-notice {
   margin: 8px 0; padding: 8px 10px; border: 1px solid #a8584e; border-inline-start-width: 4px;
@@ -106,8 +106,7 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-card {
   min-width: 0; padding: 11px 12px; border: 1px solid #425349; border-radius: 9px; background: #1d2822;
 }
-.import-card:focus { outline: 2px solid #79cdb8; outline-offset: -2px; }
-.import-card[data-kind="local"] { margin-top: 8px; background: #202a24; }
+.import-card[data-kind="local"] { margin-top: 8px; }
 .import-card-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
 .import-card h3 { margin: 0; font-size: 13px; }
 .import-card .import-range { margin: 6px 0; overflow-wrap: anywhere; }
@@ -122,10 +121,10 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-job-progress .import-progress-label strong { color: #e1ebe2; font-size: 12px; }
 .import-job-progress .import-progress-label span { color: #a9ddd0; }
 .import-job-progress progress { margin-bottom: 0; }
-.import-job-progress progress::-webkit-progress-value { background: #79cdb8; }
-.import-job-progress progress::-moz-progress-bar { background: #79cdb8; }
+.import-job-progress progress::-webkit-progress-value { background: var(--accent); }
+.import-job-progress progress::-moz-progress-bar { background: var(--accent); }
 .import-job-progress progress:not([value])::-webkit-progress-bar {
-  background: repeating-linear-gradient(120deg, #374b42, #374b42 8px, #4a665a 8px, #4a665a 16px);
+  background: repeating-linear-gradient(120deg, var(--line) 0 8px, var(--control-edge) 8px 16px);
 }
 .import-job-progress .import-range { margin-bottom: 0; }
 .import-details, .import-local-builds { color: #d3ddce; font-size: 12px; }
@@ -143,7 +142,7 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .import-product-list { max-height: 225px; overflow: auto; margin: 8px 0 0; padding: 3px 4px; background: #19241d; border-radius: 6px; }
 .import-product-list fieldset { display: grid; gap: 5px; margin: 6px 6px 8px; padding: 3px 5px 5px; border: 0; }
 .import-product-list legend { color: var(--muted); padding: 1px 0; }
-.import-product-list label { color: #f0ecdf; }
+.import-product-list label { color: #e1efff; }
 .import-product-list input { margin: 0 5px 0 0; }
 .coverage { padding: 7px 25px; color: #d7dbc8; background: #283329; border-bottom: 1px solid var(--line); font-size: 12px; }
 .app-message { max-width: 900px; margin: 55px auto; padding: 25px; }

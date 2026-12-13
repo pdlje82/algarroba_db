@@ -64,16 +64,16 @@ a { color: #a4e0ed; }
 .archive-tools button { min-height: 36px; }
 .offline i { background: var(--sage); }
 .import-toggle {
-  border-color: #46666b;
-  background: #243437;
-  color: #daf5fc;
+  border-color: #426488;
+  background: #192b40;
+  color: #dcedff;
   font-weight: 650;
 }
 .import-toggle:hover:not(:disabled), .import-toggle[aria-expanded="true"] {
-  border-color: #638e95;
-  background: #2b4449;
+  border-color: #689fce;
+  background: #203d5c;
 }
-.import-badge { border-radius: 999px; background: var(--cyan); color: #163038; }
+.import-badge { border-radius: 999px; background: var(--cyan); color: #0c2239; }
 .coverage {
   padding: 6px 24px;
   border-color: #29372f;
@@ -254,19 +254,62 @@ a { color: #a4e0ed; }
 .timeline-footer .range { flex-wrap: wrap; }
 .timeline-footer input { background: #222e28; }
 
-.import-panel, .layer-help.layer-status-card, .map-notes-menu, .map-note-editor {
+.layer-help.layer-status-card, .map-notes-menu, .map-note-editor {
   border-color: #4c6256;
   border-radius: 13px;
   color: #eaf3ec;
   background: #1d2923;
   box-shadow: var(--lift);
 }
-.import-card { border-color: #405248; border-radius: 10px; background: #202d26; }
 .import-progress-label strong { color: #c1e6d8; }
-.import-panel progress::-webkit-progress-value { background: var(--accent); }
-.import-panel progress::-moz-progress-bar { background: var(--accent); }
-.import-start:hover:not(:disabled) { background: #9af4dd; }
-.import-log summary, .import-products summary, .import-report a { color: #bde3dc; }
+
+/* Keep the import palette local. The layer menu shares activity logs and build steps. */
+.import-panel {
+  --surface: #080e18;
+  --panel: #111c2c;
+  --line: #2c405a;
+  --muted: #b1c2d9;
+  --accent: #73c4ff;
+  --control: #1c3049;
+  --control-edge: #405c7e;
+  color: #edf5ff;
+  background: var(--surface);
+  border-color: var(--control-edge);
+  border-radius: 13px;
+  box-shadow: 0 14px 40px #0009;
+  scrollbar-color: #48678a var(--surface);
+}
+.import-card { border-color: var(--line); border-radius: 10px; background: var(--panel); }
+.import-card:focus { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.import-card[aria-current="true"] {
+  border-color: var(--cyan);
+  background: #102b46;
+  box-shadow: inset 4px 0 var(--cyan);
+}
+.import-card[aria-current="true"] h3 { color: #a4e6ff; }
+.import-product-list label[aria-current="true"] {
+  color: #e5f7ff;
+  background: #194b77;
+  box-shadow: 0 0 0 3px #194b77, -4px 0 0 3px var(--cyan);
+  border-radius: 3px;
+  scroll-margin-block: 6px;
+}
+.import-panel button { color: #e1efff; background: var(--control); border-color: var(--control-edge); }
+.import-panel button:hover:not(:disabled) { background: #294c70; border-color: var(--accent); }
+.import-panel .import-start:not(:disabled) { color: #081827; border-color: var(--accent); }
+.import-panel .import-start:hover:not(:disabled) { background: #a1ddff; }
+.import-panel :is(summary, .import-report a, .import-progress-label strong, .import-job-progress span, .series-work strong) { color: #9cd6ff; }
+.import-panel :is(.import-saved strong, .import-range strong, .series-totals b, .series-totals time) { color: #e1efff; }
+.import-panel :is(.import-job-progress, .import-transfer-details[open], .series-step, .monthly-steps li) {
+  background: var(--control);
+  border-color: var(--control-edge);
+}
+.import-panel :is(.series-wait, .monthly-steps [aria-current]) { background: #123759; border-color: #548ec0; }
+.import-panel :is(.series-work, .import-log ol, .import-product-list) { background: var(--surface); border-color: var(--line); }
+.import-panel :is(.series-work > p, .import-log li:not(.import-log-issue)) { color: #cfdef2; }
+.import-panel .import-log li + li { border-color: var(--line); }
+.import-panel .import-log time { color: var(--muted); }
+
 .layer-checkpoints > div, .layer-history { border-radius: 9px; }
 .layer-help .reference-opacity { color: #cfe7d9; }
 .wildfire-panel { border-radius: 11px; }
@@ -294,6 +337,7 @@ a { color: #a4e0ed; }
   .archive-tools { position: relative; justify-content: flex-start; }
   .import-control { position: static; }
   .import-panel { inset-inline: 0 auto; max-height: calc(100dvh - 140px); }
+  .import-panel .monthly-steps { grid-template-columns: repeat(2, 1fr); }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     max-height: 210px;

@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from "react";
+import React, { useContext, useLayoutEffect, useRef } from "react";
 import { MapImports } from "./map-imports.jsx";
 import { otherBuild, seriesLabels, seriesState, startLabel } from "./ndvi-workflow.js";
 import { SeriesWorkflow } from "./ndvi-workflow.jsx";
@@ -32,7 +32,9 @@ function ImportNotice({ title, children, tone = "error" }) {
 }
 
 function ImportCard({ title, state, kind = "download", job, error, children }) {
-  return <section className="import-card" data-kind={kind} data-import-job={job} aria-label={title} tabIndex={-1}>
+  const { target } = useContext(MapImports);
+  return <section className="import-card" data-kind={kind} data-import-job={job} aria-label={title}
+    aria-current={target?.job === job ? "true" : undefined} tabIndex={-1}>
     <div className="import-card-heading">
       <h3>{title}</h3>
       {states[state] && <span className="import-state" data-state={state}>{states[state]}</span>}
@@ -54,14 +56,14 @@ function JobProgress({ job, label }) {
   </div>;
 }
 
-function ImportProducts({ groups, chosen, disabled, update, review, running }) {
+function ImportProducts({ groups, chosen, disabled, update, review, running, currentProduct }) {
   return <details className="import-products" open={review || undefined}>
     <summary>Layers to import <span>{chosen.length} selected</span></summary>
     {running && <p className="import-range">Selection applies to the next import.</p>}
     <div className="import-product-list">
       {groups.map((group) => <fieldset disabled={disabled} key={group.label}>
         <legend>{group.label}</legend>
-        {group.items.map(({ id, label }) => <label key={id}>
+        {group.items.map(({ id, label }) => <label key={id} aria-current={id === currentProduct ? "true" : undefined}>
           <input type="checkbox" checked={chosen.includes(id)} onChange={() => update(id)} />{label}
         </label>)}
       </fieldset>)}
@@ -110,6 +112,9 @@ function RecentImportLog({ entries, title = "Recent import log" }) {
 }
 
 function GapFillControls({ status, loadedRevision, pending, offline, begin, load, error }) {
+  if (!status.sourceCaptures) return <ImportCard title="Gap-filled NDVI" job="gapFill" kind="local" state="blocked">
+    <p className="import-range">Import Greenness · NDVI first. This build needs saved Sentinel-2 captures.</p>
+  </ImportCard>;
   const building = pending || status.state === "running";
   const state = status.state === "idle" && status.captures ? "outdated"
     : status.state === "complete" ? "current" : status.state;
@@ -322,8 +327,8 @@ function WildfireImport({ status, loaded, pending, offline, begin, load, error }
 
 export function ImportPanel({ loadedRevision, loadedGapRevision, loadedSeries, loadedWildfires }) {
   const { area, status, connectionError, pendingJob, startJob, errors, chosen, updateProduct, loadMaps,
-    target: importTarget } = useContext(MapImports);
-  const [open, setOpen] = useState(false);
+    target: importTarget, openStatus, closeStatus } = useContext(MapImports);
+  const open = Boolean(importTarget);
   const pending = pendingJob === "selected";
   const pendingGap = pendingJob === "gapFill";
   const pendingWildfires = pendingJob === "wildfires";
@@ -333,19 +338,16 @@ export function ImportPanel({ loadedRevision, loadedGapRevision, loadedSeries, l
   const panel = useRef(null);
   const focusedTarget = useRef(null);
 
-  useEffect(() => {
-    if (!importTarget || focusedTarget.current === importTarget) return;
-    if (!open) {
-      setOpen(true);
-      return;
-    }
+  useLayoutEffect(() => {
+    // Reveal a destination once. Polling must leave the user's scroll and focus alone.
+    if (!importTarget?.job || focusedTarget.current === importTarget) return;
     const container = panel.current;
     if (!container) return;
     if (!status && !connectionError) {
       container.focus({ preventScroll: true });
       return;
     }
-    const card = container.querySelector(`[data-import-job="${importTarget.job}"]`);
+    const card = container.querySelector('.import-card[aria-current="true"]');
     const disclosure = card?.closest("details");
     if (disclosure) disclosure.open = true;
     if (importTarget.job === "selected") {
@@ -355,8 +357,9 @@ export function ImportPanel({ loadedRevision, loadedGapRevision, loadedSeries, l
     const target = card || container;
     target.focus({ preventScroll: true });
     container.scrollTop = card ? container.scrollTop + card.getBoundingClientRect().top - container.getBoundingClientRect().top - 12 : 0;
+    card?.querySelector('.import-product-list label[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
     focusedTarget.current = importTarget;
-  }, [importTarget, open, status, connectionError]);
+  }, [importTarget, status, connectionError]);
 
   const running = status?.state === "running";
   const starting = pending || status?.state === "starting";
@@ -385,21 +388,22 @@ export function ImportPanel({ loadedRevision, loadedGapRevision, loadedSeries, l
     ...Object.entries(status?.ndviSeries ?? {}).map(([source, job]) => job.state === "running" || source === pendingJob)]
     .filter(Boolean).length;
   const errorFor = (job) => errors[job];
-  const hasGapFill = status?.gapFill?.sourceCaptures > 0;
+  const showGapFill = status?.gapFill && (status.gapFill.sourceCaptures > 0 || importTarget?.job === "gapFill");
   const savedSeries = status?.ndviSeries?.saved;
   const showLocal = pendingJob === "saved" || pendingGap || ["running", "failed"].includes(savedSeries?.state)
     || ["running", "failed"].includes(status?.gapFill?.state) || errorFor("saved") || errorFor("gapFill");
 
   function closeOnEscape(event) {
     if (open && event.key === "Escape") {
-      setOpen(false);
+      closeStatus();
       toggle.current.focus();
     }
   }
 
   return (
     <div className="import-control" onKeyDown={closeOnEscape}>
-      <button ref={toggle} className="import-toggle" aria-expanded={open} aria-controls="satellite-import-panel" onClick={() => setOpen(!open)}>
+      <button ref={toggle} className="import-toggle" aria-expanded={open} aria-controls="satellite-import-panel"
+        onClick={() => open ? closeStatus() : openStatus()}>
         Map import{activeJobs > 0 && <span className="import-badge" aria-hidden="true">{activeJobs} active</span>}
       </button>
       {open && (
@@ -445,6 +449,7 @@ export function ImportPanel({ loadedRevision, loadedGapRevision, loadedSeries, l
                   </p>}
                 </details>}
               {status.productGroups && <ImportProducts groups={status.productGroups} chosen={chosen} update={updateProduct}
+                currentProduct={importTarget.job === "selected" ? importTarget.productId : undefined}
                 disabled={busy || starting || !!connectionError} review={review} running={running} />}
               <div className="import-actions">
                 <button className="import-start" onClick={() => startJob("selected")} disabled={!chosen.length || unavailable || running || busy || starting || complete || review}>{action}</button>
@@ -462,12 +467,12 @@ export function ImportPanel({ loadedRevision, loadedGapRevision, loadedSeries, l
             {status.extraNdvi && <SupplementalNdvi status={status.extraNdvi} busy={pendingExtra}
               error={errorFor("extraNdvi")} offline={unavailable}
               begin={() => startJob("extraNdvi")} load={() => loadMaps(["ndvi"])} />}
-            {(savedSeries || hasGapFill) && <details className="import-local-builds" open={Boolean(showLocal) || undefined}>
+            {(savedSeries || showGapFill) && <details className="import-local-builds" open={Boolean(showLocal) || undefined}>
               <summary>Builds from saved maps</summary>
               {savedSeries && <NdviSeriesControl source="saved" job={savedSeries} loaded={loadedSeries?.saved}
                 pending={pendingJob} error={errorFor("saved")} offline={unavailable}
                 begin={startJob} load={(id) => loadMaps([id])} />}
-              {hasGapFill && <GapFillControls status={status.gapFill} loadedRevision={loadedGapRevision}
+              {showGapFill && <GapFillControls status={status.gapFill} loadedRevision={loadedGapRevision}
                 pending={pendingGap} error={errorFor("gapFill")} offline={unavailable}
                 begin={() => startJob("gapFill")} load={() => loadMaps(["ndvi-filled"])} />}
             </details>}

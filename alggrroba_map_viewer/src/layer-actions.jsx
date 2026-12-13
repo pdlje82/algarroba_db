@@ -67,7 +67,7 @@ export function LayerActions({ imports, status, item, dismiss }) {
           onClick={() => startJob(jobId, productId ? [productId] : undefined)}>{pending ? "Starting…" : label}</button>}
       <button className="layer-open-import" type="button" onClick={() => {
         dismiss();
-        openStatus(jobId);
+        openStatus(jobId, productId);
       }}>Open import status</button>
     </div>
     {!status.loadable && note && <p className="layer-action-note">{note}</p>}

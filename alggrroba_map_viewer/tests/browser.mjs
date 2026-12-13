@@ -240,6 +240,7 @@ try {
       await page.keyboard.press("Escape");
       await guide.waitFor({ state: "hidden" });
     }
+    const highlighted = importPanel.locator('.import-card[aria-current="true"]');
     const statusLayer = manifest.layerCatalog.find((item) => item.id === "ndvi-monthly-fused");
     if (statusLayer) {
       // The monthly layer can be the row we just dismissed with Escape.
@@ -259,6 +260,9 @@ try {
       const monthlyImport = importPanel.getByRole("region", { name: "Monthly NDVI since 2008", exact: true });
       await monthlyImport.waitFor();
       assert.equal(await monthlyImport.evaluate((element) => document.activeElement === element), true);
+      await page.keyboard.press("Tab");
+      assert.equal(await monthlyImport.getAttribute("aria-current"), "true", "highlight survives moving focus");
+      assert.equal(await highlighted.count(), 1);
       await page.keyboard.press("Escape");
       await importPanel.waitFor({ state: "hidden" });
 
@@ -273,10 +277,24 @@ try {
       await menu.waitFor({ state: "hidden" });
       await mobile.close();
     }
-    await importToggle.click();
-    await importPanel.getByText("Layers to import", { exact: false }).first().click();
     const status = await fetch(origin + "/api/import/andarax").then((response) => response.json());
-    for (const product of status.productGroups.flatMap((group) => group.items)) {
+    const products = status.productGroups.flatMap((group) => group.items);
+    const rainLayer = [...manifest.layers, ...manifest.layerCatalog].find((item) => item.id === "era5-land-rain");
+    const weather = products.find((product) => product.layers.includes(rainLayer?.id));
+    if (weather) {
+      await catalog.getByRole("button", { name: "Pin " + rainLayer.title + " details", exact: true }).click();
+      await page.getByRole("dialog", { name: rainLayer.title, exact: true })
+        .getByRole("button", { name: "Open import status" }).click();
+      const row = highlighted.locator('label[aria-current="true"]');
+      await row.getByRole("checkbox", { name: weather.label, exact: true }).waitFor();
+      assert.equal(await row.getByRole("checkbox").isChecked(), status.preferredProducts.includes(weather.id));
+      await importToggle.click();
+    }
+    await importToggle.click();
+    await importPanel.waitFor();
+    assert.equal(await highlighted.count(), 0, "opening Map import directly clears the previous destination");
+    if (status.state !== "review") await importPanel.getByText("Layers to import", { exact: false }).first().click();
+    for (const product of products) {
       assert.equal(await importPanel.getByRole("checkbox", { name: product.label, exact: true }).isChecked(),
         status.preferredProducts.includes(product.id));
     }

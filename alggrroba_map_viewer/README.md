@@ -91,7 +91,10 @@ The information icons inside the menu explain individual status fields.
 
 An action applies to that layer's product, including all variables of a
 weather package. **Map import** keeps its separate batch selection and
-shows progress for every job.
+shows progress for every job. Choose **Open import status** from a layer
+menu to jump to its section. The cyan highlight stays until you close the
+popup or follow another status link. For shared imports, the matching
+product is highlighted too. Your checkboxes stay unchanged.
 
 For monthly NDVI, expand **Current activity** in either location. During
 Sentinel-2 recovery, the counter advances after each observation date.

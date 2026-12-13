@@ -102,6 +102,6 @@ export function MapImportProvider({ area, loadMaps, children }) {
 
   return <MapImports.Provider value={{
     area, status, connectionError, pendingJob, errors, startJob, chosen, updateProduct, loadMaps,
-    target, openStatus: (job) => setTarget({ job }),
+    target, openStatus: (job, productId) => setTarget({ job, productId }), closeStatus: () => setTarget(null),
   }}>{children}</MapImports.Provider>;
 }
