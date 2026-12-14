@@ -312,7 +312,7 @@ def post(root, action, body):
     if action == "pixels":
         from eco_pixels import block
         return block(root, body)
-    if action == "inspect":
+    if action in ("inspect", "daily-rain"):
         if body.get("whole") is True:
             request = {"geometry": None}
         elif "fireId" in body:
@@ -331,7 +331,7 @@ def post(root, action, body):
         # A regional scan can use most of the GIS worker's memory. Keep the
         # numeric inspector, maps and normal server requests independent.
         with _INSPECTION:
-            return worker(root, "inspect", request)
+            return worker(root, action, request)
     if action == "label":
         return save_label(root, body)
     return (start if action == "start" else preview)(root, body)

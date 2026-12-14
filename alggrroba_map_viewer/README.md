@@ -74,6 +74,55 @@ saved polygon in **Detail area**. A selected fire receives a 2 km buffer
 for the height surveys and can be added to the detailed comparisons when
 rebuilding dynamics. Previously prepared areas remain available.
 
+## Read rainfall and greenness histories
+
+Open **Analysis → Overview** with **Open analysis**. Choose the study area,
+a named marker, a saved region or a wildfire. **Rainfall** and **Greenness**
+use the full history for this selection. The map date moves the chart cursor.
+A terrain filter restricts the measurements. Comparing north and south gives
+each exposure its own series and trend.
+
+- **12-month mean** draws a trailing average including the selected month.
+  It requires twelve consecutive measurements. A missing month interrupts
+  the line.
+- **Trend** fits a Theil–Sen slope to complete years. Choose an annual,
+  October–September or seasonal view for rainfall totals and mean monthly
+  greenness. December–February and October–September belong to their ending
+  year. Each estimate requires at least ten complete periods. On the monthly
+  rain chart the fitted annual total is divided by twelve to share the bars’
+  scale. The statistics always report change per decade in the selected
+  period’s units.
+- The 95% slope interval assumes independent years. An interval crossing zero
+  leaves the direction uncertain. The calculation uses the selected area’s
+  series. For wildfire greenness the overlays follow the analysis area, with
+  the unburned and expected series shown for context. A fire or change in
+  observation coverage can affect a long-term estimate.
+
+### Longest dry spell
+
+Select **Rainfall → Dry spells** or choose **Longest dry spell** from the
+metric menu. Each bar counts the longest run of days below the selected
+daily rainfall threshold. The default of 1 mm follows the dry-day threshold
+in the [Copernicus climate extremes guide](https://dast.data.compute.cci2.ecmwf.int/documents/sis-extreme-indicators/C3S_COP69_ETCCDI-HSI_product-user-guide_v3-1.pdf#page=28).
+The viewer counts days within each calendar or water year, splitting runs at
+the chosen boundary. A reading exactly at the threshold ends the spell.
+Try 5 mm to see what happens if lighter showers are ignored.
+
+Hover over a year or use the arrow keys to see its dates and rainfall
+during the spell. Select a bar to open the start month in the greenness
+timeline. Ties use the first run. A dashed bar denotes a partial final year
+and is excluded from the trend and record. A missing daily observation
+leaves the year blank. **CSV ↓** exports the annual dates, lengths,
+threshold, rainfall, coverage and boundary flags in this view.
+
+Daily totals come from saved PTI-grid files. For an area, the viewer averages
+the rainfall across the selected terrain each day before applying the
+threshold. A regional average can conceal local showers. Use a marker for
+a single rainfall cell. A dry spell measures low rainfall. It cannot date
+the onset of plant water stress or locate the exact rainy-season boundaries.
+[Root-zone water storage](https://www.fao.org/4/r4082e/r4082e03.htm),
+irrigation and evaporation also matter.
+
 ## Navigate, inspect and compare slopes
 
 The hand (**Navigate**) is active when you start. Drag to move the map.

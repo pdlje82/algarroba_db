@@ -73,7 +73,7 @@ class EcoTests(unittest.TestCase):
         self.assertIn("Outside", self.request("inspect", body, 400)["error"])
 
     def test_terrain_queries_and_fire_scope(self):
-        for endpoint in ("pixels", "surface", "inspect"):
+        for endpoint in ("pixels", "surface", "inspect", "daily-rain"):
             self.request(endpoint, {}, 403, token=False)
         self.request("inspect", {"whole": True, "terrain": "north"}, 400)
         self.request("inspect", {"fireId": "unknown"}, 400)
@@ -85,6 +85,21 @@ class EcoTests(unittest.TestCase):
         with patch("eco_api.product", return_value={"fires": {"one": {}}}):
             self.request("inspect", {"fireId": "one", "terrain": terrain})
         self.worker.assert_called_with(self.root, "inspect", {"geometry": None, "fire_id": "one", "terrain": terrain})
+
+    def test_daily_history_shares_the_map_selection_and_preserves_missing_days(self):
+        shape = {"type": "Point", "coordinates": [-2.7, 36.91]}
+        self.request("daily-rain", {"geometry": {**shape, "coordinates": [0, 0]}}, 400)
+        self.request("daily-rain", {"fireId": "absent"}, 400)
+        self.worker.assert_not_called()
+        days = {"start": "2020-01-01", "end": "2020-01-03", "series": {"selected": [0, None, 1.2]}}
+        self.worker.return_value = days
+        self.assertEqual(self.request("daily-rain", {"geometry": shape}), days)
+        self.worker.assert_called_once_with(self.root, "daily-rain", {"geometry": shape})
+        terrain = {"minSlope": 10}
+        with patch("eco_api.product", return_value={"fires": {"one": {}}}):
+            self.request("daily-rain", {"fireId": "one", "terrain": terrain, "compare": True})
+        self.worker.assert_called_with(self.root, "daily-rain",
+                                       {"geometry": None, "fire_id": "one", "terrain": terrain, "compare": True})
 
     def test_rain_period_preview_is_local_and_requires_monthly_source(self):
         (self.root / "andarax.sqlite").touch()

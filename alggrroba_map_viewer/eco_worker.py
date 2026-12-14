@@ -59,6 +59,9 @@ def execute(root, mode, body):
     if mode == "surface":
         from eco_terrain import prepare as surface
         return surface(root)
+    if mode == "daily-rain":
+        from eco_daily import daily_history
+        return daily_history(root, **body)
     if mode == "inspect":
         from eco_inspect import inspect
         return inspect(root, **body)

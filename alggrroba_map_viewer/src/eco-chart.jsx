@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { restricted } from "./landscape.js";
 import { api, historyCsv, monthlyId, number } from "./eco.js";
 import { Icon } from "./eco-sidebar.jsx";
+import { dryCsv } from "./dry-spells.js";
+import { DRY, HistoryControls, shortDate, TrendSummary, useHistoryView } from "./history-view.jsx";
 
+const exposures = ["north", "south"];
 const measures = {
   ndvi: ["Greenness", "NDVI", "#90deb0"],
   matchedNDVI: ["Analysis area", "NDVI", "#90deb0"],
@@ -22,6 +25,7 @@ const metrics = {
   Canopy: ["canopy"],
   Height: ["height"],
   Rainfall: ["rain"],
+  [DRY]: ["rain"],
   Coverage: ["coverage", "pairedCoverage"],
   "Gap sensitivity": ["ndvi", "includingEstimates"],
 };
@@ -38,75 +42,127 @@ function evidencePeriod(key, date) {
   return month(date);
 }
 
-function Chart({ rows, keys, day, ignition, jump, comparing }) {
+function Chart({ view, day, ignition, jump, comparing }) {
+  const { rows, keys, lines, dry, monthly, cycle, rain } = view;
   const labels = comparing ? {
-    north: ["North-facing", measures[comparing][1], "#87ceff"],
-    south: ["South-facing", measures[comparing][1], "#ffc180"],
-  } : measures;
+    north: ["North-facing", dry ? "days" : measures[comparing][1], "#87ceff"],
+    south: ["South-facing", dry ? "days" : measures[comparing][1], "#ffc180"],
+  } : dry ? {selected:["Longest spell", "days", "#efb568"]} : measures;
   const [hover, setHover] = useState(-1);
-  const target = rows.findIndex(row => row.date.slice(0, 7) === day?.slice(0, 7));
+  const plot = useRef(null);
+  const [size, setSize] = useState({width:800, height:120});
+  const ready = rows.length > 0;
+  useEffect(() => {
+    if (!ready) return;
+    const observer = new ResizeObserver(([entry]) => setSize(entry.contentRect));
+    observer.observe(plot.current);
+    return () => observer.disconnect();
+  },[ready]);
+  const position = date => {
+    if (!date) return -1;
+    if (monthly) return rows.findIndex(row => row.date.slice(0,7) === date.slice(0,7));
+    const m = +date.slice(5,7);
+    const year = +date.slice(0,4) + Number((cycle === "hydro" && m >= 10) || (cycle === "winter" && m === 12));
+    return rows.findIndex(r => r.year === year);
+  };
+  if (!rows.length) return <p>No complete periods for this selection.</p>;
+  const target = position(day);
   const index = rows[hover] ? hover : target >= 0 ? target : rows.length - 1;
   const item = rows[index];
-  const colors = keys.map(key => labels[key][2]);
   const unit = labels[keys[0]][1];
-  const last = Math.max(1, rows.length - 1);
-  const x = i => 40 + 748 * i / last;
-  const hoveredIndex = event => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const cx = 800 * (event.clientX - rect.x) / rect.width;
-    return Math.max(0, Math.min(last, Math.round((cx - 40) / 748 * last)));
+  const digits = unit === "NDVI" ? 3 : dry ? 0 : 1;
+  const bars = rain || dry;
+  const last = rows.length - 1;
+  const right = Math.max(80,size.width-16), base = Math.max(48,size.height-20);
+  const width = (right-40) / Math.max(1, bars ? rows.length : last);
+  const x = i => 40 + width * (i + (bars ? .5 : 0));
+  const pointerX = event => event.clientX - event.currentTarget.getBoundingClientRect().left;
+  const hoveredIndex = event => Math.max(0, Math.min(last, Math.round((pointerX(event) - x(0)) / width)));
+  const select = (i, event) => {
+    const row = rows[i];
+    if (!dry) return jump(row.date);
+    const spell = comparing && event ? row.spells[pointerX(event) < x(i) ? "north" : "south"]
+      : keys.map(k => row.spells[k]).find(s => s?.days);
+    if (spell) jump(spell.start);
   };
-  if (!item) return null;
-  const period = keys.some(k => Number.isFinite(item[k])) ? evidencePeriod(comparing || keys[0], item.date) : month(item.date);
+  const period = !monthly ? String(item.year) : keys.some(k => Number.isFinite(item[k]))
+    ? evidencePeriod(comparing || keys[0],item.date) : month(item.date);
   const values = rows.flatMap(row => keys.map(k => row[k])).filter(Number.isFinite);
-  const low = Math.min(0, ...values);
-  const high = Math.max(unit === "%" ? 100 : 0.1, ...values);
-  const y = v => 112 - (v - low) * 96 / (high - low);
-  const fire = rows.findIndex(row => row.date.slice(0, 7) === ignition?.slice(0, 7));
+  for (const {fitted} of lines) if (fitted) values.push(...fitted.filter(Number.isFinite));
+  const low = Math.min(0,...values);
+  const high = Math.max(unit === "%" ? 100 : dry ? 1 : .1, ...values);
+  const y = v => base - (v - low) * (base - (dry && ignition ? 29 : 16)) / (high - low);
+  const path = series => series.map((value,i) => !Number.isFinite(value) ? "" :
+    (Number.isFinite(series[i-1]) ? "L" : "M") + x(i) + "," + y(value)).join("");
+  const fire = monthly || view.period[1].includes(+ignition?.slice(5,7)) ? position(ignition) : -1;
+  const tickEvery = Math.max(1,Math.ceil(34 / (monthly ? 12*width : width)));
   const baseline = comparing === "recovery" || keys.includes("recovery");
-  return <div className="eco-chart">
-    <div className="eco-line">
+  const current = keys.map(key => labels[key][0]+" "+number(item[key],digits)+" "+unit);
+  return <div className={"eco-chart"+(view.enabled ? " history-plot" : "")}>
+    <div className="eco-line history-readout">
       <strong>{period}</strong>
-      {keys.map((key, index) => <span key={key} style={{ color: colors[index] }}>
-        {labels[key][0]} <b>{number(item[key], unit === "NDVI" ? 3 : 1)}</b> {unit}
-      </span>)}
+      {item.partial && <span className="history-partial">Partial through {shortDate(item.through)}</span>}
+      {keys.map((key,i) => {
+        const spell = item.spells?.[key], mean = lines.find(line => line.key === key)?.mean;
+        return <span key={key} style={{ color:labels[key][2] }}>
+          {current[i]}
+          {mean && <span style={{color:comparing ? labels[key][2] : "#ffda99"}}> · Mean {number(mean[index],digits)}</span>}
+          {dry && !spell && " · Incomplete data"}
+          {spell?.days > 0 && <span> · {shortDate(spell.start)} – {shortDate(spell.end)}
+            {spell.boundary && " (at boundary)"} · {number(spell.amount,1)} mm during spell</span>}
+        </span>;
+      })}
     </div>
-    <svg viewBox="0 0 800 140" preserveAspectRatio="none" tabIndex={0} role="slider"
-      aria-label="History. Select a month to view its landscape" aria-valuenow={index} aria-valuetext={period}
-      aria-valuemin={0} aria-valuemax={rows.length - 1}
+    <svg ref={plot} tabIndex={0} role="slider"
+      aria-label={monthly ? "History. Select a month to view its landscape" : "History by year"}
+      aria-valuenow={index} aria-valuetext={period+" · "+current.join(", ")}
+      aria-valuemin={0} aria-valuemax={last}
       onPointerMove={event => setHover(hoveredIndex(event))} onPointerLeave={() => setHover(-1)}
-      onClick={event => jump(rows[hoveredIndex(event)]?.date)}
+      onClick={event => select(hoveredIndex(event),event)}
       onKeyDown={event => {
-        if (event.key === "Enter") return jump(item.date);
-        if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        if (event.key === "Enter") return select(index);
+        if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
         event.preventDefault();
-        setHover(Math.max(0, Math.min(last, index + (event.key === "ArrowRight" ? 1 : -1))));
+        setHover(event.key === "Home" ? 0 : event.key === "End" ? last :
+          Math.max(0, Math.min(last, index + (event.key === "ArrowRight" ? 1 : -1))));
       }}>
-      {[low, (low + high) / 2, high].map(v => <g key={v}>
-        <line x1="40" x2="788" y1={y(v)} y2={y(v)} stroke="#38514c" strokeDasharray="3,4"/>
-        <text x="34" y={y(v) + 4} textAnchor="end">{number(v, unit === "NDVI" ? 2 : 0)}</text>
+      {[low,(low+high)/2,high].map(v => <g key={v}>
+        <line x1="40" x2={right} y1={y(v)} y2={y(v)} stroke="#38514c" strokeDasharray="3,4"/>
+        <text x="34" y={y(v)+4} textAnchor="end">{number(v, unit === "NDVI" ? 2 : 0)}</text>
       </g>)}
-      {rows.map((row, i) => row.date.endsWith("-01") && Number(row.date.slice(0, 4)) % 2 === 0 &&
-        <text key={i} x={x(i)} y="133" textAnchor="middle">{row.date.slice(0, 4)}</text>)}
-      {baseline && <line x1="40" x2="788" y1={y(90)} y2={y(90)} stroke="#e1d592" strokeDasharray="5,4" />}
+      {rows.map((row,i) => (!monthly || row.date.slice(5,7) === "01") && Number(row.date.slice(0,4)) % tickEvery === 0 &&
+        <text key={i} x={x(i)} y={base+16} textAnchor="middle">{row.date.slice(0,4)}</text>)}
+      {baseline && <line x1="40" x2={right} y1={y(90)} y2={y(90)} stroke="#e1d592" strokeDasharray="5,4" />}
       {fire >= 0 && <g>
-        <line x1={x(fire)} x2={x(fire)} y1="13" y2="114" stroke="#fb938a" strokeDasharray="4,2" />
-        <text x={Math.min(700, x(fire) + 5)} y="12" style={{ fill: "#fdb0a8" }}>Fire · {month(ignition)}</text>
+        <line x1={x(fire)} x2={x(fire)} y1="13" y2={base+2} stroke="#fb938a" strokeDasharray="4,2" />
+        <text x={Math.min(right-88, x(fire)+5)} y="11" style={{fill:"#fdb0a8"}}>Fire · {month(ignition)}</text>
       </g>}
-      {keys.map((key, i) => {
-        const path = rows.map((row, n) => !Number.isFinite(row[key]) ? "" :
-          (Number.isFinite(rows[n - 1]?.[key]) ? "L" : "M") + x(n) + "," + y(row[key])).join("");
-        return <g key={key} fill={colors[i]}>
-          {key === "rain" ? rows.map((row, n) => Number.isFinite(row[key]) &&
-            <rect x={x(n) - 1} width={Math.max(1, 600 / last)} y={y(row[key])}
-              height={y(0) - y(row[key])} rx="0.5" key={n}/>)
-            : <path d={path} fill="none" stroke={colors[i]} strokeWidth="1.7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
-          {rows.map((row, n) => Number.isFinite(row[key]) && !Number.isFinite(rows[n - 1]?.[key]) &&
-            !Number.isFinite(rows[n + 1]?.[key]) && <circle key={n} cx={x(n)} cy={y(row[key])} r="3" />)}
-          {Number.isFinite(item[key]) && <circle cx={x(index)} cy={y(item[key])} r="4" stroke="#102020" />}
+      {keys.map((key,i) => {
+        const color = labels[key][2];
+        const w = Math.min(40, width * .8 / keys.length);
+        return <g key={key} fill={color}>
+          {bars ? rows.map((row,n) => Number.isFinite(row[key]) &&
+            <rect x={x(n) + (i - keys.length/2)*w} width={w*.94} y={y(row[key])}
+              height={Math.max(1,y(0) - y(row[key]))} rx={monthly ? .5 : 2} key={n}
+              fillOpacity={row.partial ? .25 : n === index ? 1 : .82}
+              stroke={row.partial ? color : "none"} strokeDasharray="3,3" />)
+            : <path d={path(rows.map(r => r[key]))} fill="none" stroke={color} strokeWidth="1.7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+          {!bars && rows.map((row,n) => Number.isFinite(row[key]) && !Number.isFinite(rows[n-1]?.[key]) &&
+            !Number.isFinite(rows[n+1]?.[key]) && <circle key={n} cx={x(n)} cy={y(row[key])} r="3" />)}
+          {Number.isFinite(item[key]) && <circle cx={x(index)+(bars ? (i + .5 - keys.length/2)*w : 0)}
+            cy={y(item[key])} r="4" stroke="#102020" />}
         </g>;
       })}
-      <line x1={x(index)} x2={x(index)} y1="12" y2="115" stroke="#dbeae7" opacity=".8"/>
+      {lines.map(({key,mean,fitted}) => <g key={key} fill="none" strokeLinejoin="round">
+        {mean && <path className="moving-average" d={path(mean)} stroke={comparing ? labels[key][2] : "#ffd088"}
+          strokeWidth="2.2" vectorEffect="non-scaling-stroke" />}
+        {fitted && <path className="trend-line" d={path(fitted)} stroke={comparing ? labels[key][2] : "#edf7ff"}
+          strokeDasharray="7,5" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
+      </g>)}
+      <line x1={x(index)} x2={x(index)} y1="12" y2={base+2} stroke="#dbeae7" opacity=".8"/>
+      {dry && !comparing && width >= 24 && rows.map((row,i) =>
+        <text key={row.year} className="spell-length" x={x(i)} y={y(row.selected ?? 0)-5} textAnchor="middle">
+          {row.selected ?? "–"}</text>)}
     </svg>
   </div>;
 }
@@ -170,9 +226,10 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
   const filtered = restricted(terrainFilter);
   const usePrepared = isFire && !filtered && !terrainCompare;
   const input = isFire ? study && {fireId:eventId} : selection==="region" ? {whole:true} : geometry && {geometry};
-  const query = !usePrepared && input && JSON.stringify({
+  const location = input && JSON.stringify({
     ...input, ...(filtered && {terrain:terrainFilter}), ...(terrainCompare && {compare:true}),
   });
+  const query = !usePrepared && location;
   const data = usePrepared ? study : query && result?.query === query ? result.data : null;
   const rows = data?.series ?? [];
   const comparison = data?.comparison;
@@ -183,8 +240,9 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
     ? !comparison && has(rows, "includingEstimates")
     : metrics[name].some(key => has(rows, key)));
   const active = options.includes(metric) ? metric : options[0];
-  const availableKeys = metrics[active]?.filter(key => has(rows, key)).map(key =>
-    key === "ndvi" && active === "Greenness" && isFire && has(rows, "matchedNDVI") ? "matchedNDVI" : key);
+  const availableKeys = useMemo(() => metrics[active]?.filter(key => has(rows, key)).map(key =>
+    key === "ndvi" && active === "Greenness" && isFire && has(rows, "matchedNDVI") ? "matchedNDVI" : key),
+    [active, rows, isFire]);
   const field = active === "Gap sensitivity" ? "includingEstimates" : availableKeys?.[0];
   const compareRows = useMemo(() => {
     if (!comparison) return null;
@@ -192,14 +250,20 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
     const n=series("north"), s=series("south");
     return rows.map(({date}) => ({date,north:n.get(date),south:s.get(date)}));
   }, [rows,comparison,field]);
+  const view = useHistoryView(active,compareRows || rows,comparison ? exposures : availableKeys,
+    panel === "overview" ? location : null,token);
+  const exportSpells = panel === "overview" && view.dry;
   function downloadHistory() {
     const subsets = comparison ? Object.entries(comparison) : [["Selected", data]];
-    const csv = subsets.flatMap(([label, subset], i) => historyCsv(subset.series).trim().split("\r\n")
-      .map((row, j) => j === 0 ? (i === 0 ? "terrain_group,"+row : null) : label+","+row)).filter(Boolean);
-    const file = new Blob([csv.join("\r\n")+"\r\n"], { type: "text/csv;charset=utf-8" });
+    const contents = exportSpells ? dryCsv(view.rows,view.limit,view.cycle === "hydro")
+      : subsets.flatMap(([label, subset], i) => historyCsv(subset.series).trim().split("\r\n")
+        .map((row, j) => j === 0 ? (i === 0 ? "terrain_group,"+row : null) : label+","+row))
+        .filter(Boolean).join("\r\n")+"\r\n";
+    const file = new Blob([contents], { type: "text/csv;charset=utf-8" });
     const link = document.createElement("a");
     const scope = comparison ? "north-south" : filtered ? "filtered" : "all";
-    link.download = "andarax-" + selection.replace(/[^a-z0-9-]+/gi, "-") + "-"+scope+"-history.csv";
+    link.download = "andarax-" + selection.replace(/[^a-z0-9-]+/gi, "-") + "-"+scope+
+      (exportSpells ? "-dry-spells.csv" : "-history.csv");
     link.href = URL.createObjectURL(file);
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -241,8 +305,10 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
         {active && <select aria-label="Chart metric" value={active} onChange={event => setMetric(event.target.value)}>
           {options.map(name => <option key={name}>{name}</option>)}
         </select>}
-        {rows.length > 0 && <button onClick={downloadHistory} aria-label="Download history as CSV"
-          title="Save the full monthly history. Missing measurements remain blank.">CSV ↓</button>}
+        {rows.length > 0 && <button onClick={downloadHistory} disabled={exportSpells && !view.rows.length}
+          aria-label={exportSpells ? "Download dry spells as CSV" : "Download history as CSV"}
+          title={exportSpells ? "Save the annual dry spells, dates, threshold and coverage." :
+            "Save the full monthly history. Missing measurements remain blank."}>CSV ↓</button>}
       </div>
       {error ? <p className="eco-caution" role="alert">{error} <button onClick={() => setRetry(retry + 1)}>Retry</button></p>
         : !selection || (!input && !isFire) ? <p className="eco-empty">Choose the entire study area, a saved marker, a region or a fire. Use Inspect on the map for a temporary reading.</p>
@@ -258,13 +324,22 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
                   "N "+number(annual(comparison.north)?.[id],3)+" · S "+number(annual(comparison.south)?.[id],3) : number(value, 3)}</b></button>;
             })}</div> : <p>No annual observations in {year}. Try a completed year with broader coverage.</p>}
         </> : availableKeys?.length ? <>
-          <Chart rows={compareRows || rows} keys={comparison ? ["north","south"] : availableKeys}
-            comparing={comparison && field} day={currentDate} ignition={study?.start} jump={jump} />
-          <small>{active === "Recovery" ? "Dashed line at 90%. The fire month is excluded. " : ""}
-            Select a month to see the landscape. Gaps indicate missing evidence.</small>
+          <HistoryControls view={view} select={setMetric} />
+          {view.error ? <p role="alert" className="eco-caution">{view.error} <button onClick={view.retry}>Retry</button></p>
+            : view.loading ? <p role="status">Reading saved daily rainfall…</p> : <>
+              <Chart key={active + view.cycle} view={view} comparing={comparison && field}
+                day={currentDate} ignition={study?.start} jump={jump} />
+              <small>{active === "Recovery" ? "Dashed line at 90%. The fire month is excluded. " : ""}
+                {view.dry ? "Daily area mean · Select a bar for the start month. Dashed bars are partial and excluded from trends."
+                  : !view.monthly ? "Only complete periods are included. Select a year to open its final month."
+                  : "Select a month to see the landscape. Gaps indicate missing evidence."}</small>
+            </>}
         </> : <p>No supported observations for this selection.</p>}
     </div>
-    {comparison ? <TerrainSummary comparison={comparison} field={field} day={currentDate || manifest.end} />
-      : data && <Summary study={data} day={currentDate || manifest.end} rows={rows} isFire={isFire} />}
+    {data && <div>
+      {panel === "overview" && <TrendSummary view={view} />}
+      {comparison ? <TerrainSummary comparison={comparison} field={field} day={currentDate || manifest.end} />
+        : <Summary study={data} day={currentDate || manifest.end} rows={rows} isFire={isFire} />}
+    </div>}
   </section>;
 }
