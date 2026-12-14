@@ -14,9 +14,11 @@ npm.cmd run build
 
 Each timeline opens at the first available map in the selected interval.
 Play, step or drag the slider to explore later dates.
-Click a year below the slider to show only that year. Click more years to
-combine them, or Shift-click another year to include the years in between.
-Click a selected year again to remove it. **All years** clears the interval.
+Click a year below the slider to show only that year. Each click replaces
+the previous selection. Turn on **Select multiple** to add or remove years
+by clicking them, or Shift-click to include the years in between. Turning
+it off keeps the current selection until you click a year. **All years**
+clears the interval.
 **Exact dates** opens the optional From and To fields. **Choose years**
 returns to your year selection. The two modes work independently, and
 switching layers resets the interval.

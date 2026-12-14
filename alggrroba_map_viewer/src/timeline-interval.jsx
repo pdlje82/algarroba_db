@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useRef } from "react";
+import React, { memo, useMemo, useRef, useState } from "react";
 import { entryTitle, layerYears, niceDate } from "./timeline.js";
 import "./timeline-interval.css";
 
@@ -6,11 +6,17 @@ export const allYears = { exact: false, years: [], from: "", through: "" };
 
 export const TimelineInterval = memo(function TimelineInterval({ layer, range, onChange, count, skipped, lastEntry }) {
   const options = useMemo(() => layerYears(layer), [layer]);
-  const anchor = useRef(null);
   const { exact, years, from, through } = range;
+  const [multiple, setMultiple] = useState(false);
+  const anchor = useRef(years.at(-1));
   const reversed = exact && from && through && from > through;
 
   function selectYear(year, extend) {
+    if (!multiple) {
+      anchor.current = year;
+      onChange({ ...range, years: [year] });
+      return;
+    }
     const next = new Set(years);
     if (extend && anchor.current && years.length) {
       const first = options.indexOf(anchor.current);
@@ -55,9 +61,13 @@ export const TimelineInterval = memo(function TimelineInterval({ layer, range, o
           {" · Latest " + (lastEntry.frame?.interval === "month" ? entryTitle(lastEntry, layer) : niceDate(lastEntry.date))}
         </>}
       </span>
-      {!exact && options.length > 1 && <span className="interval-hint">
-        Click to toggle years{options.length > 2 && " · Shift-click for a range"}
-      </span>}
+      {!exact && options.length > 1 && <div className="interval-selection">
+        {multiple && options.length > 2 && <span className="interval-hint">Shift-click for a range</span>}
+        <label title={multiple ? "Click years to add or remove them" : "Click a year to show only that year"}>
+          <input type="checkbox" checked={multiple} onChange={event => setMultiple(event.target.checked)} />
+          Select multiple
+        </label>
+      </div>}
     </div>
   </div>;
 });
