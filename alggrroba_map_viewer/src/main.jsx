@@ -353,6 +353,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const fireFrame = fireMode === "pair" ? fireFrames?.after : fireFrames?.change;
   const split = fireFrames ? fireMode === "pair" : compare;
   const fireInteraction = useRef(null);
+  const firePresentation = useRef(null);
   const noteClick = useRef(notes.click);
   noteClick.current = notes.click;
   const lastPresentation = useRef(0);
@@ -408,7 +409,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   // In 3D both speed modes stage georeferenced tiles through MapLibre.
   const fast = playing && !in3D && fps > MAX_LIVE_FPS;
   playbackPosition.current = { position, wanted, fast };
-  fireInteraction.current = { advance: fire.advance, select: selectFire };
+  fireInteraction.current = { advance: fire.advance, select: selectFire, show: showPlaybackFires };
 
   const attach = useMemo(() => {
     function pane(name, setMap) {
@@ -459,8 +460,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     setPlaying(false);
     setPresented(null);
     fire.clear();
-    const latest = dateSeries.findLastIndex((item) => item.frame);
-    setWanted(latest === -1 ? (dateSeries.length ? dateSeries.length - 1 : null) : latest);
+    // Skip empty leading slots, but keep the first map even if playback skips sparse months.
+    const firstMap = dateSeries.findIndex((item) => item.frame);
+    setWanted(dateSeries.length ? Math.max(0, firstMap) : null);
   }, [dateSeries]);
 
   useEffect(() => {
@@ -496,26 +498,33 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [fire.features, mainMap, leftMap]);
 
   const selectedFire = fire.open ? fire.selected?.id : null;
-  const fireDay = fireFrames ? "" : playableDay(entry, layer, manifest);
-  const referenceFireDay = fireFrames ? "" : referenceFrame?.periodEnd ?? referenceFrame?.captured;
-  const activeFireIds = useMemo(() => {
-    if (!fire.enabled || !playable || fireFrames) return [];
-    const ids = new Set(firesInWindow(fire.features, entry).map(({ id }) => id));
-    for (const { feature } of fire.notices) ids.add(feature.id);
-    return [...ids];
-  }, [fire.enabled, playable, fireFrames, fire.features, fire.notices, entry]);
+  const fireDay = playableDay(entry, layer, manifest);
+  const referenceFireDay = pinnedVisible?.periodEnd ?? pinnedVisible?.captured;
+  function showPlaybackFires(item) {
+    if (!mainMap || !fire.available) return;
+    firePresentation.current = { series, item };
+    const activeIds = new Set();
+    if (fire.enabled && playable && !fireFrames) {
+      for (const { id } of firesInWindow(fire.features, item)) activeIds.add(id);
+      for (const { feature } of fire.notices) activeIds.add(feature.id);
+    }
+    mainMap.setWildfireDate(playableDay(item, layer, manifest), {
+      enabled: fire.enabled, selectedId: selectedFire, activeIds, markers: fire.markers, comparison: !!fireFrames,
+    });
+  }
+
+  // A fast loop may already be painting January when React finishes the December
+  // update. Refresh controls and expiring notices against the map being painted.
+  useEffect(() => {
+    const painted = firePresentation.current;
+    showPlaybackFires(painted?.series === series ? painted.item : undefined);
+  }, [mainMap, series, fireFrames, fire.features, fire.enabled, fire.markers, fire.notices, selectedFire]);
 
   useEffect(() => {
-    mainMap?.setWildfireDate(fireDay, fire.enabled, selectedFire, activeFireIds);
-  }, [fire.features, fire.enabled, fireDay, selectedFire, activeFireIds, mainMap]);
-
-  useEffect(() => {
-    leftMap?.setWildfireDate(referenceFireDay, fire.enabled, selectedFire);
-  }, [fire.features, fire.enabled, referenceFireDay, selectedFire, leftMap]);
-
-  useEffect(() => {
-    mainMap?.setWildfireMarkers(fire.markers);
-  }, [mainMap, fire.markers]);
+    leftMap?.setWildfireDate(referenceFireDay, {
+      enabled: fire.enabled, selectedId: selectedFire, comparison: !!fireFrames,
+    });
+  }, [fire.features, fire.enabled, referenceFireDay, selectedFire, fireFrames, leftMap]);
 
   useEffect(() => {
     setPinned(null);
@@ -567,6 +576,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       setCacheProgress(null);
       await playCachedTimeline(cache, series, start, { fps, loop, signal, skipSparseMonths,
         present: async (index, bitmap, render) => {
+          // Change fire visibility before painting the next raster, including the first frame of a loop.
+          fireInteraction.current.show(series[index]);
           if (render) await mainMap.showCached(cache, bitmap, signal);
           signal.throwIfAborted();
           lastPresentation.current = performance.now();
@@ -633,6 +644,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       delay ? wait(delay, signal) : Promise.resolve(),
     ]).then(async ([commit]) => {
       signal.throwIfAborted();
+      fireInteraction.current.show(series[next]);
       await commit();
       signal.throwIfAborted();
       // Budget tile composition and GPU presentation inside the frame interval.
@@ -668,6 +680,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   function selectFire(id) {
     if (fire.open && id === fire.selected?.id) return;
     if (fireMode) changeFireMode(null);
+    // Browsing a later event can advance to its map, never override the date filter.
+    const event = fire.features.find((feature) => feature.id === id)?.properties;
+    const start = event?.start || event?.visibleFrom;
+    if (playable && start && start > fireDay) {
+      const index = series.findIndex((item) => item.frame && wildfireDay(item) >= start);
+      if (index >= 0) seek(index);
+    }
     fire.select(id);
   }
 
@@ -820,7 +839,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             {!cacheProgress && loading && <div className="map-status" role="status">{playing ? "Buffering the next map…" : "Loading map tiles"}</div>}
           </section>
           <WildfirePanel fire={fire} rois={notes.saved.filter((note) => note.geometry.type === "Polygon")}
-            mode={fireMode} setMode={changeFireMode} close={closeFire} select={selectFire}
+            mode={fireMode} day={fireDay} setMode={changeFireMode} close={closeFire} select={selectFire}
             selectOption={fire.selectOption} locate={(feature) => mainMap?.locateNote(feature)} />
           <MapNoteEditor notes={notes} />
         </div>

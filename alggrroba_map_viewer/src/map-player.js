@@ -1,7 +1,7 @@
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PlaybackCache, rasterView } from "./playback-cache.js";
-import { visibleFireDate } from "./wildfire-timeline.js";
+import { visibleFires } from "./wildfire-timeline.js";
 import { villageProtocol, villageTile } from "./village-cores.js";
 import { TerrainView } from "./terrain-map.js";
 
@@ -22,6 +22,8 @@ export const mapSymbolColors = {
 const fireLight = "#fff7ef";
 const fireDark = "#201319";
 const fireFocus = ["feature-state", "focus"];
+// Updating feature state avoids asynchronous tile filter rebuilds when a loop rewinds.
+const fireOpacity = ["case", ["!=", fireFocus, null], 1, 0];
 const focusedFire = ["match", fireFocus, ["active", "selected"], true, false];
 const fireColor = ["case", ["==", fireFocus, "active"], mapSymbolColors.activeFire, mapSymbolColors.fire];
 const firePolygon = ["==", ["geometry-type"], "Polygon"];
@@ -38,7 +40,7 @@ function perimeterLayers(id, filter, dashed = false) {
     id: id + suffix, type: "line", source: fireSource, filter,
     layout: { "line-join": "round" },
     paint: {
-      "line-color": color,
+      "line-color": color, "line-opacity": fireOpacity,
       "line-width": ["interpolate", ["linear"], ["zoom"],
         ...[[7, 0.62], [10, 0.8], [12, 1]].flatMap(([zoom, scale]) =>
           [zoom, ["case", focusedFire, width * scale * 1.5, width * scale]]),
@@ -51,13 +53,14 @@ function perimeterLayers(id, filter, dashed = false) {
 
 const fireShapes = [
   { id: "wildfire-fill", type: "fill", source: fireSource, filter: firePolygon,
-    paint: { "fill-color": fireColor, "fill-opacity": ["match", fireFocus, "active", 0.17, "selected", 0.12, 0.06] } },
+    paint: { "fill-color": fireColor, "fill-opacity": ["match", fireFocus, "active", 0.17, "selected", 0.12, "past", 0.06, 0] } },
   ...perimeterLayers("wildfire-official", ["all", firePolygon, officialFire]),
   ...perimeterLayers("wildfire-provisional", ["all", firePolygon, ["!", officialFire]], true),
   { id: "wildfire-location-edge", type: "circle", source: fireSource, filter: firePoint,
-    paint: { "circle-color": fireDark, "circle-radius": ["case", focusedFire, 9.5, 6.5] } },
+    paint: { "circle-color": fireDark, "circle-opacity": fireOpacity, "circle-radius": ["case", focusedFire, 9.5, 6.5] } },
   { id: "wildfire-location", type: "circle", source: fireSource, filter: firePoint,
-    paint: { "circle-color": fireColor, "circle-radius": ["case", focusedFire, 5.4, 3.6],
+    paint: { "circle-color": fireColor, "circle-opacity": fireOpacity, "circle-stroke-opacity": fireOpacity,
+      "circle-radius": ["case", focusedFire, 5.4, 3.6],
       "circle-stroke-width": ["case", focusedFire, 2.4, 1.6], "circle-stroke-color": fireLight } },
 ];
 const noteLayers = [
@@ -125,8 +128,7 @@ export class MapPlayer {
     this.noteMarkers = new Map();
     this.fireMarkers = new Map();
     this.fireFeatures = noFires;
-    this.fireDisplay = null;
-    this.focusedFires = new Map();
+    this.displayedFires = new Map();
     this.viewport = 0;
     this.closed = false;
     const overlays = references.flatMap(({ id, frames }) => {
@@ -219,7 +221,7 @@ export class MapPlayer {
     this.onPoint = onPoint;
     map.on("click", (event) => {
       const match = map.getLayer("wildfire-fill") ? map.queryRenderedFeatures(event.point,
-        { layers: fireShapes.map(({ id }) => id) })[0] : null;
+        { layers: fireShapes.map(({ id }) => id) }).find(({ properties }) => this.displayedFires.has(properties.id)) : null;
       onPoint(event.lngLat, match?.properties.id);
     });
     map.on("error", (event) => {
@@ -332,27 +334,19 @@ export class MapPlayer {
     });
   }
 
-  setWildfireDate(day, enabled, selectedId, activeIds = noFires) {
-    const visible = enabled ? visibleFireDate(this.fireFeatures, day) : "0000-00-00";
-    const focused = new Map();
-    if (enabled && selectedId) focused.set(selectedId, "selected");
-    if (enabled) for (const id of activeIds) focused.set(id, "active");
-    const key = JSON.stringify([visible, [...focused]]);
-    if (this.fireDisplay === key) return;
-    this.fireDisplay = key;
+  setWildfireDate(day, options) {
+    const visible = options.enabled ? visibleFires(this.fireFeatures, day, options) : new Map();
     this.ready.then(() => {
-      if (this.closed || this.fireDisplay !== key) return;
-      const available = ["any", ["<=", ["get", "visibleFrom"], visible],
-        ["in", ["get", "id"], ["literal", [...focused.keys()]]]];
-      for (const { id, filter } of fireShapes) this.map.setFilter(id, ["all", filter, available]);
-      for (const id of this.focusedFires.keys()) {
-        if (!focused.has(id)) this.map.removeFeatureState({ source: fireSource, id }, "focus");
+      if (this.closed) return;
+      for (const id of this.displayedFires.keys()) {
+        if (!visible.has(id)) this.map.removeFeatureState({ source: fireSource, id }, "focus");
       }
-      for (const [id, focus] of focused) {
-        if (this.focusedFires.get(id) !== focus) this.map.setFeatureState({ source: fireSource, id }, { focus });
+      for (const [id, focus] of visible) {
+        if (this.displayedFires.get(id) !== focus) this.map.setFeatureState({ source: fireSource, id }, { focus });
       }
-      this.focusedFires = focused;
+      this.displayedFires = visible;
     });
+    this.setWildfireMarkers((options.markers ?? noFires).filter(({ feature }) => visible.has(feature.id)));
   }
 
   setWildfireMarkers(markers) {

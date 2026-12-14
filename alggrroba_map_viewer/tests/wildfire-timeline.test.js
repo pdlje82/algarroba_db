@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { frameDescription, timeline } from "../src/timeline.js";
-import { firesCrossed, firesInWindow, visibleFireDate, wildfireDay } from "../src/wildfire-timeline.js";
+import { firesCrossed, firesInWindow, visibleFires, wildfireDay } from "../src/wildfire-timeline.js";
 
 const event = (id, start, visibleFrom) => ({ id, properties: { start, visibleFrom } });
 const features = [
@@ -41,10 +41,22 @@ test("a reported location uses its available date and weekly slots use the whole
 });
 
 test("mapped perimeters remain visible from their availability date, independently of notices", () => {
-  assert.equal(visibleFireDate(features, "2014-03-25"), "0000-00-00");
-  assert.equal(visibleFireDate(features, "2014-03-30"), "2014-03-30");
-  assert.equal(visibleFireDate(features, "2018-01-01"), "2014-03-30");
-  assert.equal(visibleFireDate(features, "2019-07-16"), "2019-07-16");
+  assert.equal(visibleFires(features, "2014-03-25").size, 0);
+  assert.equal(visibleFires(features, "2014-03-30").get("first"), "past");
+  assert.deepEqual([...visibleFires(features, "2018-01-01").keys()], ["first"]);
+  assert.deepEqual([...visibleFires(features, "2019-07-16").keys()], ["first", "second"]);
+});
+
+test("rewinding hides later fires even with a selection or an unexpired notice", () => {
+  const events = [event("old", "2013-02-06", "2013-02-06"), features[0],
+    event("july", "2014-07-19", "2014-07-19"), features[1]];
+  const options = { selectedId: "second", activeIds: new Set(["first", "july"]) };
+  assert.deepEqual([...visibleFires(events, "2014-07-31", options)],
+    [["old", "past"], ["first", "active"], ["july", "active"]]);
+  assert.deepEqual([...visibleFires(events, "2014-03-25", options)], [["old", "past"], ["first", "active"]]);
+  assert.deepEqual([...visibleFires(events, "2014-01-31", options)], [["old", "past"]]);
+  assert.equal(visibleFires(events, "", options).size, 0);
+  assert.deepEqual([...visibleFires(events, "", { ...options, comparison: true })], [["second", "selected"]]);
 });
 
 test("a calendar month and later three-day map share regular and same-season timelines", () => {

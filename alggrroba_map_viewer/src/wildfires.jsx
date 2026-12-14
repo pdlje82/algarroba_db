@@ -71,11 +71,13 @@ export function useWildfires(configuration, years) {
     const current = wildfireDay(entry);
     const crossed = playing && enabled ? firesCrossed(features, previous.current, current,
       wildfireWindowStart(entry), years) : [];
+    const rewound = current < previous.current;
     previous.current = current;
-    if (!crossed.length) return;
+    if (!crossed.length && !rewound) return;
     const until = performance.now() + 1000 * (configuration?.noticeSeconds ?? 4);
     setNotices((active) => {
-      const byId = new Map(active.map((notice) => [notice.feature.id, notice]));
+      // A timer from the previous pass must never follow the playhead into a new loop.
+      const byId = new Map(rewound ? [] : active.map((notice) => [notice.feature.id, notice]));
       for (const feature of crossed) {
         byId.set(feature.id, { ...fireMarker(feature), until });
       }
@@ -128,7 +130,7 @@ function RoiOverlap({ feature, rois }) {
   </div>;
 }
 
-export function WildfirePanel({ fire, rois, locate, mode, setMode, close, select, selectOption }) {
+export function WildfirePanel({ fire, rois, locate, mode, day, setMode, close, select, selectOption }) {
   if (!fire.open) return null;
   const feature = fire.selected;
   const info = feature?.properties;
@@ -151,6 +153,8 @@ export function WildfirePanel({ fire, rois, locate, mode, setMode, close, select
     {info && <>
       <h4>{info.name}</h4>
       <p className="wildfire-status">{terms(info.status)}</p>
+      {!mode && day && (info.start || info.visibleFrom) > day &&
+        <p>This fire is hidden on the map until {fireDate(info)}.</p>}
       <dl>
         <dt>{info.datePrecision === "satellite date" ? "Satellite detection" : info.datePrecision === "day" ? "Start" : "Report period"}</dt><dd>{fireDate(info)}</dd>
         {info.end && <><dt>{info.datePrecision === "satellite date" ? "Latest detection" : "End"}</dt><dd>{info.endSourceUrl

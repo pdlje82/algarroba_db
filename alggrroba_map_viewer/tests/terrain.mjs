@@ -84,7 +84,7 @@ try {
   await button(layer.title).click();
   await page.mouse.move(1100, 220);
   await button("Exact dates").click();
-  await page.getByLabel("End date", { exact: true }).fill(frame.captured);
+  await page.getByLabel("Start date", { exact: true }).fill(frame.captured);
   const date = page.getByTestId("display-date");
   await date.filter({ hasText: niceDate(frame.captured) }).waitFor();
   await page.waitForFunction(() => window.hasImagery(window.landscape()));
@@ -110,10 +110,13 @@ try {
     sorted.slice(index, index + 8).every(capture => capture.coverage > 25));
   assert.ok(start >= 0);
   const recent = sorted.slice(start, start + 8).map(item => item.captured);
-  await page.getByLabel("End date", { exact: true }).fill(recent.at(-1));
   await page.getByLabel("Start date", { exact: true }).fill(recent[0]);
+  await page.getByLabel("End date", { exact: true }).fill(recent.at(-1));
   await page.getByLabel("Playback speed", { exact: true }).fill("25");
   await page.getByLabel("Loop", { exact: true }).uncheck();
+  await date.filter({ hasText: niceDate(recent[0]) }).waitFor();
+  // Replay from the end so the observer records the first frame too.
+  await page.getByRole("slider", { name: "Timeline position" }).press("End");
   await date.filter({ hasText: niceDate(recent.at(-1)) }).waitFor();
   await page.evaluate(() => {
     const scrubber = document.querySelector(".scrubber");
@@ -134,8 +137,8 @@ try {
   assert.deepEqual(playback.map(item => item.date), recent);
   assert.ok(playback.slice(1).every(item => item.delta > .05),
     "each new capture changed the rendered landscape " + JSON.stringify(playback));
-  await page.getByLabel("Start date", { exact: true }).fill("");
-  await page.getByLabel("End date", { exact: true }).fill(frame.captured);
+  await page.getByLabel("End date", { exact: true }).fill("");
+  await page.getByLabel("Start date", { exact: true }).fill(frame.captured);
   await date.filter({ hasText: niceDate(frame.captured) }).waitFor();
   await tilt.press("ArrowRight");
   await page.waitForFunction(() => document.querySelector('[aria-label="Map tilt"]').value === "46");

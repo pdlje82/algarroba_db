@@ -36,6 +36,9 @@ try {
   await button("Exact dates").click();
   await page.getByLabel("Start date", { exact: true }).fill(dates[0]);
   await page.getByLabel("Loop", { exact: true }).uncheck();
+  await page.waitForFunction(first => document.querySelector(".scrubber")?.getAttribute("aria-valuetext") === first, dates[0]);
+  // Start every timed run from the end to include the first date in the samples.
+  await page.getByRole("slider", { name: "Timeline position" }).press("End");
   await page.waitForFunction(last => document.querySelector(".scrubber")?.getAttribute("aria-valuetext") === last, dates.at(-1));
   await button("3D").click();
   await page.getByLabel("Map tilt", { exact: true }).waitFor();

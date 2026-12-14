@@ -47,16 +47,15 @@ export async function verifyWildfires(browser, origin, folder) {
     if ((await layerButton.getAttribute("aria-pressed")) !== "true") await layerButton.click();
     const scrubber = page.getByRole("slider", { name: "Timeline position" });
     const text = page.getByTestId("capture-note");
-    await text.filter({ hasText: niceDate(layer.frames.at(-1).periodEnd) }).waitFor();
+    await text.filter({ hasText: niceDate(layer.frames[0].periodStart) }).waitFor();
+    assert.equal(await scrubber.inputValue(), "0");
     await page.getByRole("button", { name: "Exact dates", exact: true }).click();
-    // Switching the interval control reloads the series at its latest frame.
-    await text.filter({ hasText: niceDate(layer.frames.at(-1).periodEnd) }).waitFor();
+    await text.filter({ hasText: niceDate(layer.frames[0].periodStart) }).waitFor();
     if (layer.mixedCadence) {
       const months = layer.frames.filter((item) => item.interval === "month");
       assert.equal(months.length, 108);
       assert.equal(months[0].periodStart, "2008-01-01");
       assert.equal(months.at(-1).periodEnd, "2016-12-31");
-      await scrubber.press("Home");
       await text.filter({ hasText: "USGS Landsat" }).waitFor();
       const values = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
       assert.equal((await fetch(origin + values, { method: "HEAD" })).status, 200);
@@ -66,6 +65,8 @@ export async function verifyWildfires(browser, origin, folder) {
       assert.ok(await skipSparse.isChecked());
       await page.getByLabel("Start date").fill("2011-06-01");
       await page.getByLabel("End date").fill("2011-09-30");
+      await dateLabel.filter({ hasText: /^June 2011$/ }).waitFor();
+      await scrubber.press("End");
       await dateLabel.filter({ hasText: /^September 2011$/ }).waitFor();
       await scrubber.press("ArrowLeft");
       await text.filter({ hasText: "Landsat 7 scan-line gaps" }).waitFor();
@@ -111,9 +112,8 @@ export async function verifyWildfires(browser, origin, folder) {
     await dashedOutline.waitFor({ state: "hidden" });
     await page.locator("input[aria-label='Start date']").fill("2019-06-25");
     await page.locator("input[aria-label='End date']").fill("2019-07-26");
-    await page.getByTestId("display-date").filter({ hasText: /Jul 2019/ }).waitFor();
-    await scrubber.press("Home");
     await page.getByTestId("display-date").filter({ hasText: /Jun 2019/ }).waitFor();
+    assert.equal(await scrubber.inputValue(), "0");
     const playback = page.getByRole("region", { name: "Playback map" });
     const notices = playback.locator(".maplibregl-popup.wildfire-notice");
     const popupName = "Open wildfire " + terque.properties.name;
@@ -152,12 +152,19 @@ export async function verifyWildfires(browser, origin, folder) {
     await page.getByRole("slider", { name: "Playback speed" }).press("End");
     await page.evaluate(() => {
       window.wildfirePlaybackTimes = [];
+      window.juneMarkerCounts = [];
       const date = document.querySelector('[data-testid="display-date"]');
-      new MutationObserver(() => window.wildfirePlaybackTimes.push(performance.now()))
-        .observe(date, { childList: true, characterData: true, subtree: true });
+      new MutationObserver(() => {
+        window.wildfirePlaybackTimes.push(performance.now());
+        if (date.textContent.includes("Jun 2019")) {
+          window.juneMarkerCounts.push(document.querySelectorAll(".wildfire-notice").length);
+        }
+      }).observe(date, { childList: true, characterData: true, subtree: true });
     });
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await page.waitForFunction(() => window.wildfirePlaybackTimes.length >= 30);
+    const counts = await page.evaluate(() => window.juneMarkerCounts);
+    assert.ok(counts.length >= 2 && counts.every(n => n === 0), "the July alert never carries into June when looping");
     const times = await page.evaluate(() => window.wildfirePlaybackTimes.slice(-25));
     const measured = 24 * 1000 / (times.at(-1) - times[0]);
     assert.ok(measured >= 20, "cached wildfire playback reached " + measured.toFixed(1) + " fps");
@@ -167,7 +174,14 @@ export async function verifyWildfires(browser, origin, folder) {
 
     await page.getByRole("button", { name: "Browse fires" }).click();
     const details = page.getByRole("complementary", { name: "Wildfire details" });
-    await details.getByRole("combobox", { name: "Wildfire event" }).selectOption(alhama.id);
+    const eventList = details.getByRole("combobox", { name: "Wildfire event" });
+    await eventList.selectOption(terque.id);
+    await notice.waitFor();
+    await scrubber.press("Home");
+    await page.getByTestId("display-date").filter({ hasText: /Jun 2019/ }).waitFor();
+    await notice.waitFor({ state: "detached" });
+    assert.equal(await eventList.inputValue(), terque.id, "rewinding hides the marker without losing the open details");
+    await eventList.selectOption(alhama.id);
     await details.getByText("Official perimeter", { exact: true }).waitFor();
     const selectedMarker = playback.getByRole("button", { name: "Open wildfire " + alhama.properties.name, exact: true });
     await selectedMarker.waitFor();

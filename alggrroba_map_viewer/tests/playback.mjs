@@ -23,7 +23,7 @@ export async function verifyBufferedPlayback(browser, origin) {
   const detailed = { ...base, id: "mtn25", title: "Detailed topography", frames: [frame("detail", "")] };
   const ndvi = { id: "ndvi", title: "Greenness · NDVI", group: "Vegetation and ecosystem condition", kind: "satellite", legend: [],
     gapFill: { freshDays: 45, staleColor: "#a4a198" },
-    frames: [frame("red", "2017-01-02"), frame("green", "2017-01-05"), frame("purple", "2017-01-09")].map((entry) => ({
+    frames: [frame("purple", "2017-01-02"), frame("red", "2017-01-05"), frame("green", "2017-01-09")].map((entry) => ({
       ...entry, gapQuality: { observed: 20, carried: 0, seeded: 0, stale: 80, missing: 0, areaPixels: 100 },
     })) };
   const manifest = { title: "Playback fixture", revision: "qa", base: base.id, defaultLayer: ndvi.id, layers: [base, detailed, ndvi],
@@ -76,6 +76,7 @@ export async function verifyBufferedPlayback(browser, origin) {
   try {
     await page.goto(origin + "/?area=playback");
     await colorVisible(colors.purple);
+    assert.equal(await page.getByRole("slider", { name: "Timeline position" }).inputValue(), "0");
     assert.ok(requested.has("red") && requested.has("green"), "the next two maps start loading before playback");
 
     const playbackMap = page.getByRole("region", { name: "Playback map" });

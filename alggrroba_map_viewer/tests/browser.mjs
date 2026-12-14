@@ -63,7 +63,8 @@ try {
   await page.getByRole("combobox", { name: "Map area" }).selectOption("alhama");
   const note = page.getByTestId("capture-note");
   const date = page.getByTestId("display-date");
-  await note.filter({ hasText: "Captured 29 Oct 2026" }).waitFor();
+  // Alhama has empty calendar slots before the first capture.
+  await note.filter({ hasText: "Captured 28 Feb 2017" }).waitFor();
   await importToggle.click();
   await cardFor("ndvi").waitFor();
   assert.equal(await importPanel.getByRole("button", { name: /^View (NDVI source|extra dates)$/ }).count(), 0);
@@ -116,7 +117,8 @@ try {
   const checkYears = async (...years) => {
     const dates = captures.map((frame) => frame.captured).filter((day) => years.includes(day.slice(0, 4))).sort();
     assert.equal(await scrubber.getAttribute("max"), String(dates.length - 1));
-    await date.filter({ hasText: niceDate(dates.at(-1)) }).waitFor();
+    await date.filter({ hasText: niceDate(dates[0]) }).waitFor();
+    assert.equal(await scrubber.inputValue(), "0");
     assert.deepEqual(await interval.locator('.interval-years [aria-pressed="true"]').allTextContents(), years);
   };
   assert.equal(await button("All years").getAttribute("aria-pressed"), "true");
@@ -131,8 +133,8 @@ try {
   assert.equal(await scrubber.getAttribute("max"), String(june.length - 1));
   await page.getByLabel("Season or month").selectOption("all");
   await checkYears("2017", "2024");
-  await scrubber.press("Home");
-  await date.filter({ hasText: /2017/ }).waitFor();
+  await scrubber.press("End");
+  await date.filter({ hasText: /2024/ }).waitFor();
   await button("2017").click();
   await checkYears("2024");
   await button("2024").click();
@@ -152,7 +154,7 @@ try {
   await cadence.selectOption("slots");
 
   await page.getByRole("combobox", { name: "Season or month" }).selectOption("summer");
-  await note.filter({ hasText: "Captured 13 Jul 2026" }).waitFor();
+  await note.filter({ hasText: "Captured 30 Jul 2017" }).waitFor();
   await page.getByRole("button", { name: "Compare dates" }).click();
   await page.getByText("Showing 2017-02-28").waitFor();
   await page.getByRole("combobox", { name: "Reference date" }).selectOption("ndvi-2024-06-03");
@@ -170,6 +172,8 @@ try {
   await button("Exact dates").click();
   await page.locator("input[aria-label='Start date']").fill("2017-03-02");
   await page.locator("input[aria-label='End date']").fill("2017-03-09");
+  await date.filter({ hasText: "2 Mar 2017" }).waitFor();
+  await scrubber.press("End");
   await note.filter({ hasText: "Reused from 28 Feb 2017" }).waitFor();
   assert.match(await date.textContent(), /Mar 2017/);
   const file = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
@@ -183,11 +187,12 @@ try {
   await page.getByRole("button", { name: "Find station on map" }).click();
 
   await page.getByRole("button", { name: "Aerial photographs", exact: true }).click();
-  await page.getByTestId("display-date").filter({ hasText: "July 2022" }).waitFor();
+  await date.filter({ hasText: "1956–57" }).waitFor();
+  assert.equal(await scrubber.inputValue(), "0");
   assert.equal(await button("All years").getAttribute("aria-pressed"), "true");
   assert.deepEqual(await interval.locator(".interval-years button").allTextContents(), ["1956", "2022"]);
-  await page.getByRole("button", { name: "Previous frame" }).click();
-  await page.getByTestId("display-date").filter({ hasText: "1956–57" }).waitFor();
+  await page.getByRole("button", { name: "Next frame" }).click();
+  await date.filter({ hasText: "July 2022" }).waitFor();
   const regional = await fetch(origin + "/api/archives/al20");
   if (regional.ok) {
     const loadingRegion = page.waitForResponse(origin + "/api/archives/al20");
@@ -197,12 +202,14 @@ try {
     assert.equal(region.boundaryValues.crs, "4326");
     const greenness = region.layers.find((item) => item.id === "ndvi");
     if (greenness) {
-      const latest = greenness.frames.at(-1);
-      await note.filter({ hasText: niceDate(latest.captured) }).waitFor();
+      await note.filter({ hasText: niceDate(greenness.frames[0].captured) }).waitFor();
       assert.match(await note.textContent(), /valid/);
       if (hasSatelliteGaps(greenness, region) && greenness.frames.length > 1) {
         assert.equal(await page.getByRole("combobox", { name: "Timeline cadence" }).inputValue(), "captures");
         await page.getByText(/Captures in \d+ of \d+ years/).waitFor();
+        const latest = greenness.frames.at(-1);
+        await scrubber.press("End");
+        await note.filter({ hasText: niceDate(latest.captured) }).waitFor();
         await page.getByRole("button", { name: "Previous frame" }).click();
         await note.filter({ hasText: "Captured " + niceDate(greenness.frames.at(-2).captured) }).waitFor();
         await page.getByRole("checkbox", { name: "Loop" }).uncheck();
@@ -226,7 +233,7 @@ try {
     const rain = region.layers.find((item) => item.id === "pti-rain");
     if (rain) {
       await page.getByRole("button", { name: "Rainfall · PTI-grid", exact: true }).click();
-      await note.filter({ hasText: /3 days|4 days/ }).waitFor();
+      await note.filter({ hasText: /[234] days/ }).waitFor();
       const weatherFile = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
       const headers = await fetch(origin + weatherFile, { method: "HEAD" });
       assert.equal(headers.status, 200);
@@ -249,9 +256,9 @@ try {
       assert.deepEqual(landCover.frames.map((item) => item.values.column),
         ["DES_UC56", "DES_UC77", "DES_UC84", "DES_UC99", "DES_UC03", "DES_UC07"]);
       await page.getByRole("button", { name: "Land-cover surveys", exact: true }).click();
-      await date.filter({ hasText: /^2007$/ }).waitFor();
-      await page.getByRole("button", { name: "Previous frame" }).click();
-      await date.filter({ hasText: /^2003$/ }).waitFor();
+      await date.filter({ hasText: /^1956$/ }).waitFor();
+      await page.getByRole("button", { name: "Next frame" }).click();
+      await date.filter({ hasText: /^1977$/ }).waitFor();
       const landCoverFile = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
       const headers = await fetch(origin + landCoverFile, { method: "HEAD" });
       assert.equal(headers.status, 200);

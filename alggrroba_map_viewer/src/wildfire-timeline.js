@@ -28,11 +28,21 @@ export function firesCrossed(features, previous, current, windowStart, years) {
   });
 }
 
-export function visibleFireDate(features, day) {
-  if (!day) return "0000-00-00";
-  let latest = "0000-00-00";
-  for (const { properties } of features) {
-    if (properties.visibleFrom <= day && properties.visibleFrom > latest) latest = properties.visibleFrom;
+// One visibility decision for outlines, active highlights, pop-ups and map clicks.
+// A standalone before/after comparison uses its selected perimeter on both maps.
+export function visibleFires(features, day, { selectedId, activeIds, comparison } = {}) {
+  const visible = new Map();
+  if (comparison) {
+    if (selectedId) visible.set(selectedId, "selected");
+    return visible;
   }
-  return latest;
+  if (!day) return visible;
+  for (const { id, properties } of features) {
+    const start = properties.start || properties.visibleFrom;
+    if (!start || start > day) continue;
+    if (activeIds?.has(id)) visible.set(id, "active");
+    else if (id === selectedId) visible.set(id, "selected");
+    else if (properties.visibleFrom <= day) visible.set(id, "past");
+  }
+  return visible;
 }

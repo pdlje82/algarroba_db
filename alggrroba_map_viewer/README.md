@@ -12,7 +12,8 @@ npm.cmd ci
 npm.cmd run build
 ```
 
-Choose the map area and a layer, then play, step or drag the timeline.
+Each timeline opens at the first available map in the selected interval.
+Play, step or drag the slider to explore later dates.
 Click a year below the slider to show only that year. Click more years to
 combine them, or Shift-click another year to include the years in between.
 Click a selected year again to remove it. **All years** clears the interval.
@@ -356,8 +357,12 @@ footprint is highlighted in gold when the playhead overlaps the reported fire
 dates. Crossing a start date during playback shows a timed flame marker and
 keeps the gold highlight visible for the same interval. The historical red
 outline starts on the mapping date or the best date available in the source.
-Selecting an event in **Browse fires** shows its flame marker and emphasises
-its perimeter while the details panel is open. Click a marker or footprint to
+Rewinding or looping clears alerts from the previous pass. Each map shows
+only fires that have started by the end of its displayed window. Outlines
+from earlier years remain visible as history. Choosing a later event in
+**Browse fires** advances to its first available map within the current
+timeline. If the event is beyond the interval, its details remain accessible
+and its marker stays hidden. Click a marker or footprint to
 see the dates, source, full mapped area, area inside Andarax and overlap with
 a saved region of interest. Solid outlines represent official perimeters.
 Dashed outlines represent supplementary satellite records. Fire outlines thin
