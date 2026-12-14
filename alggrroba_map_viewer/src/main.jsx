@@ -431,7 +431,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const osm = terrain.status?.osm;
   const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
   const showTerrainCredit = terrainAvailable && dem && (in3D || showContext);
-  const showOsmCredit = terrainAvailable && osm && ((showContext && (osm.municipal || (dem && !manifest.regional))) || (overlay.enabled && osm.studyOverlay));
+  const showOsmCredit = terrainAvailable && ((showContext && (dem || osm?.municipal)) || (overlay.enabled && osm?.studyOverlay));
   const lensProps = {
     focalLength: terrain.settings.focalLength,
     onLensChange: focalLength => terrain.change({ focalLength }),

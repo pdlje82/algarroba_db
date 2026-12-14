@@ -57,7 +57,8 @@ try {
       const rgba = ctx.getImageData(0, 0, copy.width, copy.height).data;
       const result = new Uint8Array(rgba.length / 4);
       for (let i = 0; i < rgba.length; i += 4) {
-        result[i / 4] = rgba[i] > 45 || rgba[i+1] > 55 || rgba[i+2] > 52;
+        const sea = Math.abs(rgba[i] - 24) <= 2 && Math.abs(rgba[i+1] - 91) <= 2 && Math.abs(rgba[i+2] - 132) <= 2;
+        result[i / 4] = sea ? 2 : Number(rgba[i] > 45 || rgba[i+1] > 55 || rgba[i+2] > 52);
       }
       return result;
     };
@@ -79,20 +80,26 @@ try {
     await page.evaluate(() => { window.baseline = window.coverage(); });
     await context.check();
     await page.waitForLoadState("networkidle");
+    // Terrain tiles may finish compositing well after the network goes idle.
+    await page.waitForFunction(() => window.coverage().includes(2), null, { polling: 300 });
     await sleep(1600);
     const counts = await page.evaluate(() => {
       const before = window.baseline, after = window.coverage();
-      let active = 0, lost = 0, added = 0;
+      let active = 0, lost = 0, added = 0, sea = 0;
       for (let i = 0; i < before.length; i++) {
         if (before[i]) {
           active++;
-          if (!after[i]) lost++;
-        } else if (after[i]) added++;
+          if (!after[i] || (after[i] === 2 && before[i] !== 2)) lost++;
+        } else if (after[i]) {
+          added++;
+          if (after[i] === 2) sea++;
+        }
       }
-      return { active, lost, added };
+      return { active, lost, added, sea };
     });
     console.log(view, counts);
     assert.ok(counts.added > 1000, "Surroundings must add visible context");
+    assert.ok(counts.sea > 1000 && counts.added - counts.sea > 1000, "Both blue sea and surrounding land must be visible");
     assert.ok(counts.lost < counts.active * .005, "Surroundings hid part of the active map");
     if (view === "3D") assert.ok(await page.getByLabel("3D navigation").isVisible());
   }

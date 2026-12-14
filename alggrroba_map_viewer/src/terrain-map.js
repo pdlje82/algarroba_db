@@ -1,11 +1,13 @@
 import maplibregl from "maplibre-gl";
 import { projectBoundary, paintBoundaryMask } from "./terrain-mask.js";
+import mediterranean from "./mediterranean.json";
 import { firstOsmLayer, setOsm } from "./terrain-osm.js";
 import { ORIGINAL_FOCAL_LENGTH, verticalFieldOfView } from "./camera-lens.js";
 
 // Context is drawn over the outside-study mask, never over the scientific layer.
 // Sample the very same local Terrarium tiles as the mesh, at most at z13 (~15 m).
 const contexts = new Map();
+const sea = projectBoundary(mediterranean.geometry);
 
 function reliefPixels(data, spacing) {
   const heights = new Float32Array(256 * 256);
@@ -45,6 +47,10 @@ maplibregl.addProtocol("terrainrelief", async ({ url }, { signal }) => {
   const spacing = 40075016.686 / (256 * 2 ** z * Math.cosh(Math.PI * (1 - 2 * (+y + .5) / 2 ** z)));
   reliefPixels(pixels.data, spacing);
   draw.putImageData(pixels, 0, 0);
+  // Sea colour belongs to the surrounding relief only. Apply both masks
+  // afterwards so no water can cover selected land or extend past the map.
+  draw.fillStyle = "#185b84";
+  paintBoundaryMask(draw, sea, +z, +x, +y);
   draw.globalCompositeOperation = "destination-out";
   // Clip only this transparent overlay. A background fill outside an older
   // DEM would hide observations in newly selected municipalities.

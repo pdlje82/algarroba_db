@@ -293,6 +293,9 @@ outlines and place names outside your active municipalities. In both 2D
 and 3D the selection keeps its own map and reference settings, even if an
 older terrain archive covers only part of it. The regional maps include
 the other approved municipalities and a 20 km margin around the full area.
+In both views the Mediterranean is blue. Its outline comes from the bundled
+OpenStreetMap coastline and preserves offshore islands. This display colour
+does not change elevation, rainfall, NDVI or their statistics.
 Watercourses appear only inside the outline. They include canals, drains
 and seasonal channels, so a blue line alone gives no evidence of flow.
 Settlement outlines follow mapped residential areas. Coverage varies.
@@ -304,6 +307,11 @@ This also builds missing OpenStreetMap tiles from the saved extract when
 available. **Terrain → Refresh OpenStreetMap** opens the storage estimate
 for updating the vector maps alone. Confirm to check for a newer snapshot.
 Changing active municipalities reuses these maps without a new download.
+
+The coastline in `src/mediterranean.json` is derived from © OpenStreetMap
+contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright). To refresh
+the bundled outline, run `terrain_sea.py <andalucia-extract.osm.pbf>` with
+QGIS Python before building the viewer.
 
 The regional products live in `regional/terrain` under the map data directory.
 They reuse the elevation samples and Andalucía extract from the original
