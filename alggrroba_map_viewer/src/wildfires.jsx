@@ -23,7 +23,7 @@ function fireMarker(feature) {
   return { feature, summary: fireDate(fire) + " · " + area };
 }
 
-export function useWildfires(configuration) {
+export function useWildfires(configuration, years) {
   const [payload, setPayload] = useState(null);
   const [enabled, setEnabled] = useState(Boolean(configuration?.available));
   const [error, setError] = useState("");
@@ -69,7 +69,7 @@ export function useWildfires(configuration) {
   function advance(entry, playing) {
     const current = wildfireDay(entry);
     const crossed = playing && enabled ? firesCrossed(features, previous.current, current,
-      wildfireWindowStart(entry)) : [];
+      wildfireWindowStart(entry), years) : [];
     previous.current = current;
     if (!crossed.length) return;
     const until = performance.now() + 1000 * (configuration?.noticeSeconds ?? 4);

@@ -18,6 +18,11 @@ test("a playback interval reports every crossed start and a loop resets at the f
   assert.deepEqual(firesCrossed(features, "2019-07-13", "2019-07-13"), []);
 });
 
+test("automatic fire alerts skip omitted years and keep events in the selected years", () => {
+  assert.deepEqual(firesCrossed(features, "2014-04-01", "2020-05-07", "2020-05-01", ["2014", "2020"]), [features[2]]);
+  assert.deepEqual(firesCrossed(features, "2014-04-01", "2020-05-07", "2020-05-01", []), features.slice(1));
+});
+
 test("only fires that overlap the displayed window are active, even before mapping", () => {
   const last = { ...features[1], properties: { ...features[1].properties, end: "2019-07-15" } };
   const events = [features[0], last, features[2]];

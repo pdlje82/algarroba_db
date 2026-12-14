@@ -33,6 +33,7 @@ try {
   await page.goto(origin + "/?area=andarax");
   await button(layer.title).click();
   await page.mouse.move(900, 200);
+  await button("Exact dates").click();
   await page.getByLabel("Start date", { exact: true }).fill(dates[0]);
   await page.getByLabel("Loop", { exact: true }).uncheck();
   await page.waitForFunction(last => document.querySelector(".scrubber")?.getAttribute("aria-valuetext") === last, dates.at(-1));

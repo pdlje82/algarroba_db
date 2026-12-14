@@ -1,0 +1,79 @@
+.timeline-interval {
+  container-type: inline-size;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.interval-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.interval-controls button {
+  padding: 4px 10px;
+  font-weight: 550;
+}
+.interval-years {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(38px, 1fr));
+  max-width: calc(70px * var(--year-count));
+  gap: 4px;
+}
+.interval-years button {
+  padding-inline: 2px;
+  border-color: #394d43;
+  border-radius: 7px;
+  background: #23322a;
+  color: #d3e2d9;
+}
+.interval-controls button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #102c23;
+  font-weight: 650;
+}
+.interval-controls button[aria-pressed="true"]:hover { background: #98f3dd; }
+.interval-controls button:focus-visible { outline-offset: 1px; }
+.interval-controls .interval-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cyan);
+  border-color: #375864;
+  background: #1c3038;
+}
+.interval-controls .interval-mode:hover { background: #284552; }
+.interval-controls .range, .interval-controls .range label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.interval-controls .range { flex-wrap: wrap; gap: 6px 12px; }
+.interval-controls input[type="date"] {
+  min-height: 32px;
+  padding: 3px 6px;
+  background: #222e28;
+}
+.interval-controls input:invalid { border-color: #ffad90; }
+.timeline-interval .timeline-footer {
+  flex-wrap: wrap;
+  margin-top: 6px;
+  line-height: 1.3;
+}
+.timeline-footer strong { color: #e2efe8; font-weight: 600; }
+.interval-hint { color: #a4bbb0; }
+
+/* Keep the longer monthly record in balanced rows at laptop widths. */
+@container (min-width: 950px) and (max-width: 1000px) {
+  .interval-years { grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 3px; }
+}
+@container (min-width: 420px) and (max-width: 949px) {
+  .interval-years:has(> button:nth-child(16)) { grid-template-columns: repeat(10, 1fr); }
+}
+@container (max-width: 620px) {
+  .interval-controls { grid-template-columns: 1fr auto; gap: 6px; }
+  .interval-all { justify-self: start; }
+  .interval-years, .interval-controls .range { grid-area: 2 / 1 / 3 / -1; }
+  .interval-hint { display: none; }
+}

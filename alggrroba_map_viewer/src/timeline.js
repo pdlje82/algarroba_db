@@ -75,8 +75,16 @@ export function upcomingFrames(series, position, loop, limit, skipSparseMonths =
   return [...upcoming.values()];
 }
 
-export function timeline(layer, manifest, { cadence = "slots", filter = "all", from = "", through = "", monthDay = "05-01" } = {}) {
-  const inRange = (date) => (!from || !date || date >= from) && (!through || !date || date <= through);
+// Year choices follow the layer, including sparse historical surveys and the
+// Landsat years before the main satellite archive. A month filter must not hide them.
+export function layerYears(layer) {
+  return [...new Set(layer.frames.map(({ captured }) => captured?.slice(0, 4)).filter(Boolean))].sort();
+}
+
+export function timeline(layer, manifest, { cadence = "slots", filter = "all", from = "", through = "", years = [], monthDay = "05-01" } = {}) {
+  const selected = years.length ? new Set(years) : null;
+  const inRange = (date) => !date || ((!from || date >= from) && (!through || date <= through)
+    && (!selected || selected.has(date.slice(0, 4))));
   const observed = layer.frames.slice().sort((a, b) => a.captured.localeCompare(b.captured));
   if (layer.kind === "static" || layer.kind === "station") {
     return observed.map(captureEntry);

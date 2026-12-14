@@ -250,9 +250,6 @@ a { color: #a4e0ed; }
 }
 .timeline-tick:first-child { transform: none; }
 .timeline-tick:last-child { transform: translateX(-100%); }
-.timeline-footer { flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-.timeline-footer .range { flex-wrap: wrap; }
-.timeline-footer input { background: #222e28; }
 
 .layer-help.layer-status-card, .map-notes-menu, .map-note-editor {
   border-color: #4c6256;
@@ -398,6 +395,8 @@ a { color: #a4e0ed; }
     border-bottom: 1px solid var(--line);
   }
   .viewer { padding: 10px; }
+  .timeline .filters { width: 100%; }
+  .timeline .filters select { min-width: 0; flex: 1 1 110px; padding-inline: 5px; }
   .layer-help.layer-status-card {
     inset: auto 12px 12px !important;
     width: auto !important;

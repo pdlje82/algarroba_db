@@ -8,6 +8,7 @@ import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
 import { MapToolbar } from "./map-toolbar.jsx";
 import { TerrainToolbar, TerrainNavigation } from "./TerrainControls.jsx";
 import { useTerrain } from "./use-terrain.js";
+import { TimelineInterval, allYears } from "./timeline-interval.jsx";
 import { MapPlayer, mapSymbolColors } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import {
@@ -130,6 +131,10 @@ function NdviQuality({ quality }) {
 }
 
 const tickDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+function timelineQuantity(value, unit) {
+  return value.toLocaleString() + " " + unit + (value === 1 ? "" : "s");
+}
 
 function timelineTicks(series) {
   if (series.length < 2) return [];
@@ -319,7 +324,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [monthlyView, setMonthlyView] = useState("ndvi");
   const [filter, setFilter] = useState("all");
   const [monthDay, setMonthDay] = useState("05-01");
-  const [range, setRange] = useState({ from: "", through: "" });
+  const [range, setRange] = useState(allYears);
   const [compare, setCompare] = useState(false);
   const [opacity, setOpacity] = useState(96);
   const [showDataAge, setShowDataAge] = useState(false);
@@ -338,7 +343,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [pinned, setPinned] = useState(null);
   const [pinnedVisible, setPinnedVisible] = useState(null);
   const notes = useMapNotes();
-  const fire = useWildfires(manifest.wildfires);
+  const fire = useWildfires(manifest.wildfires, range.exact ? null : range.years);
   const [fireMode, setFireMode] = useState(null);
   const [displayedFireFrame, setDisplayedFireFrame] = useState(null);
   const fireOption = fire.comparison?.options[fire.optionIndex];
@@ -365,8 +370,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const satelliteGaps = layer && hasSatelliteGaps(layer, manifest);
   const cadence = cadenceChoice ?? (layer?.ndviSeries ? "regular" : satelliteGaps || layer?.gapFill || layer?.hasSupplementalCaptures ? "captures" : "slots");
   const seasonalComparison = cadence === "same-season";
-  const dateSeries = useMemo(() => layer ? timeline(layer, manifest, { cadence, filter, monthDay, ...range }) : [],
-    [layer, manifest, cadence, filter, monthDay, range]);
+  const dateSeries = useMemo(() => {
+    const interval = range.exact ? { from: range.from, through: range.through } : { years: range.years };
+    return layer ? timeline(layer, manifest, { cadence, filter, monthDay, ...interval }) : [];
+  }, [layer, manifest, cadence, filter, monthDay, range]);
   const ticks = useMemo(() => timelineTicks(dateSeries), [dateSeries]);
   const monthly = layer?.ndviSeries?.cadence === "monthly";
   const displayedFrame = useMemo(() => (frame) => {
@@ -671,7 +678,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     if (fireMode) changeFireMode(null);
     setPlaying(false);
     setPoint(null);
-    setRange({ from: "", through: "" });
+    setRange(allYears);
     setFilter("all");
     setCadenceChoice(null);
     setMonthlyView("ndvi");
@@ -717,10 +724,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     ? (monthly ? "Monthly window" : entry?.frame?.interval === "month" ? "Monthly Landsat window" : "Three-day window")
     : onSlots ? "Playback date" : "Date";
   const timelineCount = layer?.ndviSeries
-    ? `${series.length.toLocaleString()} ${seasonalComparison ? "years" : "windows"}`
+    ? timelineQuantity(series.length, seasonalComparison ? "year" : monthly ? "month" : "window")
     : layer?.kind === "satellite" && onSlots
-    ? `${series.length.toLocaleString()} slots · ${observed.length.toLocaleString()} captures`
-    : `${series.length.toLocaleString()} ${layer?.kind === "satellite" ? "captures" : "dates"}`;
+    ? timelineQuantity(series.length, "slot") + " · " + timelineQuantity(observed.length, "capture")
+    : timelineQuantity(series.length, layer?.kind === "satellite" ? "capture" : "date");
   const capturedYears = satelliteGaps ? new Set(layer.frames.map((frame) => frame.captured.slice(0, 4))).size : 0;
   const years = Number(manifest.end.slice(0, 4)) - Number(manifest.start.slice(0, 4)) + 1;
 
@@ -876,14 +883,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               {ticks.map(({ label, position: tickPosition }) => <span className="timeline-tick" key={label}
                 style={{ "--tick-position": tickPosition + "%" }}>{label}</span>)}
             </div>}
-            <div className="timeline-footer">
-              <div className="range">
-                <label>From <input type="date" aria-label="Start date" value={range.from} onChange={(event) => setRange({ ...range, from: event.target.value })} /></label>
-                <label>To <input type="date" aria-label="End date" value={range.through} onChange={(event) => setRange({ ...range, through: event.target.value })} /></label>
-              </div>
-              <span>{timelineCount}{skippedMonths > 0 && " · " + skippedMonths.toLocaleString() + " skipped in playback"}</span>
-              <span>{niceDate(series.at(-1)?.date)}</span>
-            </div>
+            <TimelineInterval key={layer.id} layer={layer} range={range} onChange={setRange}
+              count={timelineCount} skipped={skippedMonths} lastEntry={series.at(-1)} />
             {satelliteGaps && <p className="timeline-coverage">Captures in {capturedYears} of {years} years. Twice-weekly import is incomplete.</p>}
           </section>
         )}

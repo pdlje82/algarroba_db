@@ -395,9 +395,6 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .scrubber { width: 100%; display: block; margin: 8px 0; cursor: pointer; }
 .timeline-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
 .timeline-coverage { margin: 6px 0 0; color: #f0d093; font-size: 11px; }
-.range { display: flex; gap: 8px; align-items: center; }
-.range label { display: flex; gap: 4px; align-items: center; }
-.range input { min-height: 26px; width: 119px; padding: 2px 4px; }
 
 @media (max-width: 1100px) {
   .workspace { grid-template-columns: 228px minmax(0, 1fr); }
@@ -409,5 +406,4 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
   .workspace { grid-template-columns: 188px minmax(0, 1fr); }
   .sidebar { padding-inline: 8px; }
   .map-label strong { font-size: 15px; }
-  .range input { max-width: 103px; }
 }

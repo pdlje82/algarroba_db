@@ -83,6 +83,7 @@ try {
   assert.ok(frame, "a clear Sentinel-2 date is available");
   await button(layer.title).click();
   await page.mouse.move(1100, 220);
+  await button("Exact dates").click();
   await page.getByLabel("End date", { exact: true }).fill(frame.captured);
   const date = page.getByTestId("display-date");
   await date.filter({ hasText: niceDate(frame.captured) }).waitFor();

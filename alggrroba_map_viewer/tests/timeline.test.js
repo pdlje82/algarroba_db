@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { playCachedTimeline } from "../src/playback-cache.js";
-import { entryTitle, frameDescription, hasSatelliteGaps, nextPlayableIndex, slots, timeline, upcomingFrames } from "../src/timeline.js";
+import { entryTitle, frameDescription, hasSatelliteGaps, layerYears, nextPlayableIndex, slots, timeline, upcomingFrames } from "../src/timeline.js";
 
 const manifest = {
   start: "2017-01-01", end: "2017-01-20",
@@ -45,6 +45,25 @@ test("sparse Landsat months remain available for inspection and can be skipped d
     present: (index) => visited.push(index),
   });
   assert.deepEqual(visited, [0, 2]);
+});
+
+test("year choices come from the layer and can skip intervening surveys", () => {
+  const layer = { kind: "event", frames: ["2007-04-01", "1956-06-01", "1977-08-03", "2007-05-01"].map(day => capture(day)) };
+  assert.deepEqual(layerYears(layer), ["1956", "1977", "2007"]);
+  assert.deepEqual(timeline(layer, manifest, { years: ["2007", "1956"] }).map(entry => entry.date),
+    ["1956-06-01", "2007-04-01", "2007-05-01"]);
+  assert.equal(timeline(layer, manifest, { years: [] }).length, 4);
+});
+
+test("year filters use the playback date while keeping the original observation for a slot", () => {
+  const archive = { start: "2016-12-29", end: "2017-01-05", coverage: [["2016-12-29", "2017-01-05"]] };
+  const layer = { kind: "satellite", frames: [capture("2016-12-29", 90), capture("2017-01-05", 95)] };
+  const entries = timeline(layer, archive, { years: ["2017"] });
+  assert.deepEqual(entries.map(entry => entry.date), ["2017-01-02", "2017-01-05"]);
+  assert.equal(entries[0].status, "reused");
+  assert.equal(entries[0].frame.captured, "2016-12-29");
+  assert.deepEqual(timeline(layer, archive, { years: ["2016"], filter: "winter" }).map(entry => entry.date),
+    ["2016-12-29"]);
 });
 
 test("weekly slots end on Mondays and Thursdays and mark the open final slot", () => {
@@ -135,6 +154,9 @@ test("three-day NDVI keeps blank windows and matches the same calendar day acros
   assert.deepEqual(matched.map((entry) => entry.date), ["2020-02-29", "2021-02-28"]);
   assert.match(frameDescription(matched[0], layer), /No supported NDVI/);
   assert.equal(matched[1].frame.captured, "2021-03-01");
+  const years = ["2021", "2019"];
+  assert.deepEqual(timeline(layer, manifest, { cadence: "same-season", monthDay: "02-29", years })
+    .map(entry => entry.date), ["2019-02-28", "2021-02-28"]);
 });
 
 test("monthly NDVI preserves blank frames and compares the same calendar month", () => {
@@ -152,6 +174,9 @@ test("monthly NDVI preserves blank frames and compares the same calendar month",
   assert.equal(regular.length, 3);
   assert.equal(nextPlayableIndex(regular, 0, 1), 1);
   assert.equal(entryTitle(regular[1], layer), "March 2008");
+  assert.deepEqual(layerYears(layer), ["2008", "2009"]);
+  assert.deepEqual(timeline(layer, manifest, { years: ["2008"], filter: "2" }).map(entry => entry.frame), [february]);
+  assert.deepEqual(timeline(layer, manifest, { years: ["2009"], filter: "3" }), []);
   assert.match(frameDescription(regular[1], layer), /1 Mar 2008 to 31 Mar 2008 · No supported NDVI/);
   const sameMonth = timeline(layer, manifest, { cadence: "same-season", monthDay: "02-29" });
   assert.deepEqual(sameMonth.map(({ date, frame }) => [date, frame]),

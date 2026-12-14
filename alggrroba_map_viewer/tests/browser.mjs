@@ -107,6 +107,49 @@ try {
   await guide.waitFor({ state: "hidden" });
   await page.screenshot({ path: folder + "/alhama.png" });
 
+  const interval = page.getByRole("group", { name: "Timeline interval" });
+  const button = (name) => interval.getByRole("button", { name, exact: true });
+  const scrubber = page.getByRole("slider", { name: "Timeline position" });
+  const cadence = page.getByRole("combobox", { name: "Timeline cadence" });
+  const captures = index.layers.find((layer) => layer.id === "ndvi").frames;
+  const checkYears = async (...years) => {
+    const dates = captures.map((frame) => frame.captured).filter((day) => years.includes(day.slice(0, 4))).sort();
+    assert.equal(await scrubber.getAttribute("max"), String(dates.length - 1));
+    await date.filter({ hasText: niceDate(dates.at(-1)) }).waitFor();
+    assert.deepEqual(await interval.locator('.interval-years [aria-pressed="true"]').allTextContents(), years);
+  };
+  assert.equal(await button("All years").getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByLabel("Start date", { exact: true }).count(), 0);
+  await cadence.selectOption("captures");
+  await button("2024").click();
+  await checkYears("2024");
+  await button("2017").press("Space");
+  await checkYears("2017", "2024");
+  await page.getByLabel("Season or month").selectOption("6");
+  const june = captures.filter(({ captured }) => /^(2017|2024)-06-/.test(captured));
+  assert.equal(await scrubber.getAttribute("max"), String(june.length - 1));
+  await page.getByLabel("Season or month").selectOption("all");
+  await checkYears("2017", "2024");
+  await scrubber.press("Home");
+  await date.filter({ hasText: /2017/ }).waitFor();
+  await button("2017").click();
+  await checkYears("2024");
+  await button("2024").click();
+  assert.equal(await button("All years").getAttribute("aria-pressed"), "true");
+  await button("2022").click();
+  await button("2020").click({ modifiers: ["Shift"] });
+  await checkYears("2020", "2021", "2022");
+  await button("Exact dates").click();
+  await page.getByLabel("Start date", { exact: true }).fill("2017-02-28");
+  await page.getByLabel("End date", { exact: true }).fill("2017-02-28");
+  await date.filter({ hasText: "28 Feb 2017" }).waitFor();
+  assert.equal(await scrubber.isDisabled(), true);
+  await button("Choose years").click();
+  await checkYears("2020", "2021", "2022");
+  await button("All years").click();
+  assert.equal(await scrubber.getAttribute("max"), String(captures.length - 1));
+  await cadence.selectOption("slots");
+
   await page.getByRole("combobox", { name: "Season or month" }).selectOption("summer");
   await note.filter({ hasText: "Captured 13 Jul 2026" }).waitFor();
   await page.getByRole("button", { name: "Compare dates" }).click();
@@ -123,6 +166,7 @@ try {
 
   await page.getByRole("button", { name: "Compare dates" }).click();
   await page.getByRole("combobox", { name: "Season or month" }).selectOption("all");
+  await button("Exact dates").click();
   await page.locator("input[aria-label='Start date']").fill("2017-03-02");
   await page.locator("input[aria-label='End date']").fill("2017-03-09");
   await note.filter({ hasText: "Reused from 28 Feb 2017" }).waitFor();
@@ -139,6 +183,8 @@ try {
 
   await page.getByRole("button", { name: "Aerial photographs", exact: true }).click();
   await page.getByTestId("display-date").filter({ hasText: "July 2022" }).waitFor();
+  assert.equal(await button("All years").getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await interval.locator(".interval-years button").allTextContents(), ["1956", "2022"]);
   await page.getByRole("button", { name: "Previous frame" }).click();
   await page.getByTestId("display-date").filter({ hasText: "1956–57" }).waitFor();
   const regional = await fetch(origin + "/api/archives/al20");
@@ -336,6 +382,7 @@ try {
       await catalog.getByRole("button", { name: "Greenness · NDVI", exact: true, pressed: true }).waitFor();
       assert.equal(await page.getByRole("combobox", { name: "Timeline cadence" }).inputValue(), "captures");
       await importToggle.press("Escape");
+      await button("Exact dates").click();
       await page.locator("input[aria-label='Start date']").fill(additional.captured);
       await page.locator("input[aria-label='End date']").fill(additional.captured);
       await note.filter({ hasText: /Additional capture.+new pixels/ }).waitFor();

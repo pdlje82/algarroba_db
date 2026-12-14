@@ -17,11 +17,13 @@ export function firesInWindow(features, entry) {
   });
 }
 
-export function firesCrossed(features, previous, current, windowStart) {
+export function firesCrossed(features, previous, current, windowStart, years) {
   if (!current || previous === current) return [];
   const reset = !previous || current < previous;
   return features.filter(({ properties }) => {
     const start = properties.start || properties.visibleFrom;
+    // A jump over an excluded year should not announce its fires.
+    if (years?.length && !years.includes(start.slice(0, 4))) return false;
     return start <= current && (reset ? start >= (windowStart || current) : start > previous);
   });
 }

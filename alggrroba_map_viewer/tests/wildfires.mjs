@@ -48,6 +48,7 @@ export async function verifyWildfires(browser, origin, folder) {
     const scrubber = page.getByRole("slider", { name: "Timeline position" });
     const text = page.getByTestId("capture-note");
     await text.filter({ hasText: niceDate(layer.frames.at(-1).periodEnd) }).waitFor();
+    await page.getByRole("button", { name: "Exact dates", exact: true }).click();
     if (layer.mixedCadence) {
       const months = layer.frames.filter((item) => item.interval === "month");
       assert.equal(months.length, 108);

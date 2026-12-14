@@ -12,8 +12,15 @@ npm.cmd ci
 npm.cmd run build
 ```
 
-Choose the map area and a layer, then play, step or drag the timeline. During
-a satellite import, **Capture dates** plays the available observations across
+Choose the map area and a layer, then play, step or drag the timeline.
+Click a year below the slider to show only that year. Click more years to
+combine them, or Shift-click another year to include the years in between.
+Click a selected year again to remove it. **All years** clears the interval.
+**Exact dates** opens the optional From and To fields. **Choose years**
+returns to your year selection. The two modes work independently, and
+switching layers resets the interval.
+
+During a satellite import, **Capture dates** plays the available observations across
 years. Choose **Twice weekly** to inspect individual calendar slots. Use
 **Compare dates** to keep a reference date at the same pan and zoom. Select a
 month or season to compare actual acquisitions across years. Use **Download
