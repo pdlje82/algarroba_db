@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { area } from "@turf/area";
 import { intersect } from "@turf/intersect";
 import { niceDate } from "./timeline.js";
+import { terms, hintTerms } from "./terms.jsx";
 import { firesCrossed, wildfireDay, wildfireWindowStart } from "./wildfire-timeline.js";
 
 const emptyFeatures = [];
@@ -149,19 +150,19 @@ export function WildfirePanel({ fire, rois, locate, mode, setMode, close, select
     </label>
     {info && <>
       <h4>{info.name}</h4>
-      <p className="wildfire-status">{info.status}</p>
+      <p className="wildfire-status">{terms(info.status)}</p>
       <dl>
         <dt>{info.datePrecision === "satellite date" ? "Satellite detection" : info.datePrecision === "day" ? "Start" : "Report period"}</dt><dd>{fireDate(info)}</dd>
         {info.end && <><dt>{info.datePrecision === "satellite date" ? "Latest detection" : "End"}</dt><dd>{info.endSourceUrl
           ? <a href={info.endSourceUrl} target="_blank" rel="noreferrer">{niceDate(info.end)} ↗</a> : niceDate(info.end)}</dd></>}
         {info.mapped && <><dt>Mapped on</dt><dd>{niceDate(info.mapped)}</dd></>}
         <dt>Playback outline from</dt><dd>{niceDate(info.visibleFrom)}</dd>
-        {info.sourceRecordId && <><dt>Source record</dt><dd>{info.sourceRecordId}</dd></>}
+        {info.sourceRecordId && <><dt>Source record</dt><dd>{terms(info.sourceRecordId)}</dd></>}
         {info.providerAreaHa != null && <><dt>Provider area</dt><dd>{hectares(info.providerAreaHa)}</dd></>}
         {info.mappedAreaHa != null && <><dt>Full mapped footprint</dt><dd>{hectares(info.mappedAreaHa)}</dd></>}
         {info.studyAreaHa != null && <><dt>Mapped within Andarax</dt><dd>{hectares(info.studyAreaHa)}</dd></>}
       </dl>
-      <p><a href={info.sourceUrl} target="_blank" rel="noreferrer">{info.source} ↗</a>
+      <p><a href={info.sourceUrl} target="_blank" rel="noreferrer">{hintTerms(info.source)} ↗</a>
         {info.relatedSourceUrl && <> · <a href={info.relatedSourceUrl} target="_blank" rel="noreferrer">Annual fire report ↗</a></>}</p>
       <button onClick={() => locate(feature)}>{feature.geometry.type === "Point" ? "Zoom to location" : "Zoom to perimeter"}</button>
       <RoiOverlap feature={feature} rois={rois} />
@@ -172,21 +173,21 @@ export function WildfirePanel({ fire, rois, locate, mode, setMode, close, select
             {fire.comparison.options.map((item, index) => <option key={item.id} value={index}>{item.label} · {niceDate(item.frames.after.captured)}</option>)}
           </select>
         </label>
-        <p>{option.source} · 30 m<br />{niceDate(option.frames.before.captured)} → {niceDate(option.frames.after.captured)}</p>
+        <p>{terms(option.source)} · 30 m<br />{niceDate(option.frames.before.captured)} → {niceDate(option.frames.after.captured)}</p>
         <p>{figure.format(option.beforePercent)}% clear before · {figure.format(option.afterPercent)}% clear after<br />
-          {figure.format(option.pairedPercent)}% clear on both dates · mean ΔNDVI {change.format(option.meanChange)}</p>
+          {figure.format(option.pairedPercent)}% clear on both dates · mean {terms("ΔNDVI")} {change.format(option.meanChange)}</p>
         <details className="wildfire-acquisitions">
           <summary>Source acquisitions</summary>
           {[option.frames.before, option.frames.after].map((frame) => <div key={frame.asset}>
             <strong>{frame.label} · {niceDate(frame.captured)}</strong>
             <ul>{(frame.acquisitions[0].sourceIds ?? [frame.acquisitions[0].id]).map((id, index) => <li key={id}>
-              {id}{frame.acquisitions[0].sourceTimestamps?.[index] && <small>{frame.acquisitions[0].sourceTimestamps[index]}</small>}
+              {terms(id)}{frame.acquisitions[0].sourceTimestamps?.[index] && <small>{frame.acquisitions[0].sourceTimestamps[index]}</small>}
             </li>)}</ul>
           </div>)}
         </details>
         <div className="wildfire-actions">
           <button aria-pressed={mode === "pair"} onClick={() => setMode(mode === "pair" ? null : "pair")}>Before / after</button>
-          <button aria-pressed={mode === "change"} onClick={() => setMode(mode === "change" ? null : "change")}>NDVI change</button>
+          <button aria-pressed={mode === "change"} onClick={() => setMode(mode === "change" ? null : "change")}>{hintTerms("NDVI change")}</button>
         </div>
         {mode && <p className="wildfire-downloads">
           {mode === "pair" ? <>
@@ -194,15 +195,15 @@ export function WildfirePanel({ fire, rois, locate, mode, setMode, close, select
             <a href={geoTiff(option.frames.after)} download>After GeoTIFF</a>
           </> : <a href={geoTiff(option.frames.change)} download>Change GeoTIFF</a>}
         </p>}
-      </section> : <p>{fire.comparison?.reason || "No paired NDVI maps are available for this event."}</p>}
+      </section> : <p>{terms(fire.comparison?.reason || "No paired NDVI maps are available for this event.")}</p>}
     </>}
     <details className="wildfire-coverage">
       <summary>Source coverage</summary>
-      <p>REDIAM publishes Andalusian perimeters above 10 ha. Copernicus EMS and EFFIS supply additional mapped events. EFFIS outlines are provisional.</p>
-      {years.length > 0 && <p>REDIAM years available {years.length - missingYears.length} of 18 (2008–2025).
+      <p>{terms("REDIAM publishes Andalusian perimeters above 10 ha. Copernicus EMS and EFFIS supply additional mapped events. EFFIS outlines are provisional.")}</p>
+      {years.length > 0 && <p>{terms("REDIAM")} years available {years.length - missingYears.length} of 18 (2008–2025).
         {missingYears.length > 0 && " Unavailable years " + missingYears.join(", ") + "."}</p>}
-      {fire.coverage?.effis === "cached" && <p>The last saved EFFIS results are shown.</p>}
-      {fire.coverage?.effis === "unavailable" && <p>EFFIS was unavailable during the last update.</p>}
+      {fire.coverage?.effis === "cached" && <p>The last saved {terms("EFFIS")} results are shown.</p>}
+      {fire.coverage?.effis === "unavailable" && <p>{terms("EFFIS")} was unavailable during the last update.</p>}
     </details>
   </aside>;
 }
@@ -214,7 +215,7 @@ export function WildfireMapLabel({ frame, mode }) {
     <strong>{mode === "change"
       ? frame.acquisitions.map(({ datetime }) => niceDate(datetime.slice(0, 10))).join(" → ")
       : niceDate(frame.captured)}</strong>
-    <div className="capture-note">{frame.dataSource} · {figure.format(frame.coverage)}% clear{mode === "change" ? " on both dates" : ""}</div>
+    <div className="capture-note">{terms(frame.dataSource)} · {figure.format(frame.coverage)}% clear{mode === "change" ? " on both dates" : ""}</div>
     {mode === "change" && <div className="wildfire-key"><span>−0.6 · decline</span><i /><span>+0.6 · increase</span></div>}
   </>;
 }

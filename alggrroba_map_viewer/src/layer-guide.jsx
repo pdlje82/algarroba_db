@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { layerStatus } from "./layer-status.js";
+import { terms, hintTerms } from "./terms.jsx";
 import { LayerHint } from "./layer-hint.jsx";
 import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
 import { MapImports } from "./map-imports.jsx";
@@ -210,11 +211,11 @@ function guideFor(layer) {
 const wildfireLayer = { id: "wildfires", title: "Wildfires" };
 const toneIcons = { ready: "✓", running: "◐", warning: "!", failed: "!", muted: "○" };
 
-function StatusMark({ status, pill = false }) {
+function StatusMark({ status, pill = false, passive = false }) {
   if (!status?.label) return null;
   const tone = status.tone || "muted";
   return <span className={"layer-status-mark" + (pill ? " layer-status-pill" : "")} data-tone={tone}>
-    <span aria-hidden="true">{toneIcons[tone] || toneIcons.muted}</span><span>{status.label}</span>
+    <span aria-hidden="true">{toneIcons[tone] || toneIcons.muted}</span><span>{terms(status.label, passive)}</span>
   </span>;
 }
 
@@ -222,10 +223,10 @@ function LayerRowText({ item, status, coresOnly }) {
   const through = statusDate(status.history?.through);
   const missing = status.badge.label === "Update needed" && status.history?.missingCaptures;
   return <span className="layer-row-text">
-    <span className="layer-row-title">{item.title}</span>
-    {status.sourceSummary && <span className="layer-row-source">{status.sourceSummary}</span>}
+    <span className="layer-row-title">{hintTerms(item.title)}</span>
+    {status.sourceSummary && <span className="layer-row-source">{hintTerms(status.sourceSummary)}</span>}
     <span className="layer-row-status">
-      <StatusMark status={status.badge} pill />
+      <StatusMark status={status.badge} pill passive />
       {coresOnly && <span className="layer-row-through">Village cores only</span>}
       {missing > 0 ? <span className="layer-row-missing">{missing.toLocaleString("en-GB")} missing</span>
         : through && <span className="layer-row-through">Through {through}</span>}
@@ -236,7 +237,7 @@ function LayerRowText({ item, status, coresOnly }) {
 function StatusCell({ status }) {
   return <>
     <StatusMark status={status} />
-    {status?.detail && <span className="layer-checkpoint-detail">{status.detail}</span>}
+    {status?.detail && <span className="layer-checkpoint-detail">{terms(status.detail)}</span>}
   </>;
 }
 
@@ -261,8 +262,8 @@ function InputMatrix({ inputs }) {
       </tr></thead>
       <tbody>{inputs.map((input) => <tr key={input.name + input.provider}>
         <th scope="row">
-          <span className="layer-input-name">{input.name}</span>
-          {input.provider && input.provider !== input.name && <span className="layer-input-provider">{input.provider}</span>}
+          <span className="layer-input-name">{terms(input.name)}</span>
+          {input.provider && input.provider !== input.name && <span className="layer-input-provider">{terms(input.provider)}</span>}
         </th>
         {checkpoints.map(([field, label, hint]) => <LayerHint key={field} as="td" hint={hint} label={label} indicator={false}>
           <StatusCell status={input[field]} />
@@ -288,11 +289,11 @@ function LayerUpdate({ update }) {
   const dates = statusRange(update.from, update.through);
   const checked = statusDate(update.checkedDate);
   return <div className="layer-status-update" data-tone={update.tone || "muted"}>
-    <strong>{update.label}</strong>
+    <strong>{terms(update.label)}</strong>
     {(update.nextProvider || dates || checked) && <p>
-      {[update.nextProvider, dates, checked && "Last attempt " + checked].filter(Boolean).join(" · ")}
+      {terms([update.nextProvider, dates, checked && "Last attempt " + checked].filter(Boolean).join(" · "))}
     </p>}
-    {update.detail && <p>{update.detail}</p>}
+    {update.detail && <p>{terms(update.detail)}</p>}
   </div>;
 }
 
@@ -308,12 +309,12 @@ function ProcessingGuide({ item, activeFrame }) {
         ["Viewer processing", guide.processing],
         ["Use for", guide.use],
         ["Compare with", guide.compare],
-      ].map(([label, text]) => text && <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}
+      ].map(([label, text]) => text && <div key={label}><dt>{label}</dt><dd>{terms(text)}</dd></div>)}
     </dl>
     {(item.source || item.resolution) && <p className="layer-help-meta">
-      {[item.source, item.resolution && item.resolution + " source grid"].filter(Boolean).join(" · ")}
+      {terms([item.source, item.resolution && item.resolution + " source grid"].filter(Boolean).join(" · "))}
     </p>}
-    {scenes?.length > 0 && <p className="layer-help-meta">Displayed source scenes {scenes.join(", ")}</p>}
+    {scenes?.length > 0 && <p className="layer-help-meta">Displayed source scenes {terms(scenes.join(", "))}</p>}
     {activeFrame?.interval === "month" && <p className="layer-help-meta">
       {activeFrame.periodStart} to {activeFrame.periodEnd}
       {activeFrame.sourceDates && <> · {activeFrame.sourceDates.length} clear dates</>}
@@ -322,7 +323,7 @@ function ProcessingGuide({ item, activeFrame }) {
     {item.ndviSeries && <p className="layer-help-meta">Source dates and validation details are available with the map.</p>}
     {item.id === "mtn25" && <p className="layer-help-meta">
       Boundaries adapted from <a href="https://www.juntadeandalucia.es/institutodeestadisticaycartografia/dega/sistema-de-informacion-de-poblaciones-de-andalucia-sipob"
-        target="_blank" rel="noreferrer">IECA · SIPob</a> · <a href="https://creativecommons.org/licenses/by/4.0/"
+        target="_blank" rel="noreferrer">{hintTerms("IECA · SIPob")}</a> · <a href="https://creativecommons.org/licenses/by/4.0/"
         target="_blank" rel="noreferrer">CC BY 4.0</a>
     </p>}
     {item.sourceUrl && <a className="layer-source-link" href={item.sourceUrl} target="_blank" rel="noreferrer">Source documentation ↗</a>}
@@ -361,9 +362,9 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
       }}>
       <div className="layer-card-heading">
         <div>
-          <strong id={id + "-title"}>{item.title}</strong>
+          <strong id={id + "-title"}>{terms(item.title)}</strong>
           {(status.sourceSummary || item.resolution) && <p>
-            {[status.sourceSummary, item.resolution && item.resolution + " grid"].filter(Boolean).join(" · ")}
+            {terms([status.sourceSummary, item.resolution && item.resolution + " grid"].filter(Boolean).join(" · "))}
           </p>}
         </div>
         <div className="layer-card-actions">
@@ -395,7 +396,7 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
         <strong className="layer-section-title">Source data</strong>
         {inputs.length === 1 ? <>
           <p className="layer-source-origin">
-            {inputs[0].name}{inputs[0].provider && inputs[0].provider !== inputs[0].name && " · " + inputs[0].provider}
+            {terms(inputs[0].name)}{inputs[0].provider && inputs[0].provider !== inputs[0].name && terms(" · " + inputs[0].provider)}
           </p>
           <LayerCheckpoints input={inputs[0]} inViewer={inViewer} />
         </> : <>
@@ -490,11 +491,11 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     };
     const dismissOutside = (event) => {
       const pin = returnFocus.current;
-      if (!pin || event.target.closest?.(".layer-status-card") || pin.closest(".status-layer-row")?.contains(event.target)) return;
+      if (!pin || event.target.closest?.(".layer-status-card, .term-definition") || pin.closest(".status-layer-row")?.contains(event.target)) return;
       dismiss();
     };
     const positionHelp = (event) => {
-      if (event.target.closest?.(".layer-status-card")) return;
+      if (event.target.closest?.(".layer-status-card, .term-definition")) return;
       setDetail((current) => {
         if (!current?.trigger.isConnected) return null;
         const anchor = current.trigger.getBoundingClientRect();
@@ -538,7 +539,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
       onFocus={(event) => show(event, itemsById.get("wildfires"))} onBlur={closeLater}>
       <div>
         {wildfires.controls}
-        <p className="wildfire-status-summary">{statuses.get("wildfires").sourceSummary}
+        <p className="wildfire-status-summary">{terms(statuses.get("wildfires").sourceSummary)}
           <StatusMark status={statuses.get("wildfires").badge} pill />
         </p>
       </div>

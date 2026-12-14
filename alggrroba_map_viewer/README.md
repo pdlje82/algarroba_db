@@ -96,6 +96,13 @@ keep its menu open or open it by keyboard or touch. A filled turquoise pin
 marks the pinned menu. Select it again, press **Esc** or select **×** to close.
 The information icons inside the menu explain individual status fields.
 
+Hover over a dotted abbreviation such as **HLS** or **LP DAAC** for its
+full name and a short explanation. The definitions work offline. Select
+a blue term to open the reference in a new tab. On touchscreens tap once
+for the definition and again for the reference. Inside a button or an
+existing source link, the original action stays available and the hover
+card offers **Open reference**.
+
 **Map import → By layer** follows the sidebar order. Choose **Open import
 status** in a layer menu to highlight its card. Expand the guide to see
 where the data come from and what the viewer builds. **View NDVI source**

@@ -49,6 +49,8 @@ export async function verifyWildfires(browser, origin, folder) {
     const text = page.getByTestId("capture-note");
     await text.filter({ hasText: niceDate(layer.frames.at(-1).periodEnd) }).waitFor();
     await page.getByRole("button", { name: "Exact dates", exact: true }).click();
+    // Switching the interval control reloads the series at its latest frame.
+    await text.filter({ hasText: niceDate(layer.frames.at(-1).periodEnd) }).waitFor();
     if (layer.mixedCadence) {
       const months = layer.frames.filter((item) => item.interval === "month");
       assert.equal(months.length, 108);
@@ -180,6 +182,8 @@ export async function verifyWildfires(browser, origin, folder) {
     await details.getByText(/ha overlap/).waitFor();
     const observed = fires.comparisons[alhama.id]?.options[0];
     assert.ok(observed && observed.pairedPercent > 0);
+    await details.getByRole("link", { name: "ΔNDVI", exact: true }).hover();
+    await page.getByRole("tooltip").filter({ hasText: "Change in Normalized Difference Vegetation Index" }).waitFor();
     await details.getByRole("button", { name: "Before / after", exact: true }).click();
     const reference = page.getByRole("region", { name: "Reference date map" });
     await reference.getByText(niceDate(observed.frames.before.captured), { exact: true }).waitFor();

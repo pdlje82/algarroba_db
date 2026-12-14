@@ -1,5 +1,6 @@
 import React, { useContext } from "react";
 import { MapImports } from "./map-imports.jsx";
+import { terms, hintTerms } from "./terms.jsx";
 
 const links = {
   ndvi: ["extraNdvi"],
@@ -32,7 +33,7 @@ export function SourceLinks({ source, waitFor }) {
   return <div className="import-source-links" role="group" aria-label="Related imports">
     {destinations.map((id) => <button key={id} type="button"
       onClick={() => openStatus(id)}>
-      {linkLabels[id]}<span aria-hidden="true">›</span>
+      <span className="source-link-label">{hintTerms(linkLabels[id])}</span><span aria-hidden="true">›</span>
     </button>)}
   </div>;
 }
@@ -86,8 +87,8 @@ export function ImportGuide({ source }) {
   return <div className="series-workflow">
     {links[source] && <SourceLinks source={source} />}
     <details className="import-details import-guide">
-      <summary>{title}</summary>
-      <ol>{steps.map((text) => <li key={text}>{text}</li>)}</ol>
+      <summary>{hintTerms(title)}</summary>
+      <ol>{steps.map((text) => <li key={text}>{terms(text)}</li>)}</ol>
     </details>
   </div>;
 }

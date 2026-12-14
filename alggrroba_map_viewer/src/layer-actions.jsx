@@ -1,4 +1,5 @@
 import React from "react";
+import { terms, hintTerms } from "./terms.jsx";
 import { SeriesActivity } from "./import-panel.jsx";
 import { otherBuild, seriesLabels, startLabel } from "./ndvi-workflow.js";
 import { SeriesWorkflow } from "./ndvi-workflow.jsx";
@@ -48,10 +49,10 @@ function layerAction(item, status, archive) {
 export function LayerActions({ imports, status, item, dismiss }) {
   const { status: archive, errors, startJob, pendingJob, openStatus, loadMaps, connectionError } = imports;
   const { jobId, productId } = status;
-  if (connectionError) return <p className="import-notice" role="alert">{connectionError}</p>;
+  if (connectionError) return <p className="import-notice" role="alert">{terms(connectionError)}</p>;
   if (!archive || !jobId) return null;
   if (jobId === "gapFill" && !archive.gapFill && archive.ndviSeries?.monthly?.revision) {
-    return <button className="layer-primary" onClick={() => loadMaps([archive.ndviSeries.monthly.layer])}>Load monthly NDVI</button>;
+    return <button className="layer-primary" onClick={() => loadMaps([archive.ndviSeries.monthly.layer])}>{hintTerms("Load monthly NDVI")}</button>;
   }
 
   const series = archive.ndviSeries?.[jobId];
@@ -62,16 +63,16 @@ export function LayerActions({ imports, status, item, dismiss }) {
   const load = () => loadMaps([jobId === "wildfires" ? "ndvi-3day-saved" : item.id]);
   return <>
     <div className="layer-job-actions">
-      {status.loadable ? <button className="layer-primary" type="button" onClick={load}>{loadLabel}</button>
+      {status.loadable ? <button className="layer-primary" type="button" onClick={load}>{hintTerms(loadLabel)}</button>
         : label && <button className="layer-primary" type="button" disabled={Boolean(pendingJob || waitFor) || !archive.token}
-          onClick={() => startJob(jobId, productId ? [productId] : undefined)}>{pending ? "Starting…" : label}</button>}
+          onClick={() => startJob(jobId, productId ? [productId] : undefined)}>{hintTerms(pending ? "Starting…" : label)}</button>}
       <button className="layer-open-import" type="button" onClick={() => {
         dismiss();
         openStatus(productId ?? jobId);
       }}>Open import status</button>
     </div>
-    {!status.loadable && note && <p className="layer-action-note">{note}</p>}
-    {errors[jobId] && <div className="import-notice" role="alert">{errors[jobId]}</div>}
+    {!status.loadable && note && <p className="layer-action-note">{terms(note)}</p>}
+    {errors[jobId] && <div className="import-notice" role="alert">{terms(errors[jobId])}</div>}
     {series && <SeriesWorkflow source={jobId} job={series} dismiss={dismiss} />}
     {series && <SeriesActivity job={series} source={jobId} pending={pending} />}
   </>;

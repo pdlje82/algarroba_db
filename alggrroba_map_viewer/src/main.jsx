@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { terms, hintTerms } from "./terms.jsx";
+import { termTitle } from "./glossary.js";
 import { ImportPanel } from "./import-panel.jsx";
 import { MapImportProvider } from "./map-imports.jsx";
 import { LayerList } from "./layer-guide.jsx";
@@ -200,39 +202,39 @@ function Legend({ archiveId, layer, entry, point, go, showDataAge, references, m
   return (
     <section className="legend" aria-label="Legend and source">
       {layer && <>
-        <h3>{layer.title}</h3>
+        <h3>{terms(layer.title)}</h3>
         {layer.resolution && <p className="resolution">{layer.resolution} source grid</p>}
         {(layer.ndviSeries?.views?.[monthlyView]?.legend ?? layer.legend).length > 0 && (
           <ul className={"legend-values " + (monthlyView !== "evidence" && layer.legend.length <= 8 && /^\-?\d/.test(layer.legend[0].text) ? "numeric" : "")}>
             {(layer.ndviSeries?.views?.[monthlyView]?.legend ?? layer.legend).map(({ text, color }) => (
-              <li key={text}><span style={{ backgroundColor: color }} />{text}</li>
+              <li key={text}><span style={{ backgroundColor: color }} />{terms(text)}</li>
             ))}
           </ul>
         )}
-        <p>{layer.note}</p>
+        <p>{terms(layer.note)}</p>
         {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />}
         {layer.ndviSeries && <>
           <NdviQuality quality={entry?.frame?.ndviQuality} />
           {historical && entry.frame.sourceDates && <p>{entry.frame.sourceDates.length} clear acquisition dates in this month
             {entry.frame.sourceDates.length > 0 ? " · " + entry.frame.sourceDates.map(niceDate).join(", ") : "."}</p>}
-          {layer.historyOverlap?.pairs.length > 0 && <p>2017 overlap check across {layer.historyOverlap.pairs.length} pairs · mean Landsat minus Sentinel-2 NDVI {layer.historyOverlap.mean.toFixed(3)}.
+          {layer.historyOverlap?.pairs.length > 0 && <p>2017 overlap check across {layer.historyOverlap.pairs.length} pairs · mean Landsat minus Sentinel-2 {terms("NDVI")} {layer.historyOverlap.mean.toFixed(3)}.
             <br /><a href="/api/archives/andarax/validation/ndvi-history" download="landsat-sentinel-overlap.json">Download Landsat overlap check</a></p>}
-          {(!historical || layer.ndviSeries.cadence === "monthly") && <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>Download NDVI validation report</a></p>}
+          {(!historical || layer.ndviSeries.cadence === "monthly") && <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>{hintTerms("Download NDVI validation report")}</a></p>}
         </>}
         {layer.kind === "station" && <Station layer={layer} go={go} />}
         {values && <p className="retained"><a href={download} download>Download analysis data</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
         {monthly ? <p>
-          <a href="https://planetarycomputer.microsoft.com/dataset/landsat-c2-l2" target="_blank" rel="noreferrer">USGS Landsat ↗</a>
+          <a href="https://planetarycomputer.microsoft.com/dataset/landsat-c2-l2" target="_blank" rel="noreferrer">{hintTerms("USGS Landsat")} ↗</a>
           {" · "}
           <a href="https://element84.com/geospatial/introducing-earth-search-v1-new-datasets-now-available/" target="_blank" rel="noreferrer">Copernicus Sentinel-2 ↗</a>
           {" · "}
-          <a href={sourceUrl} target="_blank" rel="noreferrer">NASA HLS ↗</a>
-        </p> : <a href={sourceUrl} target="_blank" rel="noreferrer">{entry?.frame?.dataSource || layer.source} ↗</a>}
-        {hlsAccess && <p>HLS downloads for this build via <a href={hlsAccess.url} target="_blank" rel="noreferrer">{hlsAccess.name} ↗</a></p>}
+          <a href={sourceUrl} target="_blank" rel="noreferrer">{hintTerms("NASA HLS")} ↗</a>
+        </p> : <a href={sourceUrl} target="_blank" rel="noreferrer">{hintTerms(entry?.frame?.dataSource || layer.source)} ↗</a>}
+        {hlsAccess && <p>{terms("HLS")} downloads for this build via <a href={hlsAccess.url} target="_blank" rel="noreferrer">{hintTerms(hlsAccess.name)} ↗</a></p>}
       </>}
       {point && <p className="coordinates">{point.lat.toFixed(5)}° N, {Math.abs(point.lng).toFixed(5)}° {point.lng < 0 ? "W" : "E"}</p>}
-      {references.map((reference) => <p key={reference.id}>{reference.title} <a href={reference.sourceUrl}
-        target="_blank" rel="noreferrer">{reference.source} ↗</a></p>)}
+      {references.map((reference) => <p key={reference.id}>{terms(reference.title)} <a href={reference.sourceUrl}
+        target="_blank" rel="noreferrer">{hintTerms(reference.source)} ↗</a></p>)}
     </section>
   );
 }
@@ -762,11 +764,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             <input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} />
             Show surrounding map
           </label>}
-          {monthly && !fireFrames && <select aria-label="Monthly NDVI view" value={monthlyView} onChange={(event) => {
+          {monthly && !fireFrames && <select aria-label="Monthly NDVI view" title={monthlyView === "ndvi" ? termTitle("NDVI") : undefined}
+            value={monthlyView} onChange={(event) => {
             if (position >= 0) seek(position);
             setMonthlyView(event.target.value);
           }}>
-            {monthlyMapViews.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            {monthlyMapViews.map(([value, name]) => <option key={value} value={value} title={termTitle(name)}>{name}</option>)}
           </select>}
           {layer?.gapFill && <label className="map-context">
             <input type="checkbox" checked={showDataAge} onChange={(event) => {
@@ -798,15 +801,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             <MapPane ariaLabel="Map" attach={attach.main} />
             {in3D && mainMap && <Navigation player={mainMap} />}
             {terrainAvailable && dem && (in3D || showContext) && <div className="terrain-credit">
-              IGN / CNIG · MDT05{showContext && osm && <> · <a href="https://www.openstreetmap.org/copyright"
+              {terms("IGN / CNIG · MDT05")}{showContext && osm && <> · <a href="https://www.openstreetmap.org/copyright"
                 target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></>}
             </div>}
             <MapDatePanel className={!fireFrames && entry?.status === "reused" ? "reused" : ""}
               hidden={fireFrames ? !visibleFireFrame : !layer}>
               {fireFrames ? <WildfireMapLabel frame={visibleFireFrame} mode={fireMode} /> : layer && <>
                 {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
-                <strong data-testid="display-date">{shown}</strong>
-                <div className="capture-note" data-testid="capture-note">{frameDescription(entry, layer)}</div>
+                <strong data-testid="display-date">{terms(shown)}</strong>
+                <div className="capture-note" data-testid="capture-note">{terms(frameDescription(entry, layer))}</div>
                 <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
               </>}
             </MapDatePanel>
@@ -822,8 +825,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <MapNoteEditor notes={notes} />
         </div>
 
-        {terrainError && <div className="error" role="alert">{terrainError} <button onClick={() => setTerrainError("")}>Dismiss</button></div>}
-        {error && <div className="error" role="alert">{error} <button onClick={() => {
+        {terrainError && <div className="error" role="alert">{terms(terrainError)} <button onClick={() => setTerrainError("")}>Dismiss</button></div>}
+        {error && <div className="error" role="alert">{terms(error)} <button onClick={() => {
           if (fireFrames) changeFireMode(null);
           else seek(wanted ?? Math.max(position, 0));
         }}>{fireFrames ? "Return to timeline" : "Retry date"}</button></div>}
@@ -956,12 +959,12 @@ function App() {
               loadedWildfires={loaded?.id === importArea ? loaded.manifest.wildfires?.revision : null} />}
           </div>
         </header>
-        {error && <p className="app-message" role="alert">{error}</p>}
+        {error && <p className="app-message" role="alert">{terms(error)}</p>}
         {!archives && !error && <p className="app-message">Opening the local map archive…</p>}
-        {archives?.length === 0 && <section className="app-message"><h2>Prepare a map archive</h2><p>Use Map import to start preparing the AL20 maps.</p></section>}
+        {archives?.length === 0 && <section className="app-message"><h2>Prepare a map archive</h2><p>Use Map import to start preparing the {terms("AL20")} maps.</p></section>}
         {loaded && loaded.id === archiveId && (
           <>
-            <div className="coverage">{loaded.manifest.subtitle}</div>
+            <div className="coverage">{terms(loaded.manifest.subtitle)}</div>
             <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest} groups={groups}
               preferredLayers={loaded.id === importArea ? importedLayers : []}
               showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} terrain={terrain} />

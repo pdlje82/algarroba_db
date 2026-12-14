@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import "./terrain-controls.css";
+import { terms } from "./terms.jsx";
 
 export const TERRAIN_DEFAULTS = {
   enabled: false, exaggeration: 1, shading: false, intensity: 0.35, quality: "smooth",
@@ -8,7 +9,7 @@ export const TERRAIN_DEFAULTS = {
 function MapStatus({ map, running, children }) {
   const date = map?.preparedAt && new Date(map.preparedAt).toLocaleDateString("en-GB", { dateStyle: "medium" });
   return <div className="terrain-row">
-    <span>{children}</span>
+    <span>{terms(children)}</span>
     <span className={map ? "terrain-ready" : ""} title={date ? `Prepared on this computer on ${date}` : undefined}>
       {map ? "Ready" : running ? "Preparing…" : "Not prepared"}
     </span>
@@ -36,14 +37,14 @@ function TerrainPreparation({ status, action, busy, error }) {
     {!status && !error && <p role="status">Checking local maps…</p>}
     {(running || paused || failed) && <div className="terrain-progress">
       <div className="terrain-row">
-        <strong>{paused ? "Paused" : failed ? "Preparation failed" : status.stage || "Preparing maps…"}</strong>
+        <strong>{terms(paused ? "Paused" : failed ? "Preparation failed" : status.stage || "Preparing maps…")}</strong>
         {status.total > 0 && <span>{status.done.toLocaleString()} / {status.total.toLocaleString()}</span>}
       </div>
       <progress aria-label={status.stage || "Terrain preparation"} max={status.total || 1}
         value={status.total > 0 ? status.done : undefined} />
-      {status.detail && <p>{status.detail}</p>}
+      {status.detail && <p>{terms(status.detail)}</p>}
     </div>}
-    {(error || status?.error) && <p className="terrain-error" role="alert">{error || status.error}</p>}
+    {(error || status?.error) && <p className="terrain-error" role="alert">{terms(error || status.error)}</p>}
     {status && <button type="button" className={command === "resume" || command === "start" ? "terrain-primary" : ""}
       disabled={busy || status.state === "pausing"} onClick={() => action(command)}>{labels[command]}</button>}
     {status?.dem && !running && <button type="button" disabled={busy} onClick={() => action("repair")}

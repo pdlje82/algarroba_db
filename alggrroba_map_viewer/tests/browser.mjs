@@ -8,6 +8,7 @@ import { verifyMapNotes } from "./map-notes.mjs";
 import { verifyBufferedPlayback } from "./playback.mjs";
 import { verifyVillageCores } from "./village-cores.mjs";
 import { verifyWildfires } from "./wildfires.mjs";
+import { verifyGlossary } from "./glossary.mjs";
 
 const port = 18772;
 const origin = "http://127.0.0.1:" + port;
@@ -318,6 +319,10 @@ try {
       await page.keyboard.press("Tab");
       assert.equal(await monthlyImport.getAttribute("aria-current"), "true", "highlight survives moving focus");
       assert.equal(await highlighted.count(), 1);
+      // The first tab stop in the heading now previews the NDVI definition.
+      await page.getByRole("tooltip").filter({ hasText: "Normalized Difference Vegetation Index" }).waitFor();
+      await page.keyboard.press("Escape");
+      assert.ok(await importPanel.isVisible());
       await page.keyboard.press("Escape");
       await importPanel.waitFor({ state: "hidden" });
 
@@ -390,8 +395,15 @@ try {
     }
   }
   await page.close();
+  // Keep the map, playback and notes checks in short-lived Edge profiles.
+  // Long-running profiles can leave locked files behind on Windows.
+  await browser.close();
+  browser = await chromium.launch({ channel: "msedge", headless: true });
+  await verifyGlossary(browser, origin, folder);
   await verifyBufferedPlayback(browser, origin);
   await verifyVillageCores(browser, origin);
+  await browser.close();
+  browser = await chromium.launch({ channel: "msedge", headless: true });
   await verifyMapNotes(browser, origin, python, folder);
   await verifyWildfires(browser, origin, folder);
   console.log("Verified offline reference maps, hover and keyboard layer guides, and buffered playback.");

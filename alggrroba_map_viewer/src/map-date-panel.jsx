@@ -40,7 +40,7 @@ export function MapDatePanel({ children, className = "", hidden = false }) {
   }, []);
 
   function startDrag(event) {
-    if (!event.isPrimary || event.button !== 0 || event.target.closest("label, select")) return;
+    if (!event.isPrimary || event.button !== 0 || event.target.closest("label, select, a")) return;
     const panel = event.currentTarget;
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, ...readPosition(panel) };
     panel.setPointerCapture(event.pointerId);
