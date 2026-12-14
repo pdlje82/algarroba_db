@@ -1,8 +1,10 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import "./terrain-controls.css";
 import { terms } from "./terms.jsx";
+import { DEFAULT_FOCAL_LENGTH, MIN_FOCAL_LENGTH, MAX_FOCAL_LENGTH } from "./camera-lens.js";
 
 export const TERRAIN_DEFAULTS = {
+  focalLength: DEFAULT_FOCAL_LENGTH,
   enabled: false, exaggeration: 1, shading: false, intensity: 0.35, quality: "smooth",
 };
 
@@ -213,7 +215,7 @@ function Compass({ bearing, navigate }) {
   </div>;
 }
 
-export function TerrainNavigation({ camera, navigate }) {
+export function TerrainNavigation({ camera, navigate, focalLength, onLensChange }) {
   const pitch = Math.round(camera?.pitch ?? 45);
   return <div className="terrain-navigation" role="group" aria-label="3D navigation">
     <Compass bearing={camera?.bearing ?? 0} navigate={navigate} />
@@ -222,6 +224,13 @@ export function TerrainNavigation({ camera, navigate }) {
         <span className="terrain-row">Tilt <strong>{pitch}°</strong></span>
         <input aria-label="Map tilt" type="range" min="0" max="75" value={pitch}
           aria-valuetext={`${pitch} degrees`} onChange={(event) => navigate({ pitch: Number(event.target.value) })} />
+      </label>
+      <label title="Tilt the map to see depth. A wide lens enlarges the foreground. A long lens makes distant hills look closer.">
+        <span className="terrain-row">Lens <strong>{focalLength} mm</strong></span>
+        <input aria-label="Focal length" type="range" min={MIN_FOCAL_LENGTH} max={MAX_FOCAL_LENGTH}
+          value={focalLength} aria-valuetext={`${focalLength} millimetres`}
+          onChange={event => onLensChange(Number(event.target.value))} />
+        <span className="terrain-row terrain-lens-scale" aria-hidden="true">Wide <span>Long</span></span>
       </label>
       <div>
         <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => navigate({ zoomBy: -1 })}>−</button>

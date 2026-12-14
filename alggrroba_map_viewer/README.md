@@ -49,13 +49,19 @@ imports run independently, and changing the view never downloads imagery.
 Drag to pan, right-drag to rotate and tilt, and scroll to zoom. On touch
 screens, use two fingers to tilt, rotate or zoom. Drag the compass ring or
 click it to face north. Reset orientation returns to a 45° tilt facing north.
-The map opens in 2D each session and remembers your terrain preferences.
-**Compare dates** links both cameras.
+Use **Lens** below **Tilt** to adjust perspective from 18 to 120 mm. Try a
+50° tilt and 18–24 mm to make the foreground stand out against distant
+ridges. At 85–120 mm the landscape appears flatter. The viewer keeps the
+map centre and its scale steady as you change the lens. Use zoom to change
+that scale. The lens uses a virtual 24 mm frame height and starts at 24 mm.
+**Compare dates** applies the same lens to both maps. The viewer remembers
+your lens and terrain preferences and opens in 2D each session.
 
 In 3D, use **Camera** in the map toolbar to save a view. Adjust your view,
 choose **New item**, double-click the field, type a name and click **Save**.
-Select a saved name to return to its centre, zoom, compass direction and
-tilt. The current layer, date and terrain settings stay in place. The first
+Select a saved name to return to its centre, zoom, compass direction, tilt
+and lens. Older views use their original 36 mm perspective. The current
+layer, date, shading and vertical exaggeration stay in place. The first
 name appears by default when you enter 3D. Choose it from the list to move
 there. With a saved name selected, **Save** updates that position and
 **Delete** removes it. Positions are stored in `andarax-camera-positions.json`

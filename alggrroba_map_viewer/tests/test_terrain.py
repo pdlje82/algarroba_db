@@ -49,8 +49,8 @@ class TerrainServerTests(unittest.TestCase):
         self.assertEqual(data["positions"], [])
         headers = {"Content-Type": "application/json", "Origin": self.origin}
         first = dict(name="Terque", center=[-2.59872345, 36.98213123], zoom=12.34, pitch=43.2, bearing=-48.1)
-        second = dict(first, name="Gádor", pitch=0, bearing=0)
-        edited = dict(first, name="Andarax", zoom=18, pitch=75)
+        second = dict(first, name="Gádor", pitch=0, bearing=0, focalLength=18)
+        edited = dict(first, name="Andarax", zoom=18, pitch=75, focalLength=120)
         add = dict(action="save", previous=None, position=first)
 
         def post(**change):
@@ -71,7 +71,7 @@ class TerrainServerTests(unittest.TestCase):
         self.assertEqual(post(**add), [first])
         self.assertEqual(post(action="save", previous=None, position=second), [first, second])
         self.assertEqual(post(action="save", previous=first, position=edited), [edited, second])
-        stale_view = dict(edited, pitch=33)
+        stale_view = dict(edited, focalLength=35)
         for stale in (dict(action="delete", previous=stale_view), dict(action="save", previous=first, position=first)):
             with self.assertRaises(HTTPError) as conflict:
                 post(**stale)
@@ -91,6 +91,9 @@ class TerrainServerTests(unittest.TestCase):
                         dict(center=[float("nan"), 37]), dict(extra=0)]:
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 store_position(self.root, dict(change, position=dict(view, **invalid)))
+        for lens in [17, 121, 24.5, True, "36", None]:
+            with self.subTest(lens=lens), self.assertRaisesRegex(ValueError, "focal length"):
+                store_position(self.root, dict(change, position=dict(view, name="Other", focalLength=lens)))
         with self.assertRaises(ValueError):
             store_position(self.root, dict(action="delete", previous=None))
         with tempfile.TemporaryDirectory() as folder, patch("archive.location_setting", return_value=Path(folder) / "location.txt"):

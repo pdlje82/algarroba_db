@@ -12,8 +12,12 @@ def in_range(number, low, high):
 
 
 def checked_position(value):
-    if not isinstance(value, dict) or set(value) != {"name", "center", "zoom", "pitch", "bearing"}:
+    fields = {"name", "center", "zoom", "pitch", "bearing"}
+    # Keep pre-lens views intact for exact comparisons against the saved record.
+    if not isinstance(value, dict) or set(value) not in (fields, fields | {"focalLength"}):
         raise ValueError("Provide the complete camera position.")
+    if "focalLength" in value and (type(value["focalLength"]) is not int or not 18 <= value["focalLength"] <= 120):
+        raise ValueError("Choose a whole focal length from 18 to 120 mm.")
     name = value["name"].strip() if isinstance(value["name"], str) else ""
     if not 1 <= len(name) <= 80 or not name.isprintable() or name.casefold() == "new item":
         raise ValueError("Choose a camera name of 1 to 80 characters. “New item” is reserved.")

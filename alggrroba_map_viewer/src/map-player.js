@@ -204,9 +204,10 @@ export class MapPlayer {
     this.ready = new Promise((resolve) => map.once("load", resolve));
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 105, unit: "metric" }), "bottom-left");
-    map.on("move", () => {
+    map.on("move", event => {
       this.viewport += 1;
-      if (!this.syncing) onMove(this.camera());
+      // The terrain settings apply the lens directly to both panes.
+      if (!this.syncing && !event.lensOnly) onMove(this.camera());
     });
     map.on("movestart", () => { if (!this.updatingTerrain) onViewportChange(); });
     map.on("render", () => {
@@ -276,16 +277,19 @@ export class MapPlayer {
   fit() {
     this.map.fitBounds(this.manifest.bounds, { padding: 62, duration: 250,
       pitch: this.map.getPitch(), bearing: this.map.getBearing() });
+    this.settleTerrain();
   }
 
   bookmark(position, zoom) {
     this.map.easeTo({ center: position, zoom, duration: 350 });
+    this.settleTerrain();
   }
 
-  restoreCamera({ center, zoom, pitch, bearing }) {
+  restoreCamera({ center, zoom, pitch, bearing, focalLength }) {
     const view = { center, zoom, pitch, bearing };
     this.ready.then(() => {
       if (this.closed || !this.map.getTerrain()) return;
+      this.terrain.setLens(focalLength);
       // Use today's terrain at the saved coordinates. A move on the primary map
       // also updates the comparison pane through the usual camera link.
       this.map.jumpTo({ ...view, elevation: this.map.queryTerrainElevation(center) });
@@ -293,17 +297,17 @@ export class MapPlayer {
     });
   }
 
-  locateWildfire(feature) {
-    this.locateNote(feature);
-    this.settleTerrain();
-  }
-
   settleTerrain(view) {
     const map = this.map;
     if (!map.getTerrain()) return;
     // A fast flight can end with the overview tile's elevation. Once the fine
     // terrain has arrived, re-centre vertically unless the user has moved on.
-    const cancel = () => map.off("idle", settle);
+    const cancel = event => {
+      // Changing perspective preserves the target, even while finer tiles load.
+      if (event.lensOnly) return;
+      map.off("movestart", cancel);
+      map.off("idle", settle);
+    };
     const settle = () => {
       map.off("movestart", cancel);
       const ground = map.queryTerrainElevation(view?.center ?? map.getCenter());
@@ -314,11 +318,11 @@ export class MapPlayer {
         map.jumpTo({ ...view, elevation: ground });
       }
     };
-    map.once("movestart", cancel);
+    map.on("movestart", cancel);
     map.once("idle", settle);
   }
 
-  locateNote({ geometry }) {
+  locateFeature({ geometry }) {
     if (geometry.type === "Point") {
       this.bookmark(geometry.coordinates, Math.max(14, this.map.getZoom()));
       return;
@@ -330,6 +334,7 @@ export class MapPlayer {
     }
     this.map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 350,
       pitch: this.map.getPitch(), bearing: this.map.getBearing() });
+    this.settleTerrain();
   }
 
   setNotes(notes, drawing) {

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import "./camera-positions.css";
+import { ORIGINAL_FOCAL_LENGTH } from "./camera-lens.js";
 
 const endpoint = "/api/terrain/andarax/cameras";
 
@@ -7,11 +8,14 @@ async function requestPositions(options) {
   const response = await fetch(endpoint, options);
   if (response.status === 404) throw new Error("Reopen the viewer from its launcher to save camera positions.");
   const data = await response.json();
+  if (response.status === 400 && data.error === "Provide the complete camera position.") {
+    throw new Error("Restart the viewer from its launcher to save the lens with your camera position.");
+  }
   if (!response.ok) throw new Error(data.error || "Cannot access saved camera positions.");
   return data;
 }
 
-export function CameraPositions({ player }) {
+export function CameraPositions({ player, focalLength, onLensChange }) {
   const [record, setRecord] = useState(null);
   const [selected, setSelected] = useState(null);
   const [draft, setDraft] = useState("");
@@ -49,6 +53,12 @@ export function CameraPositions({ player }) {
     list.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
+  function recall(position) {
+    const mm = position.focalLength ?? ORIGINAL_FOCAL_LENGTH;
+    onLensChange(mm);
+    player.restoreCamera({ ...position, focalLength: mm });
+  }
+
   function choose(index) {
     const position = positions[index] ?? null;
     setActive(-1);
@@ -56,7 +66,7 @@ export function CameraPositions({ player }) {
     setNotice("");
     setSelected(position);
     setDraft("");
-    if (position) player.restoreCamera(position);
+    if (position) recall(position);
     input.current.focus({ preventScroll: true });
   }
 
@@ -68,7 +78,7 @@ export function CameraPositions({ player }) {
     const payload = { action, previous: selected };
     if (action === "save") {
       const { center, zoom, pitch, bearing } = player.camera();
-      payload.position = { name, center: center.toArray(), zoom, pitch, bearing };
+      payload.position = { name, center: center.toArray(), zoom, pitch, bearing, focalLength };
     }
     setBusy(true);
     try {
@@ -103,7 +113,7 @@ export function CameraPositions({ player }) {
       else setActive((active + (key === "ArrowDown" ? 1 : -1) + positions.length + 1) % (positions.length + 1));
     } else if (key === "Enter") {
       if (open) choose(active);
-      else if (selected) player.restoreCamera(selected);
+      else if (selected) recall(selected);
       else if (name) change("save");
     } else if (key === "Escape" && open) setActive(-1);
     else if (key === "Home" && open) setActive(0);
@@ -114,7 +124,7 @@ export function CameraPositions({ player }) {
   }
 
   return <div className="camera-positions" role="group" aria-label="3D camera positions">
-    <label htmlFor={id} title="Save and recall the current center, zoom, direction and tilt">
+    <label htmlFor={id} title="Save and recall the current center, zoom, direction, tilt and lens">
       <svg viewBox="0 0 20 18" width="17" height="16" stroke="currentColor" fill="none" strokeWidth="1.5" aria-hidden="true">
         <path d="M2 5h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
         <circle cx="10" cy="10" r="3.3" />

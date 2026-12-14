@@ -1,6 +1,7 @@
 import maplibregl from "maplibre-gl";
 import { projectCores, paintCoreMask } from "./village-cores.js";
 import { setOsm } from "./terrain-osm.js";
+import { ORIGINAL_FOCAL_LENGTH, verticalFieldOfView } from "./camera-lens.js";
 
 // Context is drawn over the outside-study mask, never over the scientific layer.
 // Sample the very same local Terrarium tiles as the mesh, at most at z13 (~15 m).
@@ -107,6 +108,14 @@ export class TerrainView {
     this.revision = null;
   }
 
+  setLens(mm) {
+    const fov = verticalFieldOfView(mm);
+    if (Math.abs(this.map.getVerticalFieldOfView() - fov) < 1e-6) return;
+    // Finish any ongoing flight before it can restore its original field of view.
+    this.map.stop();
+    this.map.setVerticalFieldOfView(fov, { lensOnly: true });
+  }
+
   update({ dem, osm, settings, showContext, reduced }) {
     const map = this.map;
     const enabled = Boolean(settings.enabled && dem);
@@ -128,6 +137,7 @@ export class TerrainView {
         map.setTerrain(null);
       }
     }
+    this.setLens(enabled ? settings.focalLength : ORIGINAL_FOCAL_LENGTH);
     if (enabled && map.getTerrain()?.exaggeration !== settings.exaggeration) {
       const entering = !map.getTerrain();
       if (!entering) map.setTerrain(null);

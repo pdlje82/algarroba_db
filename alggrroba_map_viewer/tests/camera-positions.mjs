@@ -17,6 +17,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
   const button = name => page.getByRole("button", { name, exact: true });
   const combo = () => page.getByRole("combobox", { name: "Camera position", exact: true });
   const tilt = () => page.getByLabel("Map tilt", { exact: true });
+  const lens = () => page.getByLabel("Focal length", { exact: true });
   const nav = () => page.getByRole("group", { name: "3D navigation" });
 
   async function start() {
@@ -76,6 +77,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     await combo().dblclick();
     await combo().fill("  Sierra view  ");
     await tilt().fill("56");
+    await lens().fill("18");
     await nav().getByRole("button", { name: "Reset north" }).press("ArrowRight");
     await nav().getByRole("button", { name: "Zoom in" }).click();
     await page.waitForTimeout(350);
@@ -84,11 +86,13 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     const [first] = await change("Save");
     assert.equal(first.name, "Sierra view");
     assert.equal(Math.round(first.pitch), 56);
+    assert.equal(first.focalLength, 18);
     assert.equal(Math.round(first.bearing), 5);
     await select("New item");
     await combo().dblclick();
     await combo().fill("Terque");
     await tilt().press("Home");
+    await lens().fill("120");
     await nav().getByRole("button", { name: "Reset north" }).click();
     await button("Fit area").click();
     await page.waitForTimeout(400);
@@ -96,6 +100,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     assert.deepEqual(saved.map(item => item.name), ["Sierra view", "Terque"]);
     assert.notEqual(saved[1].zoom, first.zoom);
     assert.equal(saved[1].pitch, 0);
+    assert.equal(saved[1].focalLength, 120);
     await stop();
 
     await start();
@@ -104,9 +109,10 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     await select(first.name);
     await page.waitForFunction(() => document.querySelector('[aria-label="Map tilt"]').value === "56");
     await page.waitForTimeout(500);
+    assert.equal(await lens().inputValue(), "18");
     const restored = await change("Save");
     assert.equal(restored.length, 2);
-    for (const key of ["zoom", "pitch", "bearing", "center"]) {
+    for (const key of ["zoom", "pitch", "bearing", "center", "focalLength"]) {
       const values = [first[key]].flat();
       assert.ok([restored[0][key]].flat().every((n, i) => Math.abs(n - values[i]) < 1e-5), key);
     }
@@ -115,10 +121,13 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     await combo().press("Enter");
     await page.waitForFunction(() => document.querySelector('[aria-label="Map tilt"]').value === "0");
     assert.equal(await combo().inputValue(), "Terque");
+    assert.equal(await lens().inputValue(), "120");
     await tilt().fill("36");
+    await lens().fill("52");
     const updated = await change("Save");
     assert.equal(updated.length, 2);
     assert.equal(Math.round(updated[1].pitch), 36);
+    assert.equal(updated[1].focalLength, 52);
     assert.deepEqual(await change("Delete"), [restored[0]]);
     assert.equal(await combo().inputValue(), first.name);
     assert.deepEqual(await change("Delete"), []);
@@ -126,6 +135,23 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     await select("New item");
     assert.ok(await combo().isEditable());
     assert.ok(await button("Delete").isDisabled());
+
+    // A view from a previous version has no lens. Selecting it must restore
+    // the old projection, even when the last used lens is different.
+    const { token } = await (await page.request.get(origin + endpoint)).json();
+    const legacy = { ...first };
+    delete legacy.focalLength;
+    const created = await page.request.post(origin + endpoint, {
+      headers: { "X-Map-Import-Token": token, Origin: origin },
+      data: { action: "save", previous: null, position: legacy },
+    });
+    assert.ok(created.ok());
+    await button("2D").click();
+    await button("3D").click();
+    await page.locator(".camera-combo input:enabled").waitFor();
+    assert.equal(await lens().inputValue(), "52");
+    await combo().press("Enter");
+    assert.equal(await lens().inputValue(), "36");
     await button("2D").click();
     await combo().waitFor({ state: "detached" });
     await verifyWildfireLabels(page, archiveOrigin);

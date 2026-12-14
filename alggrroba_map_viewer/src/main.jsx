@@ -298,7 +298,7 @@ function playableDay(entry, layer, manifest) {
   return layer?.kind === "static" || layer?.kind === "station" || !layer ? manifest.end : wildfireDay(entry);
 }
 
-function Navigation({ player }) {
+function Navigation({ player, focalLength, onLensChange }) {
   const [camera, setCamera] = useState(() => player.camera());
   useEffect(() => {
     const update = () => setCamera(player.camera());
@@ -306,7 +306,8 @@ function Navigation({ player }) {
     update();
     return () => player.map.off("move", update);
   }, [player]);
-  return <TerrainNavigation camera={camera} navigate={change => player.terrain.navigate(change)} />;
+  return <TerrainNavigation camera={camera} navigate={change => player.terrain.navigate(change)}
+    focalLength={focalLength} onLensChange={onLensChange} />;
 }
 
 function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, setShowContext, cameras, terrain }) {
@@ -365,6 +366,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const dem = terrainError ? null : terrain.status?.dem;
   const osm = terrain.status?.osm;
   const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
+  const lensProps = {
+    focalLength: terrain.settings.focalLength,
+    onLensChange: focalLength => terrain.change({ focalLength }),
+  };
   useEffect(() => { setTerrainError(""); }, [terrain.status?.dem?.revision]);
   const reduced = in3D && playing && terrain.settings.quality === "smooth" && fps >= 5;
 
@@ -778,10 +783,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             }} />}
           locate={(mark) => mainMap?.bookmark(mark.position, mark.zoom)}
           notesMenu={<MapNotesMenu notes={notes} begin={(kind, note) => { setPlaying(false); notes.begin(kind, note); }}
-            locate={(note) => mainMap?.locateNote(note)} />}
+            locate={(note) => mainMap?.locateFeature(note)} />}
           compare={compare} toggleCompare={() => setCompare(!compare)}
           compareDisabled={dateChoices.length < 2 || Boolean(fireFrames)} boundaryPreview={manifest.boundaryPreview}>
-          {in3D && mainMap && <CameraPositions player={mainMap} />}
+          {in3D && mainMap && <CameraPositions player={mainMap} {...lensProps} />}
           {manifest.contextMap && <label className="map-context">
             <input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} />
             Show surrounding map
@@ -821,7 +826,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           )}
           <section className="map-panel" aria-label="Playback map">
             <MapPane ariaLabel="Map" attach={attach.main} />
-            {in3D && mainMap && <Navigation player={mainMap} />}
+            {in3D && mainMap && <Navigation player={mainMap} {...lensProps} />}
             {terrainAvailable && dem && (in3D || showContext) && <div className="terrain-credit">
               {terms("IGN / CNIG · MDT05")}{showContext && osm && <> · <a href="https://www.openstreetmap.org/copyright"
                 target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></>}
@@ -843,7 +848,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           </section>
           <WildfirePanel fire={fire} rois={notes.saved.filter((note) => note.geometry.type === "Polygon")}
             mode={fireMode} day={fireDay} setMode={changeFireMode} close={closeFire} select={selectFire}
-            selectOption={fire.selectOption} locate={(feature) => mainMap?.locateWildfire(feature)} />
+            selectOption={fire.selectOption} locate={(feature) => mainMap?.locateFeature(feature)} />
           <MapNoteEditor notes={notes} />
         </div>
 

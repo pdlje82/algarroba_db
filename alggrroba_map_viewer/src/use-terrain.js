@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { TERRAIN_DEFAULTS } from "./TerrainControls.jsx";
+import { validFocalLength } from "./camera-lens.js";
 
 const endpoint = "/api/terrain/andarax";
 const preferences = "algarroba.terrain.v1";
@@ -10,7 +11,8 @@ function initialSettings() {
     if (saved && Number.isFinite(saved.exaggeration) && saved.exaggeration >= 1 && saved.exaggeration <= 3 &&
         Number.isFinite(saved.intensity) && saved.intensity >= 0 && saved.intensity <= 1 &&
         typeof saved.shading === "boolean" && ["smooth", "detail"].includes(saved.quality)) {
-      return { ...saved, enabled: false };
+      const focalLength = validFocalLength(saved.focalLength) ? saved.focalLength : TERRAIN_DEFAULTS.focalLength;
+      return { ...saved, focalLength, enabled: false };
     }
   } catch { /* Local preferences are optional. */ }
   return TERRAIN_DEFAULTS;

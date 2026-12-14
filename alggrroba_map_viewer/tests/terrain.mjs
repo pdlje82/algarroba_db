@@ -107,6 +107,19 @@ try {
   assert.ok(demTiles > 0, "observed a local DEM PNG tile in the tilted view");
   assert.equal(await date.textContent(), niceDate(frame.captured));
   await screenshot("overview");
+  const lens = navigation.getByRole("slider", { name: "Focal length" });
+  assert.equal(await lens.inputValue(), "24");
+  const changeLens = async mm => {
+    const before = await page.evaluate(() => window.landscape());
+    await lens.fill(String(mm));
+    await page.waitForFunction(previous => window.hasImagery(window.landscape()) &&
+      window.difference(previous, window.landscape()) > 1, before);
+  };
+  await changeLens(120);
+  await changeLens(18);
+  await changeLens(24);
+  assert.equal(await tilt.inputValue(), "45");
+  assert.equal(await date.textContent(), niceDate(frame.captured));
   // Read back the map itself. A clock can advance while a terrain texture is frozen.
   // Two consecutive supplementary captures can each cover less than 0.01% of
   // the area. Select a contiguous run with enough imagery to compare thumbnails.
@@ -188,6 +201,8 @@ try {
   });
   await aligned();
   assert.equal(await tilt.inputValue(), "46", "opening a comparison keeps the current tilt");
+  await changeLens(72);
+  await aligned();
   for (const control of ["Zoom in", "Pan right"]) {
     const previous = await page.evaluate(() => window.landscape());
     await navigation.getByRole("button", { name: control }).click();
@@ -232,6 +247,7 @@ try {
   }
   await button("2D").click();
   await navigation.waitFor({ state: "hidden" });
+  assert.equal(await lens.count(), 0);
   assert.equal(await date.textContent(), niceDate(frame.captured));
   assert.deepEqual(await page.locator(".viewer > .error, .terrain-error, .app-message[role=alert]").allTextContents(), []);
   await page.reload();
@@ -247,6 +263,7 @@ try {
   if ((await manifest).wildfires?.available && layer.frames.some(item => item.captured >= "2023-11-28")) {
     await button("3D").click();
     await tilt.waitFor();
+    assert.equal(await lens.inputValue(), "72", "the lens survives a reload");
     await button("Browse fires").click();
     const list = page.getByRole("combobox", { name: "Wildfire event" });
     const dalias = list.locator("option").filter({ hasText: /28 Nov 2023.*Dalías/ }).first();
@@ -265,6 +282,8 @@ try {
         bounds.top >= pane.top && rise >= min && (min > 24 || rise < 30);
     }, minimumRise);
     await checkFire(90);
+    await lens.fill("24");
+    await checkFire(90);
     await tilt.press("Home");
     await checkFire(22);
     await tilt.press("End");
@@ -281,8 +300,9 @@ try {
   await button("Terrain").click();
   await button("Repair terrain tiles").waitFor();
   console.log(`Verified 3D navigation and date alignment with ${demTiles} local terrain responses and ${osmTiles} nonempty OSM responses.`);
-  // Use a fresh browser profile for the restart and drag tests. Long-lived
-  // Edge profiles can hold temporary files open during Windows cleanup.
+  // Release the terrain page before Edge cleans up its temporary files on
+  // Windows, then use a fresh profile for the restart and drag tests.
+  await page.close();
   await browser.close();
   browser = await chromium.launch({ channel: "msedge", headless: true });
   await verifyCameraPositions(browser, origin, python);
