@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
 import { api, defaults, jobs, modelWeights, number, readPreferences, size, storePreferences } from "./eco.js";
 import { Inspector } from "./eco-chart.jsx";
+import { RegionalPreparation } from "./regional-preparation.jsx";
 
 const panels = { overview: "Overview", indicators: "Indicators", model: "Tree model", review: "Review samples", prepare: "Preparation" };
 const experimentKey = "algarroba.tree-models.v1";
@@ -177,7 +178,8 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [pollKey, setPollKey] = useState(0);
-  const places = [...notes.filter(item => item.geometry.type === "Polygon"), ...fire.features.filter(item => item.geometry.type !== "Point")];
+  const places = [...notes.filter(item => item.geometry.type === "Polygon"), ...fire.features.filter(item =>
+    item.geometry.type !== "Point" && (!manifest.regional || manifest.eco?.fires?.[item.id]))];
   const feature = places.find(item => String(item.id) === area);
   const running = ["running", "starting", "busy"].includes(status?.state);
   const body = { jobs: selected,
@@ -221,6 +223,7 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   return <section className="eco-preparation">
     <fieldset disabled={running || busy}>
       <legend>What to prepare</legend>
+      {manifest.regional && <p className="eco-caution">Original Andarax study. Open Regional data for additional areas.</p>}
       {Object.entries(jobs).map(([id, name]) => <label key={id}>
         <input type="checkbox" checked={selected.includes(id)} onChange={event =>
           setSelected(event.target.checked ? [...selected, id] : selected.filter(item => item !== id))} />{name}
@@ -286,12 +289,16 @@ export function AnalysisDock(props) {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event.currentTarget.parentElement.getBoundingClientRect().bottom - event.clientY);
       }} />
     <div className="eco-dock-tabs">
-      {Object.entries(panels).map(([id, title]) => <button key={id} type="button"
+      {Object.entries(panels).filter(([id]) => !["model","review"].includes(id) || ["model","review"].includes(panel))
+        .map(([id, title]) => <button key={id} type="button"
         aria-pressed={id === panel} onClick={() => showPanel(id)}>{title}</button>)}
+      {props.manifest.regional && <button type="button" aria-pressed={panel === "regional"}
+        onClick={() => showPanel("regional")}>Regional data</button>}
       <button aria-label="Close analysis" onClick={() => showPanel("")}>×</button>
     </div>
     <div className="eco-content" key={panel === "indicators" ? "overview" : panel}>
       {panel === "model" ? <TreeModel {...props} /> : panel === "review" ? <Review {...props} token={token} />
+        : panel === "regional" ? <RegionalPreparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : panel === "prepare" ? <Preparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : <Inspector {...props} token={token} />}
     </div>

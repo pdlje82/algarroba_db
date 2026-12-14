@@ -109,8 +109,8 @@ def sample_positions(grid, width=80, height=42):
     return (rows[:, None] * grid["width"] + cols).ravel()
 
 
-def wildfire_days(root, base, grid, indices):
-    payload = wildfire_payload(root, base)
+def wildfire_days(root, base, grid, indices, *, catalog=None):
+    payload = wildfire_payload(root, base) if catalog is None else catalog
     incidents, checkpoints = [], []
     for item in payload["features"]:
         properties = item["properties"]
@@ -258,7 +258,8 @@ def render_months(writer, grid, indices, windows, reconstructed, base, key, sour
     return frames, quality_rows
 
 
-def build_from_sources(root, target, base, grid, windows, records, source_report, work, progress):
+def build_from_sources(root, target, base, grid, windows, records, source_report, work, progress,
+                       *, sensor_profile=None, fire_catalog=None):
     mask = grid["mask"].ravel()
     indices = np.flatnonzero(mask)
     if not len(indices):
@@ -269,9 +270,15 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
         samples = np.arange(min(64, len(indices)))
     coarse = indices[samples]
     progress(stage="Checking the sensor transitions", workflowStep="validation")
-    transforms, sensor_report = calibrate_sources(records, lambda record: read_source(root, record, grid, coarse), progress)
+    if sensor_profile is None:
+        transforms, sensor_report = calibrate_sources(records, lambda record: read_source(root, record, grid, coarse), progress)
+    else:
+        # Regional extensions share the published calibration, even for small
+        # polygons with too few matchups to fit a stable sensor bridge.
+        sensor_report = sensor_profile
+        transforms = {k: v["coefficients"] for k, v in sensor_profile["sourceTransforms"].items()}
     reference = sensor_report.get("reference")
-    incidents, fire_checks = wildfire_days(root, base, grid, indices)
+    incidents, fire_checks = wildfire_days(root, base, grid, indices, catalog=fire_catalog)
     unchecked = (former_cutout_cells(root, base, grid).ravel()[indices]
                  if source_report.get("cutouts", {}).get("cutoutDaysPending") else np.zeros(len(indices), dtype=bool))
     observed = new_store(work, "observed", OBSERVED_FIELDS, len(windows), len(indices))
@@ -290,7 +297,7 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
             historical = {item["family"] for item in records
                           if item["date"] < "2017" and item["family"] in ("landsat-5", "landsat-7")}
             unlinked = sorted(historical - transforms.keys())
-            if unlinked or reference != "hls" or not calibration:
+            if unlinked or reference != "hls" or (not calibration and sensor_profile is None):
                 write_record(root / REPORTS / "monthly-validation-audit.json", {
                     "sourceRevision": base["revision"], "sensorCalibration": sensor_report,
                     "gapValidation": model_report, "unlinkedHistoricalFamilies": unlinked,
@@ -337,6 +344,9 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
                       "seasonalReference": {"from": 2017, "through": 2025, "minimumObservedYears": 5}}
             write_record(root / REPORTS / report_name("monthly", revision), report)
             writer.publish({key: base[key] for key in ("title", "bounds", "boundary")} | {
+                **({"regionalKey": base["revision"], "sensorProfile": signature(sensor_profile["sourceTransforms"]),
+                    "fireRevision": fire_catalog.get("revision") if fire_catalog else None,
+                    "hasValidatedEstimates": bool(calibration)} if sensor_profile is not None else {}),
                 "start": first, "end": last, "revision": revision, "layers": [layer_entry], "base": MONTHLY_LAYER,
                 "preparedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "defaultLayer": MONTHLY_LAYER, "coverage": [[first, last]], "monthlyRelease": bool(source_report.get("backfillComplete")),

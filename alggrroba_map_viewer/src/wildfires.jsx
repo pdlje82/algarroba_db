@@ -5,6 +5,8 @@ import { niceDate } from "./timeline.js";
 import { terms, hintTerms } from "./terms.jsx";
 import { firesCrossed, wildfireDay, wildfireWindowStart } from "./wildfire-timeline.js";
 import { useWildfireLabels } from "./use-wildfire-labels.js";
+import { activeFires, filterFires, fireFilters } from "./regional-fires.js";
+import "./regional-fires.css";
 
 const emptyFeatures = [];
 const figure = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -21,11 +23,11 @@ function fireDate(fire) {
 
 function fireMarker(feature) {
   const fire = feature.properties;
-  const area = fire.studyAreaHa == null ? "Reported location" : hectares(fire.studyAreaHa) + " in Andarax";
+  const area = fire.studyAreaHa == null ? "Reported location" : hectares(fire.studyAreaHa) + " in selection";
   return { feature, summary: fireDate(fire) + " · " + area };
 }
 
-export function useWildfires(configuration, years, initiallyEnabled = true) {
+export function useWildfires(configuration, years, initiallyEnabled = true, municipalityIds = null) {
   const [payload, setPayload] = useState(null);
   const [enabled, setEnabled] = useState(Boolean(configuration?.available && initiallyEnabled));
   const [error, setError] = useState("");
@@ -37,14 +39,20 @@ export function useWildfires(configuration, years, initiallyEnabled = true) {
   const labels = useWildfireLabels(configuration?.available);
   const [retry, setRetry] = useState(0);
   const previous = useRef("");
-  const features = payload?.features ?? emptyFeatures;
-  const selected = useMemo(() => features.find((feature) => feature.id === selectedId), [features, selectedId]);
+  const codes = municipalityIds ?? payload?.selection;
+  const scope = codes == null ? null : [...codes].sort().join(",");
+  const allFeatures = payload?.features ?? emptyFeatures;
+  const features = useMemo(() => scope == null ? allFeatures : activeFires(payload, scope ? scope.split(",") : []),
+    [scope, payload, allFeatures]);
+  const inSelection = features.find(feature => feature.id === selectedId);
+  const selected = inSelection || allFeatures.find(feature => feature.id === selectedId);
+  useEffect(() => { setNotices([]); previous.current = ""; }, [features]);
   const comparison = payload?.comparisons?.[selectedId] ?? null;
   const markers = useMemo(() => {
     if (!enabled) return [];
-    if (!open || !selected || notices.some(({ feature }) => feature.id === selected.id)) return notices;
+    if (!open || !inSelection || notices.some(({ feature }) => feature.id === selected.id)) return notices;
     return [...notices, fireMarker(selected)];
-  }, [enabled, open, selected, notices]);
+  }, [enabled, open, selected, inSelection, notices]);
 
   useEffect(() => {
     if (!configuration?.available) return;
@@ -92,6 +100,8 @@ export function useWildfires(configuration, years, initiallyEnabled = true) {
   }
 
   return { available: configuration?.available, features, coverage: payload?.coverage, enabled, error, open, selected,
+    allFeatures, inSelection: !!inSelection, analysis: payload?.analysis ?? {}, parts: payload?.parts,
+    municipalities: payload?.municipalities, codes: codes == null ? null : [...codes],
     notices, markers, comparison, optionIndex, labels, hold,
     advance, clear() { previous.current = ""; setNotices((active) => active.length ? [] : active); },
     toggle(checked) { setEnabled(checked); if (!checked) setNotices([]); },
@@ -105,7 +115,7 @@ export function useWildfires(configuration, years, initiallyEnabled = true) {
 
 export function WildfireToggle({ fire }) {
   return <section className="wildfire-toggle" aria-label="Wildfire overlay">
-    <label title="REDIAM and Copernicus fire perimeters clipped to Andarax. Shows when and where a fire was documented. Use the paired NDVI maps to compare greenness before and after the event.">
+    <label title="REDIAM and Copernicus fire perimeters within the active area. Browse all documented fires and compare greenness before and after an event.">
       <input type="checkbox" checked={fire.enabled} disabled={!fire.available} onChange={(event) => fire.toggle(event.target.checked)} />
       Wildfires
     </label>
@@ -136,13 +146,83 @@ function RoiOverlap({ feature, rois }) {
   </div>;
 }
 
-export function WildfirePanel({ fire, rois, locate, mode, day, setMode, close, select, selectOption }) {
+function FirePicker({ fire, select, years }) {
+  const [all, setAll] = useState(false);
+  const [filters, setFilters] = useState(fireFilters);
+  const field = key => ({ value: filters[key], onChange: event => setFilters({ ...filters, [key]: event.target.value }) });
+  const matches = filterFires(all ? fire.allFeatures : fire.features, filters, fire.parts, fire.analysis).reverse();
+  const current = fire.selected;
+  const towns = Object.entries(fire.municipalities ?? {}).sort((a, b) => a[1].localeCompare(b[1], "es"));
+  const count = Object.values(filters).filter(Boolean).length;
+  return <>
+    {fire.parts && <div className="fire-scope" role="group" aria-label="Wildfire catalogue">
+      <button aria-pressed={!all} onClick={() => setAll(false)}>Active area · {fire.features.length}</button>
+      <button aria-pressed={all} onClick={() => setAll(true)}>All fires · {fire.allFeatures.length}</button>
+    </div>}
+    {fire.parts && <details className="fire-filters">
+      <summary>Filters{count > 0 && " (" + count + ")"} · {matches.length} {matches.length === 1 ? "match" : "matches"}</summary>
+      <label>Municipality
+        <select {...field("municipality")}>
+          <option value="">All municipalities</option>
+          {towns.map(([code, name]) => <option value={code} key={code}>{name}</option>)}
+        </select>
+      </label>
+      <div className="fire-filter-pair">
+        {["from", "to"].map(key => <label key={key}>{key === "from" ? "From year" : "To year"}
+          <select {...field(key)}>
+            <option value="">Any year</option>
+            {years.map(([year]) => <option key={year}>{year}</option>)}
+          </select>
+        </label>)}
+        {["min", "max"].map(key => <label key={key}>{key === "min" ? "Min. area (ha)" : "Max. area (ha)"}
+          <input type="number" min="0" step="any" placeholder="Any" {...field(key)} />
+        </label>)}
+      </div>
+      <small>Area refers to the full mapped perimeter.</small>
+      <label>Record type
+        <select {...field("type")}>
+          <option value="">All records</option>
+          <option value="official">Official perimeters</option>
+          <option value="satellite">Provisional perimeters</option>
+          <option value="location">Reported locations</option>
+        </select>
+      </label>
+      <label>Available analysis
+        <select {...field("evidence")}>
+          <option value="">Any</option>
+          <option value="comparison">Before and after</option>
+          <option value="history">Recovery history</option>
+          <option value="detailed">Detailed study</option>
+          <option value="none">No analysis yet</option>
+        </select>
+      </label>
+      <button disabled={!count} onClick={() => setFilters(fireFilters)}>Clear filters</button>
+    </details>}
+    <label>Event
+      <select aria-label="Wildfire event" value={current?.id ?? ""} onChange={(event) => select(event.target.value)}>
+        <option value="">{matches.length ? "Choose a wildfire" : "No matching fires"}</option>
+        {current && !matches.some(f => f.id === current.id) &&
+          <option value={current.id} disabled>{current.properties.name} · outside filter</option>}
+        {matches.map(({ id, properties }) => <option key={id} value={id}>
+          {fireDate(properties)} · {properties.name}
+        </option>)}
+      </select>
+    </label>
+  </>;
+}
+
+export function WildfirePanel({ fire, rois, locate, mode, day, setMode, close, select, selectOption, prepareFire }) {
   if (!fire.open) return null;
   const feature = fire.selected;
   const info = feature?.properties;
   const option = fire.comparison?.options[fire.optionIndex];
   const years = Object.entries(fire.coverage?.rediamYears || {});
   const missingYears = years.filter(([, state]) => state === "unavailable").map(([year]) => year);
+  const cachedYears = years.filter(([, state]) => state === "cached").map(([year]) => year);
+  const study = fire.analysis[feature?.id];
+  const parts = fire.parts?.[feature?.id];
+  const region = parts && fire.allFeatures.find(event => event.id === feature.id).properties;
+  const partial = region && study?.areaHa != null && study.areaHa + .05 < region.studyAreaHa;
   return <aside className="wildfire-panel" aria-label="Wildfire details">
     <div className="wildfire-panel-header">
       <h3>Wildfires</h3>
@@ -154,18 +234,12 @@ export function WildfirePanel({ fire, rois, locate, mode, day, setMode, close, s
         title="Restore automatic placement for every wildfire label in 2D and 3D"
         onClick={() => fire.labels.change({ action: "reset" })}>Reset positions</button>
     </div>
-    <label>Event
-      <select aria-label="Wildfire event" value={feature?.id ?? ""} onChange={(event) => select(event.target.value)}>
-        <option value="">Choose a wildfire</option>
-        {fire.features.slice().reverse().map(({ id, properties }) => <option key={id} value={id}>
-          {fireDate(properties)} · {properties.name}
-        </option>)}
-      </select>
-    </label>
+    <FirePicker fire={fire} select={select} years={years} />
     {info && <>
       <h4>{info.name}</h4>
       <p className="wildfire-status">{terms(info.status)}</p>
-      {!mode && day && (info.start || info.visibleFrom) > day &&
+      {!fire.inSelection && <p className="fire-caution">Outside the active area. Select an affected municipality to show this fire on the map.</p>}
+      {fire.inSelection && !mode && day && (info.start || info.visibleFrom) > day &&
         <p>This fire is hidden on the map until {fireDate(info)}.</p>}
       <dl>
         <dt>{info.datePrecision === "satellite date" ? "Satellite detection" : info.datePrecision === "day" ? "Start" : "Report period"}</dt><dd>{fireDate(info)}</dd>
@@ -176,17 +250,30 @@ export function WildfirePanel({ fire, rois, locate, mode, day, setMode, close, s
         {info.sourceRecordId && <><dt>Source record</dt><dd>{terms(info.sourceRecordId)}</dd></>}
         {info.providerAreaHa != null && <><dt>Provider area</dt><dd>{hectares(info.providerAreaHa)}</dd></>}
         {info.mappedAreaHa != null && <><dt>Full mapped footprint</dt><dd>{hectares(info.mappedAreaHa)}</dd></>}
-        {info.studyAreaHa != null && <><dt>Mapped within Andarax</dt><dd>{hectares(info.studyAreaHa)}</dd></>}
+        {region?.studyAreaHa != null && <><dt>Across study region</dt><dd>{hectares(region.studyAreaHa)}</dd></>}
+        {info.studyAreaHa != null && <><dt>Inside active area</dt><dd>{hectares(fire.inSelection ? info.studyAreaHa : 0)}</dd></>}
       </dl>
+      {parts && <details className="fire-shares" open={parts.length < 4}>
+        <summary>Affected municipalities · {parts.length}</summary>
+        <dl>{parts.map(part => <React.Fragment key={part.id}>
+          <dt>{fire.municipalities[part.id]}{fire.codes && !fire.codes.includes(part.id) && " (inactive)"}</dt>
+          <dd>{part.ha == null ? "Location" : hectares(part.ha)}</dd>
+        </React.Fragment>)}</dl>
+      </details>}
       <p><a href={info.sourceUrl} target="_blank" rel="noreferrer">{hintTerms(info.source)} ↗</a>
         {info.relatedSourceUrl && <> · <a href={info.relatedSourceUrl} target="_blank" rel="noreferrer">Annual fire report ↗</a></>}</p>
       <button onClick={() => locate(feature)}>{feature.geometry.type === "Point" ? "Zoom to location" : "Zoom to perimeter"}</button>
       <RoiOverlap feature={feature} rois={rois} />
+      {partial && <p className="fire-caution">The original study covers {hectares(study.areaHa)} of {hectares(region.studyAreaHa)}.
+        Earlier recovery data and original comparisons cover only that footprint.</p>}
+      {region && prepareFire && info.start && feature.geometry.type !== "Point" && !study?.regional && (!option || partial) &&
+        <button onClick={() => prepareFire(feature.id)}>Prepare regional comparison</button>}
       {option ? <section className="wildfire-comparison-controls" aria-label="Wildfire NDVI comparison">
         <h4>Greenness before and after the fire</h4>
         <label>Comparison
           <select aria-label="Wildfire comparison date" value={fire.optionIndex} onChange={(event) => selectOption(Number(event.target.value))}>
-            {fire.comparison.options.map((item, index) => <option key={item.id} value={index}>{item.label} · {niceDate(item.frames.after.captured)}</option>)}
+            {fire.comparison.options.map((item, index) => <option key={index} value={index}>{item.label} · {niceDate(item.frames.after.captured)}
+              {study?.regional && (item.regional ? " · Regional" : " · Original footprint")}</option>)}
           </select>
         </label>
         <p>{terms(option.source)} · 30 m<br />{niceDate(option.frames.before.captured)} → {niceDate(option.frames.after.captured)}</p>
@@ -216,8 +303,14 @@ export function WildfirePanel({ fire, rois, locate, mode, day, setMode, close, s
     <details className="wildfire-coverage">
       <summary>Source coverage</summary>
       <p>{terms("REDIAM publishes Andalusian perimeters above 10 ha. Copernicus EMS and EFFIS supply additional mapped events. EFFIS outlines are provisional.")}</p>
-      {years.length > 0 && <p>{terms("REDIAM")} years available {years.length - missingYears.length} of 18 (2008–2025).
-        {missingYears.length > 0 && " Unavailable years " + missingYears.join(", ") + "."}</p>}
+      {fire.coverage?.checked && <p>Last checked {niceDate(fire.coverage.checked)}.</p>}
+      {years.length > 0 && <p>{terms("REDIAM")} years available {years.length - missingYears.length} of {years.length} ({years[0][0]}–{years.at(-1)[0]}).
+        {missingYears.length > 0 && " Unavailable years " + missingYears.join(", ") + "."}
+        {cachedYears.length > 0 && " Using saved records for " + cachedYears.join(", ") + "."}</p>}
+      {Object.entries(fire.coverage?.failures ?? {}).map(([source, reason]) => <p key={source}>
+        {source === "effis" ? "EFFIS" : "REDIAM " + source} · {reason.includes("ServiceExceptionReport")
+          ? "The regional service could not provide this annual layer. Other sources may still list fires." : reason}
+      </p>)}
       {fire.coverage?.effis === "cached" && <p>The last saved {terms("EFFIS")} results are shown.</p>}
       {fire.coverage?.effis === "unavailable" && <p>{terms("EFFIS")} was unavailable during the last update.</p>}
     </details>

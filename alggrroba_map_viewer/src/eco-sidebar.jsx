@@ -19,7 +19,7 @@ export function Icon({ name }) {
     strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, selectEvent, fire, zoom, symbols, compareFire, ...props }) {
+export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, selectEvent, fire, zoom, symbols, compareFire, regionalPreparation, ...props }) {
   const [catalogue, setCatalogue] = useState(false);
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("");
@@ -29,16 +29,19 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const items = useMemo(() => new Map(groups.flatMap(([, layers]) => layers.map(item => [item.id, item]))), [groups]);
   const inTask = useMemo(() => {
     const rows = tasks[task].map(([group, ids]) => [group, ids.map(id => items.get(id)).filter(item => item?.frames?.length)]);
+    if (task !== "explore") rows.unshift(["Regional vegetation", [...items.values()].filter(item =>
+      item.product === "structure" && item.regional && (task !== "fires" || !item.fire || item.fire === eventId))]);
     if (!rows.some(([, layers]) => layers.some(item => item.id === selected)) &&
         !(task === "explore" && details.includes(selected)) && items.has(selected)) {
       rows.unshift(["Also showing", [items.get(selected)]]);
     }
     return rows.filter(([, layers]) => layers.length);
-  }, [task, items, selected]);
+  }, [task, items, selected, eventId]);
   const available = useMemo(() => filterCatalogue(groups, query, topic, availability), [groups, query, topic, availability]);
   const overlayGroups = useMemo(() => groups.filter(([name]) => name === "Reference maps"), [groups]);
   const observations = useMemo(() => [["Observations", details.map(id => items.get(id)).filter(Boolean)]], [items]);
-  const layerProps = { ...props, wildfires: null, prepareEco: id => prepare(jobForLayer(id)) };
+  const layerProps = { ...props, wildfires: null, prepareEco: id => items.get(id)?.regional
+    ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id)) };
   const study = manifest.eco?.fires?.[eventId];
   const event = fire.features.find(item => item.id === eventId);
   useEffect(() => { if (catalogue) search.current?.focus(); }, [catalogue]);
@@ -52,10 +55,26 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       <nav className="eco-tabs" aria-label="Map tasks" role="tablist">
         {Object.keys(tasks).map(key => <button key={key} type="button" role="tab" aria-selected={!catalogue && task === key}
           onClick={() => { setCatalogue(false); changeTask(key); }}>
-          <Icon name={key} />{{ explore: "Explore", trees: "Trees", fires: "Fire recovery" }[key]}
+          <Icon name={key} />{{ explore: "Explore", trees: "Vegetation", fires: "Fire recovery" }[key]}
         </button>)}
       </nav>
     </div>
+    {manifest.regional && <div className="regional-coverage">
+      <strong>{manifest.regional.ids.length} active · {fire.features.length} {fire.features.length === 1 ? "fire" : "fires"}</strong>
+      <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
+        items.get(selected)?.outside ? "Prepared regional dates only" :
+        props.activeFrame?.regionalTile ? "Original archive + additional blocks" : "Original archive only on this date"}</small>
+      {!manifest.regional.terrain && <small>3D and slope filters · original terrain only</small>}
+      {manifest.regional.municipalities.some(m => !m.proposed) && <small>Selection includes preview-only neighbours outside the approved data area.</small>}
+      <details className="region-inventory">
+        <summary>Monthly NDVI by municipality</summary>
+        <div>{manifest.regional.municipalities.map(m => <div key={m.id}>
+          <span>{m.name}</span><small>{!m.proposed ? "Preview" : m.area <= m.overlap ? "Original" : m.complete ? "Ready" :
+            m.regionalMonths ? m.regionalMonths + " mo · partial" : m.overlap ? "Partial area" : "Pending"}</small>
+        </div>)}</div>
+      </details>
+      <button type="button" onClick={() => regionalPreparation()}><Icon name="prepare" /> Prepare missing data</button>
+    </div>}
     <details className="eco-section eco-overlays" open>
       <summary><Icon name="layers" />Overlays</summary>
       <LayerList {...props} groups={overlayGroups} wildfires={wildfires} />
@@ -91,17 +110,39 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
           <small>{study?.pilot ? "Detailed pilot" : "Fire perimeter"} · {Math.round(event.properties.studyAreaHa ?? 0).toLocaleString("en-GB")} ha</small>
           <button type="button" onClick={() => zoom(event)}><Icon name="locate" />Zoom to fire</button>
         </div>}
-        <div className="eco-pair">
-          <button type="button" onClick={() => showPanel("overview")}>Recovery chart</button>
-          <button type="button" disabled={!event} onClick={compareFire}>Before / after</button>
-        </div>
+        {!event ? <p>No fires in this selection.</p> : <>
+          <div className="eco-pair">
+            <button type="button" onClick={() => selectEvent(eventId)}>Overview</button>
+            {fire.analysis[eventId]?.comparison || !manifest.regional ?
+              <button type="button" onClick={compareFire}>Before / after</button> :
+              <button type="button" disabled={event.geometry.type === "Point"} onClick={() => regionalPreparation(eventId)}>Prepare pair</button>}
+          </div>
+          {study ? <>
+            <div className="eco-pair">
+              <button type="button" disabled={!study.series?.some(r => Number.isFinite(r.recovery))}
+                onClick={() => selectEvent(eventId, "Recovery")}>Recovery chart</button>
+              <button type="button" disabled={!items.get("eco-controls")?.frames?.length}
+                onClick={() => chooseLayer("eco-controls")}>Reference cells</button>
+            </div>
+            <p className="eco-pending">Saved study footprint · reference cells within 2 km remain fixed across selections.
+              {eventId === pilots[1] && " Covers 89.6% of the fire. Both height surveys follow ignition."}
+              {eventId === pilots[0] && " Compare 2018 canopy with 2020–21 structure."}</p>
+            <button type="button" onClick={() => selectEvent(eventId, "Canopy")}>Vegetation structure</button>
+          </> : <p className="eco-pending">Mapped perimeter. Overview uses available rainfall and monthly observations. A matched recovery study is still needed.</p>}
+          {manifest.regional && event.geometry.type !== "Point" &&
+            <button type="button" onClick={() => regionalPreparation(eventId, "structure")}>Prepare height and canopy</button>}
+        </>}
       </section>}
       {task === "trees" && <>
+        <p className="eco-pending">Vegetation analysis · compare dated canopy and height with seasonal greenness. Tree scores are experimental.</p>
+        <details className="eco-section">
+        <summary>Advanced analysis</summary>
         <div className="eco-pair eco-tree-actions">
           <button type="button" onClick={() => showPanel("model")}><Icon name="trees" />Tree model</button>
           <button type="button" onClick={() => showPanel("review")}>Review samples</button>
         </div>
-        <div className="eco-pilots">
+        </details>
+        {pilots.some(id => fire.features.some(f => f.id === id)) && <div className="eco-pilots">
           <small>Focus on a pilot</small>
           {pilots.map(id => {
             const feature = fire.features.find(item => item.id === id);
@@ -109,7 +150,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
               {id.startsWith("terque") ? "Terque" : "Alhama"}
             </button>;
           })}
-        </div>
+        </div>}
         {selected === "eco-score" && <p className="eco-pending">Only cells with dated structural evidence receive scores. Blank areas have insufficient data.</p>}
       </>}
       {task === "explore" ? <>

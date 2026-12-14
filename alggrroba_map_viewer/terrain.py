@@ -44,9 +44,13 @@ def now():
 
 
 def terrain_status(root):
+    from regional_terrain import current, ROOT
     _, folder = area(root)
     job = read_record(folder / "progress.json")
     dem, osm = published(folder, "dem"), published(folder, "osm")
+    regional = current(root)
+    if regional:
+        dem = published(regional, "dem") or dem
     if job.get("state") == "running":
         if not preparation_active(folder / "worker") and time.time() - job.get("launched", 0) > 20:
             job.update(state="paused", stage="Preparation interrupted", detail="Resume from saved work.")
@@ -54,7 +58,8 @@ def terrain_status(root):
             job["state"] = "pausing"
     if job.get("state") == "ready" and not (dem and osm):
         job.update(state="paused", stage="Missing terrain files", detail="Resume to recreate the missing archive.")
-    return {"state": "idle", "estimatedBytes": ESTIMATE, "dem": dem, "osm": osm, **job}
+    return {"state": "idle", "estimatedBytes": ESTIMATE, "dem": dem, "osm": osm,
+            "regionalAvailable": (root / ROOT.parent / "municipalities.geojson").is_file(), **job}
 
 
 def control(root, action):
@@ -160,9 +165,12 @@ def run_preparation(root, *, refresh=False, repair=False):
 
 
 def terrain_tile(root, match):
+    from regional_terrain import ROOT
     kind, key, version, *xyz = match.groups()
     z, x, y = map(int, xyz)
     path = directory(root, key) / f"{kind}-{key}-{version}.sqlite"
+    if kind == "dem" and not path.is_file():
+        path = root / ROOT / key / path.name
     if z > 22 or max(x, y) >= 2**z or not path.is_file():
         return None
     with closing(readonly(path)) as db:

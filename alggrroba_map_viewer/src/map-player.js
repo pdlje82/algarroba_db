@@ -4,6 +4,7 @@ import { PlaybackCache, rasterView } from "./playback-cache.js";
 import { visibleFires } from "./wildfire-timeline.js";
 import { WildfireCallouts } from "./wildfire-callouts.js";
 import { TerrainView } from "./terrain-map.js";
+import { selectedNotes } from "./regional.js";
 
 const backgroundColor = "#1c2623";
 const tileGrid = "{z}/{x}/{y}";
@@ -92,7 +93,7 @@ function outsideBoundary(boundary) {
 
 function tileUrl(archiveId, revision, frame, coords, showDataAge) {
   const palette = frame.gapQuality && !showDataAge ? "?palette=ndvi" : "";
-  return `${location.origin}/api/archives/${archiveId}/tiles/${revision}/${frame.asset}/${coords}${palette}`;
+  return `${location.origin}/api/archives/${archiveId}/tiles/${revision}/${frame.regionalTile ?? frame.asset}/${coords}${palette}`;
 }
 
 function tileSource(frame, url) {
@@ -142,7 +143,7 @@ export class MapPlayer {
     const map = new maplibregl.Map({
       container: node,
       ...(camera ?? { bounds: manifest.bounds, fitBoundsOptions: { padding: 62, duration: 0 } }),
-      minZoom: 7,
+      minZoom: manifest.regional ? 6 : 7,
       maxZoom: 18,
       dragRotate: false,
       pitchWithRotate: true,
@@ -157,6 +158,8 @@ export class MapPlayer {
         sources: {
           ...Object.fromEntries(overlays.map(({ id, frame, url }) => [id, tileSource(frame, url)])),
           study: { type: "geojson", data: { type: "Feature", properties: {}, geometry: manifest.boundary }, attribution: "IGN / CNIG" },
+          ...(manifest.regional && { municipalities: { type: "geojson", data: { type: "FeatureCollection",
+            features: manifest.regional.municipalities.map(({ geometry, name }) => ({ type: "Feature", properties: { name }, geometry })) } } }),
           [noteSource]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           [fireSource]: { type: "geojson", promoteId: "id", data: { type: "FeatureCollection", features: [] } },
           ...(clipped && { outside: { type: "geojson", data: outsideBoundary(manifest.boundary) } }),
@@ -165,6 +168,8 @@ export class MapPlayer {
         },
         layers: [
           { id: "background", type: "background", paint: { "background-color": backgroundColor } },
+          ...(manifest.regional ? [{ id: "selection-base", type: "fill", source: "study",
+            paint: { "fill-color": "#34605e", "fill-opacity": .47 } }] : []),
           ...overlays.map(({ id }) => ({ ...raster(id, id, 0), layout: { visibility: "none" } })),
           ...(preview ? [
             { id: "draft-area", type: "fill", source: "study", paint: { "fill-color": "#dfad4b", "fill-opacity": 0.16 } },
@@ -181,6 +186,8 @@ export class MapPlayer {
             paint: preview ? { "line-color": "#985013", "line-width": 2.9 } :
               { "line-color": mapSymbolColors.study, "line-width": 1.6, "line-opacity": 0.87, ...(!clipped && { "line-dasharray": [3, 2] }) },
           },
+          ...(manifest.regional ? [{ id: "municipal-lines", type: "line", source: "municipalities",
+            paint: { "line-color": "#e6faff", "line-width": .8, "line-opacity": .38 } }] : []),
           ...fireShapes,
           ...noteLayers,
         ],
@@ -332,6 +339,7 @@ export class MapPlayer {
   }
 
   setNotes(notes, drawing) {
+    if (this.manifest.regional) notes = selectedNotes(notes, this.manifest.boundary);
     this.ready.then(() => {
       if (this.closed) return;
       this.map.getSource(noteSource).setData(notes);
@@ -440,7 +448,7 @@ export class MapPlayer {
     this.observations.set(key, observation);
     try {
       const source = tileSource(frame, url);
-      if (this.terrain) source.bounds = this.manifest.bounds;
+      if (this.terrain && !this.manifest.regional) source.bounds = this.manifest.bounds;
       // Keep canonical XYZ coordinates. A larger logical tile requests one level
       // less detail across the visible slopes, including at a high pitch.
       if (reduced) source.tileSize = 512;

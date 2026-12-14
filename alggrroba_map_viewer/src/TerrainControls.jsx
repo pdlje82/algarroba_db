@@ -33,6 +33,9 @@ function TerrainPreparation({ status, action, busy, error }) {
   return <section className="terrain-offline" aria-label="Offline terrain">
     <strong>Offline maps</strong>
     <MapStatus map={status?.dem} running={running}>IGN MDT05 · 5 m terrain</MapStatus>
+    {status?.regionalAvailable && <p>{status.dem?.regional
+      ? "Regional heights and 30 m slope filters cover the approved municipalities. OpenStreetMap retains its original coverage."
+      : "3D terrain and slope filters cover the original area. Prepare regional terrain to extend them to all approved municipalities."}</p>}
     <MapStatus map={status?.osm?.studyOverlay && status.osm} running={running && status?.dem}>OpenStreetMap · Geofabrik</MapStatus>
     <p>“Show surrounding map” adds 20 km of relief with roads, paths and villages outside the study area.
       For village names, watercourses and other details inside the outline, turn on OpenStreetMap under Reference maps.</p>
@@ -51,7 +54,7 @@ function TerrainPreparation({ status, action, busy, error }) {
     {(error || status?.error) && <p className="terrain-error" role="alert">{terms(error || status.error)}</p>}
     {status && <button type="button" className={command === "resume" || command === "start" ? "terrain-primary" : ""}
       disabled={busy || status.state === "pausing"} onClick={() => action(command)}>{labels[command]}</button>}
-    {status?.dem && !running && <button type="button" disabled={busy} onClick={() => action("repair")}
+    {status?.dem && !status.dem.regional && !running && <button type="button" disabled={busy} onClick={() => action("repair")}
       title="Rebuild the display tiles from saved IGN elevation blocks">Repair terrain tiles</button>}
   </section>;
 }

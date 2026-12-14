@@ -1,0 +1,25 @@
+.fire-scope, .fire-filter-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 6px;
+  margin-top: 8px;
+}
+.fire-scope button[aria-pressed="true"] {
+  background: #144744;
+  border-color: #3bcfc3;
+  color: #cefffb;
+}
+.fire-filters, .fire-shares {
+  border-block: 1px solid #ffffff1f;
+  margin: 10px 0;
+  padding: 8px 0;
+}
+.fire-filters summary, .fire-shares summary { cursor: pointer; color: var(--accent); }
+.fire-filter-pair input { width: 100%; min-width: 0; }
+.fire-filters small { display: block; color: var(--muted); margin-top: 6px; }
+.fire-filters button { margin-top: 8px; }
+.fire-caution {
+  color: #f3d09d;
+  border-left: 2px solid #e8ab57;
+  padding-left: 9px;
+}

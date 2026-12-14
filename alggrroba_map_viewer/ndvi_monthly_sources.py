@@ -127,7 +127,7 @@ def _native_platforms(ids):
 
 
 def _restore_native_day(root, path, grid, native, omitted, frame, regional_frame, day, remote, backfill,
-                        *, activity=None, transfer=None, prior=None):
+                        *, activity=None, transfer=None, prior=None, native_root=None):
     def report(label, **fields):
         if activity:
             activity(label, **fields)
@@ -144,7 +144,7 @@ def _restore_native_day(root, path, grid, native, omitted, frame, regional_frame
         report("Reusing a saved date", cached=True)
         return saved
     report("Retrying previously unavailable cutouts" if saved else "Reading saved 10 m greenness")
-    pixels = _raster(root, frame or regional_frame, native)
+    pixels = _raster(native_root or root, frame or regional_frame, native)
     pixels[~native["mask"] | ~valid(pixels)] = NODATA
     before = _bin_native(grid, pixels)
     ids = list((frame or regional_frame or {}).get("sourceIds", ()))
@@ -246,9 +246,12 @@ def _saved_average(root, folder, frame, day, grid):
 
 
 def _sentinel(root, base, grid, cache, first, through, progress, backfill, *, transfer=None,
-              selection=None, targets=None, prior=None, inventory=None, local_days=None, completed=None):
+              selection=None, targets=None, prior=None, inventory=None, local_days=None, completed=None,
+              native_archive=None):
     native, omitted, cutout_version = _native_grid(root, base, grid)
     original = {item["captured"]: item for item in observations(with_extra_observations(root, base))}
+    if native_archive:
+        original.update({day: row for day, (_, row) in native_archive.items()})
     regional = root / "al20.sqlite"
     saved = {item["captured"]: item for item in observations(read_manifest(regional))} if regional.is_file() else {}
 
@@ -333,7 +336,8 @@ def _sentinel(root, base, grid, cache, first, through, progress, backfill, *, tr
             prepared = _saved_average(root, averaged, frame, day, grid)
         if not prepared or (backfill and not prepared["cutoutChecked"]):
             prepared = _restore_native_day(root, path, grid, native, missing_area, frame, regional_frame, day,
-                                           scenes, backfill, activity=activity, transfer=transfer, prior=previous)
+                                           scenes, backfill, activity=activity, transfer=transfer, prior=previous,
+                                           native_root=(native_archive or {}).get(day, (root,))[0])
         else:
             activity("Reusing a saved date", cached=True)
         if selection is not None and not prepared.get("purpose"):
@@ -469,12 +473,15 @@ def _landsat_records(root, base, grid, cache, first, through, progress, backfill
     progress(**phase, done=0)
     # Cap threads to limit memory held by simultaneously cropped band arrays.
     with ThreadPoolExecutor(max_workers=3) as executor:
-        for index, (record, errors) in enumerate(executor.map(prepare, ordered), 1):
-            if record.get("path"):
-                records.append(record)
-            failures.extend(errors)
-            if index == 1 or index % 12 == 0 or index == len(ordered):
-                progress(**phase, done=index, detail=ordered[index - 1][0][0])
+        # Limit outstanding crops when the disk budget is reached mid-year.
+        for offset in range(0, len(ordered), 12):
+            batch = ordered[offset:offset+12]
+            for index, (record, errors) in enumerate(executor.map(prepare, batch), offset + 1):
+                if record.get("path"):
+                    records.append(record)
+                failures.extend(errors)
+                if index == 1 or index % 12 == 0 or index == len(ordered):
+                    progress(**phase, done=index, detail=ordered[index - 1][0][0])
     if failures:
         blockers.append(f"{len(failures):,} Landsat source crops could not be read.")
     return records, sorted(failures)
@@ -509,14 +516,14 @@ def _cached_hls(root, base, grid, first, through):
     return dates
 
 
-def _hls(root, base, grid, first, through, progress, backfill, blockers):
+def _hls(root, base, grid, first, through, progress, backfill, blockers, *, prefer_mirror=False):
     if not backfill or through < HLS_FIRST:
         return list(_cached_hls(root, base, grid, first, through).values()), "saved"
 
     # The online catalogue supplies the exact current scene IDs. Resolve its
     # crops in prepare_observations once, without mixing stale daily variants.
     dates = {}
-    earthdata = earthdata_token()
+    earthdata = None if prefer_mirror and first >= MIRROR_START else earthdata_token()
     blockers.extend(monthly_backfill_blockers(first, through))
     start = max(first, HLS_FIRST if earthdata else MIRROR_START)
     if start <= through:
@@ -580,7 +587,8 @@ def _preliminary(root, grid, first, through, records, former, progress):
     return preliminary_months(first, through, records, grid["mask"], former, read, progress)
 
 
-def _supplements(root, base, grid, cache, first, through, progress, blockers, hls, local, deferred, saved, plan, completed):
+def _supplements(root, base, grid, cache, first, through, progress, blockers, hls, local, deferred, saved,
+                 plan, completed, *, shared_calibration=False):
     former = former_cutout_cells(root, base, grid)
     coverage, targets = _preliminary(root, grid, first, through, [*hls, *local], former, progress)
     scenes = _sentinel_catalogue(root, base, first, through, targets, blockers, progress)
@@ -595,6 +603,10 @@ def _supplements(root, base, grid, cache, first, through, progress, blockers, hl
     recoverable = {key for key in sentinel if key[0] not in saved or (
         expanded and not saved[key[0]]["cutoutChecked"])}
     selection = choose_checks(recoverable | modern, local, hls, targets, completed)
+    if shared_calibration:
+        # Regional crops use the same validated sensor bridge as their neighbours.
+        # Only spend new native-source requests on under-observed cells.
+        selection = {key: reason for key, reason in selection.items() if reason != "calibration"}
     landsat = {key: deferred[key] for key in selection if key in deferred}
     selected = {day: reason for (day, family), reason in selection.items() if family == "sentinel-2"}
     plan.update(months=len(coverage), sparseMonths=len(targets),
@@ -605,7 +617,7 @@ def _supplements(root, base, grid, cache, first, through, progress, blockers, hl
              "selectedChecks": [{"date": d, "family": f, "purpose": selection[d, f]} for d, f in sorted(selection)],
              "policy": {"minimumClearDays": MIN_CLEAR_DAYS, "missingFraction": MISSING_FRACTION,
                         "thinFraction": THIN_FRACTION, "extraDatesPerMonthPerFamily": EXTRA_DAYS_PER_MONTH,
-                        "calibrationPairsPerSeasonPerFamily": PAIRS_PER_SEASON}}
+                        "calibrationPairsPerSeasonPerFamily": 0 if shared_calibration else PAIRS_PER_SEASON}}
     (root / REPORTS).mkdir(parents=True, exist_ok=True)
     write_record(root / REPORTS / "monthly-download-plan.json", audit)
     progress(stage="Planning additional originals", workflowStep="supplements", plan=plan,
@@ -626,7 +638,8 @@ def _supplements(root, base, grid, cache, first, through, progress, blockers, hl
     return extra, failed, repairs["cutoutDaysPending"], audit
 
 
-def prepare_monthly_sources(root, base, grid, first, through, progress, *, backfill=True):
+def prepare_monthly_sources(root, base, grid, first, through, progress, *, backfill=True, regional=False,
+                            native_archive=None):
     """Prepare HLS and historical observations before selecting modern network reads."""
     if through < first:
         raise ValueError("The monthly end date precedes the first observation date.")
@@ -643,7 +656,8 @@ def prepare_monthly_sources(root, base, grid, first, through, progress, *, backf
                 plan[key] = fields[key]
         progress(**fields)
 
-    hls, provider = _hls(root, base, grid, first, through, hls_progress, backfill, blockers)
+    hls, provider = _hls(root, base, grid, first, through, hls_progress, backfill, blockers,
+                         prefer_mirror=regional)
     if blockers:
         # A failed HLS inventory must not trigger full-archive native fallback.
         return [], {"backfillRequested": backfill, "backfillComplete": False, "blockers": blockers,
@@ -655,7 +669,7 @@ def prepare_monthly_sources(root, base, grid, first, through, progress, *, backf
     landsat, failed_landsat = _landsat_records(root, base, grid, cache, first, through, progress, backfill,
                                                blockers, deferred=deferred, local_keys=local_keys, completed=completed)
     native, cutouts = _sentinel(root, base, grid, cache, first, through, progress, False,
-                                local_days=saved, completed=completed)
+                                local_days=saved, completed=completed, native_archive=native_archive)
     plan.update(historicalDates=sum(r["family"] in ("landsat-5", "landsat-7") and r["date"] < str(START)
                                     for r in landsat),
                 localDates=len(native) + sum((row["date"], row["family"]) in local_keys for row in landsat))
@@ -665,7 +679,8 @@ def prepare_monthly_sources(root, base, grid, first, through, progress, *, backf
     if backfill and not blockers:
         progress(stage="Preparing monthly coverage checks", workflowStep="coverage", plan=plan.copy())
         extra, failed, pending, audit = _supplements(
-            root, base, grid, cache, first, through, progress, blockers, hls, local, deferred, saved, plan, completed)
+            root, base, grid, cache, first, through, progress, blockers, hls, local, deferred, saved, plan, completed,
+            shared_calibration=regional)
         failed_landsat.extend(failed)
         # Intentional skips are not failed downloads. Only an attempted,
         # unsuccessful recovery should prevent publication.

@@ -33,6 +33,7 @@ import { SlopeMenu, splitTerrain, useSurface, useSlopeOverlay } from "./slope-fi
 import { allTerrain, restricted } from "./landscape.js";
 import "./map-tools.css";
 import { StudyPreview } from "./study-preview.jsx";
+import { regionalManifest } from "./regional.js";
 
 async function getJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -202,7 +203,7 @@ const monthlyMapViews = [
 ];
 
 function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyView, historyOverlap }) {
-  const values = entry?.frame?.values || layer?.values;
+  const values = !layer?.outside && (entry?.frame?.values || layer?.values);
   const asset = entry?.frame?.asset;
   const download = layer && "/api/archives/" + archiveId + "/values/" + layer.id + (asset ? "/" + asset : "");
   const historical = entry?.frame?.interval === "month";
@@ -226,7 +227,8 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
         )}
         <p>{terms(layer.note)}</p>
         {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />}
-        {layer.ndviSeries && <>
+        {layer.ndviSeries && !layer.outside && <>
+          {layer.archiveScope && <strong>Original archive only</strong>}
           <NdviQuality quality={entry?.frame?.ndviQuality} />
           {historical && entry.frame.sourceDates && <p>{entry.frame.sourceDates.length} clear acquisition dates in this month
             {entry.frame.sourceDates.length > 0 ? " · " + entry.frame.sourceDates.map(niceDate).join(", ") : "."}</p>}
@@ -324,7 +326,13 @@ function Navigation({ player, focalLength, onLensChange }) {
 function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, setShowContext, cameras, terrain, previewOpen }) {
   const terrainAvailable = archiveId === "andarax" && manifest.contextMap;
   const ecology = archiveId === "andarax";
-  const [session] = useState(() => ecology ? readPreferences() : {});
+  const [session] = useState(() => {
+    const saved = ecology ? readPreferences() : {};
+    if (manifest.regional && saved.regionKey !== manifest.regional.key)
+      return { ...saved, camera: null, selection: "region", eventId: null, task: "explore" };
+    return saved;
+  });
+  const [metricRequest, setMetricRequest] = useState(null);
   const [task, setTask] = useState(() => Object.hasOwn(tasks, session.task) ? session.task : "explore");
   const [panel, setPanel] = useState("");
   const [preparation, setPreparation] = useState(null);
@@ -345,7 +353,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [hatch, setHatch] = useState(session.hatch ?? false);
   const hatchFrames = manifest.layers.find(l => l.id === "eco-hatch")?.frames;
   const imported = preferredLayers?.find(id => manifest.layers.some(item => item.id === id));
-  const preferred = imported || manifest.layers.find(l => l.id === session.layerId)?.id || manifest.defaultLayer;
+  const preferred = imported || manifest.layers.find(l => l.id === session.layerId && l.frames?.length)?.id || manifest.defaultLayer;
   const jumpDate = useRef(imported ? null : session.date);
   const resume = ecology && preferred === session.layerId && !imported;
   const lastCamera = useRef(session.camera);
@@ -353,7 +361,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const references = useMemo(() => manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
     .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base)), [manifest]);
   const [layerId, setLayerId] = useState(() => {
-    const data = manifest.layers.filter((item) => item.group !== "Reference maps" && item.id !== "eco-hatch");
+    const data = manifest.layers.filter((item) => item.group !== "Reference maps" && item.id !== "eco-hatch" && item.frames?.length);
     return data.find((item) => item.id === preferred)?.id ?? data[0]?.id;
   });
   const [rasterSettings, setRasterSettings] = useState(() => {
@@ -385,11 +393,18 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [pinned, setPinned] = useState(null);
   const [pinnedVisible, setPinnedVisible] = useState(null);
   const notes = useMapNotes();
-  const fire = useWildfires(manifest.wildfires, range.exact ? null : range.years, session.fires);
-  const eventId = fire.open && fire.selected ? fire.selected.id : studyId;
+  const fire = useWildfires(manifest.wildfires, range.exact ? null : range.years, session.fires, manifest.regional?.ids);
+  const eventId = fire.open && fire.selected && fire.inSelection ? fire.selected.id : studyId;
   useEffect(() => {
-    if (fire.open && fire.selected) setStudyId(fire.selected.id);
-  }, [fire.open, fire.selected]);
+    if (fire.open && fire.selected && fire.inSelection && fire.selected.id !== studyId) {
+      setStudyId(fire.selected.id);
+      setSelection("fire:" + fire.selected.id);
+    } else if (fire.allFeatures.length && !fire.features.some(item => item.id === studyId)) {
+      const id = fire.features.find(item => manifest.eco?.fires?.[item.id]?.pilot)?.id || fire.features[0]?.id || "";
+      setStudyId(id);
+      if (selection.startsWith("fire:")) setSelection(id ? "fire:" + id : "region");
+    }
+  }, [fire.open, fire.selected, fire.inSelection, fire.features, fire.allFeatures, studyId, manifest, selection]);
   const analysisLayers = useMemo(() => manifest.layers.map(item => scopedLayer(item, eventId))
     .filter(item => item.id !== "eco-hatch" && item.frames?.length && item.group !== "Reference maps"), [manifest, eventId]);
   const studyGroups = useMemo(() => groups.map(([name, layers]) => [name,
@@ -484,10 +499,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         let map;
         try {
           map = new MapPlayer(node, archiveId, manifest, {
-            camera: cameras.get(archiveId) ?? lastCamera.current,
+            camera: cameras.get(manifest.regional?.key || archiveId) ?? lastCamera.current,
             references,
             onMove(next) {
-              cameras.set(archiveId, next);
+              cameras.set(manifest.regional?.key || archiveId, next);
               lastCamera.current = next;
               const other = maps.current[name === "main" ? "left" : "main"];
               other?.sync(next);
@@ -511,7 +526,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           setError(reason.message);
           return;
         }
-        cameras.set(archiveId, map.camera());
+        cameras.set(manifest.regional?.key || archiveId, map.camera());
         maps.current[name] = map;
         setMap(map);
         return () => {
@@ -764,9 +779,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   function selectFire(id) {
     if (fire.open && id === fire.selected?.id) return;
+    if (fire.features.some(item => item.id === id)) setSelection("fire:" + id);
     if (fireMode) changeFireMode(null);
     // Browsing a later event can advance to its map, never override the date filter.
-    const event = fire.features.find((feature) => feature.id === id)?.properties;
+    const event = fire.allFeatures.find((feature) => feature.id === id)?.properties;
     const start = event?.start || event?.visibleFrom;
     if (playable && start && start > fireDay) {
       const index = series.findIndex((item) => item.frame && wildfireDay(item) >= start);
@@ -834,7 +850,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   function showPanel(id) {
     setPlaying(false);
+    if (id === "overview") setSelection(previous => previous || "region");
     setPanel(id);
+  }
+
+  function regionalPreparation(id, regionalJob) {
+    setPreparation({ fire: id, regionalJob });
+    showPanel("regional");
   }
 
   function applyTerrain(filter, display, paired) {
@@ -864,15 +886,20 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     showPanel("prepare");
   }
 
-  function selectEvent(id) {
+  function selectEvent(id, metric = "Greenness") {
+    if (!id) { setSelection("region"); setPanel(""); return; }
+    setMetricRequest({ metric });
     setStudyId(id);
     setSelection("fire:" + id);
     fire.toggle(true);
     fire.close();
     const day = manifest.eco?.fires?.[id]?.start || fire.features.find(f => f.id === id)?.properties.start;
-    if (manifest.layers.some(l => l.id === monthlyId)) chooseLayer(monthlyId, day);
+    if (analysisLayers.some(l => l.id === monthlyId && l.frames.some(f =>
+      !l.outside || f.captured.slice(0,7) === day?.slice(0,7)))) chooseLayer(monthlyId, day);
+    else if (analysisLayers.some(l => l.id === "eco-rain")) chooseLayer("eco-rain", day);
     else if (!analysisLayers.find(l => l.id === layerId)?.frames.some(f => f.fireId === id)) chooseLayer(manifest.defaultLayer);
-    showPanel("overview");
+    setPlaying(false);
+    setPanel("overview");
   }
 
   function changeTask(next) {
@@ -888,7 +915,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     chooseLayer(choices.find(id => analysisLayers.some(l => l.id === id)) ?? manifest.defaultLayer);
   }
 
-  savedState.current = { layerId, task, eventId, selection, range, filter, cadence: cadenceChoice, monthlyView,
+  savedState.current = { regionKey: manifest.regional?.key, layerId, task, eventId, selection, range, filter, cadence: cadenceChoice, monthlyView,
     fires: fire.enabled, rasters: rasterSettings, opacity, monthDay, showContext, hatch,
     date: entry?.date ?? savedState.current.date ?? session.date };
   useEffect(() => {
@@ -935,6 +962,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       <aside className="sidebar">
         {manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />}
         {ecology ? <TaskSidebar task={task} changeTask={changeTask} groups={studyGroups} selected={layerId}
+          regionalPreparation={regionalPreparation}
           compareFire={() => { fire.select(eventId); changeFireMode("pair"); setPanel(""); }}
           activeFrame={entry?.frame} chooseLayer={chooseLayer} references={referenceSettings} updateReference={updateReference}
           terrain={terrain} manifest={manifest} archiveId={archiveId} symbols={<MapSymbols manifest={manifest} />}
@@ -1069,13 +1097,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             </div>}
             {!cacheProgress && loading && <div className="map-status" role="status">{playing ? "Buffering the next map…" : "Loading map tiles"}</div>}
           </section>
-          <WildfirePanel fire={fire} rois={notes.saved.filter((note) => note.geometry.type === "Polygon")}
+          <WildfirePanel fire={fire} prepareFire={regionalPreparation} rois={notes.saved.filter((note) => note.geometry.type === "Polygon")}
             mode={fireMode} day={fireDay} setMode={changeFireMode} close={closeFire} select={selectFire}
             selectOption={fire.selectOption} locate={(feature) => mainMap?.locateFeature(feature)} />
           <MapNoteEditor notes={notes} />
         </div>
 
-        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} task={task} manifest={manifest}
+        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} task={task} manifest={manifest} metricRequest={metricRequest}
           terrainFilter={terrainFilter} terrainCompare={terrainCompare}
           selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}
           selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}
@@ -1187,7 +1215,8 @@ function App() {
     }
     const controller = new AbortController();
     setError("");
-    getJSON("/api/archives/" + archiveId, controller.signal).then((manifest) => setLoaded({ id: archiveId, manifest, reload }))
+    getJSON("/api/archives/" + archiveId, controller.signal).then((manifest) =>
+      setLoaded({ id: archiveId, manifest: regionalManifest(manifest), reload }))
       .catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
   }, [archiveId, reload]);
@@ -1220,17 +1249,22 @@ function App() {
               loadedWildfires={loaded?.id === importArea ? loaded.manifest.wildfires?.revision : null} />}
           </div>
         </header>
-        {previewOpen && <StudyPreview close={() => setPreviewOpen(false)} />}
+        {previewOpen && <StudyPreview close={changed => {
+          setPreviewOpen(false);
+          if (changed === true) { setImportedLayers([]); setReload(v => v + 1); }
+        }} />}
         {error && <p className="app-message" role="alert">{terms(error)}</p>}
         {!archives && !error && <p className="app-message">Opening the local map archive…</p>}
         {archives?.length === 0 && <section className="app-message"><h2>Prepare a map archive</h2><p>Use Map import to start preparing the {terms("AL20")} maps.</p></section>}
         {loaded && loaded.id === archiveId && (
           <>
             <div className="coverage">{terms(loaded.manifest.subtitle)}</div>
+            {loaded.manifest.regional?.ids.length === 0 ?
+              <p className="app-message">No active municipalities. <button onClick={() => setPreviewOpen(true)}>Choose a study area</button></p> :
             <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest} groups={groups}
               preferredLayers={loaded.id === importArea ? importedLayers : []}
               previewOpen={previewOpen}
-              showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} terrain={terrain} />
+              showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} terrain={terrain} />}
           </>
         )}
       </MapImportProvider>

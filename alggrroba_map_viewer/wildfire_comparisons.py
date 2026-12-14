@@ -159,7 +159,7 @@ def recovery_dates(source, before, after, clip):
                 break
 
 
-def build_maps(writer, props, clip, before, after, label):
+def build_maps(writer, props, clip, before, after, label, *, asset_prefix="wildfire-ndvi"):
     first, a, ax, coverage_a = before
     last, b, bx, coverage_b = after
     support = ax & bx
@@ -172,7 +172,7 @@ def build_maps(writer, props, clip, before, after, label):
     average = float(delta[support].mean())
     for name, array, mask, evidence, palette in zip(
             ("before", "after", "change"), (a, b, delta), masks, (first, last, last), (NDVI, NDVI, CHANGE), strict=True):
-        asset = f"wildfire-ndvi-{name}-{key}"
+        asset = f"{asset_prefix}-{name}-{key}"
         if cached := writer.asset(asset):
             maps[name] = cached
             continue

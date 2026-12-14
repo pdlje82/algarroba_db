@@ -81,7 +81,7 @@ def local_perimeters(path, base):
         return result
 
 
-def rediam_features(base, year, inputs):
+def rediam_features(base, year, inputs, failures=None):
     path = inputs / f"rediam-{year}.json"
     try:
         for suffix in (".gpkg", ".shp", ".geojson"):
@@ -120,14 +120,16 @@ def rediam_features(base, year, inputs):
             results.append({"geometry": json.loads(shape.ExportToJson()), "fields": fields})
         write_record(path, {"boundary": base["boundary"], "items": results})
         return results, "current"
-    except (OSError, RuntimeError, ValueError, ElementTree.ParseError):
+    except (OSError, RuntimeError, ValueError, ElementTree.ParseError) as error:
+        if failures is not None:
+            failures[str(year)] = str(error)[:200]
         saved = read_record(path)
         if saved.get("boundary") == base["boundary"]:
             return saved["items"], "cached"
         return [], "unavailable"
 
 
-def effis_features(base, inputs):
+def effis_features(base, inputs, failures=None):
     path = inputs / "effis.json"
     try:
         query = {"service": "WFS", "version": "1.0.0", "request": "GetFeature",
@@ -138,7 +140,9 @@ def effis_features(base, inputs):
             raise ValueError("EFFIS did not return a feature collection.")
         write_record(path, {"boundary": base["boundary"], "items": result["features"]})
         return result["features"], "current"
-    except (OSError, RuntimeError, ValueError):
+    except (OSError, RuntimeError, ValueError) as error:
+        if failures is not None:
+            failures["effis"] = str(error)[:200]
         saved = read_record(path)
         if saved.get("boundary") == base["boundary"]:
             return saved["items"], "cached"

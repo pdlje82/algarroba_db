@@ -42,8 +42,9 @@ export function terrainAt(grid, point) {
 
 // A single four-corner stretch of the UTM raster drifts at the centre.
 // Resample in Web Mercator once, using short linear spans along each row.
-export function maskProjection(grid) {
-  const width = Math.ceil(grid.width * 1.5), height = Math.ceil(grid.height * 1.5);
+export function maskProjection(grid, maxSize = Infinity) {
+  const scale = Math.min(1.5, maxSize / Math.max(grid.width, grid.height));
+  const width = Math.ceil(grid.width * scale), height = Math.ceil(grid.height * scale);
   const lon = grid.corners.map(p => p[0]), lat = grid.corners.map(p => p[1]);
   const w = Math.min(...lon), e = Math.max(...lon), n = Math.max(...lat), s = Math.min(...lat);
   const merc = a => Math.asinh(Math.tan(a*Math.PI/180));

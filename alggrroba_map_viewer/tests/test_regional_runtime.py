@@ -1,0 +1,106 @@
+"""Selection, safety and mosaic contracts. No live downloads."""
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from archive import STUDY_AREA, write_record, preparation_lock, PreparationBusy
+import regional_jobs as jobs
+import regional_runtime as runtime
+
+
+class RegionTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        (self.root / "regional").mkdir()
+        drive = patch("regional_jobs.shutil.disk_usage", return_value=SimpleNamespace(free=250_000_000_000))
+        self.usage = drive.start()
+        self.addCleanup(drive.stop)
+        self.pilot = dict(ids=runtime.PILOT, jobs=["monthly"])
+
+    def test_exact_selection_and_neighbours(self):
+        self.assertEqual(len(runtime.APPROVED), 72)
+        self.assertEqual(len(runtime.ITEMS), 119)
+        for group in [runtime.PILOT, runtime.APPROVED, list(runtime.ITEMS)]:
+            key = runtime.selection_key(group)
+            self.assertEqual(set(runtime.decode(key)), set(group))
+            self.assertEqual(key, runtime.selection_key(list(reversed(group))))
+        self.assertRaises(ValueError, runtime.decode, "0")
+        self.assertRaises(ValueError, runtime.decode, "f"*32)
+        self.assertRaises(ValueError, runtime.checked, ["unknown"])
+        self.assertRaises(ValueError, runtime.checked, runtime.PILOT * 2)
+        write_record(self.root / STUDY_AREA, {"selection": []})
+        self.assertEqual(runtime.active(self.root), [])
+        self.assertRaises(ValueError, jobs.plan, self.root, self.pilot)
+        neighbour = next(i for i in runtime.ITEMS if i not in runtime.APPROVED)
+        write_record(self.root / STUDY_AREA, {"selection": [neighbour]})
+        with self.assertRaisesRegex(ValueError, "approved territory"):
+            jobs.plan(self.root, {"ids": [neighbour], "jobs": ["monthly"]})
+
+    def test_costs_include_scratch_and_reserve(self):
+        pilot = jobs.plan(self.root, self.pilot)
+        self.assertIsNone(pilot["blocked"])
+        self.assertGreater(pilot["transfer"], 19_000_000_000)
+        self.assertGreaterEqual(pilot["working"], 8_000_000_000)
+        self.assertLess(pilot["retained"], 8_000_000_000)
+        self.usage.return_value.free = jobs.RESERVE + pilot["retained"] + pilot["working"] - 1
+        self.assertIn("50 GB", jobs.plan(self.root, self.pilot)["blocked"])
+        with patch.object(jobs, "usage", return_value=jobs.LIMIT - pilot["working"]):
+            self.assertIn("100 GB", jobs.plan(self.root, self.pilot)["blocked"])
+
+    def test_preflight_guards_and_interruption(self):
+        self.assertRaises(ValueError, jobs.start, self.root, self.pilot)
+        with preparation_lock(self.root / jobs.LOCK):
+            self.assertRaises(PreparationBusy, jobs.start, self.root, dict(self.pilot, confirmed=["monthly"]))
+        write_record(self.root / jobs.STATUS, {"state": "running"})
+        self.assertEqual(jobs.status(self.root)["state"], "paused")
+        for job in ("comparison", "structure", "unknown", "hls", "sentinel-2"):
+            with self.subTest(job=job):
+                self.assertRaises(ValueError, jobs.plan, self.root,
+                                  dict(self.pilot, jobs=[job], first="2018-01-01", through="2019-12-31"))
+        self.assertIsNone(jobs.plan(self.root, dict(self.pilot, jobs=["hls"],
+                                                   first="2020-01-01", through="2020-12-31"))["blocked"])
+
+    def test_shared_worker_validates_storage_before_scratch(self):
+        request = jobs.plan(self.root, self.pilot)
+        def simulate(root, ids, progress):
+            progress(stage="Processing")
+            self.usage.return_value.free = jobs.RESERVE + 2_000_000_000
+            progress(stage="Validating regional NDVI")
+        with patch("regional_boundaries.prepare"), patch("regional_ndvi.build", side_effect=simulate):
+            self.assertRaisesRegex(ValueError, "50 GB", jobs.execute, self.root, request)
+
+    def test_selected_mosaics_keep_original_and_skip_missing_dates(self):
+        from PIL import Image
+        def tile(path, source, x):
+            image = Image.new("RGBA", (2,1))
+            image.putpixel((x,0), (12,34,56,255))
+            buffer = BytesIO()
+            image.save(buffer, "PNG")
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("CREATE TABLE tiles(asset TEXT, z INT, x INT, y INT, data BLOB)")
+                db.execute("INSERT INTO tiles VALUES (?,7,0,0,?)", (source, buffer.getvalue()))
+                db.commit()
+
+        tile(self.root / runtime.archive_name("monthly"), "base", 0)
+        tile(self.root / "extra.sqlite", "town", 1)
+        write_record(self.root / "regional/display.json", {"items":[{"id":i} for i in runtime.PILOT]})
+        write_record(self.root / STUDY_AREA, {"selection":runtime.PILOT})
+        first = {"asset":"base","captured":"2020-01-01"}
+        later = {"asset":"other","captured":"2020-02-01"}
+        manifest = {"layers":[{"id":runtime.MONTHLY_LAYER,"frames":[first,later]}],"revision":"0","wildfires":{}}
+        extra = {"id":runtime.PILOT[0], "blockCount":1, "complete":False, "path":self.root / "extra.sqlite", "manifest":{"revision":"1",
+                 "layers":[{"frames":[{"asset":"town","captured":"2020-01-01"}]}]}}
+        with patch.object(runtime, "products", return_value=[extra]):
+            runtime.attach(self.root, manifest)
+        self.assertEqual([m["regionalMonths"] for m in manifest["regional"]["municipalities"]], [1, 0])
+        self.assertNotIn("regionalTile", later)
+        result = runtime.tile(self.root, manifest["revision"], first["regionalTile"], 7, 0, 0)
+        self.assertEqual(Image.open(BytesIO(result)).getchannel("A").getextrema(), (255,255))
+        self.assertRaises(ValueError, runtime.tile, self.root, "old", first["regionalTile"], 7, 0, 0)

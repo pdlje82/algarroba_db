@@ -91,7 +91,7 @@ def relocate_archive(source, target):
         settings = source / "map-viewer-settings.json"
         if settings.is_file():
             files.append(settings)
-        for subdir in ("sources", "values"):
+        for subdir in ("sources", "values", "regional"):
             files.extend(path for path in (source / subdir).rglob("*") if path.is_file())
         if any(not path.resolve().is_relative_to(source) for path in files):
             raise ValueError("A source file resolves outside the map data directory.")

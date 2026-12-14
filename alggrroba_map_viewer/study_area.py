@@ -1,4 +1,4 @@
-"""Municipality choices for the preview. No change to the active map archive."""
+"""Persistent display and analysis selections. Source archive boundaries stay fixed."""
 
 import re
 

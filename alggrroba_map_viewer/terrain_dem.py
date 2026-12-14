@@ -151,10 +151,21 @@ def _prepare_block(directory, previous, cell, extent):
     return path, "saved" if count == w * h else "downloaded", count
 
 
-def _acquire(root, directory, study, surroundings, report):
+def _acquire(root, directory, study, surroundings, report, reuse=None):
     directory.mkdir(parents=True, exist_ok=True)
     windows = [*_windows(study.Buffer(250), 5), *_windows(surroundings, 20)]
     saved = {cell: _saved(root, cell) for cell in (5, 20)}
+    if reuse:
+        # A VRT reads existing blocks in place. _prepare_block only requests
+        # missing samples and verifies any new checkpoints before using them.
+        for cell in (5, 20):
+            paths = sorted(reuse.glob(f"{cell}-*.tif"))
+            paths = [str(p) for p in paths if not p.name.endswith(".partial.tif")]
+            if paths:
+                vrt = directory / f"reuse-{cell}.vrt"
+                with gdal.BuildVRT(str(vrt), paths, srcNodata=NODATA, VRTNodata=NODATA):
+                    pass
+                saved[cell] = vrt
     parts = {5: [], 20: []}
     report("Checking IGN elevation coverage", 0, len(windows))
     # Keep only two requests in flight so pause never queues the entire region.
@@ -297,16 +308,18 @@ def _pyramid(folder, parts, mask, tiles, report):
     partial.replace(folder / "dem.sqlite")
 
 
-def build_dem(root: Path, folder: Path, boundary: dict, report) -> dict:
+def build_dem(root: Path, folder: Path, boundary: dict, report, *, reuse=None) -> dict:
     """Prepare a resumable, self-contained Terrarium pyramid for one study outline."""
     study = transform_geometry(ogr.CreateGeometryFromJson(json.dumps(boundary)), 4326, ANALYSIS_CRS).Buffer(0)
     if study.IsEmpty() or study.GetArea() <= 0:
         raise ValueError("A valid study boundary is required to build 3D terrain.")
     buffered = study.Buffer(CONTEXT_METRES)
-    if buffered.GetGeometryName() != "POLYGON":
-        raise ValueError("The 20 km terrain margin must form a continuous region.")
-    region = ogr.Geometry(ogr.wkbPolygon)
-    region.AddGeometry(buffered.GetGeometryRef(0))
+    # Keep disconnected components such as Isla de Alborán separate. Only
+    # the rectangular tile pyramid extends over the sea between components.
+    region = buffered
+    if buffered.GetGeometryName() == "POLYGON":
+        region = ogr.Geometry(ogr.wkbPolygon)
+        region.AddGeometry(buffered.GetGeometryRef(0))
     context = transform_geometry(region, ANALYSIS_CRS, 4326)
     mercator = transform_geometry(region, ANALYSIS_CRS, DISPLAY_CRS)
     tiles = tile_extent(geometry_bounds(mercator), BASE_ZOOM)
@@ -317,7 +330,7 @@ def build_dem(root: Path, folder: Path, boundary: dict, report) -> dict:
     outer = transform_geometry(footprint, DISPLAY_CRS, ANALYSIS_CRS)
     coarse = rectangle(normalized_bounds(geometry_bounds(outer.Buffer(80)), 20))
     with ExitStack() as stack:
-        parts = _acquire(root, folder / "heights", study, coarse, report)
+        parts = _acquire(root, folder / "heights", study, coarse, report, reuse)
         for data in parts.values():
             stack.enter_context(data)
         _pyramid(folder, parts, _blend_mask(study), tiles, report)

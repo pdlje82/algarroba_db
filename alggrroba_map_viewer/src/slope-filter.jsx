@@ -28,7 +28,8 @@ export function useSurface(enabled) {
 
 const mappings = new WeakMap();
 function projectedMask(grid, filter, display) {
-  if (!mappings.has(grid)) mappings.set(grid, maskProjection(grid));
+  // Bound display texture memory. Picking and statistics use the native 30 m grid.
+  if (!mappings.has(grid)) mappings.set(grid, maskProjection(grid, 4096));
   const { rows, width, height, coordinates } = mappings.get(grid);
   const rejected = new Uint8Array(grid.width * grid.height);
   for (let i=0; i<rejected.length; i++) {

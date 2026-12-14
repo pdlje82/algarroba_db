@@ -20,6 +20,9 @@ import webbrowser
 
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, read_record, readonly
 import eco_api
+import regional_jobs
+import regional_runtime
+from regional_fire_data import comparison_archive, regional_wildfires
 from camera_positions import CameraConflict, read_positions, store_position
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
 from map_notes import NoteConflict, read_notes, store_note
@@ -46,7 +49,7 @@ from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/27"
+VIEWER_SERVER = "AlgarrobaMapViewer/28"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -160,7 +163,7 @@ def add_andarax_products(root, manifest):
     analysis_revision = eco_api.attach(root, manifest)
     if fire_revision or reference or analysis_revision:
         manifest["revision"] = sha256((manifest["revision"] + analysis_revision).encode()).hexdigest()[:24]
-    return manifest
+    return regional_runtime.attach(root, manifest)
 
 
 class MapServer(ThreadingHTTPServer):
@@ -232,7 +235,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         filename = archive_id + ".sqlite"
         if archive_id == "andarax":
-            if analysis := eco_api.asset_archive(asset):
+            if asset.startswith("rg-"):
+                try:
+                    image = regional_runtime.tile(self.server.archives, revision, asset, zoom, x, y)
+                except ValueError as error:
+                    self.json(404, {"error": str(error)})
+                    return
+                self.respond(200, image or TRANSPARENT, "image/png", CACHE_TILES)
+                return
+            if asset.startswith(("regional-tree-", "eco-regional-tree-")):
+                from regional_structure import asset_archive
+                filename = asset_archive(asset)
+                if not filename:
+                    self.json(404, {"error": "Unknown regional tree map."})
+                    return
+            elif analysis := eco_api.asset_archive(asset):
                 filename = analysis
             elif asset.startswith(EXTRA_PREFIX):
                 filename = EXTRA_ARCHIVE
@@ -240,6 +257,8 @@ class Handler(BaseHTTPRequestHandler):
                 filename = series_archive(source)
             elif asset.startswith(MTN25_PREFIX):
                 filename = MTN25_ARCHIVE
+            elif comparison := comparison_archive(asset):
+                filename = comparison
             elif wildfire := fire_archive_for_asset(asset):
                 filename, _ = wildfire
         path = self.server.archives / filename
@@ -269,8 +288,9 @@ class Handler(BaseHTTPRequestHandler):
         if not value:
             self.json(404, {"error": "No analytical data for this map selection."})
             return
-        source = (self.server.archives / value["path"]).resolve()
-        allowed = (self.server.archives / "values").resolve()
+        folder = path.parent if path.is_relative_to(self.server.archives / "regional") else self.server.archives
+        source = (folder / value["path"]).resolve()
+        allowed = (folder / "values").resolve()
         if not source.is_relative_to(allowed) or source.suffix not in (".tif", ".gpkg", ".csv") or not source.is_file():
             self.json(404, {"error": "Analysis file is missing. Prepare the archive again."})
             return
@@ -296,7 +316,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path = unquote(url.path)
         if path == "/api/eco/terrain.bin":
-            directory = self.server.archives / eco_api.DATA
+            from regional_terrain import surface_directory
+            directory = surface_directory(self.server.archives, url.query)
             meta = read_record(directory / "terrain.json")
             source = directory / "terrain.bin"
             if (source.is_file() and source.stat().st_size == meta.get("bytes")
@@ -345,6 +366,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == STUDY_AREA_ENDPOINT:
             self.json(200, {**read_preview(self.server.archives), "token": self.server.import_token})
             return
+        if path == "/api/eco/regional-status":
+            self.json(200, regional_jobs.status(self.server.archives))
+            return
         if area := IMPORT_ENDPOINTS.get(path):
             self.json(200, {**import_status(self.server.archives, area=area), "token": self.server.import_token})
             return
@@ -366,7 +390,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.json(200, manifest)
                         return
                     if archive_id == "andarax" and tail == ["wildfires"]:
-                        self.json(200, wildfire_payload(self.server.archives, read_manifest(archive_path)))
+                        self.json(200, regional_wildfires(self.server.archives, read_manifest(archive_path)))
                         return
                     if archive_id == "andarax" and len(tail) == 1 and tail[0] in LANDSAT_FILES:
                         source = self.server.archives / REPORT_DIR / tail[0]
@@ -389,6 +413,17 @@ class Handler(BaseHTTPRequestHandler):
                         self.json(404, {"error": "The NDVI validation report is unavailable."})
                         return
                     if len(tail) in (2, 3) and tail[0] == "values" and all(TOKEN.fullmatch(token) for token in tail[1:]):
+                        if archive_id == "andarax" and tail[1].startswith("regional-tree-"):
+                            from regional_structure import asset_archive
+                            filename = asset_archive(tail[1])
+                            if not filename or not (self.server.archives / filename).is_file():
+                                self.json(404, {"error": "Unknown regional tree map."})
+                                return
+                            self.values(self.server.archives / filename, *tail[1:])
+                            return
+                        if archive_id == "andarax" and len(tail) == 3 and tail[1] == "wildfire-ndvi" and (comparison := comparison_archive(tail[2])):
+                            self.values(self.server.archives / comparison, tail[1], tail[2])
+                            return
                         if archive_id == "andarax" and len(tail) == 3 and (wildfire := fire_archive_for_asset(tail[2])):
                             filename, layer = wildfire
                             if not fire_product(self.server.archives, filename, read_manifest(archive_path)):
@@ -467,7 +502,8 @@ class Handler(BaseHTTPRequestHandler):
         series_source = SERIES_ENDPOINTS.get(self.path)
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
         analysis = self.path in {"/api/eco/" + a for a in (
-            "preview", "start", "label", "inspect", "daily-rain", "pixels", "surface")}
+            "preview", "start", "label", "inspect", "daily-rain", "pixels", "surface",
+            "regional-plan", "regional-start", "regional-history")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
@@ -492,7 +528,23 @@ class Handler(BaseHTTPRequestHandler):
         if analysis:
             try:
                 body = json.loads(self.rfile.read(int(length)))
-                self.json(200, eco_api.post(self.server.archives, self.path.split("/")[-1], body))
+                action = self.path.split("/")[-1]
+                if not isinstance(body, dict):
+                    raise ValueError("Provide a valid request.")
+                if not isinstance(body, dict):
+                    raise ValueError("Provide a map analysis request.")
+                if action == "regional-plan":
+                    result = regional_jobs.plan(self.server.archives, body)
+                elif action == "regional-start":
+                    result = regional_jobs.start(self.server.archives, body)
+                elif action in ("regional-history", "daily-rain") and "municipalities" in body:
+                    result = regional_runtime.history(self.server.archives, body, action == "daily-rain")
+                elif action == "pixels" and str(body.get("asset", "")).startswith("rg-"):
+                    from regional_pixels import block
+                    result = (regional_runtime.rain_pixel if "-rain" in body["asset"] else block)(self.server.archives, body)
+                else:
+                    result = eco_api.post(self.server.archives, action, body)
+                self.json(200, result)
             except (ValueError, KeyError, TypeError) as error:
                 self.json(400, {"error": str(error)})
             except PreparationBusy as error:

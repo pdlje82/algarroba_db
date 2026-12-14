@@ -68,23 +68,29 @@ def _elevation(paths, grid):
             return raster.ReadAsArray()
 
 
-def prepare(root):
+def prepare(root, *, study=None, product=DATA):
     """Publish little-endian triples of elevation in metres and slope/aspect in tenths of degrees."""
     root = Path(root).resolve()
-    boundary, folder = area(root)
+    boundary, folder = study or area(root)
     paths = sorted((folder / "heights").glob("5-*.tif"))
     if not paths:
         raise ValueError("Prepare local 5 m terrain for this area before filtering by slope or elevation.")
     revision = signature([METHOD, boundary, [(p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in paths]])
-    destination = root / BINARY
-    previous = read_record(root / META)
+    destination = root / product / BINARY.name
+    previous = read_record(root / product / META.name)
     if (previous.get("revision") == revision and destination.is_file()
             and destination.stat().st_size == previous.get("bytes")):
         return previous
     destination.parent.mkdir(parents=True, exist_ok=True)
     with preparation_lock(destination):
         grid = approved_grid({"boundary": boundary})
-        data = derive(_elevation(paths, grid), grid["mask"])
+        elevations = _elevation(paths, grid)
+        # Work in horizontal strips to bound intermediates for the 72-town
+        # surface, keeping one row of elevation padding on either side.
+        data = np.empty((*grid["mask"].shape, 3), dtype="<u2")
+        for row in range(0, grid["height"], 512):
+            data[row:row+512] = derive(elevations[row:row+514], grid["mask"][row:row+512])
+        del elevations
         valid = data[:, :, 0] != MISSING
         if not valid.any():
             raise ValueError("No complete terrain cells found. Finish preparing the 5 m terrain tiles.")
@@ -98,7 +104,7 @@ def prepare(root):
         temp = destination.with_suffix(".part")
         data.tofile(temp)
         temp.replace(destination)
-        write_record(root / META, meta)
+        write_record(root / product / META.name, meta)
         return meta
 
 

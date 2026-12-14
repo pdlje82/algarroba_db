@@ -151,12 +151,13 @@ function Picker({ data, initial, close }) {
   }
   return <>
     <div className="study-head">
-      <div><h2 id="study-title">Study area <span>Preview</span></h2>
-        <p>Review municipality boundaries. Your active maps and downloads stay unchanged.</p></div>
+      <div><h2 id="study-title">Study area <span>Municipalities</span></h2>
+        <p>Done applies the selection to maps and charts. Downloads start only after confirmation.</p></div>
       <span className="study-spacer" />
       <span className="study-save-state" role="status">{saving ? "Saving…" : error ? "Unsaved" : "Autosave on"}</span>
       <SavedSelections saved={saved} selection={selection} update={entries => persist(selection, entries)} load={load} />
-      <button className="study-primary study-done" disabled={saving} onClick={close}>Done</button>
+      <button className="study-primary study-done" disabled={saving}
+        onClick={() => close(Boolean(error) || selection.join() !== (initial.selection ?? data.proposal).join())}>{error ? "Close without saving" : "Done"}</button>
     </div>
     {error && <div role="alert" className="study-error">{error}
       <button onClick={() => persist(selection)}>Retry save</button></div>}
@@ -180,7 +181,7 @@ function Picker({ data, initial, close }) {
             onPointerEnter={() => setActive(item.id)} onFocus={() => setActive(item.id)} onBlur={() => setActive(null)}>
             <label>
               <input type="checkbox" aria-label={item.name} checked={ids.has(item.id)} onChange={() => toggle(item.id)} />
-              <span>{item.name}<small>{item.province} · {areaText(item.area)}</small></span>
+              <span>{item.name}<small>{item.province} · {areaText(item.area)}{!item.proposed && " · Preview only"}</small></span>
             </label>
             <span className="study-percent" data-covered={item.coverage > 0}>{footprintText(item.coverage)}</span>
             <button title={"Zoom to " + item.name} aria-label={"Zoom to " + item.name} onClick={() => map.current.fit([item])}>
@@ -218,7 +219,9 @@ export function StudyPreview({ close }) {
     onKeyDown={event => event.stopPropagation()}
     onCancel={event => {
       event.preventDefault();
-      if (!dialog.current.querySelector(".study-done:disabled")) close();
+      const done = dialog.current.querySelector(".study-done");
+      if (done) done.click();
+      else close();
     }}>
     {loaded ? <Picker {...loaded} close={close} /> : <div className="study-loading">
       <p role={failure ? "alert" : "status"}>{failure || "Opening municipality boundaries…"}</p>

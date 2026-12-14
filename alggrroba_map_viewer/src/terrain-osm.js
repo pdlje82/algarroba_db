@@ -117,7 +117,8 @@ export function setOsm(map, meta, context, overlay, beforeId) {
     });
     const layers = meta.studyOverlay ? allLayers : surroundings;
     for (const layer of layers) {
-      map.addLayer({ ...layer, layout: { ...layer.layout, visibility: "none" } }, beforeId);
+      const local = layer["source-layer"].startsWith("study-") && map.getSource("municipalities");
+      map.addLayer({ ...layer, layout: { ...layer.layout, visibility: "none" } }, local ? "outside-study" : beforeId);
     }
     state = { label, revision: meta.revision, layers };
     active.set(map, state);

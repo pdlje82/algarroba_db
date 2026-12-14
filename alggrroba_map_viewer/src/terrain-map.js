@@ -153,7 +153,7 @@ export class TerrainView {
       visibility(map, "terrain-relief", showContext);
       visibility(map, "terrain-limit", showContext);
       visibility(map, "outside-study", true);
-    } else visibility(map, "outside-study", !showContext);
+    } else visibility(map, "outside-study", !!map.getSource("municipalities") || !showContext);
     setOsm(map, osm, Boolean(dem && showContext), overlay, "study-outline");
     if (Boolean(reduced) !== Boolean(this.reduced)) {
       this.reduced = Boolean(reduced);

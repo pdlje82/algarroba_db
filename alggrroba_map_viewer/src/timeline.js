@@ -152,6 +152,10 @@ export function frameDescription(entry, layer) {
   if (entry.status === "weather-gap") return "Weather values are unavailable for this interval";
   if (entry.status === "gap") return "Awaiting the first usable capture";
   const { frame } = entry;
+  if (layer.archiveScope && layer.kind === "satellite") {
+    return [frame.periodStart && niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd),
+      layer.outside ? "Regional observations" : frame.regionalTile ? "Original archive + prepared regional blocks" : "Original archive only"].filter(Boolean).join(" · ");
+  }
   if (layer.ndviSeries) {
     const dates = niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
     const source = frame.dataSource || (layer.mixedCadence ? "Saved Sentinel-2" : "");

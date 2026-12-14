@@ -1,7 +1,7 @@
 export const defaults = { canopy: 45, height: 30, summer: 10, amplitude: 10, stability: 5 };
 export const monthlyId = "ndvi-monthly-fused";
 export const pilots = ["terque-2019-07-13", "alhama-2014-03-25"];
-export const details = ["ndvi-3day-hls", "ndvi"];
+export const details = ["ndvi-3day-hls", "ndvi", "eco-rain-daily"];
 export const tasks = {
   explore: [
     ["Landscape", [monthlyId]],

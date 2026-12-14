@@ -395,7 +395,7 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
             onClick={() => dismiss(true)}>×</button>
         </div>
       </div>
-      {prepareEco && item.id.startsWith("eco-")
+      {prepareEco && (item.id.startsWith("eco-") || item.regional)
         ? <button className="eco-primary" type="button" onClick={() => { dismiss(); prepareEco(item.id); }}>Review preparation</button>
         : item.id === "osm"
         ? <OsmOptions terrain={terrain} reference={reference} updateReference={updateReference} />
@@ -442,8 +442,15 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     if (showWildfires) items.push({ ...wildfireLayer, kind: manifest.wildfires?.available ? "event" : undefined });
     return {
       itemsById: new Map(items.map((item) => [item.id, item])),
-      statuses: new Map(items.map((item) => [item.id, item.id === "osm"
-        ? osmStatus(terrain.status, terrain.error) : layerStatus(item, manifest, importStatus)])),
+      statuses: new Map(items.map(item => {
+        const status = item.id === "osm" ? osmStatus(terrain.status, terrain.error) :
+          layerStatus(item, manifest, item.outside ? null : importStatus);
+        if (item.outside && !item.frames?.length) return [item.id, { ...status, ready: false,
+          badge: { tone: "muted", label: "Outside coverage" } }];
+        if (item.partialArea && item.frames?.length && status.badge?.label === "Ready")
+          return [item.id, { ...status, badge: { tone: "muted", label: item.frames.some(f => f.regionalTile) ? "Partial area" : "Original area" } }];
+        return [item.id, status];
+      })),
     };
   }, [groups, showWildfires, manifest, importStatus, terrain.status, terrain.error]);
   const openItem = detail && itemsById.get(detail.id);

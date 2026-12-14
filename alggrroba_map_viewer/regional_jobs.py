@@ -1,0 +1,196 @@
+"""Costed, single-writer regional preparation, isolated from the original imports."""
+from datetime import date, datetime, timezone
+from pathlib import Path
+import os
+import shutil
+import threading
+import time
+
+from archive import PreparationBusy, preparation_active, preparation_lock, read_record, write_record
+from regional_runtime import ITEMS, APPROVED, active, checked, products, rain_status
+
+LIMIT = 100_000_000_000
+RESERVE = 50_000_000_000
+FOLDER = Path("regional")
+STATUS = FOLDER / "preparation.json"
+LOCK = FOLDER / "job"
+_guard = threading.Lock()
+_running = set()
+
+
+def usage(root):
+    total = 0
+    for directory, _, names in os.walk(root / FOLDER):
+        for name in names:
+            try:
+                total += (Path(directory) / name).stat().st_size
+            except FileNotFoundError:
+                pass
+    return total
+
+
+def space(root, peak=0):
+    used = usage(root)
+    free = shutil.disk_usage(root).free
+    blocked = None
+    if used + peak > LIMIT:
+        blocked = "This job would exceed the 100 GB regional limit including working files. Select fewer municipalities."
+    elif free - peak < RESERVE:
+        blocked = "This job would leave less than 50 GB free on the archive drive."
+    return dict(used=used, free=free, limit=LIMIT, reserve=RESERVE, blocked=blocked)
+
+
+def plan(root, body):
+    ids = checked(body.get("ids"))
+    if not set(ids).issubset(active(root)):
+        raise ValueError("The study area changed. Reload the regional map first.")
+    jobs = body.get("jobs")
+    allowed = ("rain", "monthly", "catalogue", "comparison", "terrain", "periods", "hls", "sentinel-2", "structure")
+    if not isinstance(jobs, list) or not jobs or any(j not in allowed for j in jobs) or len(set(jobs)) != len(jobs):
+        raise ValueError("Choose regional products to prepare.")
+    if not set(ids).issubset(APPROVED):
+        raise ValueError("Some neighbours are outside the approved territory. Choose approved municipalities for preparation.")
+    fire = body.get("fire")
+    if "comparison" in jobs or ("structure" in jobs and fire is not None):
+        from regional_fire_data import REGIONAL_FIRES
+        events = read_record(root / REGIONAL_FIRES).get("features", [])
+        if not any(f["id"] == fire and f["geometry"]["type"] != "Point" for f in events):
+            raise ValueError("Choose a mapped fire perimeter.")
+    blocks = products(root, ids) if "monthly" in jobs else []
+    complete = {item["id"] for item in blocks if item["complete"] and
+                sum(b["id"] == item["id"] and b["complete"] for b in blocks) == item["blockCount"]}
+    pending = [i for i in ids if i not in complete and ITEMS[i]["area"] > ITEMS[i]["overlap"]]
+    area = sum(ITEMS[i]["area"] - ITEMS[i]["overlap"] for i in pending)
+    steps = []
+    parameters = {}
+    if "periods" in jobs:
+        if not isinstance(body.get("rain"), dict) or not rain_status(root).get("ready"):
+            raise ValueError("Prepare regional rainfall before choosing periods.")
+        parameters["rain"] = body["rain"]
+        steps.append(("periods", "Recalculate rainfall totals and changes from saved daily maps", 0, 15, 50))
+    if "terrain" in jobs:
+        steps.append(("terrain", "IGN terrain · 3D and slope filters for the approved area", 3000, 6000, 3000))
+    if "structure" in jobs:
+        if not fire and len(ids) != 1:
+            raise ValueError("Choose one municipality or one fire for a detailed vegetation study.")
+        steps.append(("structure", "Height, canopy and experimental tree evidence · one area", 300, 500, 500))
+    for product in ("hls", "sentinel-2"):
+        if product not in jobs:
+            continue
+        first = date.fromisoformat(body.get("first", ""))
+        through = date.fromisoformat(body.get("through", ""))
+        days = (through-first).days + 1
+        if not (date(2017, 1, 1) <= first <= through <= date.today() and days <= 366):
+            raise ValueError("Choose up to 366 days from 2017 through today.")
+        parameters.update(first=first.isoformat(), through=through.isoformat())
+        extra = sum(max(0, ITEMS[i]["area"] - ITEMS[i]["overlap"]) for i in ids)
+        if extra > 0:
+            volume = max(50, round(extra * days * (.025 if product == "hls" else .18)))
+            steps.append((product, ("NASA HLS · three days" if product == "hls" else "Sentinel-2 · 10 m") +
+                          f" · {days} days", volume, volume, 3000))
+    if "rain" in jobs:
+        steps.append(("rain", "PTI daily and monthly rainfall · shared regional grid", 100, 150, 200))
+    if "catalogue" in jobs:
+        steps.append(("catalogue", "Refresh all approved wildfire perimeters", 100, 60, 100))
+    if "comparison" in jobs:
+        steps.append(("comparison", "Before and after · individual satellite observations", 3000, 1000, 2000))
+    if "monthly" in jobs and pending:
+        steps.append(("monthly", f"Monthly NDVI · {len(pending)} municipalities · {area:,.1f} km² outside the archive",
+                      round(area * 35), round(area * 13), 10000))
+    retained = sum(s[3] for s in steps) * 10**6
+    working = max((s[4] for s in steps), default=0) * 10**6
+    info = space(root, retained + working)
+    if not steps:
+        info["blocked"] = "The selected territory is already covered by the original or prepared maps."
+    return dict(**info, **parameters, ids=ids, pending=pending, jobs=[s[0] for s in steps], steps=[s[1] for s in steps],
+                fire=fire, transfer=sum(s[2] for s in steps) * 10**6, retained=retained, working=working)
+
+
+def status(root):
+    state = read_record(root / STATUS)
+    if state.get("state") == "running" and root not in _running and not preparation_active(root / LOCK):
+        return dict(state, state="paused", detail="Preparation was interrupted. Run it again to reuse saved results.")
+    return state or {"state": "idle"}
+
+
+def start(root, body):
+    from eco_api import worker
+    request = plan(root, body)
+    if request["blocked"]:
+        raise ValueError(request["blocked"])
+    if body.get("confirmed") != request["jobs"]:
+        raise ValueError("The plan changed. Review the current estimate.")
+    def launch():
+        try:
+            worker(root, "regional", request)
+        except (OSError, ValueError) as error:
+            write_record(root / STATUS, dict(state="failed", stage="Regional preparation stopped", detail=str(error)))
+        finally:
+            with _guard:
+                _running.discard(root)
+    with _guard:
+        if root in _running or preparation_active(root / LOCK):
+            raise PreparationBusy("Another regional job is running.")
+        (root / FOLDER).mkdir(parents=True, exist_ok=True)
+        write_record(root / STATUS, dict(state="running", stage="Checking regional inputs", detail=request["steps"][0]))
+        _running.add(root)
+        threading.Thread(target=launch, daemon=True).start()
+    return status(root)
+
+
+def execute(root, request):
+    from regional_boundaries import prepare
+    path = root / STATUS
+    started = time.monotonic()
+    checked_at = written_at = -10
+    last_stage = None
+    def report(**event):
+        nonlocal checked_at, written_at, last_stage
+        now = time.monotonic()
+        allocating = event.get("stage") == "Validating regional NDVI"
+        if allocating or now - checked_at > 3:
+            budget = space(root, request["working"] if allocating else min(1_000_000_000, request["working"]))
+            if budget["blocked"]:
+                raise ValueError(budget["blocked"])
+            checked_at = now
+        if now - written_at >= .45 or event.get("stage") != last_stage:
+            last_stage = event.get("stage")
+            written_at = now
+            write_record(path, {**event, "state": "running", "seconds": round(now - started),
+                                "updated": datetime.now(timezone.utc).isoformat()})
+
+    with preparation_lock(root / LOCK):
+        check = space(root, request["working"] + request["retained"])
+        if check["blocked"]:
+            raise ValueError(check["blocked"])
+        prepare(root)
+        for job in request["jobs"]:
+            if job == "rain":
+                import regional_rain_build
+                regional_rain_build.build(root, report)
+            elif job == "catalogue":
+                import regional_fire_catalog
+                report(stage="Refreshing regional wildfire perimeters")
+                regional_fire_catalog.build(root, progress=report)
+            elif job == "periods":
+                import regional_rain_build
+                regional_rain_build.update_periods(root, request["rain"], report)
+            elif job == "terrain":
+                import regional_terrain
+                regional_terrain.build(root, report)
+            elif job in ("hls", "sentinel-2"):
+                import regional_detail
+                regional_detail.build(root, request["ids"], job, request["first"], request["through"], report)
+            elif job == "structure":
+                import regional_structure
+                regional_structure.build(root, request["ids"], request["fire"], report)
+            elif job == "comparison":
+                import regional_fire_comparison
+                regional_fire_comparison.build(root, request["fire"], report)
+            elif job == "monthly":
+                import regional_ndvi
+                regional_ndvi.build(root, request["pending"], report)
+        final = dict(state="complete", stage="Preparation complete", detail="Reload maps to see the new data.",
+                     seconds=round(time.monotonic() - started), used=usage(root))
+        write_record(path, final)
+        return final

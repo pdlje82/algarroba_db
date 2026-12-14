@@ -56,9 +56,21 @@ def prepare(root, request):
 
 
 def execute(root, mode, body):
+    if mode == "regional-display":
+        from regional_boundaries import display_mesh
+        return display_mesh()
+    if mode == "regional":
+        from regional_jobs import execute as run_regional
+        return run_regional(root, body)
+    if mode == "regional-history":
+        from regional_stats import aggregate
+        return aggregate(root, **body)
+    if mode == "regional-rain-shape":
+        from regional_rain_build import spatial_history
+        return spatial_history(root, **body)
     if mode == "surface":
-        from eco_terrain import prepare as surface
-        return surface(root)
+        from regional_terrain import prepare_surface
+        return prepare_surface(root)
     if mode == "daily-rain":
         from eco_daily import daily_history
         return daily_history(root, **body)

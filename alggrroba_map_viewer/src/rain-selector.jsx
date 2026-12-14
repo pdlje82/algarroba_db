@@ -20,7 +20,7 @@ function Years({ title, years, value, change }) {
   </div>;
 }
 
-function RainForm({ source, current, layerId, ready, onClose }) {
+function RainForm({ source, current, layerId, ready, onClose, region }) {
   const { status, connectionError } = useContext(MapImports);
   const token = status?.token;
   const preset = cycles[layerId.replace("eco-rain-", "")];
@@ -37,7 +37,7 @@ function RainForm({ source, current, layerId, ready, onClose }) {
   const [job, setJob] = useState(null);
   const [retry, setRetry] = useState(0);
   const invalid = !months.length ? "Select at least one month." : validateYears(years, periods);
-  const payload = JSON.stringify({ jobs: ["rain"], rain: { months, ...periods } });
+  const payload = JSON.stringify({ ...(region ? { ids: region.ids, jobs: ["periods"] } : { jobs: ["rain"] }), rain: { months, ...periods } });
   const resultId = view === "total" ? totalLayer(months) : view;
   const busy = loading || !!job;
   const clearError = () => { setError(""); setRetry(r => r + 1); };
@@ -62,8 +62,8 @@ function RainForm({ source, current, layerId, ready, onClose }) {
     if (!token || invalid || busy) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      api("preview", JSON.parse(payload), token, controller.signal).then(result => {
-        if (!controller.signal.aborted) setPreview({ ...result, payload });
+      api(region ? "regional-plan" : "preview", JSON.parse(payload), token, controller.signal).then(result => {
+        if (!controller.signal.aborted) setPreview({ ...result, retainedBytes: result.retainedBytes ?? result.retained, payload });
       }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
     }, 240);
     return () => { clearTimeout(timer); controller.abort(); };
@@ -75,7 +75,8 @@ function RainForm({ source, current, layerId, ready, onClose }) {
     setLoading(true);
     setError("");
     try {
-      const result = await api("start", JSON.parse(payload), token);
+      const result = await api(region ? "regional-start" : "start",
+        { ...JSON.parse(payload), ...(region && {confirmed: preview.jobs}) }, token);
       setJob(result);
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
@@ -87,14 +88,14 @@ function RainForm({ source, current, layerId, ready, onClose }) {
       ready(resultId);
       return;
     }
-    if (job.state === "failed") {
+    if (job.state === "failed" || job.state === "paused") {
       setError(job.detail || "The rainfall calculation failed. Check the monthly source.");
       setJob(null);
       return;
     }
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      api("status", null, token, controller.signal).then(next => {
+      api(region ? "regional-status" : "status", null, token, controller.signal).then(next => {
         if (!controller.signal.aborted) setJob(next);
       }).catch(e => {
         if (!controller.signal.aborted) {
@@ -195,7 +196,8 @@ export function RainSelector({ manifest, layerId, chooseLayer }) {
   const [editing, setEditing] = useState(false);
   const toggle = useRef(null);
   const wrapper = useRef(null);
-  const current = manifest.eco?.rain || {};
+  const region = manifest.regional?.rainfall?.ready ? manifest.regional : null;
+  const current = region?.rainfall.difference || manifest.eco?.rain || {};
   const source = manifest.layers.find(l => l.id === "eco-rain")?.frames || [];
   const choices = manifest.layers.filter(l => l.id.startsWith("eco-rain") && l.frames?.length);
   const item = choices.find(l => l.id === layerId);
@@ -216,7 +218,7 @@ export function RainSelector({ manifest, layerId, chooseLayer }) {
   if (!item) return null;
   const months = item.frames[0].months || current.months || cycles.annual[1];
   const interval = monthLabel(months);
-  const summary = layerId === trendId ? interval + " · mm per decade"
+  const summary = layerId === "eco-rain-daily" ? "Daily total · mm" : layerId === trendId ? interval + " · mm per decade"
     : layerId === confidenceId ? interval + " · 95% slope interval"
     : layerId === changeId ? interval + " · Later − earlier, mm"
     : layerId === "eco-rain-anomaly" ? "Difference from monthly mean · mm"
@@ -236,6 +238,6 @@ export function RainSelector({ manifest, layerId, chooseLayer }) {
         Months &amp; years <span aria-hidden="true">{editing ? "⌃" : "⌄"}</span>
       </button>
     </div>
-    {editing && <RainForm key={layerId} source={source} current={current} layerId={layerId} ready={ready} onClose={close} />}
+    {editing && <RainForm key={layerId} region={region} source={source} current={current} layerId={layerId} ready={ready} onClose={close} />}
   </section>;
 }

@@ -247,7 +247,7 @@ def worker(root, mode, body):
         result = subprocess.run([launcher, "-B", "eco_worker.py", mode], cwd=Path(__file__).parent,
                                 env={**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "PYTHONIOENCODING": "utf-8"},
                                 input=json.dumps(body).encode(), capture_output=True,
-                                timeout={"prepare": None, "inspect": 600}.get(mode, 180),
+                                timeout={"prepare": None, "regional": None, "regional-history": 900, "inspect": 600}.get(mode, 180),
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired as error:
         raise ValueError('The analysis timed out. Retry with a smaller area or check the imagery connection.') from error

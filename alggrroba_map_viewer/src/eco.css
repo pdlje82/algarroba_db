@@ -113,6 +113,21 @@
 .eco-pilots button { background: none; border: 0; color: var(--sky); min-height: 26px; font-size: 12px; padding: 1px 3px; }
 .eco-pilots + .eco-pending { margin: 2px 4px 13px; }
 .eco-sidebar-actions { margin: 15px 0; }
+.regional-coverage {
+  display: grid; gap: 5px; background: #192f3a; padding: 10px 12px; margin: 10px 0;
+  color: #caedf6; border: 1px solid #305264; border-radius: 12px;
+}
+.regional-coverage small { color: #b7cfd7; }
+.region-inventory { font-size: 12px; }
+.region-inventory summary { cursor: pointer; color: #8de3ed; }
+.region-inventory > div { max-height: 180px; overflow: auto; margin: 6px 0; }
+.region-inventory > div > div { display: flex; justify-content: space-between; gap: 4px; padding: 4px 2px; border-top: 1px solid #305264; }
+.region-inventory small { white-space: nowrap; }
+.eco-workspace .regional-coverage button { display: flex; align-items: center; gap: 6px; justify-content: center;
+  color: #adf1fc; border-color: #3a647a; background: #203f52; }
+.eco-fire-select .eco-pair + .eco-pair { margin-top: 5px; }
+.regional-list { max-height: 180px; overflow: auto; }
+.regional-list button { width: 100%; display: flex; justify-content: space-between; gap: 8px; margin-block: 4px; }
 .eco-workspace .eco-pair button:first-child, .eco-workspace button.eco-compare[aria-pressed="true"] {
   color: #c2f2df; border-color: #356858; background: #214237;
 }

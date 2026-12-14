@@ -32,7 +32,8 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
   const cache = useRef([]);
   const [, refresh] = useState(0);
   const [failure,setFailure] = useState(null);
-  const key = [archive, layer?.id, frame?.asset, frame?.captured, frame?.interval, mode].join("|");
+  const asset = frame?.regionalTile ?? frame?.asset;
+  const key = [archive, layer?.id, asset, frame?.captured, frame?.interval, mode].join("|");
   const cached = cache.current.find(item => item.key === key && pixelIndex(item.data, point) >= 0);
   useEffect(() => {
     if (!token || cached || !frame?.asset) return;
@@ -41,7 +42,7 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
     // In a moving timeline a point read is cheaper than an entire neighbourhood.
     // Nearby cursor movement on a paused image is resolved in memory.
     const request = () => api("pixels", {
-      archive, asset: frame.asset, layer:layer?.id, mode, lon:point.lng, lat:point.lat,
+      archive, asset, layer:layer?.id, mode, lon:point.lng, lat:point.lat,
       captured: frame.captured, interval:frame.interval, compact:playing,
     },token,controller.signal).then(data => {
       if (!active) return;

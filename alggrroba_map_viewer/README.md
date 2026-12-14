@@ -39,10 +39,10 @@ click **Save marker** or **Save ROI**. Use **Edit** beside a saved note to
 rename it or change its placement. The viewer restores all saved notes
 from `map-notes.geojson` in the local map directory at startup.
 
-## Preview a larger study area
+## Choose the study area and prepare regional maps
 
 Open **Study area** in the header to review 119 whole municipalities in Almería
-and Granada. The first view selects the 72 proposed municipalities in green.
+and Granada. The first view selects the 72 approved municipalities in green.
 Click a polygon or checkbox to toggle it. Search accepts names without accents.
 Use the magnifier beside a municipality to locate it, **Fit selection** to frame
 the mainland selection and **Show all** to review neighbouring municipalities.
@@ -51,8 +51,44 @@ Almería includes Isla de Alborán. Its shortcut opens the offshore view.
 **Saved selections** lets you save, load, rename or delete named sets of checks.
 The last selection, including an empty one, is remembered automatically in
 `study-area-preview.json` in the local archive directory. **Proposal (72)**
-restores the initial selection. **Done** returns to the unchanged archive.
-The preview never starts an import or changes analysis boundaries.
+restores the initial selection. **Done** applies it to the Andarax viewer.
+An empty selection hides the map. Neighbours marked **Preview only** are outside
+the approved data catalogue. Selecting areas does not start a download or delete files.
+
+Open **Monthly NDVI by municipality** for the saved coverage of each place.
+**Prepare missing data** opens regional jobs. Choose the Almería and Tabernas
+pilot, one municipality or all active municipalities for monthly NDVI. Review
+the estimates before **Confirm and prepare**. The regional folder has a separate
+100 GB allowance including working space and the drive must retain 50 GB free.
+**Load saved maps** reads the latest published results. To resume an interrupted
+job, choose the same area and product. Regional files live under `regional/`
+beside the original databases. Selection changes leave both sets intact.
+
+The monthly extension uses the original 30 m grid and skips the original
+footprint. Observed monthly medians can appear before the full series is ready.
+Public Landsat and HLS batches run first. Earlier HLS requires NASA Earthdata
+access. Missing batches remain pending. Only a complete inventory proceeds to
+calibration checks and gap filling. For close inspection choose **Three-day NDVI**
+or **Sentinel-2 observations** for up to 366 days at a time. These use matching
+dates on the original timeline. Raster exports from the original layer still
+refer to the original footprint.
+
+Rainfall and wildfire updates cover the full approved area. In **Open analysis**,
+choose **Entire study area** for the active selection or pick one municipality.
+The combined series includes a monthly NDVI mean only where every required block
+is present. It weights observed pixels by count. The coverage series reports
+the observed fraction. Rainfall uses the area of each intersecting PTI-grid cell
+with data. Coastal gaps stay blank. **Compare municipalities** shows values for
+the displayed month. Select **Original analysis footprint** for the archive study.
+Prepare regional elevation before applying slope filters beyond the Andarax grid.
+
+**Browse fires** can search the whole catalogue. Active maps clip fires at the
+selected borders and count each incident once. Official and provisional sources
+remain distinct. Use **Prepare regional comparison** for observed before and
+after pairs, or **Prepare height and canopy** for a single fire. Original studies
+retain their original footprints and reference cells. A mapped perimeter alone
+does not supply a matched recovery study. Detailed tree evidence outside the
+saved canopy surveys may rely on 2020 height alone. Check the support layer.
 
 The dashed gold outline shows the matching published monthly NDVI archive.
 Overlap measures geographic extent only. Gaps can vary by month. For every
@@ -71,9 +107,10 @@ to check the built preview against a temporary archive.
 ## Choose a workspace
 
 For Alpujarra–Andarax, **Explore** starts with monthly greenness. Expand
-**Detailed observations** for the three-day HLS timeline and the original
-10 m Sentinel-2 captures. **Trees** groups crown cover, height, seasonal
-indicators and model controls. **Fire recovery** opens the selected
+**Detailed observations** for daily rainfall, the three-day HLS timeline and the original
+10 m Sentinel-2 captures. **Vegetation** groups crown cover, height and seasonal
+indicators. Expand **Advanced analysis** for tree weights and sample review.
+**Fire recovery** opens the selected
 incident and its history. **All layers** searches the complete catalogue
 by topic, name, source and availability. Pin a layer to keep its source,
 processing, legend and update information open.
