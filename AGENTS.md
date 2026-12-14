@@ -111,7 +111,10 @@ react-rnd or an old executable viewer. Dependency versions are in the lockfiles 
 
 ## Changes and verification
 
-- Commit Codex changes directly on `main` in this repository.
+- Commit Codex changes directly on `main` in this repository. After each commit, automatically
+  run `git push origin main` to publish to `pdlje82/algarroba_db` on GitHub unless the user
+  requests local-only work. Verify the commit on GitHub before reporting it as published.
+  Never force-push. If publication fails, preserve the local commit and report the blocker.
 - Preserve unrelated work, saved payloads and local collections. Translate legacy sessions in
   memory; never rewrite saved knowledge/history to repair presentation. Rendering changes alone
   do not authorize factual/organization changes or knowledge revision increments.
