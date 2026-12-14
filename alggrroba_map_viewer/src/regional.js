@@ -4,6 +4,11 @@ import { cycles } from "./rain-choices.js";
 const iso = day => day.toISOString().slice(0, 10);
 const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 const dailyName = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const rainTitles = {
+  daily: "Daily rainfall", monthly: "Monthly rainfall", annual: "Annual rainfall", hydro: "Hydrological year",
+  custom: "Custom rainfall total", anomaly: "Rainfall anomaly", trend: "Rainfall trend",
+  difference: "Rainfall change", confidence: "Trend confidence",
+};
 
 export function rainfallLayers(region, layers) {
   const rain = region.rainfall;
@@ -13,8 +18,7 @@ export function rainfallLayers(region, layers) {
   for (const [step, spec] of Object.entries(rain.periods)) {
     const id = "eco-rain" + (step === "monthly" ? "" : "-" + step);
     const summary = ["trend", "difference", "confidence"].includes(step);
-    const title = step === "daily" ? "Daily rainfall" : byId.get(id)?.title ||
-      (cycles[step]?.[0] || step) + " rainfall";
+    const title = byId.get(id)?.title || rainTitles[step] || (cycles[step]?.[0] || step) + " rainfall";
     const months = summary || step === "custom" ? rain.difference.months : (cycles[step] || cycles.annual)[1];
     const frames = Array.from({ length: spec.count }, (_, index) => {
       const day = new Date(spec.first);
@@ -29,16 +33,19 @@ export function rainfallLayers(region, layers) {
         periodStart: start, periodEnd: iso(new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth()+1, 0))) };
       const year = day.getUTCFullYear();
       const last = months.at(-1);
-      const periodStart = summary ? ((step === "difference" ? rain.difference.periodA : rain.difference.trendYears)?.[0] || 2008) + "-01-01" :
-        iso(new Date(Date.UTC(year - Number(months[0] > last), months[0] - 1, 1)));
+      const { periodA, periodB, trendYears } = rain.difference || {};
+      const firstYear = summary ? (step === "difference" ? periodA : trendYears)?.[0] ?? year : year;
+      const periodStart = iso(new Date(Date.UTC(firstYear - Number(months[0] > last), months[0] - 1, 1)));
       const periodEnd = iso(new Date(Date.UTC(year, last, 0)));
-      const label = summary ? periodStart.slice(0, 4) + "–" + year :
+      const label = step === "difference" ? periodB.join("–") + " − " + periodA.join("–") :
+        summary ? firstYear + "–" + year :
         (cycles[step]?.[0] || "Selected months") + " · " + (months[0] > last ? (year - 1) + "/" : "") + year;
-      return { ...frame, months, year, periodStart, periodEnd, captured: periodEnd, interval: "year", label };
+      return { ...frame, months, year, periodStart, periodEnd, captured: periodEnd, interval: "year", label,
+        ...(step === "difference" ? { periodA, periodB } : summary ? { trendYears } : {}) };
     });
     byId.set(id, { id, title, kind: summary ? "static" : "event", regional: true,
       group: source?.group || "Water, moisture and climate", frames, source: rain.source,
-      sourceUrl: rain.sourceUrl, legend: spec.palette.map(([v, color]) => ({
+      sourceUrl: rain.sourceUrl, resolution: "~2.5 km", legend: spec.palette.map(([v, color]) => ({
         text: step === "confidence" ? (["Drier","Unresolved","Wetter"][v+1] || String(v)) : String(v), color })),
       note: "PTI-grid rainfall for selected municipalities. Values use the original climate grid. Coastal gaps stay blank. " +
         (step === "trend" ? "Median of pairwise slopes in mm per decade for the selected months." :

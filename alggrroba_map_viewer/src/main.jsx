@@ -5,6 +5,7 @@ import { termTitle } from "./glossary.js";
 import { ImportPanel } from "./import-panel.jsx";
 import { MapImportProvider } from "./map-imports.jsx";
 import { LayerList } from "./layer-guide.jsx";
+import { gridLabel } from "./layer-descriptions.js";
 import { MapDatePanel } from "./map-date-panel.jsx";
 import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
 import { MapToolbar } from "./map-toolbar.jsx";
@@ -217,7 +218,7 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
     <section className="legend" aria-label="Legend and source">
       {layer && <>
         <h3>{terms(layer.title)}</h3>
-        {layer.resolution && <p className="resolution">{layer.resolution} source grid</p>}
+        {layer.resolution && <p className="resolution">{gridLabel(layer.resolution)} source grid</p>}
         {(layer.ndviSeries?.views?.[monthlyView]?.legend ?? layer.legend).length > 0 && (
           <ul className={"legend-values " + (monthlyView !== "evidence" && layer.legend.length <= 8 && /^\-?\d/.test(layer.legend[0].text) ? "numeric" : "")}>
             {(layer.ndviSeries?.views?.[monthlyView]?.legend ?? layer.legend).map(({ text, color }) => (

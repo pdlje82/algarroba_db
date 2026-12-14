@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { layerStatus, osmStatus } from "./layer-status.js";
+import { layerStatus, osmStatus, wildfireSources } from "./layer-status.js";
+import { gridLabel, guideFor } from "./layer-descriptions.js";
 import { osmDetails, osmDefaults } from "./terrain-osm.js";
 import { terms, hintTerms } from "./terms.jsx";
 import { LayerHint } from "./layer-hint.jsx";
@@ -8,192 +9,6 @@ import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
 import { MapImports } from "./map-imports.jsx";
 import { LayerActions } from "./layer-actions.jsx";
 import "./layer-status.css";
-
-function description(source, preprocessing, processing, use, compare) {
-  return { source, preprocessing, processing, use, compare };
-}
-
-const shadedRelief = description(
-  "IGN digital terrain elevations",
-  "A terrain model places bare-ground elevations on a regular grid.",
-  "A simulated light source shades the slopes and highlights the shape of the terrain.",
-  "Follow ridges, gullies and valley edges. Brightness represents simulated illumination.",
-  "Elevation gives height in metres. Slope gives the steepness in degrees.",
-);
-
-const guides = {
-  topography: description(
-    "IGN / CNIG raster topographic maps",
-    "The map combines contours, roads, paths, waterways and place names.",
-    "The viewer caches map tiles for offline use and clips them to the selected study outline where available.",
-    "Orient yourself and identify features while viewing the satellite layers.",
-    "IGN topography at 1:25,000 gives finer cartographic detail in Andarax. Aerial photographs show the landscape during specific surveys.",
-  ),
-  "topography-wide": description(
-    "IGN / CNIG raster topographic maps",
-    "Official contours, roads, paths and geographic names are rendered as a reference map.",
-    "The original Alhama field-map package retains a wider extract extending to Rágol.",
-    "See the location of Alhama, surrounding terrain and the Rágol station in one view.",
-    "The local topographic map gives a closer view of Alhama. The elevation layer supplies numeric heights.",
-  ),
-  mtn25: description(
-    "IGN / CNIG Mapa Topográfico Nacional at 1:25,000.",
-    "IGN renders the national topographic data with paths, place names, contours and shaded terrain.",
-    "The viewer stores the full map as local 4 m tiles. Opacity adjusts the whole reference map.",
-    "Zoom in to trace local paths, ravines and contour lines around places such as Serbalillo and Terque.",
-    "The standard topographic map provides a regional overview. OpenStreetMap lets you select individual features over satellite imagery.",
-  ),
-  osm: description(
-    "OpenStreetMap contributors, via the Geofabrik Andalucía extract.",
-    "Contributors map settlement names, residential areas, transport routes and channels. Coverage varies by place.",
-    "Offline regional tiles split roads and channels at municipal borders. Reference settings apply inside your selection. Show surrounding map adds nearby roads and places outside it. Settlement outlines follow residential areas. Watercourses include seasonal channels and drains.",
-    "Locate features on the greenness map. The same snapshot appears on every date. A mapped channel may be dry.",
-    "IGN topography includes contours and shaded relief. The separate Watercourses layer uses IGN hydrography.",
-  ),
-  ndvi: description(
-    "Copernicus Sentinel-2 Level-2A red and near-infrared bands from Element 84 Earth Search",
-    "The Level-2A source provides surface reflectance. The regional import uses scene quality to screen clouds and shadows.",
-    "NDVI is the difference between near-infrared and red reflectance divided by their sum. Each capture keeps its original date and usable footprint.",
-    "Inspect greenness at an actual acquisition date. Compare the same season when studying changes across years.",
-    "Three-day NDVI gives a regular timeline with short gaps estimated. NDMI responds to vegetation and surface moisture.",
-  ),
-  "ndvi-3day-hls": description(
-    "NASA Harmonized Landsat and Sentinel-2 (HLS) v2.0 L30 and S30 surface reflectance. The viewer downloads it from NASA Earthdata (LP DAAC) or the Microsoft Planetary Computer public mirror from 2020.",
-    "NASA puts both sensor families on a common 30 m grid and adjusts reflectance for atmosphere, viewing geometry and spectral differences. The import screens out poor-quality pixels using HLS flags.",
-    "The viewer calculates daily NDVI from red and near-infrared reflectance. Both NDVI builds reuse these daily crops. Only the three-day layer combines them into three-day windows and estimates short gaps from observations on both sides.",
-    "Compare greenness through time with measurements from both satellite families. Use the quality bands and validation report to check estimated pixels and source dates.",
-    "Monthly NDVI covers a longer period and shows evidence for each estimate. Use individual Sentinel-2 captures for 10 m detail and the Wildfires comparison for observed changes around a fire.",
-  ),
-  "ndvi-monthly-fused": description(
-    "Daily NASA HLS v2.0 via Earthdata (LP DAAC) from April 2013, USGS Landsat Collection 2 Level-2 via Microsoft Planetary Computer and Copernicus Sentinel-2 Level-2A via Element 84 Earth Search. Landsat 5/7 covers the early years from 2008.",
-    "Quality-screened daily observations share the approved 30 m grid. NASA harmonizes HLS reflectance across sensors. The viewer checks adjustments for the other observations against paired dates.",
-    "The viewer checks monthly coverage using saved observations, historical Landsat and HLS. It requests extra originals for sparse coverage and calibration, including former cutouts. Each month uses the median of clear, distinct dates. Only validated short gaps receive estimates.",
-    "Compare monthly greenness since 2008 or view the difference from the usual value for the same calendar month.",
-    "Three-day HLS shows short-term changes. Monthly NDVI works directly from daily observations. Use Observed only and Evidence to distinguish measurements from estimates and download the validation report and GeoTIFF for analysis.",
-  ),
-  rgb: description(
-    "Copernicus Sentinel-2 Level-2A red, green and blue bands from Element 84 Earth Search",
-    "The satellite product provides corrected surface reflectance. Scene quality flags identify usable observations.",
-    "The viewer combines visible bands to form a dated natural-colour image and stretches reflectance for display.",
-    "Identify visible vegetation, bare ground, settlements and the context of a particular acquisition.",
-    "NDVI quantifies greenness from red and near-infrared reflectance. Aerial photographs can show finer detail for survey dates.",
-  ),
-  ndmi: description(
-    "Copernicus Sentinel-2 Level-2A near-infrared and shortwave-infrared bands from Element 84 Earth Search",
-    "The two inputs are aligned at 20 m and screened using scene quality.",
-    "The viewer calculates the normalized difference moisture index from near-infrared and shortwave-infrared reflectance.",
-    "Compare how moist or dry vegetation appears. Vegetation cover and exposed ground also affect the signal.",
-    "NDVI primarily describes greenness. Rainfall shows water supplied by precipitation over a period.",
-  ),
-  aerial: description(
-    "IGN / CNIG historical American Series B and recent PNOA aerial photographs",
-    "Orthorectification corrects the position of features for camera geometry and terrain.",
-    "The viewer displays the individual photographic campaigns at their recorded dates.",
-    "Compare terraces, buildings and other visible landscape features between the historical and recent photographs.",
-    "Natural-colour satellite imagery offers more dates at a coarser scale. Land-cover surveys show classified polygons.",
-  ),
-  "al20-pnoa-current": description(
-    "IGN / CNIG PNOA recent aerial orthophoto mosaic",
-    "Aerial photographs are geometrically corrected and mosaicked across neighbouring flights.",
-    "The import clips the aerial mosaic and saves local display tiles.",
-    "Inspect recent visible detail such as terraces, tracks, walls and buildings. Adjacent parts of the mosaic may come from different flights.",
-    "Historical Series B shows an earlier aerial survey. Natural-colour Sentinel-2 adds dated views over time.",
-  ),
-  "al20-ams-series-b": description(
-    "IGN / CNIG American Series B aerial survey from 1956–57",
-    "The historical photographs are aligned to a geographic grid and assembled as a mosaic.",
-    "The viewer clips the historic image and tiles it for offline viewing.",
-    "Look for historical terraces, settlements and land-use patterns and compare them with recent aerial coverage.",
-    "The current PNOA mosaic shows recent detail. Land-cover surveys record mapped categories for their survey dates.",
-  ),
-  elevation: description(
-    "IGN digital terrain model",
-    "The provider represents bare-ground height on a regular grid.",
-    "The viewer clips the elevation grid and maps metres above sea level to colours.",
-    "Read elevation zones and compare terrain height across the study area.",
-    "Shaded relief reveals surface shape. Slope is derived from how rapidly elevation changes.",
-  ),
-  relief: shadedRelief,
-  hillshade: shadedRelief,
-  slope: description(
-    "IGN digital terrain model",
-    "The source grid gives elevations at consistently spaced positions.",
-    "The layer derives local steepness from elevation differences and displays it in degrees.",
-    "Find flat ground, steep slopes and breaks in slope at the resolution of the terrain grid.",
-    "Aspect gives the direction a slope faces. Elevation gives its height above sea level.",
-  ),
-  aspect: description(
-    "IGN digital terrain model",
-    "The source elevations are arranged on a regular terrain grid.",
-    "The layer derives the downslope direction in degrees clockwise from north. Zero and 360 both represent north.",
-    "Compare slope exposure when looking at differences in sunshine, moisture and vegetation.",
-    "Slope measures steepness. Shaded relief shows how terrain would look under one simulated light direction.",
-  ),
-  runoff: description(
-    "IGN MDT05 elevations from the Alhama field-map package",
-    "The terrain model routes potential surface flow downslope and estimates the contributing area.",
-    "The layer shows modelled routes with at least two hectares of upstream contributing area.",
-    "Screen for places where surface water could concentrate and compare them with conditions observed in the field.",
-    "Mapped watercourses show channels from a survey inventory. This terrain model can indicate additional potential paths.",
-  ),
-  soils: description(
-    "The soil survey supplied with this archive. AL20 and Andarax use the LUCDEME survey.",
-    "Soil mapping units are represented as polygons and can include mixtures of soil types.",
-    "The viewer clips those units to the study area and retains the source attributes for download.",
-    "Compare broad soil groups and plan where to verify them with local field observations.",
-    "Land-cover surveys describe what covers the surface. Slope and elevation describe the shape of the terrain.",
-  ),
-  watercourses: description(
-    "The mapped hydrography supplied with this archive. The regional inventory comes from IGN / CNIG.",
-    "The source represents channel locations and connections as lines.",
-    "The viewer clips the lines to the study area and displays them over the reference map.",
-    "Locate rivers and ravines, including channels that may carry water only seasonally.",
-    "Potential runoff paths are calculated from terrain. Rainfall shows the amount of precipitation over a date or period.",
-  ),
-  "land-cover": description(
-    "Dated land-cover surveys from the source archive. The regional series uses REDIAM MUCVA25.",
-    "The survey assigns surface-cover or land-use classes to mapped polygons.",
-    "The viewer groups related classes with a common colour palette and retains the survey dates.",
-    "Compare mapped forest, shrubland, agriculture and other broad cover classes between surveys.",
-    "NDVI tracks greenness more frequently. Aerial photographs help you inspect visible features within the survey polygons.",
-  ),
-  ragol: description(
-    "AEMET station 6312E at Rágol",
-    "The field-map package contains daily station observations.",
-    "The viewer locates the station and lists its recorded rainfall and temperature extremes.",
-    "Inspect local measured weather and compare it with conditions around the relevant acquisition dates.",
-    "The weather grids show broader spatial patterns. The station records conditions at one point.",
-  ),
-};
-
-const weatherSources = {
-  pti: ["CSIC PTI-grid daily weather data", "PTI-grid supplies regional gridded estimates on its published spacing.", "ERA5-Land combines a land model with a reanalysis."],
-  "era5-land": ["Copernicus ERA5-Land land reanalysis", "ERA5-Land estimates gridded conditions using a land model driven by atmospheric reanalysis.", "PTI-grid supplies a regional weather grid with its own spacing and coverage."],
-};
-
-const weatherVariables = {
-  rain: ["Daily maps show rainfall in millimetres. Twice-weekly windows sum the complete daily values.",
-         "Compare wet and dry periods with later changes in greenness.",
-         "A station can show rainfall at its specific location."],
-  tmin: ["The daily layer reports the lowest temperature in degrees Celsius. A twice-weekly window takes the lowest daily value.",
-         "Compare cold nights, elevation effects and potential periods of frost.",
-         "Maximum temperature describes the warmest part of the same period."],
-  tmax: ["The daily layer reports the highest temperature in degrees Celsius. A twice-weekly window takes the highest daily value.",
-         "Compare periods of heat and possible temperature stress.",
-         "Minimum temperature describes the coldest part of the same period."],
-};
-
-function guideFor(layer) {
-  if (guides[layer.id]) return guides[layer.id];
-  const weather = /^(pti|era5-land)-(rain|tmin|tmax)$/.exec(layer.id);
-  if (weather) {
-    const [source, preprocessing, otherGrid] = weatherSources[weather[1]];
-    const [processing, use, comparison] = weatherVariables[weather[2]];
-    return description(source, preprocessing, processing, use, otherGrid + " " + comparison);
-  }
-  return description(layer.source, null, layer.note || "Prepared for the selected study area.",
-    "Read the layer alongside its legend and source information.", null);
-}
 
 const wildfireLayer = { id: "wildfires", title: "Wildfires" };
 const toneIcons = { ready: "✓", running: "◐", warning: "!", failed: "!", muted: "○" };
@@ -283,8 +98,7 @@ function LayerUpdate({ update }) {
   </div>;
 }
 
-function ProcessingGuide({ item, activeFrame }) {
-  const guide = guideFor(item);
+function ProcessingGuide({ item, activeFrame, guide }) {
   const scenes = activeFrame?.sourceIds?.filter((scene) => typeof scene === "string" && !scene.includes("/"));
   return <details className="layer-processing">
     <summary>Processing and validation</summary>
@@ -293,15 +107,22 @@ function ProcessingGuide({ item, activeFrame }) {
         ["Source data", guide.source],
         ["Pre-processing", guide.preprocessing],
         ["Viewer processing", guide.processing],
-        ["Use for", guide.use],
         ["Compare with", guide.compare],
       ].map(([label, text]) => text && <div key={label}><dt>{label}</dt><dd>{terms(text)}</dd></div>)}
     </dl>
-    {(item.source || item.resolution) && <p className="layer-help-meta">
-      {terms([item.source, item.resolution && item.resolution + " source grid"].filter(Boolean).join(" · "))}
+    {item.archiveScope && (item.outside || item.partialArea) && <p className="layer-help-meta">
+      {item.id.startsWith("ndvi") ? "Additional municipalities appear only on prepared dates. Archive exports cover the original Andarax area."
+        : "This archive layer covers the original Andarax area. Other selected areas may be blank."}
+    </p>}
+    {item.regional && item.product === "structure" && <p className="layer-help-meta">
+      The exported raster covers the study footprint, which can extend beyond the active municipalities.
+      {item.scope?.excludedHa > 0 && " The survey excludes " + item.scope.excludedHa + " ha outside its coverage."}
+    </p>}
+    {activeFrame?.dataSource && <p className="layer-help-meta">
+      {terms([activeFrame.survey, activeFrame.dataSource].filter(Boolean).join(" · "))}
     </p>}
     {scenes?.length > 0 && <p className="layer-help-meta">Displayed source scenes {terms(scenes.join(", "))}</p>}
-    {activeFrame?.interval === "month" && <p className="layer-help-meta">
+    {activeFrame?.interval === "month" && activeFrame.periodStart && activeFrame.periodEnd && <p className="layer-help-meta">
       {activeFrame.periodStart} to {activeFrame.periodEnd}
       {activeFrame.sourceDates && <> · {activeFrame.sourceDates.length} clear dates</>}
       {activeFrame.acquisitions && <> · {activeFrame.acquisitions.length} contributing Landsat scenes</>}
@@ -354,8 +175,9 @@ function OsmOptions({ terrain, reference, updateReference }) {
   </section>;
 }
 
-function LayerGuide({ detail, item, status, id, activeFrame, active, reference, updateReference, terrain, imports, prepareEco, dismiss, keepOpen, closeLater }) {
+function LayerGuide({ detail, item, guide, status, id, activeFrame, active, reference, updateReference, terrain, imports, prepareEco, dismiss, keepOpen, closeLater }) {
   const { anchor, pinned, trigger } = detail;
+  const resolution = gridLabel(item.resolution);
   const opacity = useRef(null);
   const amount = reference?.opacity;
   const closeButton = useRef(null);
@@ -369,7 +191,7 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
   const mapArea = trigger.closest(".workspace")?.querySelector(".maps")?.getBoundingClientRect();
   const upper = Math.max(12, (mapArea?.top ?? 0) + 8);
   const lower = Math.max(upper + 80, Math.min(window.innerHeight - 12, (mapArea?.bottom ?? window.innerHeight) - 8));
-  const desiredHeight = (inputs.length > 1 ? 555 : 480)
+  const desiredHeight = (inputs.length > 1 ? 610 : 535)
     + (reference ? 34 : 0) + (item.id === "osm" ? 100 : 0) + (status.history.sourceDates?.length ? 55 : 0);
   const top = Math.max(upper, Math.min(anchor.top - 8, lower - desiredHeight));
   const overlay = reference || item.id === "wildfires";
@@ -378,7 +200,7 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
       : { label: "Not loaded", tone: "muted" };
 
   return createPortal(
-    <div id={id} role="dialog" aria-labelledby={id + "-title"}
+    <div id={id} role="dialog" aria-labelledby={id + "-title"} aria-describedby={id + "-description"}
       className="layer-help layer-status-card" style={{ width, left, top, maxHeight: lower - top }}
       onPointerEnter={keepOpen} onPointerLeave={closeLater} onBlur={(event) => {
         if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) closeLater();
@@ -386,8 +208,8 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
       <div className="layer-card-heading">
         <div>
           <strong id={id + "-title"}>{terms(item.title)}</strong>
-          {(status.sourceSummary || item.resolution) && <p>
-            {terms([status.sourceSummary, item.resolution && item.resolution + " grid"].filter(Boolean).join(" · "))}
+          {(status.sourceSummary || resolution) && <p>
+            {terms([status.sourceSummary, resolution && resolution + " grid"].filter(Boolean).join(" · "))}
           </p>}
         </div>
         <div className="layer-card-actions">
@@ -396,6 +218,8 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
             onClick={() => dismiss(true)}>×</button>
         </div>
       </div>
+      <p className="layer-description" id={id + "-description"}>{terms(guide.use)}</p>
+      <ProcessingGuide item={item} activeFrame={activeFrame} guide={guide} />
       {prepareEco && (item.id.startsWith("eco-") || item.regional)
         ? <button className="eco-primary" type="button" onClick={() => { dismiss(); prepareEco(item.id); }}>Review preparation</button>
         : item.id === "osm"
@@ -424,11 +248,10 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
       </div>}
       <MapHistory history={status.history} />
       {imports?.status?.ndviSeries?.[status.jobId]?.state !== "running" && <LayerUpdate update={status.update} />}
-      <ProcessingGuide item={item} activeFrame={activeFrame} />
     </div>, document.body);
 }
 
-export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires, prepareEco }) {
+export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires, prepareEco, openGuide }) {
   const controller = useContext(MapImports);
   const imports = controller.area === archiveId ? controller : null;
   const importStatus = imports?.connectionError ? null : imports?.status;
@@ -438,9 +261,11 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
   const suppressFocus = useRef(null);
   const id = useId();
   const showWildfires = Boolean(wildfires);
+  const events = wildfires?.features;
   const { itemsById, statuses } = useMemo(() => {
     const items = groups.flatMap(([, entries]) => entries);
-    if (showWildfires) items.push({ ...wildfireLayer, kind: manifest.wildfires?.available ? "event" : undefined });
+    if (showWildfires) items.push({ ...wildfireLayer, kind: manifest.wildfires?.available ? "event" : undefined,
+      sources: events ? wildfireSources(events) : manifest.wildfires?.sources });
     return {
       itemsById: new Map(items.map((item) => [item.id, item])),
       statuses: new Map(items.map(item => {
@@ -453,8 +278,13 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
         return [item.id, status];
       })),
     };
-  }, [groups, showWildfires, manifest, importStatus, terrain.status, terrain.error]);
+  }, [groups, showWildfires, events, manifest, importStatus, terrain.status, terrain.error]);
   const openItem = detail && itemsById.get(detail.id);
+
+  useEffect(() => {
+    // Filtering out the open layer releases the other lists.
+    if (!openItem && openGuide?.current?.id === id) dismiss();
+  }, [openItem, openGuide, id]);
 
   function keepOpen() {
     clearTimeout(timer.current);
@@ -462,6 +292,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
 
   function dismiss(restoreFocus = false) {
     keepOpen();
+    if (openGuide?.current?.id === id) openGuide.current = null;
     const trigger = returnFocus.current;
     returnFocus.current = null;
     setDetail(null);
@@ -480,6 +311,12 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     const target = event.currentTarget;
     const trigger = target.closest(".status-layer-row") ?? target;
     const open = () => {
+      // Explore has several lists. Share one popup, including its pin, across them.
+      if (openGuide && openGuide.current?.id !== id) {
+        if (openGuide.current?.pinned && !pinned) return;
+        openGuide.current?.dismiss();
+      }
+      if (openGuide) openGuide.current = { id, pinned, dismiss };
       returnFocus.current = pinned ? target : null;
       setDetail({ id: item.id, trigger, pinned, anchor: trigger.getBoundingClientRect() });
     };
@@ -524,7 +361,10 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
         if (!current?.trigger.isConnected) return null;
         const anchor = current.trigger.getBoundingClientRect();
         const sidebar = current.trigger.closest(".sidebar")?.getBoundingClientRect();
-        return sidebar && (anchor.bottom <= sidebar.top || anchor.top >= sidebar.bottom) ? null : { ...current, anchor };
+        if (sidebar && (anchor.bottom <= sidebar.top || anchor.top >= sidebar.bottom)) {
+          return current.pinned ? current : null;
+        }
+        return { ...current, anchor };
       });
     };
     window.addEventListener("keydown", escape);
@@ -533,6 +373,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     document.addEventListener("pointerdown", dismissOutside);
     return () => {
       clearTimeout(timer.current);
+      if (openGuide?.current?.id === id) openGuide.current = null;
       window.removeEventListener("keydown", escape);
       window.removeEventListener("scroll", positionHelp, true);
       window.removeEventListener("resize", positionHelp);
@@ -604,6 +445,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
       </section>
     ))}
     {openItem && <LayerGuide key={openItem.id} detail={detail} item={openItem} status={statuses.get(openItem.id)}
+      guide={guideFor(openItem, manifest, archiveId)}
       id={id} activeFrame={selected === openItem.id ? activeFrame : null}
       active={openItem.id === "wildfires" ? wildfires?.active : references[openItem.id]?.enabled ?? (selected === openItem.id)}
       reference={references[openItem.id]} updateReference={updateReference} terrain={terrain} imports={imports}

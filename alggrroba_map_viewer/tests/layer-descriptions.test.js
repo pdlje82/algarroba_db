@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { guideFor } from "../src/layer-descriptions.js";
+import { layerStatus, wildfireSources } from "../src/layer-status.js";
+import { rainfallLayers } from "../src/regional.js";
+import { tasks, details } from "../src/eco.js";
+
+test("the catalogue, task lists, fire overlay and regional studies have specific guides", () => {
+  const ids = new Set([
+    ...Object.values(tasks).flatMap(groups => groups.flatMap(([, items]) => items)), ...details,
+    "wildfires", "topography", "topography-wide", "mtn25", "osm", "rgb", "ndmi", "aerial", "al20-ams-series-b",
+    "elevation", "relief", "hillshade", "slope", "aspect", "runoff", "soils", "watercourses", "ragol",
+    "eco-winter", "eco-contrast", "eco-quality", "eco-hatch",
+    ...["pti", "era5-land"].flatMap(id => ["rain", "tmin", "tmax"].map(key => id + "-" + key)),
+    ...["hydro", "winter", "spring", "summer", "autumn", "custom", "confidence"].map(key => "eco-rain-" + key),
+    ...["canopy", "height", "score", "support"].map(key => "regional-tree-1234567890abcdef-" + key),
+  ]);
+  for (const id of ids) {
+    const guide = guideFor({ id });
+    for (const field of ["source", "preprocessing", "processing", "use", "compare"]) {
+      assert.ok(guide[field]?.trim(), id + " needs " + field);
+      assert.doesNotMatch(guide[field], /undefined|NaN|no description|alongside its legend/);
+    }
+  }
+  assert.match(guideFor({ id: "ndvi" }, {}, "alhama").processing, /repeated time slot/);
+  assert.match(guideFor({ id: "eco-canopy", source: "Copernicus Tree Cover Density" }).source, /Copernicus/);
+  assert.match(guideFor({ id: "eco-canopy", source: "Su et al." }).source, /Su et al/);
+  assert.match(guideFor({ id: "regional-tree-1234567890abcdef-score" }).processing, /45.*30/);
+  assert.equal(guideFor({ id: "new-layer", note: "Archive notes" }).use, "Archive notes");
+});
+
+test("rainfall guides use the saved analysis periods, independent of the displayed date", () => {
+  const manifest = { eco: { rain: {
+    months: [1,2,3,4,5,6,7,8,9,10,11,12], periodA: [2008,2016], periodB: [2017,2025], trendYears: [2008,2025],
+  } } };
+  const guide = id => guideFor({ id: "eco-rain-" + id }, manifest);
+  assert.match(guide("difference").use, /Jan–Dec.*2017–2025.*minus.*2008–2016/);
+  assert.match(guide("trend").use, /2008–2025.*mm per decade/);
+  assert.match(guide("confidence").processing, /95%/);
+  assert.match(guide("anomaly").processing, /2008–2025/);
+  const spec = { first: "2025-01-01", count: 1, palette: [[-50, "#82401c"], [50, "#184280"]] };
+  const region = { key: "area", rainfall: { ready: true, periods: { trend: spec, difference: spec, confidence: spec },
+    difference: { months: [12,1,2], periodA: [2010,2013], periodB: [2022,2025], trendYears: [2011,2025] } } };
+  const [trend, change, confidence] = rainfallLayers(region, []);
+  assert.equal(trend.title, "Rainfall trend");
+  assert.equal(change.frames[0].periodStart, "2009-12-01");
+  assert.equal(trend.frames[0].periodStart, "2010-12-01");
+  assert.equal(change.frames[0].label, "2022–2025 − 2010–2013");
+  assert.match(guideFor(change, manifest).use, /Dec–Feb.*2022–2025.*2010–2013/);
+  assert.match(guideFor(trend, manifest).use, /Dec–Feb.*2011–2025/);
+  assert.match(guideFor(trend, manifest).processing, /±50 mm per decade/);
+  assert.match(guideFor(confidence, manifest).use, /2011–2025/);
+  assert.equal(layerStatus(trend, manifest, null).inputs[0].access.label, "Public catalogue");
+});
+
+test("wildfire details count only records in the active selection", () => {
+  const manifest = { wildfires: { available: true, regional: { available: true },
+    sources: [{ name: "Original", records: 21 }] } };
+  const sources = wildfireSources(["REDIAM", "Copernicus EFFIS", "REDIAM"].map(source => ({ properties: { source } })));
+  const item = { id: "wildfires", sources };
+  assert.equal(guideFor(item).source, "REDIAM, Copernicus EFFIS");
+  assert.deepEqual(layerStatus(item, manifest, null).inputs.map(row => row.onDisk.detail), ["2 records", "1 record"]);
+  assert.deepEqual(layerStatus({ ...item, sources: [] }, manifest, null).inputs, []);
+});

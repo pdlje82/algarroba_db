@@ -122,8 +122,11 @@ For Alpujarra–Andarax, **Explore** starts with monthly greenness. Expand
 indicators. Expand **Advanced analysis** for tree weights and sample review.
 **Fire recovery** opens the selected
 incident and its history. **All layers** searches the complete catalogue
-by topic, name, source and availability. Pin a layer to keep its source,
-processing, legend and update information open.
+by topic, name, source and availability. Hover over a layer or focus it with
+the keyboard to read what the map shows. Use the pin to keep the popup open.
+Expand **Processing and validation** for the source, processing steps,
+limitations and comparisons with related layers. The rainfall summaries
+show the months and years used to build the map.
 
 - Use **Compare layers** to align two maps and **Compare dates** for the
   same map at two dates. Check both dates. A nearby available survey may
@@ -912,6 +915,9 @@ Run `npm.cmd test` and the Python suite with QGIS Python. With the
 Andarax maps prepared and a fresh production build, `node tests/eco-browser.mjs`
 checks chart exports, layer comparison, recovery charts, samples, saved
 experiments and preparation previews without starting a download job.
+With regional rainfall prepared, run `node tests/layer-descriptions.mjs`
+to check the hover and pin controls and all installed layer descriptions
+in a read-only viewer.
 
 Run `npm.cmd test` for the timeline rules and
 `..\.venv\Scripts\python.exe -m unittest discover -s tests -p test_archive.py`

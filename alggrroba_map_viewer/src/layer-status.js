@@ -58,6 +58,7 @@ function hlsAccess(provider, job) {
 }
 
 export function knownSources(item) {
+  if (item.id === "eco-rain" || item.id.startsWith("eco-rain-")) return { name: "CSIC PTI-grid", provider: "AEMET observations" };
   if (/^pti-(rain|tmin|tmax)$/.test(item.id)) return { name: "CSIC PTI-grid", provider: "CSIC PTI-grid" };
   if (/^era5-land-(rain|tmin|tmax)$/.test(item.id)) {
     const cds = item.sourceUrl?.includes("cds.climate.copernicus.eu");
@@ -230,6 +231,15 @@ function monthlyInputs(item, manifest, job, importStatus) {
   ];
 }
 
+export function wildfireSources(events) {
+  const counts = new Map();
+  for (const { properties } of events) {
+    const name = properties.source || "Source not recorded";
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  return [...counts].map(([name, records]) => ({ name, records }));
+}
+
 function sourceRows(item, manifest, job, output, importStatus) {
   const ready = hasMaps(item);
   if (item.id === "ndvi-monthly-fused") {
@@ -247,7 +257,10 @@ function sourceRows(item, manifest, job, output, importStatus) {
     ] };
   }
   if (item.id === "wildfires") {
-    const sources = (manifest.wildfires?.sources || []).filter(({ name, records }) => name && records > 0);
+    const sources = (item.sources ?? manifest.wildfires?.sources ?? []).filter(({ name, records }) => name && records > 0);
+    if (item.sources?.length === 0 && manifest.wildfires?.regional?.available) {
+      return { sourceSummary: "No recorded fires in the selected municipalities", inputs: [] };
+    }
     if (sources.length) {
       const summary = new Set(sources.map(({ name }) => {
         if (/REDIAM/i.test(name)) return "REDIAM";

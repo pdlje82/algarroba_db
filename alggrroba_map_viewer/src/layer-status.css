@@ -160,8 +160,11 @@
 .series-work .import-log { padding-top: 6px; margin-top: 8px; }
 .layer-status-card .series-work progress { width: 100%; }
 .layer-status-card .series-work .import-metrics { grid-template-columns: repeat(2, 1fr); }
-.layer-processing { margin-top: 8px; padding-top: 7px; border-top: 1px solid #3a5346; }
-.layer-processing summary { color: #c7e0d1; cursor: pointer; font-size: 11px; font-weight: 650; }
+.layer-description { margin: 9px 0 4px; font-size: 13px; line-height: 1.45; color: #edf7f3; }
+.layer-processing { margin-bottom: 10px; padding-bottom: 7px; border-bottom: 1px solid #3a5346; }
+.layer-processing summary { color: #8ce2d2; cursor: pointer; font-size: 12px; font-weight: 650; padding: 3px 0; }
+.layer-processing summary:hover { color: #baf7ea; }
+.layer-processing[open] { padding-bottom: 10px; }
 .layer-source-link { display: inline-block; margin-top: 6px; font-size: 11px; }
 .layer-list .wildfire-status-row {
   border-color: #3a4f43;

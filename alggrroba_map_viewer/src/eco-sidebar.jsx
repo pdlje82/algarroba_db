@@ -25,6 +25,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const [topic, setTopic] = useState("");
   const [availability, setAvailability] = useState("");
   const search = useRef(null);
+  const openGuide = useRef(null);
   const { groups, selected, wildfires, chooseLayer, manifest } = props;
   const items = useMemo(() => new Map(groups.flatMap(([, layers]) => layers.map(item => [item.id, item]))), [groups]);
   const inTask = useMemo(() => {
@@ -40,7 +41,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const available = useMemo(() => filterCatalogue(groups, query, topic, availability), [groups, query, topic, availability]);
   const overlayGroups = useMemo(() => groups.filter(([name]) => name === "Reference maps"), [groups]);
   const observations = useMemo(() => [["Observations", details.map(id => items.get(id)).filter(Boolean)]], [items]);
-  const layerProps = { ...props, wildfires: null, prepareEco: id => items.get(id)?.regional
+  const layerProps = { ...props, openGuide, wildfires: null, prepareEco: id => items.get(id)?.regional
     ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id)) };
   const study = manifest.eco?.fires?.[eventId];
   const event = fire.features.find(item => item.id === eventId);
@@ -77,7 +78,8 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
     </div>}
     <details className="eco-section eco-overlays" open>
       <summary><Icon name="layers" />Overlays</summary>
-      <LayerList {...props} groups={overlayGroups} wildfires={wildfires} />
+      <LayerList {...props} groups={overlayGroups} openGuide={openGuide}
+        wildfires={wildfires && { ...wildfires, features: fire.parts ? fire.features : undefined }} />
       {symbols}
     </details>
     {catalogue ? <div className="eco-catalogue" onKeyDown={e => {
