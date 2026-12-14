@@ -18,15 +18,39 @@ _guard = threading.Lock()
 _running = set()
 
 
-def usage(root):
+def _folder_bytes(folder):
     total = 0
-    for directory, _, names in os.walk(root / FOLDER):
+    for directory, _, names in os.walk(folder):
         for name in names:
             try:
                 total += (Path(directory) / name).stat().st_size
             except FileNotFoundError:
                 pass
     return total
+
+
+def usage(root):
+    return _folder_bytes(root / FOLDER)
+
+
+def _saved_monthly_bytes(root, ids):
+    """A resume already pays for saved source crops in the regional usage total."""
+    from regional_ndvi import FOLDER as monthly_folder, BLOCK
+    saved = 0
+    for code in ids:
+        folder = root / monthly_folder / code
+        credit = 0
+        for key in read_record(folder / "blocks.json").get("blocks", {}):
+            if not BLOCK.fullmatch(key):
+                raise ValueError("Invalid municipality block.")
+            if not (folder / key / "batches").is_dir():
+                continue
+            sources = folder / key / "sources" / "andarax"
+            for name in ("wildfires/landsat", "ndvi-monthly", "ndvi-series"):
+                credit += _folder_bytes(sources / name)
+        # A large saved area cannot offset new work in a different municipality.
+        saved += min(credit, int((ITEMS[code]["area"] - ITEMS[code]["overlap"]) * 13e6))
+    return saved
 
 
 def space(root, peak=0):
@@ -107,6 +131,8 @@ def plan(root, body):
         steps.append(("monthly", f"Monthly NDVI · {len(pending)} municipalities · {area:,.1f} km² outside the archive",
                       round(area * 35), round(area * 13), 10000))
     retained = sum(s[3] for s in steps) * 10**6
+    if "monthly" in jobs and pending:
+        retained -= min(round(area * 13) * 10**6, _saved_monthly_bytes(root, pending))
     working = max((s[4] for s in steps), default=0) * 10**6
     info = space(root, retained + working)
     if not steps:
@@ -122,6 +148,10 @@ def status(root):
     return state or {"state": "idle"}
 
 
+def _scope(request):
+    return {"job": "monthly", "ids": request["ids"]} if "monthly" in request["jobs"] else {}
+
+
 def start(root, body):
     from eco_api import worker
     request = plan(root, body)
@@ -133,7 +163,9 @@ def start(root, body):
         try:
             worker(root, "regional", request)
         except (OSError, ValueError) as error:
-            write_record(root / STATUS, dict(state="failed", stage="Regional preparation stopped", detail=str(error)))
+            latest = read_record(root / STATUS)
+            write_record(root / STATUS, {**latest, "state": "failed", "stage": "Regional preparation stopped",
+                                         "detail": str(error)})
         finally:
             with _guard:
                 _running.discard(root)
@@ -141,7 +173,8 @@ def start(root, body):
         if root in _running or preparation_active(root / LOCK):
             raise PreparationBusy("Another regional job is running.")
         (root / FOLDER).mkdir(parents=True, exist_ok=True)
-        write_record(root / STATUS, dict(state="running", stage="Checking regional inputs", detail=request["steps"][0]))
+        write_record(root / STATUS, dict(state="running", stage="Checking regional inputs",
+                                         detail=request["steps"][0], **_scope(request)))
         _running.add(root)
         threading.Thread(target=launch, daemon=True).start()
     return status(root)
@@ -153,6 +186,8 @@ def execute(root, request):
     started = time.monotonic()
     checked_at = written_at = -10
     last_stage = None
+    summary = _scope(request)
+
     def report(**event):
         nonlocal checked_at, written_at, last_stage
         now = time.monotonic()
@@ -162,10 +197,13 @@ def execute(root, request):
             if budget["blocked"]:
                 raise ValueError(budget["blocked"])
             checked_at = now
-        if now - written_at >= .45 or event.get("stage") != last_stage:
+        # Ordinary image and map progress updates must not erase pending work.
+        if "pendingCount" in event:
+            summary.update({key: event[key] for key in ("pendingCount", "pending", "recoveredCount") if key in event})
+        if now - written_at >= .45 or event.get("stage") != last_stage or "pendingCount" in event:
             last_stage = event.get("stage")
             written_at = now
-            write_record(path, {**event, "state": "running", "seconds": round(now - started),
+            write_record(path, {**event, **summary, "state": "running", "seconds": round(now - started),
                                 "updated": datetime.now(timezone.utc).isoformat()})
 
     with preparation_lock(root / LOCK):
@@ -203,6 +241,11 @@ def execute(root, request):
                 import regional_ndvi
                 regional_ndvi.build(root, request["pending"], report)
         final = dict(state="complete", stage="Preparation complete", detail="Reload maps to see the new data.",
-                     seconds=round(time.monotonic() - started), used=usage(root))
+                     seconds=round(time.monotonic() - started), used=usage(root), **summary)
+        if summary.get("pendingCount"):
+            final.update(state="partial", stage="Monthly NDVI · some images still missing",
+                         detail="Load the available maps now or resume to retry the remaining dates.")
+        elif summary.get("recoveredCount"):
+            final.update(detail="All pending images were recovered. Load saved maps to see the new data.")
         write_record(path, final)
         return final

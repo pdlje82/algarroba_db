@@ -64,6 +64,16 @@ the estimates before **Confirm and prepare**. The regional folder has a separate
 job, choose the same area and product. Regional files live under `regional/`
 beside the original databases. Selection changes leave both sets intact.
 
+During monthly preparation, the viewer retries failed Landsat reads up to
+three attempts per crop, keeping the bands it has already read. If a batch
+still lacks source imagery, other dates and municipalities continue. The
+viewer makes one more pass over pending batches at the end. **View dates
+and errors** lists up to ten outstanding batches with the affected places,
+dates and available scene IDs. For any remaining gaps, use **Confirm and
+resume** with the same area. Completed batches are reused. Only blocks with
+a complete inventory can advance to gap filling and validation. Storage
+limits and local processing errors can still stop the run.
+
 The monthly extension uses the original 30 m grid and skips the original
 footprint. Observed monthly medians can appear before the full series is ready.
 Public Landsat and HLS batches run first. Earlier HLS requires NASA Earthdata

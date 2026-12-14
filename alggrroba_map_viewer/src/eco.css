@@ -202,6 +202,18 @@
 .eco-progress { color: var(--sky); }
 .eco-progress[data-state="failed"], .eco-progress[data-state="failed"] p { color: #ffb1a3; }
 .eco-progress progress { display: block; width: 100%; accent-color: var(--sky); }
+.eco-progress[data-state="partial"] { color: #ffce8b; }
+.regional-pending {
+  padding: 8px 10px; margin-bottom: 8px; overflow-wrap: anywhere;
+  color: #ffce8b; background: #332c22; border: 1px solid #735731; border-radius: 9px;
+}
+.regional-pending p { color: #e8dac7; margin: 4px 0; }
+.regional-pending summary { color: #ffda9d; font-weight: 600; cursor: pointer; margin-top: 6px; }
+.regional-pending ul { padding: 0; list-style: none; margin-bottom: 0; }
+.regional-pending li { padding: 6px 0; border-top: 1px solid #65523a; }
+.regional-pending li strong, .regional-pending code { display: block; }
+.regional-pending li strong { color: #ffda9d; }
+.regional-pending code { font-size: 11px; }
 .eco-chart { margin-top: 6px; }
 .eco-chart svg { display: block; width: 100%; height: clamp(106px, calc(var(--dock-height) - 168px), 320px); cursor: crosshair; }
 .eco-chart svg text { fill: #b5cbbf; font: 12px system-ui, sans-serif; }

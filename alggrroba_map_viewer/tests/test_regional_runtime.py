@@ -91,6 +91,39 @@ class RegionTest(unittest.TestCase):
         with patch("regional_boundaries.prepare"), patch("regional_ndvi.build", side_effect=simulate):
             self.assertRaisesRegex(ValueError, "50 GB", jobs.execute, self.root, request)
 
+    def test_retries_preserve_scope_and_pending_state_until_a_successful_retry(self):
+        request = jobs.plan(self.root, self.pilot)
+        def simulate(root, ids, progress):
+            progress(stage="Image pending", pendingCount=1, pending=[{"municipality": "Tabernas"}])
+            progress(stage="Preparing other dates")
+            live = jobs.status(root)
+            self.assertEqual(live["pendingCount"], 1)
+            self.assertEqual(live["job"], "monthly")
+            self.assertEqual(live["ids"], sorted(runtime.PILOT))
+            if recover:
+                progress(stage="Recovered", pendingCount=0, pending=[], recoveredCount=1)
+
+        with patch("regional_boundaries.prepare"), patch("regional_ndvi.build", side_effect=simulate):
+            for recover in (False, True):
+                result = jobs.execute(self.root, request)
+                self.assertEqual(result["state"], "complete" if recover else "partial")
+                self.assertEqual(len(result["pending"]), 0 if recover else 1)
+                self.assertEqual(jobs.status(self.root), result)
+
+    def test_resuming_credits_saved_crops_but_preserves_disk_reserve(self):
+        before = jobs.plan(self.root, self.pilot)
+        folder = self.root / "regional/ndvi" / runtime.PILOT[0]
+        cache = folder / "mainland/sources/andarax/wildfires/landsat"
+        cache.mkdir(parents=True)
+        (folder / "mainland/batches").mkdir()
+        write_record(folder / "blocks.json", {"blocks": {"mainland": "key"}})
+        (cache / "sample.npz").write_bytes(b"x" * 1000)
+        after = jobs.plan(self.root, self.pilot)
+        self.assertEqual(after["retained"], before["retained"] - 1000)
+        self.assertEqual(after["working"], before["working"])
+        self.usage.return_value.free = jobs.RESERVE + after["retained"] + after["working"] - 1
+        self.assertIn("50 GB", jobs.plan(self.root, self.pilot)["blocked"])
+
     def test_selected_mosaics_keep_original_and_skip_missing_dates(self):
         from PIL import Image
         def tile(path, source, x):

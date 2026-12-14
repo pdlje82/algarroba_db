@@ -12,12 +12,47 @@ const choices = {
   "sentinel-2": "Sentinel-2 observations · 10 m",
 };
 
+function sameArea(ids, selected) {
+  return ids.length === selected.length && ids.every(id => selected.includes(id));
+}
+
+function monthlyScope(region, status) {
+  if (status?.job !== "monthly" || !status.ids?.length) return null;
+  if (sameArea(status.ids, region.ids)) return "active";
+  if (!status.ids.every(id => region.ids.includes(id))) return null;
+  if (sameArea(status.ids, region.pilot)) return "pilot";
+  return status.ids.length === 1 ? status.ids[0] : null;
+}
+
+function PendingBatches({ status, resume, restore }) {
+  const { pendingCount: count, pending = [] } = status;
+  return <div className="regional-pending">
+    <strong role="status">Monthly NDVI · {count} {count === 1 ? "batch" : "batches"} pending</strong>
+    <p>{status.state === "running"
+      ? "Preparation continues. The viewer retries missing images automatically at the end."
+      : resume ? "Resume to retry missing images. Completed batches stay saved."
+      : "Choose Monthly NDVI and the same area to retry missing images. Completed batches stay saved."}</p>
+    <p>Affected maps remain provisional until all source checks pass.</p>
+    {restore && <button type="button" onClick={restore}>Select previous area</button>}
+    {pending.length > 0 && <details>
+      <summary>View dates and errors{count > pending.length && ` · ${pending.length} of ${count}`}</summary>
+      <ul>{pending.map(({ municipality, block, first, last, reason, scenes }) =>
+        <li key={[municipality, block, first, last].join("/")}>
+          <strong>{municipality} · {block}</strong>
+          <time dateTime={first}>{first}</time> – <time dateTime={last}>{last}</time>
+          <p>{reason}</p>
+          {scenes?.map(scene => <code key={scene}>{scene}</code>)}
+        </li>)}</ul>
+    </details>}
+  </div>;
+}
+
 export function RegionalPreparation({ manifest, preparation, loadMaps, token, fire }) {
   const region = manifest.regional;
   const event = fire.allFeatures.find(item => item.id === preparation?.fire);
   const [job, setJob] = useState(preparation?.regionalJob || (event ? "comparison" : "monthly"));
   const pilot = region.pilot.every(id => region.ids.includes(id));
-  const [scope, setScope] = useState(pilot ? "pilot" : "active");
+  const [scope, setScope] = useState(null);
   const [first, setFirst] = useState("2020-01-01");
   const [through, setThrough] = useState("2020-01-31");
   const [result, setResult] = useState(null);
@@ -29,8 +64,12 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
   const detail = job === "hls" || job === "sentinel-2";
   const one = job === "structure" && !event;
   const local = detail || job === "monthly" || one;
-  const area = one && ["active","pilot"].includes(scope) ? region.ids[0] : scope;
+  const previous = monthlyScope(region, status);
+  const selected = scope ?? (job === "monthly" ? previous : null) ?? (pilot ? "pilot" : "active");
+  const area = one && ["active","pilot"].includes(selected) ? region.ids[0] : selected;
   const ids = !local || area === "active" ? region.ids : area === "pilot" ? region.pilot : [area];
+  const resume = job === "monthly" && previous && sameArea(status.ids, ids) &&
+    ["partial", "paused", "failed"].includes(status.state);
   const key = JSON.stringify({ ids, jobs: [job], ...(event && ["comparison","structure"].includes(job) && {fire:event.id}),
     ...(detail && {first, through}) });
   const plan = result?.key === key ? result.plan : null;
@@ -99,15 +138,18 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
       {!running && plan && <>
         {plan.steps.map(step => <p key={step}>{step}</p>)}
         {plan.blocked && <p className="eco-caution">{plan.blocked}</p>}
-        <button className="eco-primary" onClick={start} disabled={!status || busy || !!plan.blocked || !!error}>Confirm and prepare</button>
+        <button className="eco-primary" onClick={start} disabled={!status || busy || !!plan.blocked || !!error}>
+          {resume ? "Confirm and resume" : "Confirm and prepare"}</button>
       </>}
       {!plan && !running && !error && <p>Checking saved maps and disk space…</p>}
     </div>
     <div>
+      {status?.pendingCount > 0 && <PendingBatches status={status} resume={resume}
+        restore={!running && !resume && previous && (() => { setJob("monthly"); setScope(previous); })} />}
       {plan && !running && <><strong>Estimated additional storage</strong>
         <p>Estimated download {size(plan.transfer)} · Keep {size(plan.retained)} · Working space {size(plan.working)}</p>
         <p>Regional files use {size(plan.used)} of {size(plan.limit)}. The drive has {size(plan.free)} free. At least {size(plan.reserve)} must remain free.</p></>}
-      <small>Downloads reuse saved files. Changing your selection keeps existing results. If interrupted, choose the same product and area to resume.</small>
+      {!status?.pendingCount && <small>Downloads reuse saved files. Changing your selection keeps existing results. If interrupted, choose the same product and area to resume.</small>}
     </div>
   </section>;
 }

@@ -14,7 +14,9 @@ try:
 except ImportError as error:
     raise unittest.SkipTest("Run the raster tests with QGIS Python.") from error
 
-from archive import write_record
+from archive import read_record, write_record
+from download_failure import DownloadFailed
+import regional_ndvi_worker as worker
 from geodata import ANALYSIS_CRS, NODATA, transform_geometry
 from ndvi_monthly import build_from_sources
 from ndvi_monthly_model import month_bounds
@@ -116,6 +118,76 @@ class RegionalNdviTests(unittest.TestCase):
         self.assertFalse(final["manifest"]["hasValidatedEstimates"])
         self.assertEqual(final["manifest"]["fireRevision"], "fire-a")
         self.assertEqual(len(final["manifest"]["layers"][0]["frames"]), 3)
+
+    def run_with_missing_image(self, *, recover):
+        second = self.root / FOLDER / "34010404088" / "mainland"
+        second.mkdir(parents=True)
+        feb = (date(2008, 2, 1), date(2008, 2, 29))
+        rows = [(CODE, self.work, self.base, self.grid, PROFILE),
+                ("34010404088", second, dict(self.base, title="Next town"), self.grid, PROFILE)]
+        calls = []
+        failures_left = 1 if recover else 2
+
+        def partial(folder, base, grid, first, last, progress, **kwargs):
+            nonlocal failures_left
+            calls.append((folder, first))
+            if folder == self.work and first == JAN[0] and failures_left:
+                failures_left -= 1
+                return [], dict(backfillComplete=False, blockers=["Unreadable Landsat crop."],
+                                failedLandsatScenes=["LE07_20080119"], landsatFailures={"LE07_20080119": "HTTP 502"})
+            return [], {"backfillComplete": True}
+
+        with patch.object(worker, "study_blocks", side_effect=lambda root, ids: [r for r in rows if r[0] in ids]), \
+                patch.object(worker, "phases", return_value=[[JAN], [feb]]), \
+                patch.object(worker, "prepare_monthly_sources", side_effect=partial), \
+                patch.object(worker, "interim") as render, patch.object(worker, "validate_and_publish") as publish:
+            worker.prepare(self.root, [CODE, "34010404088"], self.progress, date(2026, 1, 31))
+            self.assertEqual(calls, [(self.work, JAN[0]), (second, JAN[0]), (self.work, feb[0]),
+                                     (second, feb[0]), (self.work, JAN[0])])
+            self.assertEqual(render.call_count, 4 if recover else 3)
+            self.assertEqual([call.args[1] for call in publish.call_args_list],
+                             [second, self.work] if recover else [second])
+            updates = [call.kwargs for call in self.progress.call_args_list if "pendingCount" in call.kwargs]
+            issue = updates[0]["pending"][0]
+            self.assertEqual(issue["scenes"], ["LE07_20080119"])
+            self.assertIn("HTTP 502", issue["reason"])
+            self.assertEqual(updates[-1]["pendingCount"], 0 if recover else 1)
+            self.assertEqual(updates[-1]["recoveredCount"], int(recover))
+            audit = read_record(self.work / "batches/2008-01-01-2008-01-31.json")
+            self.assertEqual(audit["complete"], recover)
+            if not recover:
+                # Restarting after a permanent failure reads only the missing period.
+                calls.clear()
+                worker.prepare(self.root, [CODE, "34010404088"], self.progress, date(2026, 1, 31))
+                self.assertEqual(calls, [(self.work, JAN[0])])
+
+    def test_temporary_download_failure_is_retried_after_other_towns(self):
+        self.run_with_missing_image(recover=True)
+
+    def test_persistent_download_failure_blocks_only_that_release(self):
+        self.run_with_missing_image(recover=False)
+
+    def test_progress_errors_cannot_be_swallowed_as_provider_failures(self):
+        def provider(root, base, grid, first, last, progress, **kwargs):
+            try:
+                progress(stage="Preparing HLS observations")
+            except (RuntimeError, ValueError, OSError):
+                return [], dict(backfillComplete=False, blockers=["Provider offline"])
+        self.progress.side_effect = ValueError("Regional storage limit")
+        with patch.object(worker, "prepare_monthly_sources", side_effect=provider):
+            with self.assertRaisesRegex(ValueError, "Regional storage limit"):
+                source_batch(self.work, self.base, self.grid, *JAN, self.progress)
+        with patch.object(worker, "prepare_monthly_sources", side_effect=ValueError("Invalid grid")):
+            with self.assertRaisesRegex(ValueError, "Invalid grid"):
+                source_batch(self.work, self.base, self.grid, *JAN, self.progress)
+        self.assertFalse((self.work / "batches").exists())
+
+    def test_provider_failure_never_exposes_signed_urls_in_progress(self):
+        with patch.object(worker, "prepare_monthly_sources", side_effect=DownloadFailed("https://example/?token=secret")):
+            with self.assertRaises(worker.PendingBatch) as error:
+                source_batch(self.work, self.base, self.grid, *JAN, self.progress)
+        self.assertNotIn("secret", str(error.exception.issue))
+        self.assertNotIn("secret", (self.work / "batches/2008-01-01-2008-01-31.json").read_text())
 
     def test_detail_archive_uses_exact_base_windows_and_does_not_replace_other_dates(self):
         import regional_detail

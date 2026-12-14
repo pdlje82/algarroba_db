@@ -60,6 +60,15 @@ class PublicAssetSigner:
                 self.tokens[key] = (token, monotonic() + 1800)
         return href + "?" + token.lstrip("?")
 
+    def invalidate(self, signed):
+        """A concurrent request may already have replaced the rejected token."""
+        url = urlsplit(signed)
+        key = url.netloc.split(".")[0], url.path.split("/")[1]
+        with self.lock:
+            cached = self.tokens.get(key)
+            if cached and cached[0].lstrip("?") == url.query:
+                del self.tokens[key]
+
 
 def clear_quality(quality):
     return ((quality & 0x3f) == 0) & ((quality & 0x40) != 0)

@@ -4,10 +4,12 @@ from calendar import monthrange
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+import errno
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
+from threading import Lock
 from time import monotonic
 
 import numpy as np
@@ -39,6 +41,19 @@ from wildfire_data import DIRECTORY
 CACHE = "sources/andarax/ndvi-monthly/observations-v1"
 HLS_FIRST = date(2013, 4, 11)
 _CLEAN_SOURCE_ERRORS = (KeyError, OSError, RuntimeError, ValueError)
+
+
+def _check_storage(error):
+    """Local storage failures cannot be recovered by deferring an image."""
+    if isinstance(error, (PermissionError, FileNotFoundError, FileExistsError, NotADirectoryError, IsADirectoryError)):
+        raise error
+    if isinstance(error, OSError) and error.errno in (
+            errno.ENOSPC, errno.EIO, errno.EROFS, errno.ENOMEM, errno.EMFILE, errno.EFBIG):
+        raise error
+    if isinstance(error, RuntimeError) and re.search(
+            r"no space left on device|not enough (?:free )?(?:space on the disk|disk space)|disk quota exceeded",
+            str(error), re.I):
+        raise OSError("Insufficient disk space for the monthly NDVI archive.") from None
 
 
 def open_monthly_source(root, record):
@@ -196,7 +211,8 @@ def _restore_native_day(root, path, grid, native, omitted, frame, regional_frame
                     if use.any():
                         np.copyto(target, restored, where=use)
                         ids.append(item["id"])
-            except _CLEAN_SOURCE_ERRORS:
+            except _CLEAN_SOURCE_ERRORS as error:
+                _check_storage(error)
                 checked = False
                 log_message(f"Source bands were unavailable while checking the omitted area for Sentinel-2 {day}.")
 
@@ -388,6 +404,7 @@ def _landsat_inventory(root, base, first, through, progress, backfill, blockers)
                 if not any(low <= str(start) and str(end) <= high for low, high in periods):
                     by_scene.update((item["id"], item) for item in catalog(root, base, start, end))
             except _CLEAN_SOURCE_ERRORS as error:
+                _check_storage(error)
                 message = describe_download_failure(error, "Microsoft Planetary Computer")
                 blocker = message or f"The Landsat catalogue for {year} was unavailable."
                 if blocker not in blockers:
@@ -398,7 +415,8 @@ def _landsat_inventory(root, base, first, through, progress, backfill, blockers)
 
 
 def _landsat_records(root, base, grid, cache, first, through, progress, backfill, blockers, *,
-                     deferred=None, requested=None, local_keys=None, completed=None, purposes=None):
+                     deferred=None, requested=None, local_keys=None, completed=None, purposes=None,
+                     failure_reasons=None):
     """Read historical observations and cached newer scenes before requesting supplements."""
     raw_folder = crop_folder(root, base)
     day_groups = defaultdict(list)
@@ -436,34 +454,43 @@ def _landsat_records(root, base, grid, cache, first, through, progress, backfill
             ordered.append((key, scenes))
 
     signer = PublicAssetSigner()
+    # Retry callbacks run inside crop workers. Serialize them with the main
+    # thread's progress reports, which update the same on-disk status file.
+    progress_lock = Lock()
+
+    def retry(scene, attempt, reason):
+        with progress_lock:
+            progress(stage="Retrying Landsat image", detail=f"{scene} · attempt {attempt} of 3 · {reason}")
 
     def prepare(pair):
         (day, family), scenes = pair
         path = destination(day, family, scenes)
         path.parent.mkdir(parents=True, exist_ok=True)
         if saved := _cached(root, path):
-            return saved, []
-        arrays, ids, failures = [], [], []
+            return saved, {}
+        arrays, ids, failures = [], [], {}
         for scene in scenes:
             try:
-                crop = cropped_bands(scene, raw_folder, grid, signer)
-                # QA_PIXEL bit 7 is water for Collection 2 TM, ETM+ and OLI.
-                ndvi = surface_ndvi(crop, grid["mask"] & ((crop[0] & 128) == 0))
-            except _CLEAN_SOURCE_ERRORS:
-                failures.append(scene["id"])
+                crop = cropped_bands(scene, raw_folder, grid, signer, on_retry=retry)
+            except DownloadFailed as error:
+                failures[scene["id"]] = str(error).removeprefix(scene["id"] + " · ")
                 continue
+            # QA_PIXEL bit 7 is water for Collection 2 TM, ETM+ and OLI.
+            ndvi = surface_ndvi(crop, grid["mask"] & ((crop[0] & 128) == 0))
             if valid(ndvi).any():
                 arrays.append(ndvi)
                 ids.append(scene["id"])
         if not arrays and failures:
             return {}, failures
+        if failures:
+            # Never certify an incomplete daily mosaic under the full scene
+            # key, even if a run is stopped immediately after writing it.
+            path = destination(day, family, [scene for scene in scenes if scene["id"] not in failures])
         values = median_clear(np.stack(arrays)) if len(arrays) > 1 else (
             arrays[0] if arrays else np.full(grid["mask"].shape, NODATA, dtype=np.float32))
         record = _write_observation(root, path, grid, values,
                                     {"date": day, "family": family, "platforms": [family], "sourceIds": ids,
                                      "restoredPixels": 0, "purpose": (purposes or {}).get((day, family))})
-        if failures:
-            path.with_suffix(".json").unlink(missing_ok=True)
         return record, failures
 
     records, failures = [], []
@@ -480,8 +507,11 @@ def _landsat_records(root, base, grid, cache, first, through, progress, backfill
                 if record.get("path"):
                     records.append(record)
                 failures.extend(errors)
+                if failure_reasons is not None:
+                    failure_reasons.update(errors)
                 if index == 1 or index % 12 == 0 or index == len(ordered):
-                    progress(**phase, done=index, detail=ordered[index - 1][0][0])
+                    with progress_lock:
+                        progress(**phase, done=index, detail=ordered[index - 1][0][0])
     if failures:
         blockers.append(f"{len(failures):,} Landsat source crops could not be read.")
     return records, sorted(failures)
@@ -533,6 +563,7 @@ def _hls(root, base, grid, first, through, progress, backfill, blockers, *, pref
                 if row["path"]:
                     dates[str(day)] = row
         except _CLEAN_SOURCE_ERRORS as error:
+            _check_storage(error)
             if isinstance(error, DownloadFailed):
                 blockers.insert(0, str(error))
             else:
@@ -570,7 +601,8 @@ def _sentinel_catalogue(root, base, first, through, targets, blockers, progress)
                 folder.mkdir(parents=True, exist_ok=True)
                 write_record(path, saved)
             scenes.update(saved["days"])
-        except _CLEAN_SOURCE_ERRORS:
+        except _CLEAN_SOURCE_ERRORS as error:
+            _check_storage(error)
             blockers.append(f"The Sentinel-2 catalogue for {month} was unavailable.")
     for day in hints:
         scenes.setdefault(day, None)
@@ -588,7 +620,7 @@ def _preliminary(root, grid, first, through, records, former, progress):
 
 
 def _supplements(root, base, grid, cache, first, through, progress, blockers, hls, local, deferred, saved,
-                 plan, completed, *, shared_calibration=False):
+                 plan, completed, *, shared_calibration=False, failure_reasons=None):
     former = former_cutout_cells(root, base, grid)
     coverage, targets = _preliminary(root, grid, first, through, [*hls, *local], former, progress)
     scenes = _sentinel_catalogue(root, base, first, through, targets, blockers, progress)
@@ -626,7 +658,7 @@ def _supplements(root, base, grid, cache, first, through, progress, blockers, hl
     repairs = {"cutoutDaysPending": 0}
     if not blockers and landsat:
         extra, failed = _landsat_records(root, base, grid, cache, first, through, progress, True,
-                                         blockers, requested=landsat, purposes=selection)
+                                         blockers, requested=landsat, purposes=selection, failure_reasons=failure_reasons)
     if not blockers and selected:
         with SatelliteProgress(root, area=series_job_name("monthly")) as transfer:
             native, repairs = _sentinel(root, base, grid, cache, first, through, progress, True,
@@ -666,8 +698,10 @@ def prepare_monthly_sources(root, base, grid, first, through, progress, *, backf
     plan["hlsDates"] = len(hls)
     progress(stage="Preparing the historical record", plan=plan.copy())
     deferred, local_keys, saved, completed = {}, set(), {}, {}
+    failure_reasons = {}
     landsat, failed_landsat = _landsat_records(root, base, grid, cache, first, through, progress, backfill,
-                                               blockers, deferred=deferred, local_keys=local_keys, completed=completed)
+                                               blockers, deferred=deferred, local_keys=local_keys, completed=completed,
+                                               failure_reasons=failure_reasons)
     native, cutouts = _sentinel(root, base, grid, cache, first, through, progress, False,
                                 local_days=saved, completed=completed, native_archive=native_archive)
     plan.update(historicalDates=sum(r["family"] in ("landsat-5", "landsat-7") and r["date"] < str(START)
@@ -680,7 +714,7 @@ def prepare_monthly_sources(root, base, grid, first, through, progress, *, backf
         progress(stage="Preparing monthly coverage checks", workflowStep="coverage", plan=plan.copy())
         extra, failed, pending, audit = _supplements(
             root, base, grid, cache, first, through, progress, blockers, hls, local, deferred, saved, plan, completed,
-            shared_calibration=regional)
+            shared_calibration=regional, failure_reasons=failure_reasons)
         failed_landsat.extend(failed)
         # Intentional skips are not failed downloads. Only an attempted,
         # unsuccessful recovery should prevent publication.
@@ -706,6 +740,7 @@ def prepare_monthly_sources(root, base, grid, first, through, progress, *, backf
         "downloadPlan": audit,
         "hlsProvider": provider,
         "failedLandsatScenes": failed_landsat,
+        "landsatFailures": failure_reasons,
         "qualityNotes": [
             "Landsat and HLS mask water along with invalid or obstructed pixels.",
             "Native Sentinel-2 recovery uses original clear vegetation and bare-ground pixels.",

@@ -17,6 +17,7 @@ from osgeo import gdal, ogr
 
 from alhama import frame, layer
 from archive import ArchiveWriter, read_manifest, read_record, write_record
+from download_failure import DownloadFailed, describe_download_failure
 from geodata import ANALYSIS_CRS, NDVI, NODATA, geometry_bounds, make_raster, pack_raster, ramp_legend, transform_geometry
 from import_products import GROUP_VEGETATION
 from landsat_gap_screen import PublicAssetSigner, clear_quality
@@ -37,6 +38,7 @@ SOURCE = "USGS Landsat Collection 2 Level-2 surface reflectance"
 SOURCE_URL = "https://www.usgs.gov/landsat-missions/landsat-collection-2-level-2-science-products"
 MAX_ZOOM = 12
 WORKERS = 6
+LANDSAT_PROVIDER = "Microsoft Planetary Computer"
 
 
 def andarax_grid(base):
@@ -82,35 +84,58 @@ def archive_writer(target):
 
 
 def scene_band(href, grid, signer):
+    try:
+        signed = signer.sign(href)
+    except (OSError, RuntimeError, ValueError, KeyError) as error:
+        # The signing service already retries its own network requests.
+        reason = describe_download_failure(error, LANDSAT_PROVIDER)
+        raise DownloadFailed(reason or "Could not obtain access to the Landsat image.") from None
+    address = "/vsicurl/" + signed
     with gdal.config_options({"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "GDAL_HTTP_TIMEOUT": "35",
-                              "GDAL_HTTP_MAX_RETRY": "1"}, thread_local=True):
-        with gdal.Open("/vsicurl/" + signer.sign(href)) as source:
-            return resample(source, grid, nodata=65535).astype(np.uint16, copy=False)
+                              "GDAL_HTTP_MAX_RETRY": "0"}, thread_local=True):
+        try:
+            with gdal.Open(address) as source:
+                return resample(source, grid, nodata=65535).astype(np.uint16, copy=False)
+        except (OSError, RuntimeError, ValueError) as error:
+            # A failed range read can otherwise be cached across all attempts.
+            gdal.VSICurlPartialClearCache(address)
+            reason = describe_download_failure(error, LANDSAT_PROVIDER) or ""
+            if "HTTP 401" in reason or "HTTP 403" in reason:
+                signer.invalidate(signed)
+            raise
 
 
-def cropped_bands(item, folder, grid, signer):
+def cropped_bands(item, folder, grid, signer, *, on_retry=None):
     # Only the approved grid is kept. Signed URLs never enter the cache or the log.
     path = folder / f"{signature([VERSION, item['id'], item['assets']])}.npz"
     if path.is_file():
         with np.load(path) as saved:
             return [saved[name] for name in BANDS]
+    # One retry budget for the entire crop. Retain each successful band when
+    # the next range request fails, without persisting an incomplete .npz.
+    bands = []
     for attempt in range(3):
         gdal.PushErrorHandler("CPLQuietErrorHandler")
         try:
-            quality = scene_band(item["assets"]["qa_pixel"], grid, signer)
-            remaining = []
-            if np.any(clear_quality(quality) & grid["mask"]):
-                remaining = [scene_band(item["assets"][name], grid, signer) for name in BANDS[1:]]
-            else:
-                remaining = [np.full(quality.shape, 65535, dtype=np.uint16) for name in BANDS[1:]]
-            bands = [quality, *remaining]
+            for name in BANDS[len(bands):]:
+                values = scene_band(item["assets"][name], grid, signer)
+                bands.append(values)
+                if name == "qa_pixel" and not np.any(clear_quality(values) & grid["mask"]):
+                    bands.extend(np.full(values.shape, 65535, dtype=np.uint16) for _ in BANDS[1:])
+                    break
             break
-        except (OSError, RuntimeError, ValueError):
+        except DownloadFailed:
+            raise
+        except (OSError, RuntimeError, ValueError) as error:
+            reason = describe_download_failure(error, LANDSAT_PROVIDER) or "The Landsat image is unreadable."
+            detail = f"{name} · {reason}"
             if attempt == 2:
-                raise RuntimeError(f"Could not read the cropped Landsat bands for {item['id']}.") from None
+                raise DownloadFailed(f"{item['id']} · {detail}") from None
         finally:
             gdal.PopErrorHandler()
-        sleep(1 + attempt)
+        if on_retry:
+            on_retry(item["id"], attempt + 2, detail)
+        sleep(2 ** attempt)
     temporary = path.with_suffix(f".{uuid4().hex}.npz")
     try:
         np.savez_compressed(temporary, **dict(zip(BANDS, bands, strict=True)))

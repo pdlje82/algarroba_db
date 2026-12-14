@@ -3,6 +3,7 @@
 from datetime import date, datetime, timezone
 from collections import defaultdict
 import json
+import re
 import tempfile
 from uuid import uuid4
 
@@ -12,6 +13,7 @@ from shapely import box, get_parts, to_wkb, union_all
 
 from alhama import GROUP_VEGETATION, layer
 from archive import ArchiveWriter, preparation_lock, read_manifest, read_record, write_record
+from download_failure import DownloadFailed
 from geodata import ANALYSIS_CRS, NDVI, geometry_bounds, normalized_bounds, ramp_legend, transform_geometry
 from ndvi_fill import observations
 from ndvi_monthly import (METHOD, OBSERVED_FIELDS, RESULT_FIELDS, UNCALIBRATED, assemble_observations,
@@ -109,6 +111,31 @@ def native_frames(root, work, base, first, last):
     return frames
 
 
+def _safe_reason(message):
+    if "://" in message or "token=" in message.lower():
+        return "A satellite imagery request failed."
+    return message
+
+
+class PendingBatch(ValueError):
+    """Only an incomplete source inventory may be deferred, never a build error."""
+
+    def __init__(self, base, work, first, last, report):
+        self.period = first, last
+        scenes = [s for s in report.get("failedLandsatScenes", []) if re.fullmatch(r"[\w.-]+", s)]
+        messages = list(report.get("blockers", ()))
+        failures = report.get("landsatFailures", {})
+        messages.extend(failures[scene] for scene in scenes if scene in failures)
+        reason = " ".join(dict.fromkeys(messages)) or "Original satellite observations are incomplete."
+        self.issue = dict(municipality=base["title"], block=work.name, first=str(first), last=str(last),
+                          reason=_safe_reason(reason)[:400], scenes=scenes)
+        super().__init__(self.issue["reason"])
+
+
+class _ProgressFailure(Exception):
+    """Keep local storage and status errors out of imagery error handlers."""
+
+
 def source_batch(work, base, grid, first, last, progress, *, root=None):
     native = native_frames(root, work, base, first, last) if root else {}
     inputs = signature({day: row["asset"] for day, (_, row) in native.items()}) if native else None
@@ -118,14 +145,25 @@ def source_batch(work, base, grid, first, last, progress, *, root=None):
             and audit.get("nativeInputs") == inputs
             and all((work / record["path"]).is_file() for record in audit["records"])):
         return audit
-    records, report = prepare_monthly_sources(work, base, grid, first, last, progress, regional=True,
-                                               native_archive=native)
+    def notify(**event):
+        try:
+            progress(**event)
+        except Exception as error:
+            raise _ProgressFailure() from error
+
+    try:
+        records, report = prepare_monthly_sources(work, base, grid, first, last, notify, regional=True,
+                                                   native_archive=native)
+    except _ProgressFailure as stopped:
+        raise stopped.__cause__
+    except DownloadFailed as error:
+        records, report = [], {"backfillComplete": False, "blockers": [_safe_reason(str(error))]}
     audit = {"boundaryRevision": base["revision"], "complete": report.get("backfillComplete", False),
              "first": str(first), "last": str(last), "records": records, "report": report, "nativeInputs": inputs}
     path.parent.mkdir(parents=True, exist_ok=True)
     write_record(path, audit)
     if not audit["complete"]:
-        raise ValueError(" ".join(report.get("blockers", ())) or "Original satellite observations are incomplete.")
+        raise PendingBatch(base, work, first, last, report)
     return audit
 
 
@@ -223,15 +261,40 @@ def validate_and_publish(root, work, target, base, grid, calibration, fire_catal
 
 
 def prepare(root, ids, progress, last):
-    """Fill all public batches first. Validate only when every source batch passed."""
+    """Keep unrelated blocks moving, then revisit only the missed source batches."""
     gdal.UseExceptions()
     fire_catalog = read_record(root / REGIONAL_FIRES)
     schedule = phases(last)
-    for phase in schedule:
-        for code, work, base, grid, calibration in study_blocks(root, ids):
+    pending = {}
+    recovered = 0
+
+    def update(stage, detail):
+        # Keep the live response small. Full inventories and failures remain in batches/*.json.
+        progress(stage=stage, detail=detail, pendingCount=len(pending), recoveredCount=recovered,
+                 pending=list(pending.values())[:10])
+
+    for phase in [*schedule, None]:
+        retry = phase is None
+        if retry and not pending:
+            break
+        retry_blocks = defaultdict(list)
+        if retry:
+            for code, work, period in pending:
+                retry_blocks[code, work].append(period)
+        selected = sorted({code for code, _ in retry_blocks}) if retry else ids
+        for code, work, base, grid, calibration in study_blocks(root, selected):
+            batch_list = retry_blocks.get((code, work)) if retry else phase
+            if not batch_list:
+                continue
+
             def report(**fields):
                 fields["detail"] = " · ".join(filter(None, (base["title"], work.name, fields.get("detail"))))
                 progress(**fields)
+
+            def defer(error):
+                pending[code, work, error.period] = error.issue
+                update("Monthly NDVI · image data pending",
+                       f"{base['title']} · {error.period[0]} – {error.period[1]} · {error}")
 
             target = work / archive_name("monthly")
             with preparation_lock(target):
@@ -242,10 +305,25 @@ def prepare(root, ids, progress, last):
                             and previous.get("sensorProfile") == signature(calibration["sourceTransforms"])
                             and previous.get("fireRevision") == fire_catalog.get("revision"))):
                     continue
-                for first, end in phase:
-                    report(stage="Preparing monthly NDVI", detail=f"{first} – {end}")
-                    audit = source_batch(work, base, grid, first, end, report, root=root)
+                for first, end in batch_list:
+                    report(stage="Retrying missing monthly imagery" if retry else "Preparing monthly NDVI",
+                           detail=f"{first} – {end}")
+                    try:
+                        audit = source_batch(work, base, grid, first, end, report, root=root)
+                    except PendingBatch as error:
+                        defer(error)
+                        continue
                     interim(work, base, grid, month_bounds(first, end), audit["records"], calibration, report)
-                if phase is schedule[-1] and last >= date(2025, 12, 31):
-                    validate_and_publish(root, work, target, base, grid, calibration, fire_catalog, last, report)
+                    if retry:
+                        del pending[code, work, (first, end)]
+                        recovered += 1
+                        update("Monthly observations recovered", f"{base['title']} · {first} – {end}")
+                if (retry or phase is schedule[-1]) and last >= date(2025, 12, 31):
+                    if any(folder == work for _, folder, _ in pending):
+                        continue
+                    try:
+                        validate_and_publish(root, work, target, base, grid, calibration, fire_catalog, last, report)
+                    except PendingBatch as error:
+                        # A source may need rechecking if its cached file changed before validation.
+                        defer(error)
     return products(root, ids)
