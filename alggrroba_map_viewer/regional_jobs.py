@@ -122,7 +122,10 @@ def plan(root, body):
             steps.append((product, ("NASA HLS · three days" if product == "hls" else "Sentinel-2 · 10 m") +
                           f" · {days} days", volume, volume, 3000))
     if "rain" in jobs:
-        steps.append(("rain", "PTI daily and monthly rainfall · shared regional grid", 100, 150, 200))
+        # Up to 66 annual mainland and island subsets (~2.2 MB/year) plus
+        # the indexed archive. Already downloaded subsets are read locally.
+        steps.append(("rain", "PTI-grid daily and monthly rainfall since 1961 · all approved municipalities",
+                      160, 220, 80))
     if "catalogue" in jobs:
         steps.append(("catalogue", "Refresh all approved wildfire perimeters", 100, 60, 100))
     if "comparison" in jobs:

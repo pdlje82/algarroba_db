@@ -1,5 +1,7 @@
 import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
+import { AreaReport, ClimatePanel } from "./rain-live.jsx";
+import { changeMonths } from "./rain-live.js";
 import { api, size } from "./eco.js";
 import { completeYears, cycles, monthLabel, monthNames, orderedMonths, splitYears, totalLayer, validateYears } from "./rain-choices.js";
 import "./rain.css";
@@ -7,7 +9,9 @@ import "./rain.css";
 const trendId = "eco-rain-trend";
 const confidenceId = "eco-rain-confidence";
 const changeId = "eco-rain-difference";
-const summaries = [trendId, confidenceId, changeId];
+const relativeId = "eco-rain-relative";
+const shareId = "eco-rain-share";
+const summaries = [trendId, confidenceId, changeId, relativeId, shareId];
 const keyOf = months => Object.keys(cycles).find(key => cycles[key][1].join() === months.join());
 
 function Years({ title, years, value, change }) {
@@ -186,12 +190,13 @@ function RainKey({ item }) {
   const last = item.legend.at(-1);
   const limit = parseFloat(last.text);
   const scale = item.legend.map(({ color, text }) => color + " " + (50 + parseFloat(text) / limit * 50) + "%").join(", ");
-  return <div className="rain-key" aria-label="Rainfall change scale" title="Zero is neutral. Brown means drier and blue means wetter.">
+  return <div className="rain-key" aria-label="Rainfall change scale" title={item.id === shareId
+    ? "Brown means a smaller share of annual rainfall and blue a larger share." : "Zero is neutral. Brown means drier and blue means wetter."}>
     {parseFloat(first.text)}<i className="rain-gradient" style={{ background: "linear-gradient(to right, " + scale + ")" }} />+{limit}
   </div>;
 }
 
-export function RainSelector({ manifest, layerId, chooseLayer }) {
+export function RainSelector({ manifest, layers = manifest.layers, layerId, chooseLayer, climate: settings, update }) {
   const { loadMaps } = useContext(MapImports);
   const [editing, setEditing] = useState(false);
   const toggle = useRef(null);
@@ -199,7 +204,9 @@ export function RainSelector({ manifest, layerId, chooseLayer }) {
   const region = manifest.regional?.rainfall?.ready ? manifest.regional : null;
   const current = region?.rainfall.difference || manifest.eco?.rain || {};
   const source = manifest.layers.find(l => l.id === "eco-rain")?.frames || [];
-  const choices = manifest.layers.filter(l => l.id.startsWith("eco-rain") && l.frames?.length);
+  const climate = useMemo(() => settings && layerId === shareId
+    ? changeMonths(source, settings, cycles.annual[1]) : settings, [settings, layerId, source]);
+  const choices = layers.filter(l => l.id.startsWith("eco-rain") && l.frames?.length);
   const item = choices.find(l => l.id === layerId);
   const open = () => setEditing(true);
   const close = () => { setEditing(false); toggle.current?.focus(); };
@@ -219,6 +226,8 @@ export function RainSelector({ manifest, layerId, chooseLayer }) {
   const months = item.frames[0].months || current.months || cycles.annual[1];
   const interval = monthLabel(months);
   const summary = layerId === "eco-rain-daily" ? "Daily total · mm" : layerId === trendId ? interval + " · mm per decade"
+    : layerId === relativeId ? interval + " · % per decade"
+    : layerId === shareId ? cycles[climate.season][0] + " · Share change in percentage points"
     : layerId === confidenceId ? interval + " · 95% slope interval"
     : layerId === changeId ? interval + " · Later − earlier, mm"
     : layerId === "eco-rain-anomaly" ? "Difference from monthly mean · mm"
@@ -234,10 +243,21 @@ export function RainSelector({ manifest, layerId, chooseLayer }) {
       </select>
       <span>{summary}</span>
       <RainKey item={item} />
+      {climate && summaries.includes(layerId) && <strong className="climate-range">{item.frames[0].label}</strong>}
+      {climate && [trendId, relativeId].includes(layerId) && <label className="climate-dim"
+        title="Mute cells whose pointwise 95% trend interval includes zero. Assumes independent years, with no adjustment for multiple tests.">
+        <input type="checkbox" checked={climate.dim} onChange={e => update({ ...climate, dim: e.target.checked })} />
+        Dim uncertain</label>}
       <button type="button" ref={toggle} aria-expanded={editing} onClick={editing ? close : open}>
         Months &amp; years <span aria-hidden="true">{editing ? "⌃" : "⌄"}</span>
       </button>
     </div>
-    {editing && <RainForm key={layerId} region={region} source={source} current={current} layerId={layerId} ready={ready} onClose={close} />}
+    {climate && summaries.includes(layerId) && <AreaReport region={region} climate={climate} layerId={layerId}
+      selectSeason={season => update({ ...settings, season })} />}
+    {editing && (climate ? <ClimatePanel source={source} climate={climate} update={update} layerId={layerId}
+      chooseLayer={chooseLayer} onClose={close} Years={Years} />
+      : region && !region.liveRain ? <div className="rain-form">Open Map Viewer again for live rainfall analysis.
+        Leave the current command window open while an import is running.</div>
+      : <RainForm key={layerId} region={region} source={source} current={current} layerId={layerId} ready={ready} onClose={close} />)}
   </section>;
 }

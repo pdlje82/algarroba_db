@@ -23,7 +23,9 @@ from weather_sources import WEATHER_SOURCES, source_end, ncss_file, read_subset
 
 FIELD = WEATHER_SOURCES["pti"]["variables"][0]
 STEP = .025
-START = date(2008, 1, 1)
+START = date(1961, 1, 1)
+# Extending the archive must not silently change existing monthly anomaly maps.
+ANOMALY_YEARS = (2008, 2025)
 
 
 def _municipalities(root):
@@ -235,12 +237,13 @@ def _periods(daily, info, request=None):
     from eco_rain import RAIN, ANOMALY
     from rain_maps import PERIOD
 
-    dates = [START + timedelta(days=i) for i in range(len(daily))]
+    start = date.fromisoformat(info["start"])
+    dates = [start + timedelta(days=i) for i in range(len(daily))]
     yield "daily", dates, daily, [(value / 5, colour) for value, colour in RAIN]
     monthly = {}
-    for year in range(START.year, dates[-1].year + 1):
-        first = (date(year, 1, 1) - START).days
-        end = (date(year + 1, 1, 1) - START).days
+    for year in range(start.year, dates[-1].year + 1):
+        first = max(0, (date(year, 1, 1) - start).days)
+        end = (date(year + 1, 1, 1) - start).days
         monthly.update(monthly_totals(dates[first:end], daily[first:end].astype(np.float64)))
     if not monthly:
         raise ValueError("No complete months of regional rainfall were found.")
@@ -250,11 +253,17 @@ def _periods(daily, info, request=None):
     yield "monthly", list(monthly), np.stack(list(monthly.values())), RAIN
     normals = {}
     for month in {d.month for d in monthly}:
-        series = np.stack([a for d, a in monthly.items() if d.month == month and d.year <= 2025])
+        reference = [a for d, a in monthly.items()
+                     if d.month == month and ANOMALY_YEARS[0] <= d.year <= ANOMALY_YEARS[1]]
+        if len(reference) < 10:
+            normals[month] = np.full(daily.shape[1:], np.nan)
+            continue
+        series = np.stack(reference)
         count = np.isfinite(series).sum(axis=0)
         normals[month] = np.where(count >= 10, np.nansum(series, axis=0, dtype=np.float64) / np.maximum(count, 1),
                                   np.nan)
     if any(np.isfinite(value).any() for value in normals.values()):
+        info["anomalyYears"] = list(ANOMALY_YEARS)
         yield "anomaly", list(monthly), np.stack([a - normals[d.month] for d, a in monthly.items()]), ANOMALY
     annual = {}
     for key, (_, months) in PRESETS.items():
@@ -400,12 +409,13 @@ def build(root, progress, *, local_only=False):
     target = root / ARCHIVE
     target.parent.mkdir(parents=True, exist_ok=True)
     with preparation_lock(target):
-        used = sum(p.stat().st_size for p in (root / "regional").rglob("*") if p.is_file())
-        if used > 99_700_000_000 or shutil.disk_usage(root).free < 50_300_000_000:
-            raise ValueError("Regional rainfall needs up to 300 MB within the 100 GB allowance and 50 GB free floor.")
+        from regional_jobs import space
+        budget = space(root, 300_000_000)
+        if budget["blocked"]:
+            raise ValueError(budget["blocked"])
         municipalities, daily, weights, info = observations(root, progress, local_only)
         previous = status(root)
-        if previous.get("end", "") > info["end"]:
+        if previous.get("end", "") > info["end"] or previous.get("start", info["start"]) < info["start"]:
             raise ValueError("PTI-grid has fewer dates than the saved release. The existing record was kept.")
         request = None
         if previous.get("customComparison"):

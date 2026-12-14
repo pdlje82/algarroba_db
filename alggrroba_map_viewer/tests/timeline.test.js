@@ -55,6 +55,17 @@ test("year choices come from the layer and can skip intervening surveys", () => 
   assert.equal(timeline(layer, manifest, { years: [] }).length, 4);
 });
 
+test("rainfall playback includes 1961 and ignores the satellite archive's later start date", () => {
+  const frames = Array.from({length: 65 * 12 + 8}, (_, i) =>
+    capture(new Date(Date.UTC(1961, i, 1)).toISOString().slice(0, 10)));
+  const rain = {kind: "event", frames};
+  assert.equal(layerYears(rain).length, 66);
+  assert.equal(timeline(rain, manifest)[0].date, "1961-01-01");
+  assert.equal(timeline(rain, manifest, {years: ["1961", "2026"]}).length, 20);
+  assert.equal(timeline(rain, manifest, {from: "1961-01-01", through: "1990-12-31"}).length, 360);
+  assert.equal(layerYears({frames: frames.slice(47 * 12)})[0], "2008");
+});
+
 test("year filters use the playback date while keeping the original observation for a slot", () => {
   const archive = { start: "2016-12-29", end: "2017-01-05", coverage: [["2016-12-29", "2017-01-05"]] };
   const layer = { kind: "satellite", frames: [capture("2016-12-29", 90), capture("2017-01-05", 95)] };

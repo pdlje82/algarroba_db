@@ -29,6 +29,7 @@ import { Icon, TaskSidebar } from "./eco-sidebar.jsx";
 import { AnalysisDock } from "./eco-analysis.jsx";
 import "./eco.css";
 import { RainSelector } from "./rain-selector.jsx";
+import { initialClimate, liveRainLayers, rainSetting } from "./rain-live.js";
 import { MapTools, PixelInspector, ToolIcon } from "./pixel-inspector.jsx";
 import { SlopeMenu, splitTerrain, useSurface, useSlopeOverlay } from "./slope-filter.jsx";
 import { allTerrain, restricted } from "./landscape.js";
@@ -353,8 +354,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [compareLayerId, setCompareLayerId] = useState("");
   const [hatch, setHatch] = useState(session.hatch ?? false);
   const hatchFrames = manifest.layers.find(l => l.id === "eco-hatch")?.frames;
-  const imported = preferredLayers?.find(id => manifest.layers.some(item => item.id === id));
-  const preferred = imported || manifest.layers.find(l => l.id === session.layerId && l.frames?.length)?.id || manifest.defaultLayer;
+  const [climate, setClimate] = useState(() => initialClimate(manifest, readPreferences(rainSetting)));
+  const layers = useMemo(() => liveRainLayers(manifest, climate), [manifest, climate]);
+  const activeGroups = useMemo(() => climate ? layerGroups({ ...manifest, layers }, archiveId) : groups,
+    [manifest, layers, archiveId, groups, climate]);
+  useEffect(() => { if (climate) storePreferences(climate, rainSetting); }, [climate]);
+  const imported = preferredLayers?.find(id => layers.some(item => item.id === id));
+  const preferred = imported || layers.find(l => l.id === session.layerId && l.frames?.length)?.id || manifest.defaultLayer;
   const jumpDate = useRef(imported ? null : session.date);
   const resume = ecology && preferred === session.layerId && !imported;
   const lastCamera = useRef(session.camera);
@@ -362,7 +368,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const references = useMemo(() => manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
     .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base)), [manifest]);
   const [layerId, setLayerId] = useState(() => {
-    const data = manifest.layers.filter((item) => item.group !== "Reference maps" && item.id !== "eco-hatch" && item.frames?.length);
+    const data = layers.filter((item) => item.group !== "Reference maps" && item.id !== "eco-hatch" && item.frames?.length);
     return data.find((item) => item.id === preferred)?.id ?? data[0]?.id;
   });
   const [rasterSettings, setRasterSettings] = useState(() => {
@@ -406,11 +412,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       if (selection.startsWith("fire:")) setSelection(id ? "fire:" + id : "region");
     }
   }, [fire.open, fire.selected, fire.inSelection, fire.features, fire.allFeatures, studyId, manifest, selection]);
-  const analysisLayers = useMemo(() => manifest.layers.map(item => scopedLayer(item, eventId))
-    .filter(item => item.id !== "eco-hatch" && item.frames?.length && item.group !== "Reference maps"), [manifest, eventId]);
-  const studyGroups = useMemo(() => groups.map(([name, layers]) => [name,
+  const analysisLayers = useMemo(() => layers.map(item => scopedLayer(item, eventId))
+    .filter(item => item.id !== "eco-hatch" && item.frames?.length && item.group !== "Reference maps"), [layers, eventId]);
+  const studyGroups = useMemo(() => activeGroups.map(([name, layers]) => [name,
     layers.map(item => scopedLayer(item, eventId)).filter(item => !["eco-controls", "eco-recovery"].includes(item.id) || item.frames?.length)
-  ]), [groups, eventId]);
+  ]), [activeGroups, eventId]);
   const [fireMode, setFireMode] = useState(null);
   const [displayedFireFrame, setDisplayedFireFrame] = useState(null);
   const fireOption = fire.comparison?.options[fire.optionIndex];
@@ -1032,7 +1038,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           {layer && <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>}
         </MapToolbar>
 
-        {rain && <RainSelector manifest={manifest} layerId={layerId} chooseLayer={chooseLayer} />}
+        {rain && <RainSelector manifest={manifest} layers={layers} layerId={layerId} chooseLayer={chooseLayer}
+          climate={climate} update={next => { setPlaying(false); setClimate(next); }} />}
         <div className={"maps" + (split ? " split" : "") + (fire.open ? " with-wildfire-panel" : "")}>
           <MapTools inspect={inspect} setInspect={setInspect} notes={notes} begin={beginNote}>
             {ecology && <button aria-label="Terrain filters" title="Terrain filters" ref={terrainAnchor}

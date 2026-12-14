@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, number } from "./eco.js";
 import { dryYears } from "./dry-spells.js";
-import { rollingMean, periodRows, senTrend } from "./history-statistics.js";
+import { rollingMean, periodRows, senTrend, trendRange, rainfallFit } from "./history-statistics.js";
 import { cycles, monthLabel } from "./rain-choices.js";
 import "./history-view.css";
 
@@ -38,6 +38,7 @@ export function useHistoryView(metric, rows, keys, query, token) {
   const [limit, setLimit] = useState(1);
   const [smooth, setSmooth] = useState(true);
   const [trend, setTrend] = useState(true);
+  const [windowYears, setWindowYears] = useState([]);
   const dry = metric === DRY, rain = metric === "Rainfall";
   const enabled = dry || rain || metric === "Greenness";
   const cycle = !enabled ? "monthly" : dry ? dryPeriod : period;
@@ -50,14 +51,16 @@ export function useHistoryView(metric, rows, keys, query, token) {
     const totals = dry ? dryYears(daily, limit, cycle === "hydro")
       : periodRows(rows, series, months, rain ? "sum" : "mean");
     const plotted = monthly ? rows : totals;
+    const range = rain && trend ? trendRange(totals, windowYears) : null;
     // Wildfire references remain contextual. Only the burned selection gets
     // overlays, or both exposures when the north/south comparison is active.
     const targets = series[0] === "north" ? series : series.slice(0,1);
     const lines = targets.map(key => {
       const complete = totals.filter(r => !r.partial && Number.isFinite(r[key]));
-      const fit = trend && senTrend(complete, key);
+      const relative = range && rainfallFit(complete, key, range.from, range.to);
+      const fit = relative ? relative.fit : trend && senTrend(complete, key);
       const peak = dry && complete.reduce((best,r) => !best || r[key] > best[key] ? r : best, null);
-      return { key, count:complete.length, fit, peak,
+      return { key, count:relative?.count ?? complete.length, fit, peak, relative,
         mean: monthly && smooth ? rollingMean(rows, key) : null,
         // On the monthly rain axis the fitted annual total is shown as mm/month.
         fitted: fit && plotted.map(row => {
@@ -68,10 +71,28 @@ export function useHistoryView(metric, rows, keys, query, token) {
         }),
       };
     });
-    return {rows:plotted, keys:series, lines};
-  }, [enabled, rows, keys, cycle, dry, rain, daily, limit, trend, smooth, monthly]);
+    return {rows:plotted, keys:series, lines, range};
+  }, [enabled, rows, keys, cycle, dry, rain, daily, limit, trend, smooth, monthly, windowYears]);
   return {...results, enabled, dry, rain, cycle, monthly, period:cycles[cycle], setPeriod:dry ? setDryPeriod : setPeriod,
-    limit, setLimit, smooth, setSmooth, trend, setTrend, loading:dry && !daily && !error, error, retry};
+    limit, setLimit, smooth, setSmooth, trend, setTrend, setWindowYears, loading:dry && !daily && !error, error, retry};
+}
+
+function TrendYears({range:{years, from, to}, onChange}) {
+  return <div className="history-years" role="group" aria-label="Chart trend period"
+    title="These years change the chart trend only. The map has its own period.">
+    Chart only
+    <select aria-label="Chart trend start year" value={from}
+      onChange={event => onChange([Number(event.target.value), to])}>
+      {years.map(year => <option key={year} disabled={year > to - 9}>{year}</option>)}
+    </select>
+    –
+    <select aria-label="Chart trend end year" value={to}
+      onChange={event => onChange([from, Number(event.target.value)])}>
+      {years.map(year => <option key={year} disabled={year < from + 9}>{year}</option>)}
+    </select>
+    <button type="button" aria-label="Reset chart trend to all years" onClick={() => onChange([])}
+      disabled={from === years[0] && to === years.at(-1)}>All</button>
+  </div>;
 }
 
 export function HistoryControls({view:v, select}) {
@@ -93,6 +114,7 @@ export function HistoryControls({view:v, select}) {
     <label title="Theil–Sen slope from at least ten complete years or seasons">
       <input type="checkbox" checked={v.trend} onChange={event => v.setTrend(event.target.checked)} />
       <i className="history-dash" />Trend</label>
+    {v.range?.years.length >= 10 && <TrendYears range={v.range} onChange={v.setWindowYears} />}
     {(v.rain || v.dry) && <button type="button" onClick={() => select(v.dry ? "Rainfall" : DRY)}>
       {v.dry ? "Rainfall" : "Dry spells"}</button>}
   </div>;
@@ -105,10 +127,14 @@ export function TrendSummary({view:v}) {
   const basis = v.dry ? "Longest dry spell" : (v.monthly ? "Annual" : v.period[0]) + (v.rain ? " rainfall" : " mean NDVI");
   return <aside className="history-summary" aria-label="Chart statistics">
     <strong>{basis}{v.trend && " · trend per decade"}</strong>
-    {v.lines.map(({fit,count,key,peak}) => <div key={key} className="history-stat">
+    {v.lines.map(({fit,count,key,peak,relative}) => <div key={key} className="history-stat">
       {v.lines.length > 1 && <b>{key === "north" ? "North" : "South"} · </b>}
       {v.trend && (fit ? <>
-        <strong>{perDecade(fit.slope,digits)} {unit}</strong> · {fit.first}–{fit.last} · {fit.count} years
+        <strong>{perDecade(fit.slope,digits)} {unit}
+          {relative?.percent != null && " (" + (relative.percent > 0 ? "+" : "") + number(relative.percent,1) + "%)"}
+        </strong> · {fit.first}–{fit.last} · {fit.count} years
+        {relative && <small>{relative.percent == null ? "Zero mean. Percentage undefined."
+          : "Relative to the selected period mean of " + number(relative.mean,1) + " mm."}</small>}
         <small>95% interval {perDecade(fit.lower,digits)} to {perDecade(fit.upper,digits)} {unit}
           {fit.lower <= 0 && fit.upper >= 0 && " · direction uncertain"}</small>
       </> : <small>{count} complete periods. A trend needs at least 10.</small>)}

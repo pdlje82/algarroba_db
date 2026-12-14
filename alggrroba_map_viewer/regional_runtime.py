@@ -94,7 +94,7 @@ def attach(root, manifest):
                                    complete=bool(dates) and all(b["complete"] for b in parts)))
     meta = dict(key=key, ids=ids, pilot=PILOT, terrain=bool(current(root)),
                 municipalities=municipalities,
-                rainfall=rainfall, fires=fires)
+                rainfall=rainfall, liveRain=True, fires=fires)
     mosaics = {}
     monthly = next((l for l in manifest["layers"] if l["id"] == MONTHLY_LAYER), None)
     if monthly and blocks:
@@ -154,6 +154,9 @@ def tile(root, revision, asset, z, x, y):
     from PIL import Image
     if not (0 <= z <= 18 and 0 <= x < (1 << z) and 0 <= y < (1 << z)):
         raise ValueError("Tile outside the grid.")
+    if "-rainlive-" in asset:
+        from rain_live import tile as live_tile
+        return live_tile(root, asset, z, x, y)
     match = REGIONAL_ASSET.fullmatch(asset)
     if not match:
         raise ValueError("Unknown regional tile.")
@@ -185,12 +188,15 @@ def tile(root, revision, asset, z, x, y):
 
 def rain_pixel(root, body):
     from regional_rain import sample
-    match = REGIONAL_ASSET.fullmatch(body["asset"])
-    if not match or not match[2].startswith("rain"):
-        raise ValueError("Unknown rainfall frame.")
     lon, lat = float(body["lon"]), float(body["lat"])
     if not (-180 <= lon <= 180 and -90 <= lat <= 90):
         raise ValueError("Choose a point on the map.")
+    if "-rainlive-" in body["asset"]:
+        from rain_live import pixel
+        return pixel(root, body["asset"], lon, lat)
+    match = REGIONAL_ASSET.fullmatch(body["asset"])
+    if not match or not match[2].startswith("rain"):
+        raise ValueError("Unknown rainfall frame.")
     cadence = match[2][4:]
     value = sample(root, decode(match[1]), match[3], cadence, lon, lat)
     return dict(available=True, lon=lon, lat=lat, width=1, height=1, x=[.5, 1e7, 0, 0, 0, 0],
@@ -241,6 +247,9 @@ def history(root, body, daily=False):
         from regional_stats import history as observations
         return observations(root, ids, geometry=geometry, terrain=body.get("terrain"),
                             compare=body.get("compare", False), daily=daily, rain_only=body.get("rainOnly", False))
+    if body.get("summaryOnly") is True and body.get("rainOnly") and not geometry and not daily:
+        from regional_rain import history as regional_means
+        return regional_means(root, ids)
     rain = climate(root, ids, daily, geometry)
     if daily:
         return rain

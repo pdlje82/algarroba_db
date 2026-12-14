@@ -60,7 +60,8 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
   const native = String(layer?.resolution || "").startsWith("~") ? layer.resolution
     : data?.resolution ? number(data.resolution, 4) + (data.resolutionUnit || " m") : "";
   const value = Number.isFinite(detail?.raw);
-  const digits = data?.unit?.startsWith("mm") ? 1 : 4;
+  const digits = data?.unit?.startsWith("mm") || data?.unit === "percentage points" || data?.unit === "%/decade" ? 1 : 4;
+  const share = data?.unit === "percentage points";
   const dateList = detail?.dates.length ? detail.dates : data?.sourceDates ?? [];
   const failed = failure?.key===key && failure.point===point;
   return <div className="probe-reading">
@@ -70,8 +71,10 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
       !data ? "Reading…" : !data.available ? "No numerical raster for this layer" : <>
         <b>{value ? detail.label ?? (number(detail.raw,digits) + (data.unit && data.unit !== "dimensionless" ? " "+data.unit : "")) : "No data"}</b>
         {detail?.status && detail.label !== detail.status && (value || detail.status !== "Missing") && <span>{detail.status}</span>}
-        {value && Number.isFinite(detail.lower) && <div>95% interval · {number(detail.lower,1)} to {number(detail.upper,1)} mm/decade · {detail.years} years</div>}
-        {value && Number.isFinite(detail.earlier) && <div>Earlier mean · {number(detail.earlier,1)} mm<br/>Later mean · {number(detail.later,1)} mm</div>}
+        {value && Number.isFinite(detail.lower) && <div>95% interval · {number(detail.lower,1)} to {number(detail.upper,1)} {data.unit === "%/decade" ? "%/decade" : "mm/decade"} · {detail.years} years</div>}
+        {value && Number.isFinite(data.mean?.[0]) && <div>Period mean · {number(data.mean[0],1)} mm</div>}
+        {value && Number.isFinite(detail.earlier) && <div>Earlier {share ? "share" : "mean"} · {number(detail.earlier,1)}{share ? "%" : " mm"}<br/>
+          Later {share ? "share" : "mean"} · {number(detail.later,1)}{share ? "%" : " mm"}</div>}
         {dateList.length > 0 && <div>Source · {dateList.join(" – ")}</div>}
       </>}
   </div>;

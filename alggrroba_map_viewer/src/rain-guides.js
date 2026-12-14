@@ -65,11 +65,26 @@ export function rainGuide(item, settings = {}) {
       " A value of −50 mm means those months received 50 mm less rain on average in the later years." + saturation,
     "Rainfall trend estimates the rate of change per decade. Rainfall change compares two averages and ignores the order of years within each period.",
   );
+  if (key === "share") return guide(
+    "See whether " + period + " gained or lost a share of the year’s rain between " +
+      (a ? years(a) : "the earlier period") + " and " + (b ? years(b) : "the later period") +
+      ". Blue means a larger share and brown a smaller share.",
+    "For each period, divide mean seasonal rainfall by mean annual rainfall. A shift from 20% to 25% is +5 percentage points. " +
+      "Winter groups January, February and December of the same year, so the four shares add to 100%. A zero annual mean leaves a blank cell.",
+    "A season can gain share even as it dries if other seasons dry faster. Check the amounts in mm alongside the shares.",
+  );
+  if (key === "relative") return guide(
+    "How fast " + period + " rainfall changed" + span + ", as a percentage of the average for those same years per decade. " + direction,
+    "The viewer divides the Theil–Sen slope per decade by the selected years’ mean and multiplies by 100. " +
+      "A loss of 10 mm per decade at a mean of 200 mm is −5% per decade. A zero mean stays blank. Very dry seasons can give large percentages." + crossYear,
+    "Rainfall trend shows mm per decade. Dim uncertain mutes cells whose 95% slope interval includes zero. " +
+      "The interval assumes independent years and applies to each cell separately.",
+  );
   if (key === "trend") return guide(
     "Rate of change in " + period + " rainfall" + span + ", in mm per decade. " + direction,
     "The viewer compares every pair of complete years and divides the difference in rainfall by the years between them. " +
       "It takes the median rate (Theil–Sen) and scales it to ten years. Each cell needs at least ten complete years." + crossYear + saturation,
-    "Rainfall change compares two period averages. Use Trend confidence to check whether the direction is clear. Unusually wet or dry years near either end can influence a short record.",
+    "Rainfall change compares two period averages. Dim uncertain mutes cells whose 95% slope interval includes zero. Unusually wet or dry years near either end can influence a short record.",
   );
   if (key === "confidence") return guide(
     "Check the direction of the " + period + " rainfall trend" + span +

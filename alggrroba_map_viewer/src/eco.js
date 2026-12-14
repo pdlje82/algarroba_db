@@ -6,7 +6,7 @@ export const tasks = {
   explore: [
     ["Landscape", [monthlyId]],
     ["Vegetation dynamics", ["eco-annual", "eco-amplitude", "eco-summer", "eco-trend", "eco-median", "eco-sensitivity"]],
-    ["Rainfall", ["eco-rain", "eco-rain-annual", "eco-rain-trend", "eco-rain-difference"]],
+    ["Rainfall", ["eco-rain", "eco-rain-annual", "eco-rain-trend", "eco-rain-relative", "eco-rain-difference", "eco-rain-share"]],
   ],
   trees: [
     ["Tree assessment", ["eco-score", "eco-support"]],

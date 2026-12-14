@@ -211,7 +211,6 @@ def _colour(amount, palette):
 
 def render_tile(root, ids, date, cadence, z, x, y):
     """Rasterise each native grid square once, clipping to selected municipal polygons."""
-    from PIL import Image, ImageDraw, ImageChops
     if not 0 <= z <= 22 or not (0 <= x < 2 ** z and 0 <= y < 2 ** z):
         raise ValueError("Invalid rainfall tile.")
     version = _version(Path(root) / ARCHIVE)
@@ -220,6 +219,11 @@ def render_tile(root, ids, date, cadence, z, x, y):
     grid = metadata["grid"]
     palette = metadata["periods"][cadence]["palette"]
     values = _values(version, date, cadence)
+    return render_grid(version, codes, grid, values, palette, z, x, y)
+
+
+def render_grid(version, codes, grid, values, palette, z, x, y, uncertain=None):
+    from PIL import Image, ImageDraw, ImageChops
     size = 2 ** z
     w, h = grid["width"], grid["height"]
     xs = [round((_mx(grid["west"] + i * grid["step"]) * size - x) * 256) for i in range(w + 1)]
@@ -233,9 +237,13 @@ def render_tile(root, ids, date, cadence, z, x, y):
             for col, (left, right) in enumerate(zip(xs, xs[1:])):
                 if left >= 256 or right <= 0 or right == left:
                     continue
-                amount = values[row * w + col]
+                index = row * w + col
+                amount = values[index]
                 if isfinite(amount):
-                    draw.rectangle((left, top, right - 1, bottom - 1), fill=_colour(amount, palette))
+                    colour = _colour(amount, palette)
+                    if uncertain is not None and uncertain[index]:
+                        colour = tuple(round(.18 * c + .82 * grey) for c, grey in zip(colour, (79, 91, 94)))
+                    draw.rectangle((left, top, right - 1, bottom - 1), fill=colour)
         image.putalpha(ImageChops.multiply(image.getchannel("A"), _mask(version, codes, z, x, y)))
     result = BytesIO()
     image.save(result, "PNG")

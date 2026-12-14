@@ -1,12 +1,52 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cycles } from "../src/rain-choices.js";
-import { periodRows, rollingMean, senTrend } from "../src/history-statistics.js";
+import { historyDomain, periodRows, rainfallFit, rollingMean, senTrend, trendRange } from "../src/history-statistics.js";
 
 const history = length => Array.from({ length }, (_, i) => ({
   date: new Date(Date.UTC(2008, i, 1)).toISOString().slice(0, 7),
   rain: i, north: 0.25, south: 0.5,
 }));
+
+test("long rainfall records leave the greenness axis tied to the satellite dates", () => {
+  const rows = Array.from({length: 65 * 12 + 11}, (_, i) => {
+    const date = new Date(Date.UTC(1961, i, 1)).toISOString().slice(0, 10);
+    return {date, ...(date < "2026-09" && {rain: i}), ...(date >= "2008" && {ndvi: i, coverage: 50})};
+  });
+  rows[47 * 12].ndvi = null;
+  delete rows[12].rain;
+  const rain = historyDomain(rows, ["rain"]);
+  assert.equal(rain.length, 788);
+  assert.equal(rain.at(-1).date, "2026-08-01");
+  const totals = periodRows(rain, ["rain"], cycles.annual[1], "sum");
+  assert.equal(totals[0].year, 1961);
+  assert.equal(totals[1].rain, null);
+  assert.equal(totals.at(-1).year, 2025);
+  assert.equal(historyDomain(rows, ["ndvi"])[0].date, "2008-01-01");
+  assert.equal(historyDomain(rows, ["coverage"]).length, 227);
+  assert.deepEqual(historyDomain(rows, ["height"]), []);
+});
+
+test("chart windows, relative trends and their means use exactly the same complete years", () => {
+  const rows = Array.from({length:66}, (_, i) => ({year:1961+i, rain:100+i, partial:i === 65}));
+  const {years, from, to} = trendRange(rows);
+  assert.equal(years.length, 65);
+  assert.equal(from, 1961);
+  assert.equal(to, 2025);
+  assert.equal(trendRange(rows, [1991, 2020]).from, 1991);
+  const early = rainfallFit(rows, "rain", 1961, 1990);
+  assert.equal(early.mean, 114.5);
+  assert.equal(early.percent, 1000 / 114.5);
+  rows[30].rain = null;
+  const late = rainfallFit(rows, "rain", 1991, 2020);
+  assert.equal(late.count, 29);
+  assert.equal(late.fit.first, 1992);
+  assert.equal(late.percent, 1000 / 145);
+  assert.equal(rainfallFit(rows, "rain", 2017, 2026).fit, null);
+  const dry = rainfallFit(rows.map(row => ({...row, rain:0})), "rain", from, to);
+  assert.equal(dry.fit.slope, 0);
+  assert.equal(dry.percent, null);
+});
 
 test("the moving average needs 12 consecutive finite months including the current one", () => {
   const rows = history(38);

@@ -30,7 +30,7 @@ def validate_rain(value):
     def years(name):
         pair = value.get(name)
         if (not isinstance(pair, list) or len(pair) != 2
-                or any(type(n) is not int for n in pair) or not 2008 <= pair[0] <= pair[1] <= 2199):
+                or any(type(n) is not int for n in pair) or not 1961 <= pair[0] <= pair[1] <= 2199):
             raise ValueError("Choose the first and last year of each rainfall period.")
         return list(pair)
 
@@ -72,6 +72,8 @@ def defaults(years):
     ordered = sorted(years)
     if len(ordered) < MIN_TREND:
         raise ValueError(f"At least {MIN_TREND} complete years of rainfall are required.")
+    if set(range(1961, 2021)).issubset(ordered):
+        return {"months": list(ANNUAL), "periodA": [1961, 1990], "periodB": [1991, 2020]}
     middle = len(ordered) // 2
     return {"months": list(ANNUAL), "periodA": [ordered[0], ordered[middle - 1]],
             "periodB": [ordered[middle], ordered[-1]]}

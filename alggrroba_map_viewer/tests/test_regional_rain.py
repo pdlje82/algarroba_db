@@ -107,7 +107,7 @@ class RegionalRainTests(unittest.TestCase):
     def test_complete_cross_year_seasons_and_signed_changes(self):
         years = 365 * 10 + 3  # 2008 through 2017, three leap days
         values = np.ones((years, 1, 1), dtype=np.float32)
-        periods = {key: (dates, amount) for key, dates, amount, _ in build._periods(values, {})}
+        periods = {key: (dates, amount) for key, dates, amount, _ in build._periods(values, self.meta)}
         self.assertEqual(len(periods["annual"][0]), 10)
         self.assertEqual(len(periods["winter"][0]), 9)
         self.assertEqual(float(periods["winter"][1][0, 0, 0]), 90)
@@ -117,8 +117,33 @@ class RegionalRainTests(unittest.TestCase):
         self.assertAlmostEqual(float(periods["anomaly"][1][1, 0, 0]), .7)
         self.assertAlmostEqual(float(periods["difference"][1][0, 0, 0]), -.2, places=4)
 
+    def test_long_record_preserves_recent_anomalies_and_compares_climate_normals(self):
+        first = date(1961, 1, 1)
+        self.assertEqual(build.START, first)
+        values = np.full(((date(2026, 1, 1) - first).days, 1, 1), 2., np.float32)
+        values[(date(2008, 1, 1) - first).days:] = 1.
+        info = {"start": str(first)}
+        periods = {key: (dates, amount) for key, dates, amount, _ in build._periods(values, info)}
+        self.assertEqual(periods["daily"][0][0], first)
+        self.assertEqual(periods["daily"][0][-1], date(2025, 12, 31))
+        self.assertEqual(len(periods["annual"][0]), 65)
+        self.assertEqual(len(periods["winter"][0]), 64)
+        self.assertEqual(periods["monthly"][1][37, 0, 0], 58.)  # February 1964
+        self.assertEqual(info["anomalyYears"], [2008, 2025])
+        self.assertEqual(periods["anomaly"][1][0, 0, 0], 31.)
+        self.assertEqual(periods["anomaly"][1][-12, 0, 0], 0.)
+        self.assertEqual(info["difference"]["periodA"], [1961, 1990])
+        self.assertEqual(info["difference"]["periodB"], [1991, 2020])
+        self.assertEqual(info["difference"]["trendYears"], [1961, 2025])
+
+    def test_historical_only_archive_has_no_anomaly_without_recent_reference(self):
+        values = np.ones((365, 1, 1), np.float32)
+        periods = {key for key, *_ in build._periods(values, {"start": "1961-01-01"})}
+        self.assertIn("annual", periods)
+        self.assertNotIn("anomaly", periods)
+
     def test_comparison_rebuild_uses_existing_native_cells_and_preserves_input(self):
-        days = (date(2019, 1, 1) - build.START).days
+        days = (date(2019, 1, 1) - date.fromisoformat(self.meta["start"])).days
         self.daily = np.tile([[[1., 3.]]], (days, 1, 1))
         self.publish()
         original = read.history(self.root, ["A", "B"])
@@ -148,10 +173,11 @@ class RegionalRainTests(unittest.TestCase):
             ranges.append((first, last, files))
             return np.zeros(((last - first).days + 1, 1, 1)), 0, len(files)
         with patch.object(build, "_read_period", period):
-            data, _, reused = build._read_year(self.root, build.START, date(2008, 3, 31), [], [], None, True, None)
+            start = date(2008, 1, 1)
+            data, _, reused = build._read_year(self.root, start, date(2008, 3, 31), [], [], None, True, None)
         self.assertEqual(len(data), 91)
         self.assertEqual(reused, 60)
-        self.assertEqual(ranges, [(build.START, date(2008, 2, 29), [cached]),
+        self.assertEqual(ranges, [(start, date(2008, 2, 29), [cached]),
                                   (date(2008, 3, 1), date(2008, 3, 31), [])])
 
     def test_viewer_monthly_and_daily_routing(self):

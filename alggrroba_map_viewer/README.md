@@ -170,7 +170,9 @@ each exposure its own series and trend.
   year. Each estimate requires at least ten complete periods. On the monthly
   rain chart the fitted annual total is divided by twelve to share the bars’
   scale. The statistics always report change per decade in the selected
-  period’s units.
+  period’s units. For rainfall, the **Chart only** dates adjust the chart fit
+  independently of the map. The percentage uses the mean for those same
+  complete years. Greenness starts at its first available observation.
 - The 95% slope interval assumes independent years. An interval crossing zero
   leaves the direction uncertain. The calculation uses the selected area’s
   series. For wildfire greenness the overlays follow the analysis area, with
@@ -626,6 +628,11 @@ observations separately.
 
 ### Rainfall, tree evidence and photo review
 
+For the selected municipalities the rainfall archive starts in January 1961.
+Use **Prepare missing data → Rainfall** to extend an older regional archive.
+Partial years are available as complete days and months. Annual comparisons
+stop at the last complete calendar year.
+
 **Monthly rainfall** sums complete daily totals on the
 [PTI-grid](https://sarai-data.igme.es/rejilla-pti) grid. A missing day
 invalidates that cell's month. **Rainfall anomaly** subtracts the mean
@@ -640,20 +647,43 @@ seasonal totals and the current change, trend and confidence maps. Use
 **Months & years** to choose individual months, the start of the annual
 cycle and the years to compare. For example, winter 2020 sums December 2019
 through February 2020. A missing selected month makes that total unavailable.
-**Calculate & view** reuses saved monthly data and replaces the previous
-custom calculation. Monthly maps and standard seasons remain available.
+In the regional viewer, valid changes immediately recalculate the maps from
+saved monthly values without starting a download or changing the archive.
+The map summary fits the area-weighted series over the supported parts of
+the selected municipalities. The coverage percentage reports how much of
+the selected area contributes. Use **Open analysis** for a filtered slope,
+marker or polygon. The original non-regional archive retains the
+**Calculate & view** workflow.
 
 - **Rainfall change** subtracts the earlier period’s mean from the later
   period’s mean, in millimetres. Each cell needs every selected year in
-  both periods. Inspect a cell to see both averages.
+  both periods. Inspect a cell to see both averages. **Climate normals**
+  compares 1961–1990 with 1991–2020 using the
+  [WMO reference periods](https://community.wmo.int/site/knowledge-hub/programmes-and-initiatives/climate-services/wmo-climatological-normals).
+  **Recent years** compares 2008–2016 with 2017–2025. Both presets select
+  calendar years. Change the months afterwards for a seasonal comparison.
 - **Rainfall trend** uses the median of all pairwise slopes (Theil–Sen),
   expressed in millimetres per decade. It requires at least ten complete
-  totals per cell. Brown means drier and blue means wetter.
+  totals per cell. Brown means drier and blue means wetter. The fitted
+  direction can change when a shorter interval starts with unusually wet years.
+- **Relative rainfall trend** divides the slope by that cell’s mean over
+  the fitted years and multiplies by 100. Values are percent per decade.
+  A zero mean stays blank. Check the absolute trend for very dry seasons.
+  On either trend map, **Dim uncertain** mutes cells whose 95% interval
+  includes zero. **Inspect pixels** still shows the original slope, interval,
+  period mean and number of years. Relative limits use the same scaling.
 - **Trend confidence** marks a direction only where the 95% slope interval
   excludes zero. **Unresolved** means the data also support no change.
   Inspect the trend map for the interval and sample count. These intervals
   assume independent years and have no correction for testing many cells.
   Treat spatial patterns as exploratory.
+- **Seasonal redistribution** divides mean seasonal rainfall by the mean
+  annual total within each comparison period. Click a season to map the
+  later share minus the earlier share in percentage points. The table also
+  shows mean rainfall in mm, since a season can lose share even if it gets
+  wetter. Here winter groups January, February and December of the same year
+  so the four seasons partition each calendar year. Both annual means must
+  be positive. Blue indicates a larger share and brown a smaller one.
 
 **Tree cover estimate** uses [Su et al. (2025)](https://doi.org/10.1038/s41597-025-05021-9),
 an annual model for 2017–2021 based on Sentinel-1, Sentinel-2 and GEDI.

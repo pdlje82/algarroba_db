@@ -8,6 +8,7 @@
   font-size:11.5px;
 }
 .history-tools label { display:flex; align-items:center; gap:5px; cursor:pointer; }
+.history-years { display:flex; align-items:center; gap:5px; color:#add8ef; font-variant-numeric:tabular-nums; }
 .eco-workspace .eco-dock .history-tools :is(button,select) {
   font-size:11.5px;
   min-height:25px;
@@ -15,14 +16,14 @@
   border-radius:7px;
   cursor:pointer;
 }
-.eco-workspace .eco-dock .history-tools button {
+.eco-workspace .eco-dock .history-tools > button {
   margin-left:auto;
   color:#ffdaa1;
   border-color:#795c37;
   background:#342d21;
   padding-inline:10px;
 }
-.eco-workspace .eco-dock .history-tools button:hover { background:#4d3e2d; }
+.eco-workspace .eco-dock .history-tools > button:hover { background:#4d3e2d; }
 .history-tools input { margin:0; cursor:pointer; }
 .history-tools i { width:16px; }
 .history-solid { border-top:2px solid #ffd088; }

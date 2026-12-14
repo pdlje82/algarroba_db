@@ -1,8 +1,41 @@
-import React, { memo, useMemo, useRef, useState } from "react";
+import React, { memo, useEffect, useMemo, useRef, useState } from "react";
 import { entryTitle, layerYears, niceDate } from "./timeline.js";
 import "./timeline-interval.css";
 
 export const allYears = { exact: false, years: [], from: "", through: "" };
+
+// Keep both directions discoverable even on systems that hide scrollbars.
+function YearGrid({options, years, selectYear}) {
+  const grid = useRef(null);
+  const [edges, setEdges] = useState({earlier:false, later:false});
+  useEffect(() => {
+    if (options.length <= 30) return;
+    const node = grid.current;
+    const update = () => setEdges({ earlier: node.scrollTop > 1,
+      later: node.scrollTop + node.clientHeight < node.scrollHeight - 1 });
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    node.addEventListener("scroll", update);
+    node.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
+    return () => { observer.disconnect(); node.removeEventListener("scroll", update); };
+  }, [options.length]);
+  return <div className="interval-year-picker">
+    <div className="interval-years" role="group" aria-label="Playback years" ref={grid}
+      style={{ "--year-count": options.length }}>
+      {options.map((year) => <button key={year} aria-pressed={years.includes(year)}
+        onClick={(event) => selectYear(year, event.shiftKey)}>{year}</button>)}
+    </div>
+    {(edges.earlier || edges.later) && <div className="interval-pager">
+      {["earlier", "later"].map((direction, i) => <button key={direction} disabled={!edges[direction]}
+        title={"Show " + direction + " years"} aria-label={"Show " + direction + " years"}
+        onClick={() => grid.current.scrollBy(0, grid.current.clientHeight * (i ? 1 : -1))}>
+        <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden="true">
+          <path d={i ? "M1 1L6 6L11 1" : "M1 7L6 2L11 7"} fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </button>)}
+    </div>}
+  </div>;
+}
 
 export const TimelineInterval = memo(function TimelineInterval({ layer, range, onChange, count, skipped, lastEntry }) {
   const options = useMemo(() => layerYears(layer), [layer]);
@@ -40,11 +73,7 @@ export const TimelineInterval = memo(function TimelineInterval({ layer, range, o
           onChange={(event) => onChange({ ...range, from: event.target.value })} /></label>
         <label>To <input type="date" aria-label="End date" value={through} min={from || undefined}
           onChange={(event) => onChange({ ...range, through: event.target.value })} /></label>
-      </div> : <div className="interval-years" role="group" aria-label="Playback years"
-        style={{ "--year-count": options.length }}>
-        {options.map((year) => <button key={year} aria-pressed={years.includes(year)}
-          onClick={(event) => selectYear(year, event.shiftKey)}>{year}</button>)}
-      </div>}
+      </div> : <YearGrid options={options} years={years} selectYear={selectYear} />}
       <button className="interval-mode" onClick={() => onChange({ ...range, exact: !exact })}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
           strokeLinecap="round" aria-hidden="true">
@@ -58,6 +87,7 @@ export const TimelineInterval = memo(function TimelineInterval({ layer, range, o
       <span role="status">
         {reversed ? "Start date must be on or before the end date." : !lastEntry ? "No dates match these filters." : <>
           <strong>{count}</strong>{skipped > 0 && " · " + skipped.toLocaleString() + " skipped in playback"}
+          {!exact && options.length > 30 && years.length > 1 && " · " + years.length + " selected years"}
           {" · Latest " + (lastEntry.frame?.interval === "month" ? entryTitle(lastEntry, layer) : niceDate(lastEntry.date))}
         </>}
       </span>

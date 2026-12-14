@@ -3,6 +3,7 @@ import { restricted } from "./landscape.js";
 import { api, historyCsv, monthlyId, number } from "./eco.js";
 import { Icon } from "./eco-sidebar.jsx";
 import { dryCsv } from "./dry-spells.js";
+import { historyDomain } from "./history-statistics.js";
 import { DRY, HistoryControls, shortDate, TrendSummary, useHistoryView } from "./history-view.jsx";
 
 const exposures = ["north", "south"];
@@ -41,6 +42,16 @@ function evidencePeriod(key, date) {
   if (key === "height" && year === "2020") return "Jul–Oct 2020";
   return month(date);
 }
+
+// A 1961-onward monthly comparison contains more than 1,500 bars. Keep
+// their geometry fixed while the cursor or the playback date is moving.
+const HistoryBars = React.memo(function HistoryBars({rows, field, start, step, width, zero, scale, monthly}) {
+  return rows.map((row, i) => Number.isFinite(row[field]) &&
+    <rect key={i} x={start + i * step} width={width} y={zero - row[field] * scale}
+      height={Math.max(1, row[field] * scale)} rx={monthly ? .5 : 2}
+      fillOpacity={row.partial ? .25 : .82}
+      stroke={row.partial ? "inherit" : "none"} strokeDasharray="3,3" />);
+});
 
 function Chart({ view, day, ignition, jump, comparing }) {
   const { rows, keys, lines, dry, monthly, cycle, rain } = view;
@@ -91,11 +102,13 @@ function Chart({ view, day, ignition, jump, comparing }) {
   for (const {fitted} of lines) if (fitted) values.push(...fitted.filter(Number.isFinite));
   const low = Math.min(0,...values);
   const high = Math.max(unit === "%" ? 100 : dry ? 1 : .1, ...values);
-  const y = v => base - (v - low) * (base - (dry && ignition ? 29 : 16)) / (high - low);
+  const scale = (base - (dry && ignition ? 29 : 16)) / (high - low);
+  const y = v => base - (v - low) * scale;
   const path = series => series.map((value,i) => !Number.isFinite(value) ? "" :
     (Number.isFinite(series[i-1]) ? "L" : "M") + x(i) + "," + y(value)).join("");
   const fire = monthly || view.period[1].includes(+ignition?.slice(5,7)) ? position(ignition) : -1;
   const tickEvery = Math.max(1,Math.ceil(34 / (monthly ? 12*width : width)));
+  const firstYear = Number(rows[0].date.slice(0,4));
   const baseline = comparing === "recovery" || keys.includes("recovery");
   const current = keys.map(key => labels[key][0]+" "+number(item[key],digits)+" "+unit);
   return <div className={"eco-chart"+(view.enabled ? " history-plot" : "")}>
@@ -130,7 +143,7 @@ function Chart({ view, day, ignition, jump, comparing }) {
         <line x1="40" x2={right} y1={y(v)} y2={y(v)} stroke="#38514c" strokeDasharray="3,4"/>
         <text x="34" y={y(v)+4} textAnchor="end">{number(v, unit === "NDVI" ? 2 : 0)}</text>
       </g>)}
-      {rows.map((row,i) => (!monthly || row.date.slice(5,7) === "01") && Number(row.date.slice(0,4)) % tickEvery === 0 &&
+      {rows.map((row,i) => (!i || !monthly || row.date.slice(5,7) === "01") && (Number(row.date.slice(0,4)) - firstYear) % tickEvery === 0 &&
         <text key={i} x={x(i)} y={base+16} textAnchor="middle">{row.date.slice(0,4)}</text>)}
       {baseline && <line x1="40" x2={right} y1={y(90)} y2={y(90)} stroke="#e1d592" strokeDasharray="5,4" />}
       {fire >= 0 && <g>
@@ -141,11 +154,9 @@ function Chart({ view, day, ignition, jump, comparing }) {
         const color = labels[key][2];
         const w = Math.min(40, width * .8 / keys.length);
         return <g key={key} fill={color}>
-          {bars ? rows.map((row,n) => Number.isFinite(row[key]) &&
-            <rect x={x(n) + (i - keys.length/2)*w} width={w*.94} y={y(row[key])}
-              height={Math.max(1,y(0) - y(row[key]))} rx={monthly ? .5 : 2} key={n}
-              fillOpacity={row.partial ? .25 : n === index ? 1 : .82}
-              stroke={row.partial ? color : "none"} strokeDasharray="3,3" />)
+          {bars ? <g stroke={color}><HistoryBars rows={rows} field={key}
+            start={x(0) + (i - keys.length/2)*w} step={width} width={w*.94}
+            zero={y(0)} scale={scale} monthly={monthly} /></g>
             : <path d={path(rows.map(r => r[key]))} fill="none" stroke={color} strokeWidth="1.7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
           {!bars && rows.map((row,n) => Number.isFinite(row[key]) && !Number.isFinite(rows[n-1]?.[key]) &&
             !Number.isFinite(rows[n+1]?.[key]) && <circle key={n} cx={x(n)} cy={y(row[key])} r="3" />)}
@@ -241,21 +252,22 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
   const year = (currentDate || manifest.end).slice(0, 4);
   const annual = a => a?.years?.find(item => String(item.year) === year)?.values;
   const yearData = annual(data);
-  const options = Object.keys(metrics).filter(name => name === "Gap sensitivity"
+  const options = useMemo(() => Object.keys(metrics).filter(name => name === "Gap sensitivity"
     ? !comparison && has(rows, "includingEstimates")
-    : metrics[name].some(key => has(rows, key)));
+    : metrics[name].some(key => has(rows, key))), [comparison, rows]);
   const active = options.includes(metric) ? metric : options[0];
   const availableKeys = useMemo(() => metrics[active]?.filter(key => has(rows, key)).map(key =>
     key === "ndvi" && active === "Greenness" && isFire && has(rows, "matchedNDVI") ? "matchedNDVI" : key),
     [active, rows, isFire]);
   const field = active === "Gap sensitivity" ? "includingEstimates" : availableKeys?.[0];
-  const compareRows = useMemo(() => {
-    if (!comparison) return null;
+  const chartRows = useMemo(() => {
+    const domain = availableKeys ? historyDomain(rows, availableKeys) : [];
+    if (!comparison) return domain;
     const series = side => new Map(comparison[side].series.map(r => [r.date, r[field]]));
     const n=series("north"), s=series("south");
-    return rows.map(({date}) => ({date,north:n.get(date),south:s.get(date)}));
-  }, [rows,comparison,field]);
-  const view = useHistoryView(active,compareRows || rows,comparison ? exposures : availableKeys,
+    return domain.map(({date}) => ({date,north:n.get(date),south:s.get(date)}));
+  }, [rows,comparison,field,availableKeys]);
+  const view = useHistoryView(active,chartRows,comparison ? exposures : availableKeys,
     panel === "overview" ? location : null,token);
   const exportSpells = panel === "overview" && view.dry;
   function downloadHistory() {
@@ -341,7 +353,7 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
               <small>{active === "Recovery" ? "Dashed line at 90%. The fire month is excluded. " : ""}
                 {view.dry ? "Daily area mean · Select a bar for the start month. Dashed bars are partial and excluded from trends."
                   : !view.monthly ? "Only complete periods are included. Select a year to open its final month."
-                  : "Select a month to see the landscape. Gaps indicate missing evidence."}</small>
+                  : "Select a month or use the arrow keys and Enter. Gaps indicate missing evidence."}</small>
             </>}
         </> : <p>No supported observations for this selection.</p>}
     </div>

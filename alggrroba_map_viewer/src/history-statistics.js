@@ -3,6 +3,35 @@ import { completeYears } from "./rain-choices.js";
 const ascending = (a, b) => a - b;
 const monthDate = (year, month) => year + "-" + String(month).padStart(2, "0");
 
+// Regional series are the union of rainfall and satellite months. A null is
+// a missing measurement within a record, while an absent field is outside it.
+export function historyDomain(rows, keys) {
+  const belongs = row => keys.some(key => key in row);
+  const first = rows.findIndex(belongs);
+  if (first < 0) return [];
+  const last = rows.findLastIndex(belongs);
+  return first === 0 && last === rows.length - 1 ? rows : rows.slice(first, last + 1);
+}
+
+// Chart years refer to complete reporting periods, e.g. winter 1962 starts
+// in December 1961. Default endpoints follow the locally available history.
+export function trendRange(totals, [start, end] = []) {
+  const years = totals.filter(row => !row.partial).map(row => row.year);
+  const from = years.includes(start) ? start : years[0];
+  const to = years.includes(end) ? end : years.at(-1);
+  if (to - from < 9) return { years, from: years[0], to: years.at(-1) };
+  return { years, from, to };
+}
+
+export function rainfallFit(rows, key, from, to) {
+  const periods = rows.filter(row => row.year >= from && row.year <= to &&
+    !row.partial && Number.isFinite(row[key]));
+  const fit = senTrend(periods, key);
+  const mean = periods.length ? periods.reduce((sum, row) => sum + row[key], 0) / periods.length : null;
+  return { fit, count: periods.length, mean,
+    percent: fit && mean > 0 ? 1000 * fit.slope / mean : null };
+}
+
 // Keep the trailing window aligned with the plotted records. A missing month
 // or a missing measurement restarts the window, even in a sparse history.
 export function rollingMean(rows, key) {
