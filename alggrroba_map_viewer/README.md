@@ -266,24 +266,53 @@ uses smaller images. At higher zoom, the viewer reads more detailed tiles
 for the visible area. The prepared maps are reused when replaying the
 same view. Pan or zoom to pause playback and prepare the new view.
 
-**Greenness · Gap-filled NDVI** combines dated clear observations on the
-approved 10 m grid. The first map fills holes from saved observations within
-45 days of its date. If substantial holes remain, the preparation checks
-other Sentinel-2 dates in the same interval and reads bands only where clear
-pixels can help. A local preview is available while supplemental scenes
-are being checked. The seed can use at most eight additional dates. Each
-subsequent clear observation replaces the corresponding pixel. Otherwise
-the previous value and its source date carry forward. The viewer uses
-regular NDVI colors during playback and displays the share of older
-observations. **Show observation age** tints observations over 45 days old
-gray and later observations used for the start blue. Pixels without a
-usable observation stay empty.
+### Choose a greenness layer
+
+Alpujarra–Andarax has three NDVI layers. Choose the one that matches the
+question you want to answer.
+
+| Layer | What you see | When to use it |
+| --- | --- | --- |
+| **Greenness · NDVI** | Individual Sentinel-2 captures at 10 m from 2017, including extra clear dates | Inspect detail and see where a specific image has data |
+| **Greenness · 3-day NDVI (HLS)** | Three-day windows at 30 m from 2017 with Earthdata access, or from 2020 via the public mirror | Follow short-term changes and inspect gaps between clear observations |
+| **Greenness · Monthly NDVI since 2008** | One 30 m map per completed month, combining Landsat, Sentinel-2 and HLS | Compare the same season across years and track longer-term recovery |
+
+Monthly NDVI opens by default when published. For a fire, use **Browse fires**
+for observed before/after pairs and the monthly timeline for the longer trend.
+The two regular timelines share daily HLS observations. Each has its own build
+and validation report. Updating one leaves the other timeline unchanged.
+
+The former **Gap-filled NDVI** layer, its preview and the three-day timeline
+built from saved Sentinel-2 captures are retired. They no longer appear as
+fallback layers or import actions. The original observation archive remains
+the source for individual Sentinel-2 dates.
+
+### Archive housekeeping
+
+After a verified update, the viewer removes superseded tiles and versioned
+analysis rasters from the updated HLS, monthly, Landsat history or wildfire
+comparison database. It keeps all published views, active restart checkpoints
+and current validation reports, including the separate monthly pilot report.
+A completed fire update can release older comparison checkpoints. Original
+satellite observations, shared daily crops, map notes and camera positions
+are outside this cleanup. Large amounts of unused database space are compacted
+when enough working space is available. If validation or free space is
+insufficient, the viewer logs the deferral and retries on a later update.
+
+Early 2017 observations recovered from the retired gap-filled layer live in
+`sources/andarax/ndvi-recovered-2017` inside the map data directory. Its
+`manifest.json` records dates, original scene IDs, pixel counts and file
+checksums. These are partial observations, so the viewer keeps them separate
+from the regular 10 m timeline. The original seed rasters are preserved there
+as well. The recovery utility in `preserve_seeds.py` verifies the saved copies
+on repeat runs.
 
 ### Monthly NDVI since 2008
 
-Choose **Build monthly NDVI** in **Map import → Monthly NDVI since 2008**
-or in the layer menu. No separate satellite import or three-day map build
-is required. If a three-day HLS import is running, choose **View HLS progress**
+Open **Map import → By layer → Monthly NDVI since 2008** or the layer
+menu. Choose **Build monthly NDVI** for the first run, or **Update monthly
+NDVI** to incorporate new observations. No separate satellite import or
+three-day map build is required. If a three-day HLS import is running, choose **View HLS progress**
 and let it finish first. The two jobs share daily observations and run one
 at a time. Choose **Resume monthly NDVI** after a pause. The viewer checks
 saved inputs again and reuses completed work. Choose **Load monthly NDVI**
@@ -328,9 +357,8 @@ coverage and validation. Its archive is
 `andarax.ndvi-monthly-fused.pilot.sqlite`. The third command checks and recovers
 original Sentinel-2 cutouts independently of Earthdata access. It can resume
 from the saved observations and accepts `--start` and `--through` to check a
-subset of dates. A full build uses the validated release archive. **Load monthly NDVI** adds the release to the viewer and retires the
-older **Gap-filled NDVI** layer from the map list. Its generated files and the
-original satellite observations are available for recovery and reuse.
+subset of dates. Only a full build publishes a monthly timeline. Pilot
+results stay separate from the release displayed in the viewer.
 
 The layer has one frame per completed calendar month on the 30 m grid.
 Each pixel first uses a median of its clear, sensor-calibrated observations
@@ -345,13 +373,16 @@ date range, number of observed dates, source families, estimated error where
 validated, and seasonal difference. **Download NDVI validation report** gives
 the outcomes of the source recovery, sensor comparisons, and fill checks.
 
-### Three-day NDVI
+### Three-day HLS NDVI
 
-In **Map import → By layer → Regular NDVI timelines**, build from saved Sentinel-2 observations
-or import the Harmonized Landsat and Sentinel-2 (HLS) v2.0 series. The saved
-series starts in 2017 and uses the acquisitions available locally. It averages
-10 m NDVI into each 30 m cell with at least six clear subpixels. The HLS
-series uses the masked red and narrow near-infrared bands from all intersecting
+In **Map import → By layer → Regular NDVI timelines**, find **NASA HLS ·
+three-day NDVI** and choose **Import and build HLS**. Use **Load HLS maps**
+after preparation. If the monthly build is running, choose **View monthly
+progress** and wait for it to finish. Both builds reuse the same compatible
+daily crops.
+
+The HLS series uses masked red and narrow near-infrared reflectance from
+Harmonized Landsat and Sentinel-2 (HLS) v2.0. It combines all intersecting
 S30 and L30 acquisitions. Its public Planetary Computer source starts in 2020.
 To fetch HLS from NASA Earthdata (LP DAAC) starting in 2017, use the same local
 token file as the monthly build. The viewer keeps downloaded crops in the selected
@@ -360,7 +391,6 @@ map data directory for reuse.
 · [HLS quality flags](https://lpdaac.usgs.gov/documents/1698/HLS_User_Guide_V2.pdf#page=22)
 
 ```powershell
-& '.\Prepare Maps.cmd' andarax-ndvi-series --source saved
 & '.\Prepare Maps.cmd' andarax-ndvi-series --source hls
 ```
 
@@ -379,8 +409,8 @@ calibration supports it. Dates use days since 1 January 2017. **Download
 NDVI validation report** includes the contributing acquisitions, together
 with 7-day and 15-day withheld-observation checks against carry-forward.
 Some years supply the independent temporal check. The HLS report also records
-the NDVI differences where both sensors have clear observations on the same day. The report also includes
-elevation strata where a prepared elevation map covers the sampled cells.
+the NDVI differences where both sensors have clear observations on the same
+day and elevation strata where a prepared elevation map covers the sampled cells.
 The 28-day limit should be revisited for a specific trend analysis using
 the errors at the scales and seasons of interest.
 
@@ -425,31 +455,35 @@ wildfire and map note symbols.
 [REDIAM historical perimeters](https://www.ideandalucia.es/catalogo/inspire/srv/api/records/933fa6f2-1316-4e99-9baa-49c86d0cfc0c)
 · [Copernicus EFFIS](https://forest-fire.emergency.copernicus.eu/applications/data-and-services)
 
-**Before / after** opens two linked maps at the same pan and zoom. **NDVI
-change** shows after minus before on pixels with clear observations on both
-dates inside the mapped footprint. The detail panel shows the actual dates
-and paired coverage. Where suitable observations exist, choose follow-ups in
-the same season. These comparisons use individual observations and mask
-unsupported pixels. The change describes the observed difference between two
-dates and may also reflect seasonal conditions.
+In **Browse fires**, select a fire and use **Comparison** to choose the first
+post-fire observation or a one-, three- or five-year follow-up where available.
+**Before / after** opens linked maps at the same pan and zoom. **NDVI change**
+shows after minus before on 30 m cells with clear observations on both dates
+inside the footprint. Read the dates and paired coverage before interpreting
+the difference. Seasonal conditions can also affect greenness. Expand
+**Source acquisitions** for scene identifiers. The comparison controls
+provide GeoTIFF downloads for the displayed maps.
 
-In **Map import → Wildfires and historical Landsat NDVI**, start or resume
-preparation and use **Load wildfire maps** when available. The **Greenness ·
-NDVI since 2008 (Landsat / Sentinel-2)** layer adds 108 calendar months to the
-saved Sentinel-2 timeline. From January 2008 through December 2016, each pixel
-is the median of clear observed dates from Landsat Collection 2 Level-2 on the
-30 m grid. The input quality flags mask cloud, shadow, snow and saturation
-as well as fill, including Landsat 7 scan-line gaps. The original three-day
-Sentinel-2 series resumes in January 2017. Its temporal interpolation is
-confined to that product. Both products retain observation dates and coverage.
-Playback skips Landsat months below 70% clear coverage by default. Use the
-timeline slider to inspect and download any month, or turn off the playback
-filter to include sparse months in the animation. Stripes in Landsat 7-only
-months can come from missing scan lines in the source images.
+These comparisons use individual Landsat or Sentinel-2 observations. The
+monthly timeline offers a separate way to follow recovery across years.
+Use **Observed only** and **Evidence** to check where estimates contribute.
+
+Open **Map import → By layer → Wildfires and historical Landsat NDVI**.
+Choose **Start wildfire import**, **Update wildfire history** or **Resume
+wildfire import**, then **Load wildfire maps** when available. This job
+prepares perimeters, comparison maps and 108 months of observed Landsat
+history from January 2008 through December 2016. The history is kept as
+a separate archive. Its clear observations can support the monthly build.
+Each historical month uses a median of clear Landsat Collection 2 Level-2
+dates at 30 m. Cloud, shadow, snow, saturated pixels and Landsat 7 scan-line
+gaps are masked.
 [Landsat 7 scan-line gaps](https://www.usgs.gov/landsat-missions/landsat-7)
 
-The 2017 overlap check compares near-contemporaneous clear observations at
-paired 30 m cells. It reports the difference without adjusting either product.
+Once the history is available, choose **Download Landsat overlap check**
+on the wildfire import card. The 2017 check compares Landsat 8 with original
+Sentinel-2 observations taken within three days. It reports differences on
+clear paired 30 m cells without adjusting either source. It runs independently
+of both regular timeline builds.
 [USGS Landsat surface reflectance](https://www.usgs.gov/landsat-missions/landsat-collection-2-level-2-science-products)
 
 Landsat crops are saved under `sources/andarax/wildfires/landsat` in the
@@ -467,18 +501,12 @@ in that inputs directory can also supply perimeters locally.
 & '.\Prepare Maps.cmd' andarax-wildfires
 ```
 
-### Individual captures and original compositing
+### Individual captures and additional dates
 
-The original **Greenness · NDVI** shows each individual capture. The
-gap-filled analytical GeoTIFF has an NDVI band and a source-day band in days
-since 1 January 2017 UTC. A difference of zero between the source and map days
-means the value was observed on the map date. To include newly saved
-observations, hover over **Greenness · Gap-filled NDVI**, choose
-**Update gap-filled maps**, then **Load gap-filled maps**. The annual chart
-compares distinct original and processed dates, including supplemental
-captures. **Update needed** flags a build that has fallen behind or needs
-rechecking against the current source files and outline. The command-line
-equivalent is `Prepare Maps.cmd andarax-ndvi-filled`.
+**Greenness · NDVI** shows clear observations for each capture. Clouds,
+shadows and incomplete scenes leave gaps. Use **Capture dates** to inspect
+the images or **Twice weekly** to check the regular import windows.
+**Download analysis data** provides the selected observation’s GeoTIFF.
 
 Under **Map import**, **Additional NDVI captures** screens every available
 Sentinel-2 Level-2A date in multi-capture windows over the approved Andarax
@@ -489,9 +517,10 @@ It reads the red and near-infrared bands where a date can add coverage to
 that window and saves the observed NDVI and acquisition date on the 10 m
 grid. The saved regular capture is the reference when available. Otherwise
 the screen estimates that reference with scene classification. **Load NDVI
-captures** opens the extra dates in the **Capture dates** timeline. The
-gap-filled timeline incorporates them when rebuilt. To resume from the
-command line, run `Prepare Maps.cmd andarax-ndvi-extra`.
+captures** opens the extra dates in the **Capture dates** timeline.
+**Update monthly NDVI** can reuse the new observations. The three-day
+HLS timeline uses its own harmonized source. To resume screening from
+the command line, run `Prepare Maps.cmd andarax-ndvi-extra`.
 
 The Landsat comparison uses the Landsat 8 and 9 Collection 2 quality masks
 from Microsoft Planetary Computer. It looks for clear 30 m cells where
@@ -511,9 +540,9 @@ municipal outline of Terque. Use the **Serbalillo** and **Terque** map
 shortcuts to find the ravine south of Alhama and the village. The Serbalillo
 ravine was already within the approved outline. To apply the outline and
 shortcuts to an existing archive, run `Prepare Maps.cmd andarax-boundary`.
-It reuses same-date AL20 greenness for the newly added pixels. Three-day
-series prepared for an earlier outline remain available with their coverage
-note until refreshed. New imports use the expanded outline.
+It reuses same-date AL20 greenness for the newly added pixels. A three-day
+HLS series prepared for a compatible earlier outline remains available with a
+coverage note until refreshed. New imports use the expanded outline.
 [IGN Serbalillo](https://api-features.ign.es/collections/namedplace/items/2421165?f=html)
 · [IGN Terque outline](https://api-features.ign.es/collections/administrativeunit/items/1174618?f=html)
 

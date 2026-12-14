@@ -212,17 +212,17 @@ def monthly_frame(writer, base, grid, first, last, scenes, read, executor):
     return pack_raster(writer, asset, dataset, spec, base["bounds"], MAX_ZOOM, palette=NDVI)
 
 
-def overlap_check(root, base, grid, saved, read, executor):
+def overlap_check(root, base, grid, read, executor):
     # One near-contemporaneous same-month pair per month. Landsat 8 avoids Landsat 7 scan-line artifacts.
     from ndvi_extras import with_extra_observations
     from ndvi_fill import observations
 
     first, last = date(2017, 1, 1), date(2017, 12, 31)
-    scenes = [item for item in catalog(root, base, first, last) if item["platform"] == "landsat-8"]
     source = with_extra_observations(root, base)
     originals = [item for item in observations(source) if str(first) <= item["captured"] <= str(last)]
-    if not saved or not originals:
+    if not originals:
         return {"pairs": [], "method": "Landsat 8 and clear Sentinel-2 acquisitions within three days"}
+    scenes = [item for item in catalog(root, base, first, last) if item["platform"] == "landsat-8"]
     pairs = []
     for month in range(1, 13):
         candidates = []
@@ -267,8 +267,7 @@ def build_history(root, base, grid, progress):
             outputs.append(product)
             log_message(f"Prepared Landsat month {index}/108 · {first:%Y-%m} · {product['coverage']:.1f}% clear coverage.")
         progress(stage="Checking the Landsat to Sentinel-2 transition", done=len(windows), total=len(windows))
-        saved = root / "andarax.ndvi-3day-saved.sqlite"
-        validation = overlap_check(root, base, grid, saved.is_file(), read, executor)
+        validation = overlap_check(root, base, grid, read, executor)
         note = ("Monthly median of clear observed Landsat dates at 30 m. Cloud, shadow, snow, saturated pixels and "
                 "scan-line gaps are masked. Unsupported pixels stay blank. Earlier and later missions can differ in response.")
         product = layer(HISTORY_LAYER, "Historical Landsat NDVI", GROUP_VEGETATION, "satellite", outputs,

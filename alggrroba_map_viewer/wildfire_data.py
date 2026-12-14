@@ -55,14 +55,6 @@ def wildfire_payload(root, base):
             "coverage": saved.get("coverage", {}), "revision": saved.get("revision")}
 
 
-def extend_saved_series(layer, history):
-    historical = history["layers"][0]
-    return {**layer, "title": "Greenness · NDVI since 2008 (Landsat / Sentinel-2)", "mixedCadence": True,
-            "historicalThrough": history["end"], "historyOverlap": history["overlap"],
-            "historicalSourceUrl": historical["sourceUrl"],
-            "frames": [*historical["frames"], *layer["frames"]], "note": historical["note"] + " From 2017, " + layer["note"]}
-
-
 def archive_for_asset(asset):
     if asset.startswith(HISTORY_LAYER + "-"):
         return HISTORY, HISTORY_LAYER

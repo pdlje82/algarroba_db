@@ -16,7 +16,7 @@ from geodata import ANALYSIS_CRS, NDVI, NODATA, geometry_bounds, keep_values, ma
 from ndvi_observations import HLS_URL, open_local, prepare_observations, resample, signature, source_start
 from ndvi_reconstruction import Reconstruction, periods, season, validate
 from ndvi_series import MAX_SPAN, METHOD, PERIOD_DAYS, REPORTS, START, layer_id, report_name
-from regional import STAC, grid_for
+from regional import grid_for
 from satellite_import import write_record
 from satellite_progress import log_message
 
@@ -127,11 +127,11 @@ def render_series(writer, dated, dates, grid, base, prefix, errors, start, throu
 
 def build_series(root, target, source, requested_start, through, *, title):
     base = read_manifest(root / "andarax.sqlite")
-    earthdata = earthdata_token() if source == "hls" else ""
+    earthdata = earthdata_token()
     earliest = source_start(source, earthdata)
     start = requested_start or earliest
     if start < earliest:
-        detail = " Earlier NASA HLS data requires a token in the local earthdata-token.txt file." if source == "hls" and not earthdata else ""
+        detail = " Earlier NASA HLS data requires a token in the local earthdata-token.txt file." if not earthdata else ""
         raise ValueError(f"{title} starts on {earliest}.{detail}")
     if through < start:
         raise ValueError("The last date must be on or after the first date.")
@@ -159,12 +159,10 @@ def build_series(root, target, source, requested_start, through, *, title):
             raise ValueError("The requested observations contain no usable pixels on the study grid.")
         progress(stage="Validating short-gap estimates")
         errors, report = calibrate(root, dated, base, grid)
-        source_note = "NASA Harmonized Landsat and Sentinel-2 v2.0" if source == "hls" else "Saved Copernicus Sentinel-2"
+        source_note = "NASA Harmonized Landsat and Sentinel-2 v2.0"
         note = ("Median of clear dates in each three-day window. Missing pixels use the nearest clear observations "
                 "on either side, within a 28-day span. Gaps without a supported estimate stay empty.")
-        if source == "saved":
-            note += " Uses the acquisition dates already saved locally."
-        provider = ("earthdata" if earthdata else "public-mirror") if source == "hls" else "saved"
+        provider = "earthdata" if earthdata else "public-mirror"
         revision = uuid4().hex[:16]
         result = {**report, "method": METHOD, "source": source_note, "sourceArchive": provider,
                   "windowDays": PERIOD_DAYS, "maxSpanDays": MAX_SPAN, "start": str(start), "through": str(through),
@@ -173,7 +171,7 @@ def build_series(root, target, source, requested_start, through, *, title):
         with ArchiveWriter(target, append=archive_started, resume=not archive_started) as writer:
             frames = render_series(writer, dated, dates, grid, base, prefix, errors, start, through, progress)
             layer_entry = layer(prefix, title, GROUP_VEGETATION, "satellite", frames, source_note,
-                                HLS_URL if source == "hls" else STAC, resolution="30 m", legend=ramp_legend(NDVI), note=note,
+                                HLS_URL, resolution="30 m", legend=ramp_legend(NDVI), note=note,
                                 ndviSeries={"days": PERIOD_DAYS, "maxSpan": MAX_SPAN, "report": report_name(source, revision),
                                             "sourceArchive": provider, "acquisitionDates": len(dates), "testYears": report["testYears"]})
             manifest = {key: base[key] for key in ("title", "bounds", "boundary")} | {

@@ -221,7 +221,7 @@ def mask_key(mask):
 
 
 def _saved_average(root, folder, frame, day, grid):
-    """Reuse the daily cropped observation behind the saved three-day layer, never a filled frame."""
+    """Reuse a verified daily Sentinel-2 average from the existing 30 m cache."""
     original = frame["values"]["path"]
     path = folder / f"{day}-{signature([original])}.json"
     record = read_record(path)

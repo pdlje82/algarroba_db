@@ -1,16 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { layerStatus } from "../src/layer-status.js";
-import { monthlyStep, monthlySteps, otherBuild, seriesState, startLabel, threeDayStep, threeDaySteps } from "../src/ndvi-workflow.js";
+import { monthlyStep, monthlySteps, otherBuild, seriesState, startLabel, threeDayStep, threeDaySteps, wildfireBackgrounds } from "../src/ndvi-workflow.js";
 
 const monthly = { id: "ndvi-monthly-fused" };
 const hls = { id: "ndvi-3day-hls" };
+
+test("wildfire maps prefer monthly, then three-day HLS, then the original NDVI", () => {
+  assert.deepEqual(wildfireBackgrounds, [monthly.id, hls.id, "ndvi"]);
+});
 
 test("only an active build writing the shared HLS cache prevents the other job from starting", () => {
   const series = { hls: { state: "running" }, monthly: { state: "paused", earthdata: true } };
   const status = { state: "running", products: ["ndvi"], ndviSeries: series };
   assert.equal(otherBuild("monthly", series), "hls");
-  assert.equal(otherBuild("saved", series), null);
+  assert.equal(otherBuild("wildfires", series), null);
   assert.equal(layerStatus(monthly, {}, status).badge.label, "Waiting for HLS");
   assert.equal(layerStatus(hls, {}, status).badge.label, "Importing");
 
@@ -61,11 +65,10 @@ test("the phase indicator distinguishes checking coverage from extra downloads a
   assert.equal(monthlyStep({ state: "complete", revision: "ready" }), monthlySteps.length);
 });
 
-test("three-day progress follows saved and HLS stages and waits for publication", () => {
+test("three-day progress follows HLS stages and waits for publication", () => {
   const phase = (stage) => threeDayStep({ state: "running", stage });
   assert.equal(phase("Preparing the study grid"), 0);
   assert.equal(phase("Finding HLS acquisitions"), 0);
-  assert.equal(phase("Preparing saved Sentinel-2 observations"), 1);
   assert.equal(phase("Preparing HLS observations"), 1);
   assert.equal(phase("Validating short-gap estimates"), 2);
   assert.equal(phase("Rendering three-day maps"), 3);

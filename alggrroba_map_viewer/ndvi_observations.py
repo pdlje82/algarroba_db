@@ -15,8 +15,6 @@ from osgeo import gdal, ogr
 from download_failure import DownloadFailed, describe_download_failure
 from geodata import ANALYSIS_CRS, NODATA, crs, make_raster, raster_bounds
 from landsat_gap_screen import PublicAssetSigner
-from ndvi_extras import with_extra_observations
-from ndvi_fill import observations
 from ndvi_reconstruction import median_clear, valid
 from ndvi_series import MIRROR_START, REPORTS, START
 from regional import normalized_difference
@@ -33,7 +31,9 @@ SAVED_VERSION = "sentinel-average-6-of-9-v1"
 
 
 def source_start(source, earthdata):
-    return MIRROR_START if source == "hls" and not earthdata else START
+    if source != "hls":
+        raise ValueError("Three-day maps use HLS observations.")
+    return START if earthdata else MIRROR_START
 
 
 def signature(value):
@@ -232,46 +232,34 @@ def read_hls_cache(root, metadata, grid, source_ids=None):
 
 
 def prepare_observations(root, base, mode, grid, first, last, progress, earthdata):
-    boundary = signature(base["boundary"])
-    version = HLS_VERSION if mode == "hls" else SAVED_VERSION
-    folder = root / REPORTS / version / boundary
+    if mode != "hls":
+        raise ValueError("Three-day maps use HLS observations.")
+    folder = root / REPORTS / HLS_VERSION / signature(base["boundary"])
     folder.mkdir(parents=True, exist_ok=True)
-    signer = PublicAssetSigner() if mode == "hls" and not earthdata else None
-    if mode == "hls":
-        # Index once. Older manifests can use a digest of a different ordering
-        # of precisely the same scene IDs. Always try the current digest first.
-        by_day = {}
-        for metadata in folder.glob("????-??-??-*.json"):
-            by_day.setdefault(metadata.name[:10], []).append(metadata)
-        provider = "NASA Earthdata" if earthdata else "Microsoft Planetary Computer"
-        try:
-            acquired = hls_catalogue(base, first, last, earthdata, progress=progress)
-        except (KeyError, OSError, RuntimeError, ValueError) as error:
-            detail = describe_download_failure(error, provider, earthdata=bool(earthdata))
-            raise DownloadFailed(detail or f"{provider} did not supply a readable HLS catalogue. Retry the download.") from None
-    else:
-        acquired = {date.fromisoformat(item["captured"]): item
-                    for item in observations(with_extra_observations(root, base))
-                    if first <= date.fromisoformat(item["captured"]) <= last}
+    signer = PublicAssetSigner() if not earthdata else None
+    # Index once. Older manifests can use a digest of a different ordering
+    # of precisely the same scene IDs. Always try the current digest first.
+    by_day = {}
+    for metadata in folder.glob("????-??-??-*.json"):
+        by_day.setdefault(metadata.name[:10], []).append(metadata)
+    provider = "NASA Earthdata" if earthdata else "Microsoft Planetary Computer"
+    try:
+        acquired = hls_catalogue(base, first, last, earthdata, progress=progress)
+    except (KeyError, OSError, RuntimeError, ValueError) as error:
+        detail = describe_download_failure(error, provider, earthdata=bool(earthdata))
+        raise DownloadFailed(detail or f"{provider} did not supply a readable HLS catalogue. Retry the download.") from None
 
     def prepare(entry):
         day, items = entry
-        identities = sorted({scene["id"] for scene in items}) if mode == "hls" else [items["values"]["path"]]
+        identities = sorted({scene["id"] for scene in items})
         path = folder / f"{day}-{signature(identities)}.tif"
         metadata = path.with_suffix(".json")
-        if mode == "hls":
-            candidates = [metadata, *sorted(by_day.get(str(day), ()))]
-            for candidate in dict.fromkeys(candidates):
-                if cached := read_hls_cache(root, candidate, grid, identities):
-                    return day, cached, True
-            values, paired = hls_day(items, grid, signer, earthdata)
-            provenance = {"sourceIds": identities, "sensorComparison": paired}
-        else:
-            cached = read_record(metadata)
-            if cached and (not cached["clearPixels"] or path.is_file()):
+        candidates = [metadata, *sorted(by_day.get(str(day), ()))]
+        for candidate in dict.fromkeys(candidates):
+            if cached := read_hls_cache(root, candidate, grid, identities):
                 return day, cached, True
-            values = from_saved(root, items, grid)
-            provenance = {"sourceIds": items.get("sourceIds", identities), "inputRaster": items["values"]["path"]}
+        values, paired = hls_day(items, grid, signer, earthdata)
+        provenance = {"sourceIds": identities, "sensorComparison": paired}
         pixels = int(np.count_nonzero(valid(values)))
         result = {"raster": path.relative_to(root).as_posix() if pixels else None, "clearPixels": pixels, **provenance}
         if pixels:
@@ -283,19 +271,15 @@ def prepare_observations(root, base, mode, grid, first, last, progress, earthdat
         raise ValueError("There are no observations in this date range.")
     ordered = sorted(acquired.items())
     dates = []
-    phase = {"stage": "Preparing HLS observations" if mode == "hls" else "Preparing saved Sentinel-2 observations",
-             "total": len(ordered),
-             "progressUnit": "HLS acquisition dates prepared" if mode == "hls" else "saved Sentinel-2 dates prepared"}
-    if mode == "hls":
-        phase.update(hlsReused=0, hlsPrepared=0)
+    phase = {"stage": "Preparing HLS observations", "total": len(ordered),
+             "progressUnit": "HLS acquisition dates prepared", "hlsReused": 0, "hlsPrepared": 0}
     progress(**phase, done=0)
     # Limit the in-flight window. A retry reuses completed dated crops.
-    with ThreadPoolExecutor(max_workers=3 if mode == "hls" else 2) as executor:
+    with ThreadPoolExecutor(max_workers=3) as executor:
         for offset in range(0, len(ordered), 12):
             for number, result in enumerate(executor.map(prepare, ordered[offset:offset + 12]), offset + 1):
                 day, entry, reused = result
-                if mode == "hls":
-                    phase["hlsReused" if reused else "hlsPrepared"] += 1
+                phase["hlsReused" if reused else "hlsPrepared"] += 1
                 dates.append((day, entry))
                 progress(**phase, done=number, detail=str(day))
                 if number == 1 or number % 12 == 0:

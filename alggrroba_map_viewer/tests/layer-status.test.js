@@ -73,83 +73,34 @@ test("raw layers attribute new saved output and job failures only to the matchin
   assert.equal(result.inputs[0].onDisk.label, "Maps saved");
 });
 
-test("gap-filled history compares capture dates including supplemental dates between matching endpoints", () => {
+test("the observed history includes supplemental dates while the original NDVI import is running", () => {
   const raw = { id: "ndvi", kind: "satellite", frames: [
     { captured: "2017-02-15" }, { captured: "2024-07-12", supplemental: true },
     { captured: "2025-03-19" }, { captured: "2026-12-10" },
   ] };
-  const filled = { id: "ndvi-filled", kind: "satellite", frames: [
-    { captured: "2017-02-15" }, { captured: "2024-07-12" }, { captured: "2026-12-10" },
-  ] };
-  const manifest = { layers: [raw, filled], gapFillRevision: "built" };
+  const manifest = { layers: [raw] };
   const status = {
     state: "running", products: ["ndvi"],
     productGroups: [{ items: [{ id: "ndvi", layers: ["ndvi"] }] }],
-    gapFill: { state: "idle", revision: "built", captures: 3, sourceCaptures: 4 },
   };
   const original = layerStatus(raw, manifest, status);
-  const result = layerStatus(filled, manifest, status);
   assert.equal(original.badge.label, "Updating");
   assert.equal(original.productId, "ndvi");
-  assert.equal(result.ready, true);
-  assert.equal(result.badge.label, "Update needed");
-  assert.equal(result.badge.tone, "warning");
-  assert.match(result.update.detail, /1 saved capture is missing/);
-  assert.equal(result.history.missingCaptures, 1);
-  assert.deepEqual(result.history.sourceDates, original.history.sourceDates);
-  assert.deepEqual(result.history.processedDates, ["2017-02-15", "2024-07-12", "2026-12-10"]);
-
-  status.gapFill.sourceCaptures = 5;
-  assert.equal(layerStatus(filled, manifest, status).history.missingCaptures, 2);
+  assert.deepEqual(original.history.sourceDates, ["2017-02-15", "2024-07-12", "2025-03-19", "2026-12-10"]);
 });
 
-test("only a verified gap-filled revision is current, with live jobs and newer output taking priority", () => {
-  const raw = { id: "ndvi", kind: "satellite", frames: [{ captured: "2021-05-01" }] };
-  const filled = { id: "ndvi-filled", kind: "satellite", frames: [...raw.frames] };
-  const manifest = { layers: [raw, filled], gapFillRevision: "built" };
-  const badge = (state, fields) => layerStatus(filled, manifest, {
-    gapFill: { state, captures: 1, sourceCaptures: 1, revision: "built", ...fields },
-  }).badge;
-  assert.equal(badge("complete").label, "Up to date");
-  assert.equal(badge("idle").label, "Update needed");
-  assert.equal(badge("idle", { preview: true }).label, "Update needed");
-  assert.equal(badge("running", { sourceCaptures: 2 }).label, "Updating");
-  assert.equal(badge("failed", { sourceCaptures: 2 }).tone, "failed");
-  assert.equal(badge("idle", { revision: "new", sourceCaptures: 2 }).label, "Ready to load");
-  assert.equal(layerStatus(filled, manifest, null).badge.label, "Saved");
-
-  filled.frames = [{ captured: "2021-05-02" }];
-  assert.match(badge("idle").detail, /1 saved capture/);
-});
-
-test("a saved three-day series compares original input dates independently of output windows", () => {
-  const item = { id: "ndvi-3day-saved", kind: "satellite", mixedCadence: true,
-    ndviSeries: { acquisitionDates: 576 }, frames: [{ captured: "2017-01-02" }] };
-  const status = {
-    ndviSeries: { saved: { state: "complete", frames: 1211 } },
-    layerOutputs: { ndvi: { frames: 1041 } },
-  };
-  const result = layerStatus(item, { layers: [item] }, status);
-  assert.equal(result.badge.label, "Update needed");
-  assert.match(result.update.detail, /576 Sentinel-2 dates.*1,041/);
-  status.layerOutputs.ndvi.frames = 576;
-  assert.equal(layerStatus(item, { layers: [item] }, status).badge.label, "Ready");
-});
-
-test("the historical Landsat extension retains its earliest prepared frame", () => {
+test("monthly inputs report historical Landsat from the wildfire archive independently of the visible layers", () => {
   const item = {
-    id: "ndvi-3day-saved", kind: "satellite", mixedCadence: true, historicalThrough: "2016-12-31",
-    coverage: [["2017-01-01", "2026-12-11"]],
-    archiveStatus: { start: "2017-01-01", through: "2026-12-11" },
-    frames: [
-      { periodStart: "2017-01-01", periodEnd: "2017-01-03" },
-      { periodStart: "2008-01-01", periodEnd: "2008-01-31" },
-    ],
+    id: "ndvi-monthly-fused", kind: "satellite",
+    archiveStatus: { inputCounts: { "landsat-5": 8, "landsat-7": 4, hls: 17 } },
+    frames: [{ periodStart: "2008-01-01", periodEnd: "2008-01-31" }],
   };
-  const result = layerStatus(item, { layers: [item] }, null);
-  assert.equal(result.sourceSummary, "Landsat · Sentinel-2");
+  const manifest = { layers: [item] };
+  const result = layerStatus(item, manifest, { wildfires: { months: 108 } });
   assert.equal(result.history.from, "2008-01-01");
-  assert.deepEqual(result.history.coverage, [["2008-01-01", "2016-12-31"], ["2017-01-01", "2026-12-11"]]);
+  assert.equal(result.inputs[1].onDisk.label, "Historical maps saved");
+  assert.equal(result.inputs[1].inMaps.detail, "12 prepared observations");
+  assert.equal(layerStatus(item, manifest, null).inputs[1].onDisk.label, "Input cache unverified");
 });
 
 test("an active supplemental import links the observations layer to the supplemental job", () => {

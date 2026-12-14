@@ -57,26 +57,12 @@ const guides = {
     "Inspect greenness at an actual acquisition date. Compare the same season when studying changes across years.",
     "Three-day NDVI gives a regular timeline with short gaps estimated. NDMI responds to vegetation and surface moisture.",
   ),
-  "ndvi-filled": description(
-    "Locally saved Copernicus Sentinel-2 greenness captures from Element 84 Earth Search",
-    "The inputs are clear pixels from dated NDVI maps, including available supplemental captures.",
-    "The viewer carries forward the last clear pixel where a new observation is missing. The first map may draw on later captures. Show observation age highlights older values.",
-    "Follow broad vegetation patterns through sparse dates and check pixel age when looking for change.",
-    "Raw NDVI shows the usable part of one capture. Three-day NDVI uses nearby dates on both sides for short gaps.",
-  ),
-  "ndvi-3day-saved": description(
-    "Locally saved Copernicus Sentinel-2 Level-2A from Element 84 Earth Search, including supplemental observations",
-    "Clear 10 m data within each 30 m cell is averaged where at least six of the nine subpixels are valid.",
-    "Clear daily values are combined by median in three-day windows. Empty pixels use clear observations on both sides within a 28-day span when available.",
-    "Compare seasonal or long-term greenness patterns. Use the evidence band and source days in the GeoTIFF to distinguish measurements from estimates.",
-    "Raw NDVI retains the individual 10 m footprints. HLS three-day NDVI also draws on Landsat observations on a common 30 m grid.",
-  ),
   "ndvi-3day-hls": description(
     "NASA Harmonized Landsat and Sentinel-2 (HLS) v2.0 L30 and S30 surface reflectance. The viewer downloads it from NASA Earthdata (LP DAAC) or the Microsoft Planetary Computer public mirror from 2020.",
     "NASA puts both sensor families on a common 30 m grid and adjusts reflectance for atmosphere, viewing geometry and spectral differences. The import screens out poor-quality pixels using HLS flags.",
     "The viewer calculates daily NDVI from red and near-infrared reflectance. Both NDVI builds reuse these daily crops. Only the three-day layer combines them into three-day windows and estimates short gaps from observations on both sides.",
     "Compare greenness through time with measurements from both satellite families. Use the quality bands and validation report to check estimated pixels and source dates.",
-    "Saved three-day NDVI draws on locally available Sentinel-2 captures. HLS uses both missions at 30 m to add clear observations when available.",
+    "Monthly NDVI covers a longer period and shows evidence for each estimate. Use individual Sentinel-2 captures for 10 m detail and the Wildfires comparison for observed changes around a fire.",
   ),
   "ndvi-monthly-fused": description(
     "Daily NASA HLS v2.0 via Earthdata (LP DAAC) from April 2013, USGS Landsat Collection 2 Level-2 via Microsoft Planetary Computer and Copernicus Sentinel-2 Level-2A via Element 84 Earth Search. Landsat 5/7 covers the early years from 2008.",
@@ -198,13 +184,6 @@ const weatherVariables = {
 };
 
 function guideFor(layer) {
-  if (layer.mixedCadence) return description(
-    "USGS Landsat 5, 7 and 8 Collection 2 Level-2 via Microsoft Planetary Computer (2008–2016), followed by locally saved Copernicus Sentinel-2 Level-2A from Element 84 Earth Search (2017 onward).",
-    "Both datasets are on the 30 m study grid. Landsat surface reflectance is scaled and filtered with QA_PIXEL and QA_RADSAT for clouds, shadows, snow, missing scans and saturation. Sentinel-2 aggregates at least six clear 10 m subpixels per cell.",
-    "Each Landsat month uses a median across clear observed dates. Each Sentinel-2 three-day window uses clear observations and bounded interpolation over short gaps. The NDVI validation and 2017 overlap reports describe the transition.",
-    "Follow seasonal change across years or compare the same time of year. Check source, clear-date counts and coverage before interpreting changes near 2017.",
-    "The HLS three-day layer harmonizes more recent Landsat and Sentinel-2 observations. The Wildfires comparison uses individual clear before and after observations and excludes interpolated pixels.",
-  );
   if (guides[layer.id]) return guides[layer.id];
   const weather = /^(pti|era5-land)-(rain|tmin|tmax)$/.exec(layer.id);
   if (weather) {

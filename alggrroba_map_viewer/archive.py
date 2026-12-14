@@ -256,6 +256,9 @@ class ArchiveWriter:
         if not self.append:
             self.close()
             os.replace(self.staging, self.target)
+        elif verify:
+            from housekeeping import after_publish
+            after_publish(self.db, self.target)
 
     def close(self):
         if self.db is not None:

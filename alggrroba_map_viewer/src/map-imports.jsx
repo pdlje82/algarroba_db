@@ -4,7 +4,6 @@ import { otherBuild } from "./ndvi-workflow.js";
 export const MapImports = createContext(null);
 
 const endpoints = {
-  gapFill: "/gap-fill",
   wildfires: "/wildfires",
   extraNdvi: "/extra-ndvi",
 };

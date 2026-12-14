@@ -36,7 +36,7 @@ function MonthlyPlan({ plan }) {
 function BuildSteps({ source, job }) {
   const monthly = source === "monthly";
   const [steps, position] = monthly ? [monthlySteps, monthlyStep(job)] : [threeDaySteps, threeDayStep(job)];
-  const label = monthly ? "Monthly" : source === "saved" ? "Saved Sentinel-2" : "HLS";
+  const label = monthly ? "Monthly" : "HLS";
   return <ol className="monthly-steps" aria-label={label + " build sequence"}>
     {steps.map(({ title }, index) => {
       const current = index === position && job.state === "running";
@@ -63,27 +63,20 @@ function MonthlyWorkflow({ job }) {
   </>;
 }
 
-function ThreeDayGuide({ source }) {
-  const hls = source === "hls";
+function HlsGuide() {
   return <details className="import-details import-guide">
-    <summary>{hintTerms(hls ? "How the HLS build works" : "How the saved Sentinel-2 build works")}</summary>
+    <summary>{hintTerms("How the HLS build works")}</summary>
     <ol>
-      {hls ? <>
-        <li>{terms("Find NASA HLS v2.0 Landsat (L30) and Sentinel-2 (S30) acquisitions over the study area.")} This import runs independently of the twice-weekly Sentinel-2 import.</li>
-        <li>Reuse saved daily observations. For missing dates, mask poor-quality pixels and calculate {terms("NDVI")} from red and near-infrared reflectance on the 30 m grid.</li>
-      </> : <>
-        <li>Read the original Greenness · {terms("NDVI")} captures from Copernicus Sentinel-2, including any extra dates saved from Element 84 Earth Search. Rebuild to include new captures.</li>
-        <li>Average clear 10 m pixels into 30 m cells. At least six of the nine pixels must be clear. Earlier Landsat months from the wildfire import can extend playback back to 2008.</li>
-      </>}
+      <li>{terms("Find NASA HLS v2.0 Landsat (L30) and Sentinel-2 (S30) acquisitions over the study area.")} This import runs independently of the twice-weekly Sentinel-2 import.</li>
+      <li>Reuse saved daily observations. For missing dates, mask poor-quality pixels and calculate {terms("NDVI")} from red and near-infrared reflectance on the 30 m grid.</li>
       <li>Hide a sample of clear observations and compare them with estimates to measure typical errors.</li>
-      <li>Take the median of clear dates in each three-day window. Fill gaps only between clear observations at most 28 days apart. Other gaps stay blank. Select <strong>{terms(seriesLabels[source].load)}</strong> to view the result.</li>
+      <li>Take the median of clear dates in each three-day window. Fill gaps only between clear observations at most 28 days apart. Other gaps stay blank. Select <strong>{terms(seriesLabels.hls.load)}</strong> to view the result.</li>
     </ol>
   </details>;
 }
 
 export function SeriesWorkflow({ source, job, dismiss }) {
   const { status, pendingJob, openStatus } = useContext(MapImports);
-  if (source === "saved" && dismiss) return null;
   const waitFor = otherBuild(source, status?.ndviSeries, pendingJob);
   const monthly = source === "monthly";
   const paused = seriesState(source, job) === "paused";
@@ -101,13 +94,12 @@ export function SeriesWorkflow({ source, job, dismiss }) {
     </div>}
     {monthly && paused && <p>Paused. Completed observations are saved for reuse.</p>}
     {monthly ? <p>One map per completed month since January 2008. This build reuses daily {terms("HLS")} observations and fetches missing inputs. The twice-weekly import and three-day maps are optional.</p>
-      : source === "hls" ? <p>Three-day maps from {terms("NASA")} Harmonized Landsat and Sentinel-2 via {job.earthdata
-        ? terms("NASA Earthdata (LP DAAC) from 2017") : "the Microsoft Planetary Computer public mirror from 2020"}. The monthly build shares the daily observations and can run separately.</p>
-      : <p>Three-day maps from saved Sentinel-2 captures since 2017. This build runs offline. {job.sourceCaptures === 0 && terms("Import Greenness · NDVI first.")}</p>}
+      : <p>Three-day maps from {terms("NASA")} Harmonized Landsat and Sentinel-2 via {job.earthdata
+        ? terms("NASA Earthdata (LP DAAC) from 2017") : "the Microsoft Planetary Computer public mirror from 2020"}. The monthly build shares the daily observations and can run separately.</p>}
     {!dismiss && <SourceLinks source={source} waitFor={waitFor} />}
     {monthly ? <MonthlyWorkflow job={job} /> : !dismiss && <>
       <BuildSteps source={source} job={job} />
-      <ThreeDayGuide source={source} />
+      <HlsGuide />
     </>}
   </div>;
 }

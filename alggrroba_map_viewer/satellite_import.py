@@ -22,8 +22,6 @@ from ndvi_extras import (
     ARCHIVE as EXTRA_ARCHIVE, COMMAND as EXTRA_COMMAND, LANDSAT_FILES, LANDSAT_PROGRESS,
     PROGRESS_NAME, REPORT_DIR, with_extra_observations,
 )
-from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, observations, published_product, signature
-
 from ndvi_series import (
     COMMAND as SERIES_COMMAND, MIRROR_START, MONTHLY_START, REPORTS as SERIES_REPORTS, SOURCES as SERIES_SOURCES,
     archive_name as series_archive, layer_id as series_layer, ready_series,
@@ -198,36 +196,6 @@ def window_counts(target, manifest, through, requested=LAYER_IDS):
             "failedWindows": failed, "captures": len(capture_dates), "latestCapture": max(capture_dates, default=None)}
 
 
-def gap_fill_status(root, base):
-    source = observations(base)
-    target = root / NDVI_ARCHIVE
-    ready = published_product(root)
-    product = ready.get("layers", [{}])[0]
-    prepared = len(product.get("frames", []))
-    job_path = root / f"{NDVI_COMMAND}-satellite-job.json"
-    job = read_record(job_path)
-    running = bool(job) and job_is_running(job_path, job)
-    log = tail(child_path(root, job.get("log"), ".log"))
-    result_path = child_path(root, job.get("result"), ".result.json")
-    result = read_record(result_path) if result_path else {}
-    seed = product.get("gapFill", {}).get("seed") or {}
-    current = (not ready.get("preview") and ready.get("boundary") == base.get("boundary")
-               and ready.get("inputFingerprint") == signature(source) and prepared == len(source)
-               and not seed.get("warning"))
-    if running or preparation_active(target):
-        state = "running"
-    elif result.get("exitCode"):
-        state = "failed"
-    elif current:
-        state = "complete"
-    else:
-        state = "idle"
-    return {"state": state, "captures": prepared, "sourceCaptures": len(source), "through": base.get("end"),
-            "revision": ready.get("revision") if prepared else None, "preview": ready.get("preview", False),
-            "lastAttemptAt": last_attempt_at(job),
-            "detail": log_entry(log[-1])["text"] if log and state in ("running", "failed") else None}
-
-
 def extra_status(root):
     job_path = root / f"{EXTRA_COMMAND}-satellite-job.json"
     job = read_record(job_path)
@@ -346,8 +314,7 @@ def series_status(root, source, base):
         stored = {}
     product = ready_series(root, source, base)
     layer = product["layers"][0] if product else {}
-    online = source in ("hls", "monthly")
-    earthdata = online and bool(earthdata_token())
+    earthdata = bool(earthdata_token())
     if series_active(root, source, job):
         state = "running"
     elif stored.get("state") in ("blocked", "paused"):
@@ -385,13 +352,11 @@ def series_status(root, source, base):
     return {**stored, "state": state, "detail": detail, "layer": series_layer(source), "revision": product.get("revision"),
             "activity": stored.get("activity") if state == "running" else None,
             "updatedAt": updated_at, "recentLog": series_activity_log(logfile), "transfer": transfer,
-            **({"sourceCaptures": len(observations(base)),
-                "acquisitionDates": layer.get("ndviSeries", {}).get("acquisitionDates")} if source == "saved" else {}),
             "frames": len(layer.get("frames", ())), "readyFrom": product.get("start"), "readyThrough": product.get("end"),
             "lastAttemptAt": last_attempt_at(job),
             **({"pilot": monthly_pilot_status(root, base)} if source == "monthly" and not product else {}),
-            "available": bool(base) and (online or bool(observations(base))), "earthdata": earthdata,
-            "sourceStart": str(MONTHLY_START if source == "monthly" else MIRROR_START if online and not earthdata else START)}
+            "available": bool(base), "earthdata": earthdata,
+            "sourceStart": str(MONTHLY_START if source == "monthly" else MIRROR_START if not earthdata else START)}
 
 
 def layer_outputs(manifest):
@@ -472,8 +437,6 @@ def import_status(root, products=None, *, area="al20", through=None):
         status["revision"] = manifest.get("revision")
         status["extraNdvi"] = extra_status(root)
         status["ndviSeries"] = {source: series_status(root, source, manifest) for source in SERIES_SOURCES}
-        if not status["ndviSeries"]["monthly"]["revision"]:
-            status["gapFill"] = gap_fill_status(root, manifest)
         status["wildfires"] = wildfire_status(root, manifest)
     status["layerOutputs"] = layer_outputs(manifest)
     return status
@@ -521,16 +484,16 @@ def start_wildfires(root):
         return status
 
 
-def launch_worker(root, job_path, through, products, area, *, gap_fill=False, extra_ndvi=False, series_source=None,
+def launch_worker(root, job_path, through, products, area, *, extra_ndvi=False, series_source=None,
                   wildfires=False):
     if os.name != "nt":
         raise ValueError("Starting the import here requires the Windows QGIS launcher.")
     run = str(date.today()) + "-" + uuid4().hex[:12]
-    command = FIRE_COMMAND if wildfires else EXTRA_COMMAND if extra_ndvi else NDVI_COMMAND if gap_fill else area
+    command = FIRE_COMMAND if wildfires else EXTRA_COMMAND if extra_ndvi else area
     prefix = f"{series_job_name(series_source) if series_source else command}-satellite-{run}"
     logfile = root / f"{prefix}.log"
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-    mode = ["--extra-ndvi"] if extra_ndvi else ["--gap-fill"] if gap_fill else []
+    mode = ["--extra-ndvi"] if extra_ndvi else []
     if series_source:
         mode = ["--series-source", series_source]
     if wildfires:
@@ -558,19 +521,6 @@ def start_import(root, products=None, *, area="al20", through=None):
         return import_status(root, area=area)
 
 
-def start_gap_fill(root):
-    root = root.resolve()
-    base_path = root / "andarax.sqlite"
-    base = with_extra_observations(root, read_manifest(base_path)) if base_path.is_file() else {}
-    job_path = root / f"{NDVI_COMMAND}-satellite-job.json"
-    with preparation_lock(job_path):
-        status = gap_fill_status(root, base)
-        if status["sourceCaptures"] and status["state"] not in ("running", "complete"):
-            launch_worker(root, job_path, base["end"], (), "andarax", gap_fill=True)
-            status = gap_fill_status(root, base)
-        return status
-
-
 def start_extra_ndvi(root, through=None):
     root = root.resolve()
     if not (root / "andarax.sqlite").is_file():
@@ -586,6 +536,8 @@ def start_extra_ndvi(root, through=None):
 
 
 def start_series(root, source):
+    if source not in SERIES_SOURCES:
+        raise ValueError("Choose HLS or monthly NDVI.")
     root = root.resolve()
     path = root / "andarax.sqlite"
     if not path.is_file():
@@ -595,7 +547,7 @@ def start_series(root, source):
     with preparation_lock(job_path):
         status = series_status(root, source, base)
         if not status["available"]:
-            raise ValueError("Import original NDVI observations before building from saved maps.")
+            raise ValueError("Prepare the approved Andarax study area first.")
         if status["state"] != "running":
             with shared_hls_access(root, source, launching=True):
                 launch_worker(root, job_path, str(date.today()), (), "andarax", series_source=source)
@@ -603,12 +555,12 @@ def start_series(root, source):
         return status
 
 
-def run_import(root, run, through, products=None, *, area="al20", gap_fill=False, extra_ndvi=False,
+def run_import(root, run, through, products=None, *, area="al20", extra_ndvi=False,
                series_source=None, wildfires=False):
     products = products_for(area, products)
     env = {**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "MAP_VIEWER_SATELLITE_RUN": run}
     cmd = os.environ.get("ComSpec", "C:/Windows/System32/cmd.exe")
-    command = FIRE_COMMAND if wildfires else EXTRA_COMMAND if extra_ndvi else NDVI_COMMAND if gap_fill else area
+    command = FIRE_COMMAND if wildfires else EXTRA_COMMAND if extra_ndvi else area
     if series_source:
         command = SERIES_COMMAND
     launcher = [cmd, "/d", "/c", "call", "Prepare Maps.cmd", command]
@@ -621,7 +573,7 @@ def run_import(root, run, through, products=None, *, area="al20", gap_fill=False
             options = ["--source", series_source, "--through", str(through)]
         elif extra_ndvi:
             options = ["--through", str(through)]
-        elif not gap_fill:
+        else:
             print("Preparing selected products: " + ", ".join(products), flush=True)
             options = ["--through", str(through), *preparation_options(products)]
             satellite = any(key in LAYER_IDS for key in products)
@@ -651,7 +603,6 @@ def run_import(root, run, through, products=None, *, area="al20", gap_fill=False
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--area", choices=AREAS, default="al20")
-    parser.add_argument("--gap-fill", action="store_true")
     parser.add_argument("--extra-ndvi", action="store_true")
     parser.add_argument("--series-source", choices=SERIES_SOURCES)
     parser.add_argument("--wildfires", action="store_true")
@@ -661,5 +612,5 @@ if __name__ == "__main__":
     parser.add_argument("products", nargs="*")
     args = parser.parse_args()
     sys.exit(run_import(args.root, args.run, args.through, args.products or None, area=args.area,
-                        gap_fill=args.gap_fill, extra_ndvi=args.extra_ndvi, series_source=args.series_source,
+                        extra_ndvi=args.extra_ndvi, series_source=args.series_source,
                         wildfires=args.wildfires))

@@ -2,7 +2,6 @@ import contextlib
 from datetime import date
 import json
 from pathlib import Path
-from struct import pack
 import sys
 import tempfile
 import threading
@@ -11,7 +10,6 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from zlib import compress, crc32
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -74,7 +72,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual([item["label"] for item in bookmarks], ["Alhama", "Serbalillo", "Terque"])
         self.assertEqual(local_bookmarks(bookmarks), bookmarks)
 
-    def test_monthly_release_replaces_only_the_old_visible_gap_fill(self):
+    def test_monthly_release_hides_pilots_and_never_uses_retired_fallbacks(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             base = self.manifest("base")
@@ -97,7 +95,7 @@ class ArchiveTests(unittest.TestCase):
                 writer.publish(monthly)
 
             current = add_andarax_products(root, self.manifest("base"))
-            self.assertIn(NDVI_FILLED, {item["id"] for item in current["layers"]})
+            self.assertNotIn(NDVI_FILLED, {item["id"] for item in current["layers"] + current["layerCatalog"]})
             self.assertNotIn(MONTHLY_LAYER, {item["id"] for item in current["layers"]})
 
             with ArchiveWriter(path, append=True) as writer:
@@ -255,9 +253,9 @@ class ArchiveTests(unittest.TestCase):
                                 start_series(root, second)
                             self.assertEqual(start_series(root, first)["state"], "running")
                         launch.assert_not_called()
-                with preparation_lock(root / archive_name("hls")):
+                with self.assertRaisesRegex(ValueError, "HLS or monthly"):
                     start_series(root, "saved")
-                self.assertEqual(launch.call_args.kwargs["series_source"], "saved")
+                launch.assert_not_called()
                 start_series(root, "monthly")
                 self.assertEqual(launch.call_args.kwargs["series_source"], "monthly")
 
@@ -446,73 +444,66 @@ class ArchiveTests(unittest.TestCase):
             })
             self.assertEqual(window_counts(path, read_manifest(path), date(2017, 1, 9), ("ndvi",))["checkedWindows"], 3)
 
-    def test_gap_filled_ndvi_has_separate_tiles_and_values_in_the_same_map_area(self):
-        def chunk(kind, data):
-            payload = kind + data
-            return pack(">I", len(data)) + payload + pack(">I", crc32(payload))
-
-        def tile(palette):
-            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", pack(">IIBBBBB", 4, 1, 8, 3, 0, 0, 0))
-                    + chunk(b"PLTE", b"\0\0\0" + palette) + chunk(b"tRNS", b"\0")
-                    + chunk(b"IDAT", compress(bytes([0, 0, 50, 135, 220]))) + chunk(b"IEND", b""))
-
-        vegetation = bytes([148, 172, 100]) * 85
-        tinted = tile(vegetation + bytes([140, 173, 140]) * 85 + bytes([159, 164, 137]) * 85)
-        natural = tile(vegetation * 3)
+    @patch("satellite_import.earthdata_token", return_value="")
+    def test_retired_products_stay_offline_and_historical_validation_still_works(self, _token):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            asset = "ndvi-filled-test"
-            preview_asset = PREVIEW_PREFIX + "test"
-            original = self.manifest("original")
-            filled = self.manifest(asset)
-            filled["revision"] = "gap-1"
-            filled["layers"][0].update(id=NDVI_FILLED, kind="satellite")
-            filled["base"] = NDVI_FILLED
-            preview = self.manifest(preview_asset)
-            preview.update(revision="preview-1", base=NDVI_FILLED, preview=True)
-            preview["layers"][0].update(id=NDVI_FILLED, kind="satellite")
-
-            def save(path, manifest, content=TRANSPARENT):
-                with ArchiveWriter(path) as writer:
-                    name = manifest["layers"][0]["frames"][0]["asset"]
-                    with writer.write_asset(name, {"asset": name}) as add:
-                        add([(7, 62, 49, "image/png", content)])
+            retired = [(NDVI_ARCHIVE, NDVI_FILLED, "ndvi-filled-test"),
+                       (PREVIEW_ARCHIVE, NDVI_FILLED, PREVIEW_PREFIX + "test"),
+                       ("andarax.ndvi-3day-saved.sqlite", "ndvi-3day-saved", "ndvi-3day-saved-test")]
+            overlap = {"pairs": [{"landsat": "2017-03-01", "sentinel": "2017-03-02"}]}
+            for filename, layer, asset in [*retired, ("andarax.sqlite", "map", "original"),
+                                           ("andarax.ndvi-history.sqlite", "ndvi-history", "ndvi-history-test"),
+                                           (archive_name("hls"), "ndvi-3day-hls", "ndvi-3day-hls-test")]:
+                manifest = self.manifest(asset)
+                manifest["base"] = manifest["layers"][0]["id"] = layer
+                if layer == "ndvi-history":
+                    manifest["overlap"] = overlap
+                with ArchiveWriter(root / filename) as writer:
+                    with writer.write_asset(asset, {"asset": asset}) as add:
+                        add([(7, 62, 49, "image/png", TRANSPARENT)])
                     writer.publish(manifest)
-
-            save(root / "andarax.sqlite", original)
-            save(root / PREVIEW_ARCHIVE, preview, tinted)
-            (root / "values").mkdir()
-            (root / "values" / "test.tif").write_bytes(b"NDVI and source days")
+            (root / "values").mkdir(exist_ok=True)
+            (root / "values/test.tif").write_bytes(b"observations")
             with MapServer(0, root, root) as server:
                 thread = threading.Thread(target=server.serve_forever)
                 thread.start()
-                endpoint = f"http://127.0.0.1:{server.server_port}/api/archives"
+                origin = f"http://127.0.0.1:{server.server_port}"
+                endpoint = origin + "/api/archives/andarax"
+                imports = origin + "/api/import/andarax"
                 try:
                     with urlopen(endpoint, timeout=3) as response:
-                        self.assertEqual([area["id"] for area in json.load(response)["archives"]], ["andarax"])
-                    with urlopen(endpoint + "/andarax", timeout=3) as response:
-                        self.assertEqual(json.load(response)["gapFillRevision"], "preview-1")
-                    save(root / NDVI_ARCHIVE, filled, tinted)
-                    with urlopen(endpoint + "/andarax", timeout=3) as response:
                         opened = json.load(response)
-                    self.assertEqual(opened["defaultLayer"], NDVI_FILLED)
-                    self.assertEqual((opened["dataRevision"], opened["gapFillRevision"]), ("test-1", "gap-1"))
-                    self.assertEqual([layer["id"] for layer in opened["layers"]], ["map", NDVI_FILLED])
-                    filled_tile = f"{endpoint}/andarax/tiles/{opened['revision']}/{asset}/7/62/49"
-                    with urlopen(filled_tile, timeout=3) as response:
-                        self.assertEqual(response.read(), tinted)
-                    with urlopen(filled_tile + "?palette=ndvi", timeout=3) as response:
-                        self.assertEqual(response.read(), natural)
-                    with urlopen(filled_tile.replace("/62/49", "/62/50") + "?palette=ndvi", timeout=3) as response:
-                        self.assertEqual(response.read(), TRANSPARENT)
-                    with urlopen(f"{endpoint}/andarax/values/{NDVI_FILLED}/{asset}", timeout=3) as response:
-                        self.assertEqual(response.read(), b"NDVI and source days")
-                    with urlopen(f"{endpoint}/andarax/tiles/test-1-preview-1/{preview_asset}/7/62/49?palette=ndvi", timeout=3) as response:
-                        self.assertEqual(response.read(), natural)
+                    self.assertNotIn("gapFillRevision", opened)
+                    self.assertEqual(opened["defaultLayer"], "ndvi-3day-hls")
+                    self.assertEqual(opened["wildfires"]["historyOverlap"], overlap)
+                    self.assertEqual([layer["id"] for layer in opened["layers"]], ["map", "ndvi-3day-hls"])
+                    self.assertFalse({NDVI_FILLED, "ndvi-3day-saved"} & {layer["id"] for layer in opened["layerCatalog"]})
+                    with urlopen(imports, timeout=3) as response:
+                        status = json.load(response)
+                    self.assertNotIn("gapFill", status)
+                    self.assertEqual(set(status["ndviSeries"]), {"hls", "monthly"})
+                    self.assertEqual(status["wildfires"]["months"], 1)
+                    with urlopen(endpoint + "/validation/ndvi-history", timeout=3) as response:
+                        self.assertEqual(json.load(response), overlap)
+                    for layer in ("ndvi-history", "ndvi-3day-hls"):
+                        with urlopen(f"{endpoint}/values/{layer}/{layer}-test", timeout=3) as response:
+                            self.assertEqual(response.read(), b"observations")
+                        with urlopen(f"{endpoint}/tiles/test-1/{layer}-test/7/62/49", timeout=3) as response:
+                            self.assertEqual(response.read(), TRANSPARENT)
+                    for _, layer, asset in retired:
+                        for route in (f"/tiles/test-1/{asset}/7/62/49", f"/values/{layer}/{asset}", f"/validation/{layer}"):
+                            with self.assertRaises(HTTPError) as missing:
+                                urlopen(endpoint + route, timeout=3)
+                            self.assertEqual(missing.exception.code, 404)
+                    headers = {"Origin": origin, "X-Map-Import-Token": server.import_token}
+                    for route in ("/gap-fill", "/ndvi-series/saved"):
+                        with self.assertRaises(HTTPError) as missing:
+                            urlopen(Request(imports + route, method="POST", headers=headers), timeout=3)
+                        self.assertEqual(missing.exception.code, 404)
                 finally:
                     server.shutdown()
                     thread.join()
-            self.assertEqual(read_manifest(root / "andarax.sqlite")["layers"], original["layers"])
 
     def test_supplemental_ndvi_dates_and_landsat_report_are_served_with_andarax(self):
         with tempfile.TemporaryDirectory() as directory:

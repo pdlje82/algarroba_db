@@ -24,7 +24,7 @@ from ndvi_extra_screen import (
 from ndvi_extras import LANDSAT_CHECKPOINTS, LANDSAT_FILES, PROGRESS_NAME, REPORT_DIR
 from ndvi_fill import observations, signature
 from regional import fetch
-from satellite_import import START, start_gap_fill, write_record
+from satellite_import import START, write_record
 from satellite_inventory import PLANETARY, inventory, pages
 from satellite_progress import log_message
 
@@ -229,11 +229,6 @@ def assess_landsat(root, through, base, writer, windows, known, grid, landsat_gr
     directory = root / REPORT_DIR
     preliminary = {}
     checkpoint_path = directory / LANDSAT_CHECKPOINTS
-    if progress_path is None and not current.get("retry"):
-        try:
-            start_gap_fill(root)
-        except (OSError, RuntimeError, ValueError) as error:
-            log_message(f"Use Map import to refresh the gap-filled timeline. {error}")
     if progress_path is None and checkpoint_path.is_file():
         with closing(readonly(checkpoint_path)) as connection:
             preliminary = {key: json.loads(result) for key, result in connection.execute(

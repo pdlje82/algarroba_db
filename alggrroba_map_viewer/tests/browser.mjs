@@ -361,18 +361,23 @@ try {
     assert.equal(await highlighted.count(), 0, "opening Map import directly clears the previous destination");
     const jobs = await importPanel.locator(".import-card[data-import-job]:visible").evaluateAll(
       (cards) => cards.map((card) => card.dataset.importJob));
-    const order = ["wildfires", "ndvi", "extraNdvi", "gapFill", "saved", "hls", "monthly"].filter((job) => jobs.includes(job));
+    const order = ["wildfires", "ndvi", "extraNdvi", "hls", "monthly"].filter((job) => jobs.includes(job));
     assert.deepEqual(jobs.slice(0, order.length), order, "import cards follow the sidebar order");
     assert.deepEqual(jobs.slice(order.length).sort(), products.map(({ id }) => id).filter((id) => id !== "ndvi").sort());
     assert.equal(await importPanel.getByText("Builds from saved maps", { exact: true }).count(), 0);
-    const local = jobs.includes("gapFill") ? "gapFill" : "saved";
-    if (jobs.includes(local)) {
-      await cardFor(local).getByRole("button", { name: "View NDVI source", exact: true }).click();
+    assert.ok(!jobs.includes("gapFill") && !jobs.includes("saved"));
+    assert.ok(!layers.some(({ id }) => ["ndvi-filled", "ndvi-3day-saved"].includes(id)));
+    if (status.wildfires?.months > 0) {
+      const report = cardFor("wildfires").getByRole("link", { name: "Download Landsat overlap check" });
+      assert.equal(await report.getAttribute("href"), "/api/archives/andarax/validation/ndvi-history");
+    }
+    if (jobs.includes("monthly")) {
+      await cardFor("monthly").getByRole("button", { name: "View NDVI source", exact: true }).click();
       assert.equal(await highlighted.getAttribute("data-import-job"), "ndvi");
       assert.equal(await highlighted.evaluate((card) => document.activeElement === card), true);
     }
-    if (jobs.includes("saved") && jobs.includes("extraNdvi")) {
-      await cardFor("saved").getByRole("button", { name: "View extra dates", exact: true }).click();
+    if (jobs.includes("extraNdvi")) {
+      await cardFor("ndvi").getByRole("button", { name: "View extra dates", exact: true }).click();
       assert.equal(await highlighted.getAttribute("data-import-job"), "extraNdvi");
     }
     await batch.click();

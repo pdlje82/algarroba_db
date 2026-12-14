@@ -24,10 +24,12 @@ export function seriesState(source, job) {
   return job?.state;
 }
 
+// The first available map in the refreshed archive provides the timeline for fire overlays.
+export const wildfireBackgrounds = ["ndvi-monthly-fused", "ndvi-3day-hls", "ndvi"];
+
 export const seriesLabels = {
   hls: { title: "NASA HLS · three-day NDVI", start: "Import and build HLS", load: "Load HLS maps" },
   monthly: { title: "Monthly NDVI since 2008", start: "Build monthly NDVI", load: "Load monthly NDVI" },
-  saved: { title: "Three-day NDVI from saved Sentinel-2", start: "Build from saved maps", load: "Load saved three-day NDVI" },
 };
 
 export function startLabel(source, job) {
@@ -52,10 +54,10 @@ export function monthlyStep(job) {
   return monthlySteps.findIndex((step) => step.phases.includes(job.workflowStep));
 }
 
-// Both three-day builds report stage names, unlike the monthly workflowStep.
+// The HLS build reports stage names instead of the monthly workflowStep.
 export const threeDaySteps = [
   { title: "Grid & dates", stages: ["Preparing the study grid", "Finding HLS acquisitions"] },
-  { title: "Daily NDVI", stages: ["Preparing saved Sentinel-2 observations", "Preparing HLS observations"] },
+  { title: "Daily NDVI", stages: ["Preparing HLS observations"] },
   { title: "Test gaps", stages: ["Validating short-gap estimates"] },
   { title: "Build maps", stages: ["Rendering three-day maps"] },
 ];

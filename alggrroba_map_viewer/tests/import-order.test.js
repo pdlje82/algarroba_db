@@ -6,14 +6,13 @@ import { seriesDetail } from "../src/ndvi-workflow.js";
 test("the original NDVI total is independent of batch progress and supplemental screening", () => {
   const status = {
     products: ["ndvi"], captures: 669, checkedWindows: 1039, extraNdvi: { imported: 379 },
-    ndviSeries: { saved: { sourceCaptures: 1048 } },
+    layerOutputs: { ndvi: { frames: 1048 } },
   };
   assert.deepEqual(ndviDates(status), { total: 1048, regular: 669, extra: 379 });
   for (const products of [["ndvi", "rgb"], ["rgb"]]) {
     assert.deepEqual(ndviDates({ ...status, products }), { total: 1048 });
   }
   assert.deepEqual(ndviDates({ ...status, captures: 666 }), { total: 1048 });
-  assert.deepEqual(ndviDates({ gapFill: { sourceCaptures: 12, captures: 9 } }), { total: 12 });
   assert.deepEqual(ndviDates({ layerOutputs: { ndvi: { frames: 14 } } }), { total: 14 });
   assert.deepEqual(ndviDates({}), { total: 0 });
 });
@@ -37,9 +36,9 @@ test("products follow sidebar groups, keeping packages together and unlisted pro
 
 test("regular series follow the available sidebar entries with a stable fallback during loading", () => {
   const series = { monthly: { layer: "m" }, saved: { layer: "s" }, hls: { layer: "h" } };
-  assert.deepEqual(orderedSeries(series), ["saved", "hls", "monthly"]);
-  assert.deepEqual(orderedSeries(series, [["Greenness", [{ id: "h" }, { id: "m" }, { id: "s" }]]]),
-    ["hls", "monthly", "saved"]);
+  assert.deepEqual(orderedSeries(series), ["hls", "monthly"]);
+  assert.deepEqual(orderedSeries(series, [["Greenness", [{ id: "m" }, { id: "h" }, { id: "s" }]]]),
+    ["monthly", "hls"]);
   assert.deepEqual(orderedSeries({ hls: series.hls }), ["hls"]);
 });
 

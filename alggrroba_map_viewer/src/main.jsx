@@ -49,8 +49,7 @@ const monthOptions = Array.from({ length: 12 }, (_, index) =>
 
 function vegetationOrder({ id }) {
   if (id === "ndvi") return 0;
-  if (id === "ndvi-filled") return 1;
-  return id.startsWith("ndvi-") ? 2 : 3;
+  return id.startsWith("ndvi-") ? 1 : 2;
 }
 
 function layerGroups(manifest, archiveId) {
@@ -191,7 +190,7 @@ const monthlyMapViews = [
   ["evidence", "Evidence"],
 ];
 
-function Legend({ archiveId, layer, entry, point, go, showDataAge, references, monthlyView }) {
+function Legend({ archiveId, layer, entry, point, go, showDataAge, references, monthlyView, historyOverlap }) {
   const values = entry?.frame?.values || layer?.values;
   const asset = entry?.frame?.asset;
   const download = layer && "/api/archives/" + archiveId + "/values/" + layer.id + (asset ? "/" + asset : "");
@@ -220,7 +219,7 @@ function Legend({ archiveId, layer, entry, point, go, showDataAge, references, m
           <NdviQuality quality={entry?.frame?.ndviQuality} />
           {historical && entry.frame.sourceDates && <p>{entry.frame.sourceDates.length} clear acquisition dates in this month
             {entry.frame.sourceDates.length > 0 ? " · " + entry.frame.sourceDates.map(niceDate).join(", ") : "."}</p>}
-          {layer.historyOverlap?.pairs.length > 0 && <p>2017 overlap check across {layer.historyOverlap.pairs.length} pairs · mean Landsat minus Sentinel-2 {terms("NDVI")} {layer.historyOverlap.mean.toFixed(3)}.
+          {historyOverlap?.pairs.length > 0 && <p>2017 overlap check across {historyOverlap.pairs.length} pairs · mean Landsat minus Sentinel-2 {terms("NDVI")} {historyOverlap.mean.toFixed(3)}.
             <br /><a href="/api/archives/andarax/validation/ndvi-history" download="landsat-sentinel-overlap.json">Download Landsat overlap check</a></p>}
           {(!historical || layer.ndviSeries.cadence === "monthly") && <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>{hintTerms("Download NDVI validation report")}</a></p>}
         </>}
@@ -776,6 +775,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           manifest={manifest} archiveId={archiveId}
           wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null} />
         {!fireFrames && <Legend archiveId={archiveId} layer={layer} entry={dateSeries[position]} point={point} showDataAge={showDataAge} monthlyView={monthlyView}
+          historyOverlap={layer?.historyOverlap ?? (monthly ? manifest.wildfires?.historyOverlap : null)}
           references={[...references, ...(overlay && osm?.studyOverlay ? [osmReference] : [])]
             .filter((item) => referenceSettings[item.id].enabled)}
           go={() => mainMap?.bookmark(layer.position, 14)} />}
@@ -990,7 +990,6 @@ function App() {
             {archives && <ImportPanel
               layerGroups={loaded?.id === importArea ? groups : []}
               loadedRevision={loaded?.id === importArea ? loaded.manifest.dataRevision ?? loaded.manifest.revision : null}
-              loadedGapRevision={loaded?.id === importArea ? loaded.manifest.gapFillRevision : null}
               loadedSeries={loaded?.id === importArea ? loaded.manifest.ndviSeriesRevisions : null}
               loadedWildfires={loaded?.id === importArea ? loaded.manifest.wildfires?.revision : null} />}
           </div>

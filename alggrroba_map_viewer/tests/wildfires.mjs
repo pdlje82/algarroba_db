@@ -41,7 +41,7 @@ export async function verifyWildfires(browser, origin, folder) {
 
   try {
     await page.goto(origin + "/?area=andarax");
-    const layer = manifest.layers.find((item) => item.id === "ndvi-3day-saved");
+    const layer = manifest.layers.find((item) => item.id === "ndvi-3day-hls");
     assert.ok(layer);
     const layerButton = page.getByRole("button", { name: layer.title, exact: true });
     if ((await layerButton.getAttribute("aria-pressed")) !== "true") await layerButton.click();
@@ -51,52 +51,11 @@ export async function verifyWildfires(browser, origin, folder) {
     assert.equal(await scrubber.inputValue(), "0");
     await page.getByRole("button", { name: "Exact dates", exact: true }).click();
     await text.filter({ hasText: niceDate(layer.frames[0].periodStart) }).waitFor();
-    if (layer.mixedCadence) {
-      const months = layer.frames.filter((item) => item.interval === "month");
-      assert.equal(months.length, 108);
-      assert.equal(months[0].periodStart, "2008-01-01");
-      assert.equal(months.at(-1).periodEnd, "2016-12-31");
-      await text.filter({ hasText: "USGS Landsat" }).waitFor();
-      const values = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
-      assert.equal((await fetch(origin + values, { method: "HEAD" })).status, 200);
-
-      const dateLabel = page.getByTestId("display-date");
-      const skipSparse = page.getByRole("checkbox", { name: "Skip Landsat months below 70% coverage" });
-      assert.ok(await skipSparse.isChecked());
-      await page.getByLabel("Start date").fill("2011-06-01");
-      await page.getByLabel("End date").fill("2011-09-30");
-      await dateLabel.filter({ hasText: /^June 2011$/ }).waitFor();
-      await scrubber.press("End");
-      await dateLabel.filter({ hasText: /^September 2011$/ }).waitFor();
-      await scrubber.press("ArrowLeft");
-      await text.filter({ hasText: "Landsat 7 scan-line gaps" }).waitFor();
-      assert.equal(await dateLabel.textContent(), "August 2011");
-      const partialValues = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
-      assert.equal((await fetch(origin + partialValues, { method: "HEAD" })).status, 200);
-
-      await page.getByRole("checkbox", { name: "Loop" }).uncheck();
-      await scrubber.press("Home");
-      await dateLabel.filter({ hasText: /^June 2011$/ }).waitFor();
-      await dateLabel.evaluate((node) => {
-        window.landsatPlaybackDates = [];
-        new MutationObserver(() => window.landsatPlaybackDates.push(node.textContent))
-          .observe(node, { childList: true, characterData: true, subtree: true });
-      });
-      const play = page.getByRole("button", { name: "Play", exact: true });
-      await play.click();
-      await dateLabel.filter({ hasText: /^September 2011$/ }).waitFor();
-      await play.waitFor();
-      assert.deepEqual(await page.evaluate(() => window.landsatPlaybackDates), ["September 2011"]);
-
-      await skipSparse.uncheck();
-      await scrubber.press("Home");
-      await dateLabel.filter({ hasText: /^June 2011$/ }).waitFor();
-      await page.evaluate(() => { window.landsatPlaybackDates.length = 0; });
-      await play.click();
-      await dateLabel.filter({ hasText: /^September 2011$/ }).waitFor();
-      await play.waitFor();
-      assert.deepEqual(await page.evaluate(() => window.landsatPlaybackDates), ["July 2011", "August 2011", "September 2011"]);
-      await skipSparse.check();
+    const values = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
+    assert.equal((await fetch(origin + values, { method: "HEAD" })).status, 200);
+    if (manifest.wildfires.historyOverlap) {
+      const report = await fetch(endpoint + "/validation/ndvi-history");
+      assert.equal(report.status, 200);
     }
 
     assert.ok(await page.getByRole("checkbox", { name: "Wildfires", exact: true }).isChecked(),

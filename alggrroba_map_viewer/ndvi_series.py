@@ -14,13 +14,15 @@ METHOD = "three-day-ndvi-v1"
 REPORTS = "sources/andarax/ndvi-series"
 MONTHLY_START = date(2008, 1, 1)
 MONTHLY_LAYER = "ndvi-monthly-fused"
-SOURCES = ("saved", "hls", "monthly")
-TITLES = {"saved": "Greenness · 3-day NDVI (saved Sentinel-2)", "hls": "Greenness · 3-day NDVI (HLS)",
+SOURCES = ("hls", "monthly")
+TITLES = {"hls": "Greenness · 3-day NDVI (HLS)",
           "monthly": "Greenness · Monthly NDVI since 2008"}
 
 
 def layer_id(source):
-    return MONTHLY_LAYER if source == "monthly" else f"ndvi-3day-{source}"
+    if source not in SOURCES:
+        raise ValueError("Choose HLS or monthly NDVI.")
+    return MONTHLY_LAYER if source == "monthly" else "ndvi-3day-hls"
 
 
 def archive_name(source):

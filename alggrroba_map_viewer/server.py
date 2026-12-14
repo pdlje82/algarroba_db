@@ -18,7 +18,6 @@ import sqlite3
 from urllib.parse import unquote, urlsplit
 import webbrowser
 
-from andarax_boundary import compatible_boundary
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, read_record, readonly
 from camera_positions import CameraConflict, read_positions, store_position
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
@@ -28,28 +27,24 @@ from terrain import (ACTIONS as TERRAIN_ACTIONS, ENDPOINT as TERRAIN_ENDPOINT, T
                      control as terrain_control, terrain_status, terrain_tile)
 from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, ready_reference
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
-from ndvi_fill import (
-    ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX,
-    gap_fill_note, published_product, remove_age_tint,
-)
 from ndvi_series import (
     REPORTS as SERIES_REPORTS, SOURCES as SERIES_SOURCES, START as SERIES_START, TITLES as SERIES_TITLES,
     archive_name as series_archive, layer_id as series_layer, ready_series, report_name, source_for_asset, source_for_layer,
 )
 from satellite_import import (
-    AREAS, import_status, products_for, save_product_preferences, start_extra_ndvi, start_gap_fill, start_import, start_series,
+    AREAS, import_status, products_for, save_product_preferences, start_extra_ndvi, start_import, start_series,
     start_wildfires,
 )
 
 from wildfire_data import (
     CATALOG as FIRE_CATALOG, COMPARISONS as FIRE_COMPARISONS, HISTORY as FIRE_HISTORY,
-    archive_for_asset as fire_archive_for_asset, extend_saved_series, notice_seconds, product as fire_product, wildfire_payload,
+    archive_for_asset as fire_archive_for_asset, notice_seconds, product as fire_product, wildfire_payload,
 )
 from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/22"
+VIEWER_SERVER = "AlgarrobaMapViewer/23"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -71,14 +66,9 @@ SAVED_ITEMS = {
 }
 IMPORT_ENDPOINTS = {f"/api/import/{area}": area for area in AREAS}
 PREFERENCES_ENDPOINTS = {path + "/selection": area for path, area in IMPORT_ENDPOINTS.items()}
-GAP_FILL_ENDPOINT = "/api/import/andarax/gap-fill"
 WILDFIRE_ENDPOINT = "/api/import/andarax/wildfires"
 EXTRA_NDVI_ENDPOINT = "/api/import/andarax/extra-ndvi"
 SERIES_ENDPOINTS = {f"/api/import/andarax/ndvi-series/{source}": source for source in SERIES_SOURCES}
-
-
-def filled_archive(asset):
-    return PREVIEW_ARCHIVE if asset.startswith(PREVIEW_PREFIX) else NDVI_ARCHIVE
 
 
 def attach_series_provenance(root, series, source):
@@ -124,21 +114,11 @@ def attach_series_provenance(root, series, source):
 
 def add_andarax_products(root, manifest):
     manifest = with_extra_observations(root, manifest)
-    monthly = ready_series(root, "monthly", manifest)
     manifest["layerCatalog"] = list(LAYER_CATALOG)
-    if not monthly:
-        manifest["layerCatalog"].insert(1, {"id": NDVI_FILLED, "title": "Greenness · Gap-filled NDVI",
-                                            "group": GROUP_VEGETATION})
     manifest["layerCatalog"] += [
         {"id": series_layer(source), "title": SERIES_TITLES[source], "group": GROUP_VEGETATION} for source in SERIES_SOURCES
     ]
     manifest["dataRevision"] = manifest["revision"]
-    product = published_product(root)
-    if not monthly and product and compatible_boundary(manifest, product):
-        manifest["layers"].append({**product["layers"][0], "note": gap_fill_note(product.get("preview"))})
-        manifest["defaultLayer"] = NDVI_FILLED
-        manifest["gapFillRevision"] = product["revision"]
-        manifest["revision"] += "-" + product["revision"]
     history = fire_product(root, FIRE_HISTORY, manifest)
     fire_catalogue = fire_product(root, FIRE_CATALOG, manifest, vector=True)
     fire_comparisons = fire_product(root, FIRE_COMPARISONS, manifest)
@@ -149,19 +129,18 @@ def add_andarax_products(root, manifest):
         "sources": [{"name": source, "records": count} for source, count in fire_sources.most_common()
                     if isinstance(source, str) and source],
     }
+    if history:
+        manifest["wildfires"]["historyOverlap"] = history["overlap"]
     if fire_revision:
         manifest["revision"] += "-" + fire_revision
     revisions = {}
     selected = None
     for source in SERIES_SOURCES:
-        series = monthly if source == "monthly" else ready_series(root, source, manifest)
+        series = ready_series(root, source, manifest)
         if series:
             layer = attach_series_provenance(root, series, source)
             if series["boundary"] != manifest["boundary"]:
                 layer = {**layer, "note": layer["note"] + " This series and its coverage figures use the previous study outline."}
-            if source == "saved" and history and series["start"] == str(SERIES_START) and series["boundary"] == manifest["boundary"]:
-                layer = extend_saved_series(layer, history)
-                layer["archiveStatus"] = {"start": history["start"], "through": series["end"]}
             manifest["layers"].append(layer)
             revisions[source] = series["revision"]
             manifest["revision"] += "-" + series["revision"]
@@ -238,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
     def json(self, status, payload):
         self.respond(status, json.dumps(payload, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
-    def get_tile(self, archive_id, revision, asset, coords, *, ndvi_colors=False):
+    def get_tile(self, archive_id, revision, asset, coords):
         if not TOKEN.fullmatch(asset) or not TOKEN.fullmatch(revision):
             self.json(404, {"error": "Unknown map asset."})
             return
@@ -250,8 +229,6 @@ class Handler(BaseHTTPRequestHandler):
         if archive_id == "andarax":
             if asset.startswith(EXTRA_PREFIX):
                 filename = EXTRA_ARCHIVE
-            elif asset.startswith(NDVI_FILLED + "-"):
-                filename = filled_archive(asset)
             elif source := source_for_asset(asset):
                 filename = series_archive(source)
             elif asset.startswith(MTN25_PREFIX):
@@ -270,8 +247,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(404, {"error": "The map asset is unavailable."})
                 return
         mime, tile = row if row else ("image/png", TRANSPARENT)
-        if ndvi_colors and filename in (NDVI_ARCHIVE, PREVIEW_ARCHIVE) and mime == "image/png":
-            tile = remove_age_tint(tile)
         self.respond(200, tile, mime, CACHE_TILES)
 
     def values(self, path, layer_id, asset=None):
@@ -389,12 +364,7 @@ class Handler(BaseHTTPRequestHandler):
                                 return
                             self.values(self.server.archives / filename, layer, tail[2])
                             return
-                        if archive_id == "andarax" and tail[1] == NDVI_FILLED:
-                            archive_path = self.server.archives / filled_archive(tail[2] if len(tail) == 3 else "")
-                            if not archive_path.is_file():
-                                self.json(404, {"error": "Gap-filled NDVI has not been prepared yet."})
-                                return
-                        elif archive_id == "andarax" and len(tail) == 3 and tail[1] == "ndvi" and tail[2].startswith(EXTRA_PREFIX):
+                        if archive_id == "andarax" and len(tail) == 3 and tail[1] == "ndvi" and tail[2].startswith(EXTRA_PREFIX):
                             archive_path = self.server.archives / EXTRA_ARCHIVE
                             if not archive_path.is_file():
                                 self.json(404, {"error": "Supplemental NDVI has not been prepared yet."})
@@ -408,7 +378,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.values(archive_path, *tail[1:])
                         return
                     if len(tail) == 6 and tail[0] == "tiles" and all(c.isascii() and c.isdecimal() and len(c) <= 8 for c in tail[3:]):
-                        self.get_tile(archive_id, tail[1], tail[2], tail[3:], ndvi_colors=url.query == "palette=ndvi")
+                        self.get_tile(archive_id, tail[1], tail[2], tail[3:])
                         return
             self.json(404, {"error": "Map archive or route not found."})
             return
@@ -453,13 +423,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         saved_item = SAVED_ITEMS.get(self.path)
         preferences = self.path in PREFERENCES_ENDPOINTS
-        fill_gaps = self.path == GAP_FILL_ENDPOINT
         extra_ndvi = self.path == EXTRA_NDVI_ENDPOINT
         wildfires = self.path == WILDFIRE_ENDPOINT
         area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
         series_source = SERIES_ENDPOINTS.get(self.path)
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
-        if not (area or saved_item or fill_gaps or extra_ndvi or series_source or wildfires or terrain):
+        if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
             return
@@ -485,7 +454,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         products = None
         if int(length):
-            if fill_gaps or extra_ndvi or series_source or wildfires or terrain:
+            if extra_ndvi or series_source or wildfires or terrain:
                 self.close_connection = True
                 self.json(400, {"error": "This action uses the approved Andarax area."})
                 return
@@ -507,8 +476,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if terrain:
                 result = terrain_control(self.server.archives, terrain)
-            elif fill_gaps:
-                result = {"gapFill": start_gap_fill(self.server.archives)}
             elif extra_ndvi:
                 result = {"extraNdvi": start_extra_ndvi(self.server.archives)}
             elif wildfires:

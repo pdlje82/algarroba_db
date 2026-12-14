@@ -10,8 +10,6 @@ import sys
 from archive import data_directory, preparation_lock, relocate_archive
 from import_products import AERIAL, SATELLITE, TERRAIN
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, COMMAND as EXTRA_COMMAND
-from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, COMMAND as NDVI_COMMAND, PREVIEW_ARCHIVE as NDVI_PREVIEW
-
 from mtn25 import ARCHIVE as MTN25_ARCHIVE, COMMAND as MTN25_COMMAND
 from ndvi_series import COMMAND as SERIES_COMMAND, SOURCES as SERIES_SOURCES, TITLES as SERIES_TITLES, archive_name
 from wildfire_data import COMMAND as WILDFIRE_COMMAND
@@ -61,8 +59,6 @@ def main():
     andarax = commands.add_parser("andarax", help="Prepare selected maps for the approved Alpujarra–Andarax area")
     andarax.add_argument("--through", type=iso_date, default=date.today())
     regional_products(andarax)
-    composite = commands.add_parser(NDVI_COMMAND, help="Build dated gap-filled NDVI for the approved Alpujarra–Andarax area")
-    composite.add_argument("--local-preview", action="store_true", help=argparse.SUPPRESS)
     supplemental = commands.add_parser(EXTRA_COMMAND, help="Screen additional Andarax Sentinel-2 dates and compare Landsat gaps")
     supplemental.add_argument("--through", type=iso_date, default=date.today())
 
@@ -70,7 +66,7 @@ def main():
     modes = series.add_mutually_exclusive_group()
     modes.add_argument("--local-only", action="store_true", help="Build an unpublished monthly pilot from saved data")
     modes.add_argument("--restore-cutouts", action="store_true", help="Restore omitted parts of original Sentinel-2 crops without estimating gaps")
-    series.add_argument("--source", choices=SERIES_SOURCES, default="saved")
+    series.add_argument("--source", choices=SERIES_SOURCES, required=True)
     series.add_argument("--start", type=iso_date)
     series.add_argument("--through", type=iso_date, default=date.today())
 
@@ -119,9 +115,7 @@ def main():
                 download_weather(args.data_dir, provider, args.through)
             return 0
         filename = args.command + ".sqlite"
-        if args.command == NDVI_COMMAND:
-            filename = NDVI_PREVIEW if args.local_preview else NDVI_ARCHIVE
-        elif args.command == EXTRA_COMMAND:
+        if args.command == EXTRA_COMMAND:
             filename = EXTRA_ARCHIVE
         elif args.command == SERIES_COMMAND:
             if (args.local_only or args.restore_cutouts) and args.source != "monthly":
@@ -156,9 +150,6 @@ def main():
             elif args.command == MTN25_COMMAND:
                 from mtn25 import build_reference
                 build_reference(args.data_dir, target)
-            elif args.command == NDVI_COMMAND:
-                from ndvi_composite import build_composite
-                build_composite(args.data_dir, target, preview=args.local_preview)
             elif args.command == WILDFIRE_COMMAND:
                 from wildfire_prepare import prepare_wildfires
                 prepare_wildfires(args.data_dir, args.phase)

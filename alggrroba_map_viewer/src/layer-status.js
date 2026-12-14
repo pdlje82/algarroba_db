@@ -9,7 +9,7 @@ const EARTHDATA = "NASA Earthdata (LP DAAC)";
 const MIRROR = "Microsoft Planetary Computer";
 const IGN = "Spain IGN / CNIG";
 const REDIAM = "Andalusian environmental data network (REDIAM)";
-const SERIES = { "ndvi-3day-saved": "saved", "ndvi-3day-hls": "hls", "ndvi-monthly-fused": "monthly" };
+const SERIES = { "ndvi-3day-hls": "hls", "ndvi-monthly-fused": "monthly" };
 const LAYER_SOURCES = {
   topography: { name: "IGN topography", provider: IGN },
   "topography-wide": { name: "IGN topography", provider: IGN },
@@ -63,7 +63,7 @@ export function knownSources(item) {
     const cds = item.sourceUrl?.includes("cds.climate.copernicus.eu");
     return { name: "ERA5-Land", provider: cds ? "Copernicus Climate Data Store" : "CSIC PTI-Clima public catalogue" };
   }
-  if (["ndvi", "rgb", "ndmi", "ndvi-filled", "ndvi-3day-saved"].includes(item.id)) return SENTINEL;
+  if (["ndvi", "rgb", "ndmi"].includes(item.id)) return SENTINEL;
   return LAYER_SOURCES[item.id] || { name: item.source || "Source not recorded" };
 }
 
@@ -71,51 +71,23 @@ function captureDates(item) {
   return [...new Set((item?.frames || []).map((frame) => frame.captured).filter(Boolean))].sort();
 }
 
-function observationHistory(item, manifest, status) {
-  if (item.id === "ndvi") return { sourceDates: captureDates(item) };
-  const saved = status?.gapFill?.sourceCaptures ?? status?.layerOutputs?.ndvi?.frames;
-  if (item.id === "ndvi-3day-saved") return { sourceCount: saved };
-  if (item.id !== "ndvi-filled") return null;
-
-  const sourceDates = captureDates(manifest.layers?.find((layer) => layer.id === "ndvi"));
-  const processedDates = captureDates(item);
-  const sourceCount = saved ?? sourceDates.length;
-  const processedCount = status?.gapFill?.captures ?? processedDates.length;
-  // Imports can publish new dates before the user reloads the displayed archive.
-  let missingCaptures = Math.max(0, sourceCount - processedCount);
-  if (sourceCount === sourceDates.length && processedCount === processedDates.length) {
-    const processed = new Set(processedDates);
-    missingCaptures = sourceDates.filter((day) => !processed.has(day)).length;
-  }
-  return { sourceDates, processedDates, sourceCount, missingCaptures };
-}
-
 function historyFor(item, job) {
   const metadata = item.archiveStatus || {};
   const frames = item.frames || [];
   const dated = hasMaps(item) && item.kind !== "static" && item.kind !== "station";
-  const historicalThrough = item.mixedCadence ? item.historicalThrough : null;
   let first = null;
   let last = null;
-  let nextStart = null;
   if (dated) {
     for (const frame of frames) {
       const start = frame.periodStart || frame.start || frame.captured;
       const end = frame.periodEnd || frame.captured;
       if (start && (!first || start < first)) first = start;
       if (end && (!last || end > last)) last = end;
-      if (historicalThrough && start > historicalThrough && (!nextStart || start < nextStart)) nextStart = start;
     }
   }
-  const from = dated ? item.mixedCadence ? first : metadata.start || first : null;
+  const from = dated ? metadata.start || first : null;
   const through = dated ? metadata.through || last : null;
   const coverage = Array.isArray(item.coverage) ? [...item.coverage] : [];
-  if (from && historicalThrough && from <= historicalThrough) {
-    if (!coverage.length && nextStart && through) coverage.push([nextStart, through]);
-    if (!coverage.some(([low, high]) => low <= from && high >= historicalThrough)) {
-      coverage.unshift([from, historicalThrough]);
-    }
-  }
   const targetFrom = job?.start || job?.sourceStart || null;
   const targetThrough = job?.through || null;
   return {
@@ -133,7 +105,6 @@ function historyFor(item, job) {
 function jobFor(item, status) {
   const source = SERIES[item.id];
   if (source) return { id: source, job: status?.ndviSeries?.[source], waitFor: otherBuild(source, status?.ndviSeries) };
-  if (item.id === "ndvi-filled") return { id: "gapFill", job: status?.gapFill };
   if (item.id === "wildfires") return { id: "wildfires", job: status?.wildfires };
   const product = (status?.productGroups || []).flatMap((group) => group.items || [])
     .find((entry) => entry.layers?.includes(item.id));
@@ -153,38 +124,12 @@ function jobFor(item, status) {
 
 function loadedRevision(item, manifest, jobId) {
   if (SERIES[item.id]) return manifest.ndviSeriesRevisions?.[jobId];
-  if (jobId === "gapFill") return manifest.gapFillRevision;
   if (jobId === "wildfires") return manifest.wildfires?.revision;
   return manifest.dataRevision ?? manifest.revision;
 }
 
-function localBuildStatus(item, job, history) {
-  if (!job) return mark("Saved", "muted", "Live update status is unavailable.");
-  if (item.id === "ndvi-filled") {
-    const missing = history.missingCaptures;
-    if (missing > 0) {
-      return mark("Update needed", "warning", labels.format(missing) + (missing === 1
-        ? " saved capture is missing from this build." : " saved captures are missing from this build."));
-    }
-    // The server also verifies the outline, seed quality and source file fingerprint.
-    if (job.state === "idle" || job.preview) {
-      return mark("Update needed", "warning", job.preview
-        ? "Only a preview has been built." : "Rebuild to verify the current source maps and study area.");
-    }
-    if (job.state === "complete") return mark("Up to date", "ready", "All saved captures are included.");
-  }
-  // Three-day output windows are not counts of the original Sentinel-2 dates.
-  const inputs = item.ndviSeries?.acquisitionDates;
-  if (item.id === "ndvi-3day-saved" && Number.isInteger(inputs) && history.sourceCount > inputs) {
-    return mark("Update needed", "warning", "This series used " + labels.format(inputs)
-      + " Sentinel-2 dates. " + labels.format(history.sourceCount) + " are now saved.");
-  }
-  return null;
-}
-
 function jobUpdate(item, manifest, { id, job, output, waitFor }, history) {
   const ready = hasMaps(item) || item.id === "wildfires" && Boolean(manifest.wildfires?.available);
-  const localJob = id === "saved" || id === "gapFill";
   const previousProvider = hlsProvider(item.ndviSeries?.sourceArchive);
   const nextProvider = id === "hls" && typeof job?.earthdata === "boolean"
     ? job.earthdata ? EARTHDATA : MIRROR : null;
@@ -199,7 +144,7 @@ function jobUpdate(item, manifest, { id, job, output, waitFor }, history) {
   switch (state) {
     case "starting":
     case "running":
-      badge = mark(ready ? "Updating" : localJob ? "Building" : "Importing", "running");
+      badge = mark(ready ? "Updating" : "Importing", "running");
       break;
     case "failed":
       badge = mark(ready ? "Update failed" : "Import failed", "failed");
@@ -220,7 +165,6 @@ function jobUpdate(item, manifest, { id, job, output, waitFor }, history) {
         "Start this build after the current job finishes. It will reuse the saved daily observations.");
       else if (state === "paused") badge = id === "monthly"
         ? mark("Paused", "muted", "Resume to reuse saved observations and check remaining coverage.") : mark("Can resume");
-      else if (ready && localJob) badge = localBuildStatus(item, job, history);
       else if (ready && id === "selected" && job?.state === "complete") badge = mark("Up to date", "ready");
   }
   if (!badge && !job?.lastAttemptAt) return null;
@@ -269,7 +213,7 @@ function monthlyInputs(item, manifest, job, importStatus) {
   const countLandsat = counts && Object.entries(counts).reduce(
     (total, [family, count]) => family.startsWith("landsat-") ? total + count : total, 0,
   );
-  const historical = manifest.layers?.some((layer) => layer.mixedCadence && hasMaps(layer));
+  const historical = importStatus?.wildfires?.months > 0;
   const savedHls = manifest.layers?.find((layer) => layer.id === "ndvi-3day-hls");
   const savedHlsLabel = hlsProvider(savedHls?.ndviSeries?.sourceArchive) === MIRROR
     ? "Public-mirror maps saved" : "HLS maps saved";
@@ -300,12 +244,6 @@ function sourceRows(item, manifest, job, output, importStatus) {
     const onDisk = hlsCrops(item) ?? cacheUnknown();
     return { sourceSummary: HLS.name, inputs: [
       outcome({ ...HLS, provider }, hlsAccess(provider, job), onDisk, inMaps),
-    ] };
-  }
-  if (item.mixedCadence) {
-    return { sourceSummary: "Landsat · Sentinel-2", inputs: [
-      outcome(LANDSAT, publicAccess(), mark("Historical maps saved", "ready"), used()),
-      outcome(SENTINEL, publicAccess(), archivedMap(manifest, "ndvi", "NDVI extracts saved"), used()),
     ] };
   }
   if (item.id === "wildfires") {
@@ -344,11 +282,9 @@ function sourceRows(item, manifest, job, output, importStatus) {
   } else if (source.provider === "Alhama field-map archive") {
     access = mark("Local archive");
   }
-  const derived = ["ndvi-filled", "ndvi-3day-saved"].includes(item.id);
-  const local = derived ? archivedMap(manifest, "ndvi", "NDVI extracts saved")
-    : ready || output?.frames > 0 ? mark(item.group === "Reference maps" ? "Tiles cached" : "Maps saved", "ready") : cacheUnknown();
-  const inMaps = ready ? used() : output?.frames > 0 ? mark("Prepared maps saved", "ready")
-    : derived ? noMaps() : notImported();
+  const local = ready || output?.frames > 0
+    ? mark(item.group === "Reference maps" ? "Tiles cached" : "Maps saved", "ready") : cacheUnknown();
+  const inMaps = ready ? used() : output?.frames > 0 ? mark("Prepared maps saved", "ready") : notImported();
   return { sourceSummary: source.name, inputs: [
     outcome(source, access, local, inMaps),
   ] };
@@ -373,12 +309,13 @@ export function osmStatus(terrain, error) {
 
 export function layerStatus(item, manifest, status) {
   const target = jobFor(item, status);
-  const history = { ...historyFor(item, target.job), ...observationHistory(item, manifest, status) };
+  const history = historyFor(item, target.job);
+  if (item.id === "ndvi") history.sourceDates = captureDates(item);
   const update = jobUpdate(item, manifest, target, history);
   const ready = hasMaps(item) || item.id === "wildfires" && Boolean(manifest.wildfires?.available);
   const badge = update?.badge || (ready
     ? mark(item.group === "Reference maps" ? "Cached" : "Ready", "ready")
-    : mark(SERIES[item.id] || item.id === "ndvi-filled" ? "Build pending" : "Not imported"));
+    : mark(SERIES[item.id] ? "Build pending" : "Not imported"));
   return {
     ready,
     badge,

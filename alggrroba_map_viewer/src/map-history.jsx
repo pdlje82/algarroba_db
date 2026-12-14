@@ -13,28 +13,21 @@ export function statusRange(from, through) {
   return first && last && first !== last ? first + " – " + last : first || last;
 }
 
-function captureRow(label, dates) {
+function CaptureHistory({ sourceDates }) {
   const counts = new Map();
-  for (const date of dates) {
+  for (const date of sourceDates) {
     const year = Number(date.slice(0, 4));
     counts.set(year, (counts.get(year) || 0) + 1);
   }
-  return { label, counts, total: dates.length };
-}
-
-function CaptureHistory({ sourceDates = [], processedDates }) {
-  const rows = [captureRow("Original", sourceDates)];
-  if (processedDates) rows.push(captureRow("Gap-filled", processedDates));
-  const first = [sourceDates[0], processedDates?.[0]].filter(Boolean).sort()[0];
-  const last = [sourceDates.at(-1), processedDates?.at(-1)].filter(Boolean).sort().at(-1);
+  const first = sourceDates[0];
+  const last = sourceDates.at(-1);
   const firstYear = Number(first.slice(0, 4));
   const lastYear = Number(last.slice(0, 4));
   const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i);
-  const highestCount = Math.max(...rows.flatMap((row) => [...row.counts.values()]));
+  const highestCount = Math.max(...counts.values());
   const heading = "Capture dates by year";
   const hint = [
     "Blue counts Sentinel-2 dates in the loaded archive, including supplemental captures.",
-    processedDates && "Green counts dates with gap-filled maps.",
     "A full bar represents " + highestCount + (highestCount === 1 ? " date." : " dates."),
     "Individual maps can still have missing pixels.",
   ].filter(Boolean).join(" ");
@@ -52,8 +45,8 @@ function CaptureHistory({ sourceDates = [], processedDates }) {
             <span>{String(year).slice(0, 2)}</span>{String(year).slice(2)}
           </th>)}
         </tr></thead>
-        <tbody>{rows.map(({ label, counts, total }) => <tr key={label}>
-          <th scope="row">{label} <span>{total.toLocaleString("en-GB")}</span></th>
+        <tbody><tr>
+          <th scope="row">Original <span>{sourceDates.length.toLocaleString("en-GB")}</span></th>
           {years.map((year) => {
             const count = counts.get(year) || 0;
             return <td key={year}>
@@ -61,7 +54,7 @@ function CaptureHistory({ sourceDates = [], processedDates }) {
               <div aria-hidden="true"><span style={{ width: 100 * count / highestCount + "%" }} /></div>
             </td>;
           })}
-        </tr>)}</tbody>
+        </tr></tbody>
       </table>
     </div>
   </LayerHint>;
@@ -71,9 +64,7 @@ const dayNumber = (value) => typeof value === "string" ? Date.parse(value.slice(
 
 export function MapHistory({ history }) {
   if (!history) return null;
-  if (history.sourceDates?.length || history.processedDates?.length) {
-    return <CaptureHistory sourceDates={history.sourceDates} processedDates={history.processedDates} />;
-  }
+  if (history.sourceDates?.length) return <CaptureHistory sourceDates={history.sourceDates} />;
   const { from, through, frameCount, buildingDate, targetFrom, targetThrough, coverage, pilot } = history;
   const prepared = statusRange(from, through);
   const target = targetFrom || targetThrough ? statusRange(targetFrom || from, targetThrough || through) : "";

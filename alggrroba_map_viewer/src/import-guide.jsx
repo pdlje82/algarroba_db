@@ -5,9 +5,7 @@ import { terms, hintTerms } from "./terms.jsx";
 const links = {
   ndvi: ["extraNdvi"],
   extraNdvi: ["ndvi"],
-  gapFill: ["ndvi", "extraNdvi"],
-  saved: ["ndvi", "extraNdvi", "wildfires"],
-  wildfires: ["ndvi"],
+  wildfires: ["monthly", "ndvi"],
   monthly: ["hls", "ndvi", "wildfires"],
   hls: ["monthly"],
 };
@@ -64,20 +62,12 @@ const guides = {
       "Screen USGS Landsat through Microsoft Planetary Computer for remaining gaps. The CSV and gap map show opportunities only. This step adds no Landsat images to the timeline.",
     ],
   },
-  gapFill: {
-    title: "How gaps are filled",
-    steps: [
-      "Start with the closest clear Sentinel-2 pixels within 45 days of the first date, including later dates. Below 99.5% coverage the build may fetch extra imagery from Element 84 Earth Search.",
-      "For each later capture, replace clear pixels and carry the last known value through gaps. Pixels with no observation stay blank. Carried values can be older than 45 days.",
-      "Load the rebuilt maps and turn on Show observation age to check how recent the pixels are before interpreting a change.",
-    ],
-  },
   wildfires: {
     title: "How fire history is prepared",
     steps: [
       "Collect mapped fire records from REDIAM and Copernicus EMS / EFFIS. The overlay uses each event’s recorded date and location.",
-      "Build monthly medians of clear USGS Landsat observations from Microsoft Planetary Computer for 2008–2016. Gaps stay blank. These months extend the saved Sentinel-2 series when its grid and dates match.",
-      "Compare clear observations before and after each fire where possible. From 2017, comparisons can also use saved Sentinel-2 captures. Load wildfire maps to see the results.",
+      "Build monthly medians of clear USGS Landsat observations for 2008–2016 and check the 2017 overlap with Sentinel-2. The monthly NDVI build can reuse the original Landsat imagery.",
+      "Compare clear observations before and after each fire. From 2017 these pairs can also use original Sentinel-2 captures. Load wildfire maps and open Browse fires to inspect them.",
     ],
   },
 };

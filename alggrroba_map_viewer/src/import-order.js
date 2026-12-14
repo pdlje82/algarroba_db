@@ -28,14 +28,13 @@ export function orderedSeries(series = {}, layerGroups = []) {
   const ids = layerGroups.flatMap(([, layers]) => layers.map(({ id }) => id));
   const order = new Map(ids.map((id, index) => [id, index]));
   const rank = (source) => order.get(series[source].layer) ?? ids.length;
-  return ["saved", "hls", "monthly"].filter((source) => series[source]).sort((a, b) => rank(a) - rank(b));
+  return ["hls", "monthly"].filter((source) => series[source]).sort((a, b) => rank(a) - rank(b));
 }
 
 // Batch captures are dates common to every requested satellite product.
 // Only show a breakdown when the available counts reconcile for NDVI alone.
 export function ndviDates(status) {
-  const total = status.ndviSeries?.saved?.sourceCaptures ?? status.gapFill?.sourceCaptures
-    ?? status.layerOutputs?.ndvi?.frames ?? 0;
+  const total = status.layerOutputs?.ndvi?.frames ?? 0;
   const regular = status.captures;
   const extra = status.extraNdvi?.imported;
   if (status.products?.length === 1 && status.products[0] === "ndvi" &&
