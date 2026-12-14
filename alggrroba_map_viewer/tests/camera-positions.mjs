@@ -12,6 +12,11 @@ import { labelEndpoint, verifyWildfireLabels } from "./wildfire-labels.mjs";
 export async function verifyCameraPositions(browser, archiveOrigin, python) {
   const directory = await mkdtemp(join(tmpdir(), "camera-positions-"));
   const endpoint = "/api/terrain/andarax/cameras";
+  const osmEndpoint = "/api/terrain/andarax/osm-settings";
+  const hasOverlay = (await fetch(archiveOrigin + "/api/terrain/andarax").then(r => r.json())).osm?.studyOverlay;
+  const overlay = () => page.getByRole("switch", { name: "OpenStreetMap", exact: true });
+  const detail = name => page.getByRole("dialog").getByRole("checkbox", { name, exact: true });
+  const opacity = () => page.getByRole("slider", { name: "OpenStreetMap opacity" });
   const errors = [];
   let server, page, origin;
   const button = name => page.getByRole("button", { name, exact: true });
@@ -32,7 +37,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     page.on("pageerror", e => errors.push(e.message));
     await page.route(/\/api\/(archives|terrain)(\/|$)/, async route => {
       const { pathname, search } = new URL(route.request().url());
-      if (pathname === endpoint || pathname === labelEndpoint) return route.continue();
+      if ([endpoint, osmEndpoint, labelEndpoint].includes(pathname)) return route.continue();
       assert.equal(route.request().method(), "GET");
       const response = await page.request.get(archiveOrigin + pathname + search);
       await route.fulfill({ response });
@@ -87,6 +92,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     assert.equal(first.name, "Sierra view");
     assert.equal(Math.round(first.pitch), 56);
     assert.equal(first.focalLength, 18);
+    await page.getByText("Position saved · 18 mm", { exact: true }).waitFor();
     assert.equal(Math.round(first.bearing), 5);
     await select("New item");
     await combo().dblclick();
@@ -101,10 +107,41 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     assert.notEqual(saved[1].zoom, first.zoom);
     assert.equal(saved[1].pitch, 0);
     assert.equal(saved[1].focalLength, 120);
+    if (hasOverlay) {
+      await overlay().check();
+      await button("Pin OpenStreetMap details").click();
+      await detail("Village names").uncheck();
+      await detail("Settlement outlines").check();
+      await detail("Paths and tracks").check();
+      const written = page.waitForResponse(r => r.url() === origin + osmEndpoint &&
+        r.request().method() === "POST" && r.request().postDataJSON().opacity === 63);
+      await opacity().fill("37");
+      await opacity().fill("63");
+      assert.deepEqual((await (await written).json()).settings, {
+        enabled: true, places: false, water: true, settlements: true,
+        roads: false, streets: false, paths: true, opacity: 63,
+      });
+    }
     await stop();
 
     await start();
     assert.equal(await combo().inputValue(), first.name);
+    if (hasOverlay) {
+      await page.getByRole("switch", { name: "OpenStreetMap", checked: true }).waitFor();
+      await button("Pin OpenStreetMap details").click();
+      assert.equal(await detail("Village names").isChecked(), false);
+      assert.equal(await detail("Settlement outlines").isChecked(), true);
+      assert.equal(await detail("Watercourses").isChecked(), true);
+      assert.equal(await detail("Roads").isChecked(), false);
+      assert.equal(await detail("Local streets").isChecked(), false);
+      assert.equal(await detail("Paths and tracks").isChecked(), true);
+      assert.equal(await opacity().inputValue(), "63");
+      await button("Close layer details").click();
+      console.log("Verified OpenStreetMap detail choices, visibility and opacity across a server and browser restart.");
+    }
+    await button("Show camera positions").click();
+    assert.equal(await page.locator(".camera-list li small").allTextContents().then(values => values.join()), "18 mm,120 mm");
+    await combo().press("Escape");
     await button("Compare dates").click();
     await select(first.name);
     await page.waitForFunction(() => document.querySelector('[aria-label="Map tilt"]').value === "56");
@@ -152,6 +189,25 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     assert.equal(await lens().inputValue(), "52");
     await combo().press("Enter");
     assert.equal(await lens().inputValue(), "36");
+    await lens().fill("47");
+    const [upgraded] = await change("Save");
+    assert.equal(upgraded.focalLength, 47);
+    if (hasOverlay) {
+      assert.ok(await overlay().isChecked(), "camera changes preserve the overlay");
+      const hidden = page.waitForResponse(r => r.url() === origin + osmEndpoint && r.request().method() === "POST");
+      await overlay().uncheck();
+      assert.equal((await (await hidden).json()).settings.enabled, false);
+      await stop();
+      await start();
+      assert.equal(await overlay().isChecked(), false);
+      await combo().press("Enter");
+      assert.equal(await lens().inputValue(), "47");
+      await button("Pin OpenStreetMap details").click();
+      assert.equal(await detail("Settlement outlines").isChecked(), true);
+      assert.equal(await detail("Village names").isChecked(), false);
+      assert.equal(await opacity().inputValue(), "63");
+      await button("Close layer details").click();
+    }
     await button("2D").click();
     await combo().waitFor({ state: "detached" });
     await verifyWildfireLabels(page, archiveOrigin);

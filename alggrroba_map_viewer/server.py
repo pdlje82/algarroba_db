@@ -23,6 +23,7 @@ from archive import TOKEN, PreparationBusy, data_directory, read_manifest, read_
 from camera_positions import CameraConflict, read_positions, store_position
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
 from map_notes import NoteConflict, read_notes, store_note
+from osm_settings import read_osm_settings, store_osm_settings
 from terrain import (ACTIONS as TERRAIN_ACTIONS, ENDPOINT as TERRAIN_ENDPOINT, TILE_PATH as TERRAIN_TILE,
                      control as terrain_control, terrain_status, terrain_tile)
 from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, ready_reference
@@ -48,7 +49,7 @@ from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/21"
+VIEWER_SERVER = "AlgarrobaMapViewer/22"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -60,10 +61,12 @@ TRANSPARENT = base64.b64decode(
 CACHE_TILES = "public, max-age=31536000, immutable"
 NOTES_ENDPOINT = "/api/map-notes"
 CAMERAS_ENDPOINT = TERRAIN_ENDPOINT + "/cameras"
+OSM_SETTINGS_ENDPOINT = TERRAIN_ENDPOINT + "/osm-settings"
 WILDFIRE_LABELS_ENDPOINT = "/api/archives/andarax/wildfire-labels"
 SAVED_ITEMS = {
     NOTES_ENDPOINT: ("map note", "notes", store_note),
     CAMERAS_ENDPOINT: ("camera position", "positions", store_position),
+    OSM_SETTINGS_ENDPOINT: ("OpenStreetMap setting", "settings", store_osm_settings),
     WILDFIRE_LABELS_ENDPOINT: ("wildfire label position", "positions", store_label),
 }
 IMPORT_ENDPOINTS = {f"/api/import/{area}": area for area in AREAS}
@@ -315,6 +318,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == CAMERAS_ENDPOINT:
             self.json(200, {"positions": read_positions(self.server.archives), "token": self.server.import_token})
+            return
+        if path == OSM_SETTINGS_ENDPOINT:
+            self.json(200, {"settings": read_osm_settings(self.server.archives), "token": self.server.import_token})
             return
         if path == WILDFIRE_LABELS_ENDPOINT:
             self.json(200, {"positions": read_labels(self.server.archives), "token": self.server.import_token})

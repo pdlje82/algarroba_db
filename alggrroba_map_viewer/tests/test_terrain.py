@@ -13,8 +13,9 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from archive import CAMERA_FILE, ArchiveWriter, preparation_lock, relocate_archive, write_record
+from archive import CAMERA_FILE, OSM_SETTINGS, ArchiveWriter, preparation_lock, relocate_archive, write_record
 from camera_positions import read_positions, store_position
+from osm_settings import read_osm_settings
 from server import MapServer
 import terrain
 
@@ -103,6 +104,45 @@ class TerrainServerTests(unittest.TestCase):
             moved = relocate_archive(self.root, Path(folder) / "maps")
             self.assertEqual(read_positions(moved), [view])
             self.assertEqual(read_positions(self.root), [view])
+
+    def test_osm_preferences_persist_and_relocate(self):
+        endpoint = self.origin + terrain.ENDPOINT + "/osm-settings"
+        with urlopen(endpoint) as result:
+            data = json.load(result)
+        self.assertIsNone(data["settings"])
+        headers = {"Content-Type": "application/json", "Origin": self.origin}
+        settings = dict(enabled=True, places=False, water=True, settlements=True, roads=False,
+                        streets=True, paths=False, opacity=48)
+
+        def post(body):
+            request = Request(endpoint, json.dumps(body).encode(), headers=headers)
+            with urlopen(request, timeout=3) as result:
+                self.assertEqual(json.load(result), dict(settings=body, token=data["token"]))
+
+        with self.assertRaises(HTTPError) as forbidden:
+            urlopen(Request(endpoint, method="POST", headers=headers), timeout=3)
+        self.assertEqual(forbidden.exception.code, 403)
+        headers["X-Map-Import-Token"] = data["token"]
+        with preparation_lock(self.root / OSM_SETTINGS):
+            with self.assertRaises(HTTPError) as busy:
+                post(settings)
+            self.assertEqual(busy.exception.code, 409)
+        post(settings)
+        with urlopen(endpoint) as result:
+            self.assertEqual(json.load(result)["settings"], settings)
+        for invalid in [None, {}, dict(settings, extra=True), dict(settings, places=1), dict(settings, roads="yes"),
+                        dict(settings, opacity=101), dict(settings, opacity=-1), dict(settings, opacity=True),
+                        dict(settings, opacity=4.5)]:
+            with self.subTest(invalid=invalid), self.assertRaises(HTTPError) as bad:
+                post(invalid)
+            self.assertEqual(bad.exception.code, 400)
+        self.assertEqual(read_osm_settings(self.root), settings)
+        disabled = dict(settings, enabled=False, opacity=0)
+        post(disabled)
+        with tempfile.TemporaryDirectory() as folder, patch("archive.location_setting", return_value=Path(folder) / "location.txt"):
+            moved = relocate_archive(self.root, Path(folder) / "maps")
+            self.assertEqual(read_osm_settings(moved), disabled)
+            self.assertEqual(read_osm_settings(self.root), disabled)
 
     def test_revision_routes_and_missing_data(self):
         self.assertEqual(terrain.terrain_status(self.root)["state"], "idle")

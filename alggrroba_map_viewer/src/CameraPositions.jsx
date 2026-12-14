@@ -90,7 +90,7 @@ export function CameraPositions({ player, focalLength, onLensChange }) {
       setRecord(data);
       setSelected(action === "save" ? data.positions.find(item => item.name === name) : data.positions[0] ?? null);
       setDraft("");
-      setNotice(action === "save" ? "Position saved" : "Position deleted");
+      setNotice(action === "save" ? `Position saved · ${payload.position.focalLength} mm` : "Position deleted");
     } catch (reason) {
       setError(reason.message);
     } finally {
@@ -137,7 +137,8 @@ export function CameraPositions({ player, focalLength, onLensChange }) {
         aria-activedescendant={open ? id + "-" + active : undefined}
         placeholder={record || error ? "New item" : "Loading…"} autoComplete="off" maxLength={80}
         value={selected?.name ?? draft} disabled={!record || busy} readOnly={Boolean(selected)}
-        title={selected ? selected.name + " · Select to recall this view" : "Enter a name to save this view"}
+        title={selected ? `${selected.name} · ${selected.focalLength ?? ORIGINAL_FOCAL_LENGTH} mm · Select to recall this view`
+          : "Enter a name to save this view"}
         onClick={() => { if (selected) open ? setActive(-1) : expand(); }}
         onDoubleClick={event => { if (!selected) event.currentTarget.select(); }}
         onChange={event => { setDraft(event.target.value); setError(""); setActive(-1); setNotice(""); }}
@@ -154,11 +155,15 @@ export function CameraPositions({ player, focalLength, onLensChange }) {
           className={index === active ? "active" : ""} onClick={() => choose(index)}>
           <span aria-hidden="true">{position ? (position === selected ? "✓" : "") : "+"}</span>
           {position?.name ?? "New item"}
+          {position && <small aria-hidden="true" title={position.focalLength == null ? "Original perspective" : "Saved lens"}>
+            {position.focalLength ?? ORIGINAL_FOCAL_LENGTH} mm
+          </small>}
         </li>)}
       </ul>}
     </div>
     <button className="camera-save" type="button" disabled={!record || busy || !name}
-      title={selected ? "Update “" + name + "” with the current view" : "Save the current view under this name"}
+      title={selected ? `Update “${name}” with the current view and ${focalLength} mm lens`
+        : `Save the current view and ${focalLength} mm lens under this name`}
       onClick={() => change("save")}>Save</button>
     <button className="camera-delete" type="button" disabled={!selected || busy}
       title={selected ? "Delete “" + name + "”" : "Select a saved position to delete it"}

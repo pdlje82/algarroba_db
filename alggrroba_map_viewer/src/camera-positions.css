@@ -101,6 +101,7 @@
   cursor: pointer;
 }
 .camera-list li > span { flex: 0 0 21px; text-align: center; color: var(--accent); }
+.camera-list li small { margin-left: auto; padding-left: 12px; color: var(--cyan); font-size: 11px; white-space: nowrap; }
 .camera-list li:last-child { color: var(--accent); font-weight: 600; }
 .camera-list li:last-child:not(:first-child) { margin-top: 4px; }
 .camera-list li.active { background: #25423b; }

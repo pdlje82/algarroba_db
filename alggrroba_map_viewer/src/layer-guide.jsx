@@ -335,6 +335,7 @@ function ProcessingGuide({ item, activeFrame }) {
 function OsmOptions({ terrain, reference, updateReference }) {
   const { status, error, busy, action } = terrain;
   const meta = status?.osm;
+  const preferences = terrain.osmPreferences;
   const running = status?.state === "running" || status?.state === "pausing";
   if (!meta?.studyOverlay) {
     const resume = ["paused", "failed"].includes(status?.state);
@@ -367,6 +368,9 @@ function OsmOptions({ terrain, reference, updateReference }) {
     </div>
     <p>Zoom in for smaller villages, streets and paths. Blue lines show mapped channels, which may be dry.</p>
     <p>Prepared {statusDate(meta.preparedAt)} · Same features on every date.</p>
+    {preferences.error ? <div className="import-notice" role="alert">
+      {preferences.error} <button type="button" onClick={preferences.retry}>Retry</button>
+    </div> : <p role="status">{preferences.saving ? "Saving…" : "Visibility, details and opacity save automatically on this PC."}</p>}
   </section>;
 }
 

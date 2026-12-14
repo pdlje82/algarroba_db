@@ -11,7 +11,7 @@ import { MapToolbar } from "./map-toolbar.jsx";
 import { TerrainToolbar, TerrainNavigation } from "./TerrainControls.jsx";
 import { CameraPositions } from "./CameraPositions.jsx";
 import { useTerrain } from "./use-terrain.js";
-import { osmDefaults, osmReference } from "./terrain-osm.js";
+import { osmReference } from "./terrain-osm.js";
 import { TimelineInterval, allYears } from "./timeline-interval.jsx";
 import { MapPlayer, mapSymbolColors } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
@@ -321,13 +321,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     const data = manifest.layers.filter((item) => item.group !== "Reference maps");
     return data.find((item) => item.id === preferred)?.id ?? data[0]?.id;
   });
-  const [referenceSettings, setReferenceSettings] = useState(() => {
+  const [rasterSettings, setRasterSettings] = useState(() => {
     const initiallyVisible = references.find((item) => item.id === preferred)?.id ?? (layerId ? null : manifest.base);
-    const settings = Object.fromEntries(references.map(({ id }) =>
+    return Object.fromEntries(references.map(({ id }) =>
       [id, { enabled: id === initiallyVisible, opacity: layerId ? 35 : 100 }]));
-    if (terrainAvailable) settings.osm = osmDefaults;
-    return settings;
   });
+  const overlay = terrainAvailable ? terrain.osmPreferences.settings : null;
+  const referenceSettings = overlay ? { ...rasterSettings, osm: overlay } : rasterSettings;
   const [cadenceChoice, setCadenceChoice] = useState(null);
   const [monthlyView, setMonthlyView] = useState("ndvi");
   const [filter, setFilter] = useState("all");
@@ -369,7 +369,6 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const dem = terrainError ? null : terrain.status?.dem;
   const osm = terrain.status?.osm;
   const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
-  const overlay = referenceSettings.osm;
   const showTerrainCredit = terrainAvailable && dem && (in3D || showContext);
   const showOsmCredit = terrainAvailable && osm && ((showContext && dem) || (overlay.enabled && osm.studyOverlay));
   const lensProps = {
@@ -494,9 +493,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [showContext, mainMap, leftMap, terrainAvailable, terrain.settings, dem, osm, overlay, reduced]);
 
   useEffect(() => {
-    mainMap?.setReferenceOverlays(referenceSettings);
-    leftMap?.setReferenceOverlays(referenceSettings);
-  }, [referenceSettings, mainMap, leftMap]);
+    mainMap?.setReferenceOverlays(rasterSettings);
+    leftMap?.setReferenceOverlays(rasterSettings);
+  }, [rasterSettings, mainMap, leftMap]);
 
   const drawingNote = notes.drawing;
   useEffect(() => {
@@ -720,7 +719,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }
 
   function updateReference(id, change) {
-    setReferenceSettings((current) => ({ ...current, [id]: { ...current[id], ...change } }));
+    if (id === "osm") return terrain.osmPreferences.change(change);
+    setRasterSettings((current) => ({ ...current, [id]: { ...current[id], ...change } }));
   }
 
   function seek(index) {

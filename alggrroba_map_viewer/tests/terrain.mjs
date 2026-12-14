@@ -31,6 +31,11 @@ try {
   await page.route("**/*", (route) => {
     const request = route.request();
     const url = request.url();
+    // Keep the rendering checks independent of the user's display settings.
+    if (url === endpoint + "/osm-settings") {
+      const settings = request.method() === "POST" ? request.postDataJSON() : null;
+      return route.fulfill({ json: { settings, token: "test" } });
+    }
     // The automatic 500 m test must be independent of saved user overrides.
     if (url === origin + "/api/archives/andarax/wildfire-labels" && request.method() === "GET") {
       return route.fulfill({ json: { positions: [] } });

@@ -60,7 +60,9 @@ your lens and terrain preferences and opens in 2D each session.
 In 3D, use **Camera** in the map toolbar to save a view. Adjust your view,
 choose **New item**, double-click the field, type a name and click **Save**.
 Select a saved name to return to its centre, zoom, compass direction, tilt
-and lens. Older views use their original 36 mm perspective. The current
+and lens. The list and save confirmation show focal length in millimetres.
+Older views use their original 36 mm perspective. To store another lens,
+select the view, adjust **Lens** and press **Save**. The current
 layer, date, shading and vertical exaggeration stay in place. The first
 name appears by default when you enter 3D. Choose it from the list to move
 there. With a saved name selected, **Save** updates that position and
@@ -87,6 +89,11 @@ settlement outlines, roads, local streets and paths independently. Zoom
 in for smaller places, streets and tracks. **Reset details** restores the
 two default features at full opacity. Both comparison panes use the same
 settings in 2D and 3D.
+
+The OpenStreetMap switch, all six detail choices and opacity save automatically
+in `andarax-osm-settings.json` in the local map directory. Turning the overlay
+off preserves its detail choices. They apply across camera positions, map
+layers and viewer restarts.
 
 **Show surrounding map** independently adds muted relief, roads, paths,
 settlement outlines and place names up to 20 km outside the study area.

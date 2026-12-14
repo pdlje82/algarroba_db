@@ -14,6 +14,7 @@ SCHEMA_VERSION = 1
 TOKEN = re.compile(r"[a-z0-9][a-z0-9_-]{0,95}", re.ASCII)
 MAP_NOTES = "map-notes.geojson"
 CAMERA_FILE = "andarax-camera-positions.json"
+OSM_SETTINGS = "andarax-osm-settings.json"
 WILDFIRE_LABELS = "andarax-wildfire-labels.json"
 
 
@@ -81,7 +82,7 @@ def relocate_archive(source, target):
         if list(source.glob("*.partial")):
             raise ValueError(f"Complete the pending preparation in {source} before relocating it.")
         files = list(archives)
-        for filename in (MAP_NOTES, CAMERA_FILE, WILDFIRE_LABELS):
+        for filename in (MAP_NOTES, CAMERA_FILE, WILDFIRE_LABELS, OSM_SETTINGS):
             saved = source / filename
             locks.enter_context(preparation_lock(saved))
             if saved.is_file():

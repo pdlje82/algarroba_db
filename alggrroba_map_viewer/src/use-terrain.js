@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { TERRAIN_DEFAULTS } from "./TerrainControls.jsx";
 import { validFocalLength } from "./camera-lens.js";
+import { useOsmPreferences } from "./use-osm-preferences.js";
 
 const endpoint = "/api/terrain/andarax";
 const preferences = "algarroba.terrain.v1";
@@ -20,6 +21,7 @@ function initialSettings() {
 
 export function useTerrain(available) {
   const [settings, setSettings] = useState(initialSettings);
+  const osmPreferences = useOsmPreferences(available);
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -86,5 +88,5 @@ export function useTerrain(available) {
     try { localStorage.setItem(preferences, JSON.stringify({ ...next, enabled: false })); } catch { /* Session only. */ }
   }
 
-  return { settings, status, busy, error, change, action: action => request.current?.(action) };
+  return { settings, status, busy, error, change, osmPreferences, action: action => request.current?.(action) };
 }
