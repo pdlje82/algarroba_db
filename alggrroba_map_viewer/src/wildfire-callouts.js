@@ -1,4 +1,5 @@
-import { leaderStart, placeCallouts, studyCoverage } from "./wildfire-layout.js";
+import maplibregl from "maplibre-gl";
+import { leaderStart, placeCallouts, studyCoverage, terrainTarget } from "./wildfire-layout.js";
 
 const controls = ".map-label, .map-status, .terrain-navigation, .terrain-credit, .maplibregl-ctrl, .map-note-marker";
 const svg = name => document.createElementNS("http://www.w3.org/2000/svg", name);
@@ -119,7 +120,7 @@ export class WildfireCallouts {
 
   studyMask(width, height) {
     // At overview zoom many consecutive survey vertices are subpixel. Skip
-    // redundant points before projecting the outline onto the current terrain.
+    // redundant points before projecting the outline into the 2D view.
     const spacing = 2 * 360 / (512 * 2 ** this.map.getZoom());
     const projected = this.rings.map(ring => {
       let last;
@@ -138,9 +139,11 @@ export class WildfireCallouts {
   layout() {
     if (!this.cards.size) return;
     const { width, height, left, top } = this.pane.getBoundingClientRect();
+    const terrain = this.map.getTerrain();
     const items = [];
     for (const item of this.cards.values()) {
-      const { x, y } = this.map.project(item.feature.properties.coordinates);
+      const coordinates = item.feature.properties.coordinates;
+      const { x, y } = this.map.project(coordinates);
       if (!(x >= 0 && x <= width && y >= 0 && y <= height)) {
         item.card.style.visibility = "hidden";
         item.line.removeAttribute("d");
@@ -148,6 +151,14 @@ export class WildfireCallouts {
       }
       item.card.classList.remove("compact");
       item.point = { x, y };
+      item.target = null;
+      if (terrain) {
+        // At zero tilt the vertical is viewed end-on. Avoid perspective drift
+        // towards the edge of the screen when the camera is close to the ground.
+        item.target = this.map.getPitch() < 1 ? item.point : terrainTarget(this.map.transform,
+          maplibregl.MercatorCoordinate.fromLngLat(coordinates),
+          this.map.queryTerrainElevation(coordinates) ?? 0, terrain.exaggeration);
+      }
       items.push(item);
     }
     if (!items.length) return;
@@ -158,7 +169,7 @@ export class WildfireCallouts {
       return { x: rect.left - left, y: rect.top - top, w: rect.width, h: rect.height };
     }).filter(r => r.w && r.h && r.x < width && r.y < height && r.x + r.w > 0 && r.y + r.h > 0);
 
-    this.coverage ??= this.studyMask(width, height);
+    if (!terrain) this.coverage ??= this.studyMask(width, height);
     const arrange = () => {
       for (const item of items) {
         item.w = item.card.offsetWidth;
@@ -185,7 +196,7 @@ export class WildfireCallouts {
         item.line.removeAttribute("d");
         return;
       }
-      item.previous = box;
+      item.previous = terrain ? null : box;
       item.card.style.transform = "translate(" + box.x + "px," + box.y + "px)";
       item.line.setAttribute("d", arrow(item.point, box));
     });

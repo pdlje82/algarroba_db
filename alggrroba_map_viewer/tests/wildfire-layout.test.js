@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { placeCallouts, studyCoverage } from "../src/wildfire-layout.js";
+import { leaderStart, placeCallouts, studyCoverage, terrainTarget } from "../src/wildfire-layout.js";
 
 const ring = (left, top, right, bottom) => [
   { x: left, y: top }, { x: right, y: top }, { x: right, y: bottom },
@@ -8,6 +8,53 @@ const ring = (left, top, right, bottom) => [
 ];
 const fire = (x, y) => ({ point: { x, y }, w: 160, h: 48 });
 const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test("3D projection adds 500 metres to the local terrain, scaling only the offset", () => {
+  // A camera with a known vertical scale, centre at 1000 m and perspective divisor 2.
+  const transform = {
+    worldSize: 1024, width: 800, height: 600,
+    modelViewProjectionMatrix: [
+      1/512, 0, 0, 0, 0, 1/512, 0, 0, 0, 0.001, 1, 0, -1, -2, 0, 2,
+    ],
+  };
+  const middle = { x: 0.5, y: 0.5 };
+  assert.deepEqual(terrainTarget(transform, middle, 1000), { x: 400, y: 225 });
+  assert.deepEqual(terrainTarget(transform, middle, 1000, 2), { x: 400, y: 150 });
+  assert.deepEqual(terrainTarget(transform, middle, 1500), { x: 400, y: 150 });
+});
+
+test("3D labels track the elevated point through camera changes and return to 2D margins", () => {
+  const item = { ...fire(380, 240), target: { x: 372.5, y: 175.5 } };
+  const [first] = placeCallouts(800, 500, [item], []);
+  assert.equal(first.x + first.w / 2, item.target.x);
+  assert.deepEqual(leaderStart(first, item.point), item.target);
+  item.previous = first;
+  item.target = { x: 371, y: 168 };
+  const [next] = placeCallouts(800, 500, [item], []);
+  assert.deepEqual(leaderStart(next, item.point), item.target);
+  item.target = null;
+  const [flat] = placeCallouts(800, 500, [item], [], () => 1);
+  assert.equal(flat.y, 10);
+});
+
+test("3D arrows remain readable from directly overhead and shorten at the top", () => {
+  const item = fire(320, 220);
+  for (const [target, expected] of [[item.point, 196], [{ x: 320, y: -450 }, 58]]) {
+    const [label] = placeCallouts(800, 500, [{ ...item, target }], []);
+    assert.deepEqual(leaderStart(label, item.point), { x: 320, y: expected });
+  }
+});
+
+test("nearby 3D callouts avoid each other, the fire positions and map controls", () => {
+  const items = [370, 375, 379].map(x => ({ ...fire(x, 245), target: { x, y: 185 } }));
+  const control = { x: 290, y: 90, w: 200, h: 60 };
+  const labels = placeCallouts(800, 500, items, [control]);
+  for (const [i, label] of labels.entries()) {
+    assert.ok(label && label.x >= 10 && label.y >= 10 && label.x + label.w <= 790 && label.y + label.h <= 490);
+    assert.ok(![control, ...labels.slice(0, i)].some(other => overlaps(label, other)));
+    assert.ok(!items.some(({ point }) => overlaps(label, { ...point, w: 1, h: 1 })));
+  }
+});
 
 test("study coverage excludes holes and estimates partial overlap", () => {
   const coverage = studyCoverage(800, 500, [ring(100, 50, 700, 450), ring(300, 150, 500, 350).reverse()]);

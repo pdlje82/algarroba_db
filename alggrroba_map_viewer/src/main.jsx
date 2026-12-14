@@ -840,7 +840,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           </section>
           <WildfirePanel fire={fire} rois={notes.saved.filter((note) => note.geometry.type === "Polygon")}
             mode={fireMode} day={fireDay} setMode={changeFireMode} close={closeFire} select={selectFire}
-            selectOption={fire.selectOption} locate={(feature) => mainMap?.locateNote(feature)} />
+            selectOption={fire.selectOption} locate={(feature) => mainMap?.locateWildfire(feature)} />
           <MapNoteEditor notes={notes} />
         </div>
 

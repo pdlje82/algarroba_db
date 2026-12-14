@@ -278,6 +278,24 @@ export class MapPlayer {
     this.map.easeTo({ center: position, zoom, duration: 350 });
   }
 
+  locateWildfire(feature) {
+    this.locateNote(feature);
+    const map = this.map;
+    if (!map.getTerrain()) return;
+    // A fast flight can end with the overview tile's elevation. Once the fine
+    // terrain has arrived, re-centre vertically unless the user has moved on.
+    const cancel = () => map.off("idle", settle);
+    const settle = () => {
+      map.off("movestart", cancel);
+      const ground = map.queryTerrainElevation(map.getCenter());
+      if (ground != null && Math.abs(ground - map.getCenterElevation()) > 0.5) {
+        map.setCenterElevation(ground);
+      }
+    };
+    map.once("movestart", cancel);
+    map.once("idle", settle);
+  }
+
   locateNote({ geometry }) {
     if (geometry.type === "Point") {
       this.bookmark(geometry.coordinates, Math.max(14, this.map.getZoom()));

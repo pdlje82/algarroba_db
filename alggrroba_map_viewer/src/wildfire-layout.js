@@ -36,6 +36,20 @@ export function studyCoverage(width, height, rings) {
   };
 }
 
+// MapLibre's Mercator camera uses world pixels for x/y and metres for z.
+// queryTerrainElevation already includes vertical exaggeration. Apply it only
+// to the additional height, keeping the arrow tip at the original ground point.
+export function terrainTarget(transform, coordinate, ground, exaggeration = 1) {
+  const { modelViewProjectionMatrix: m, worldSize, width, height } = transform;
+  const x = coordinate.x * worldSize, y = coordinate.y * worldSize;
+  const z = ground + 500 * exaggeration;
+  const clip = i => m[i] * x + m[i+4] * y + m[i+8] * z + m[i+12];
+  // At extreme zoom the label can pass behind the camera. Keep its projected
+  // direction so the layout can shorten the pointer at the viewport edge.
+  const depth = Math.max(1e-6, clip(3));
+  return { x: (1 + clip(0) / depth) * width / 2, y: (1 - clip(1) / depth) * height / 2 };
+}
+
 const inset = 10;
 const gap = 8;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -44,16 +58,16 @@ const intersects = (a, b) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap &&
 const side = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
 const crosses = (a, b, c, d) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 
-export function leaderStart({ x, y, w, h }, point) {
+export function leaderStart({ x, y, w, h, leaderX }, point) {
   // Leave the corners clear of the card's rounded border.
   if (Math.max(y - point.y, point.y - y - h) > Math.max(x - point.x, point.x - x - w)) {
-    return { x: clamp(point.x, x + 14, x + w - 14), y: point.y < y ? y : y + h };
+    return { x: clamp(leaderX ?? point.x, x + 14, x + w - 14), y: point.y < y ? y : y + h };
   }
   return { x: point.x < x ? x : x + w, y: clamp(point.y, y + 12, y + h - 12) };
 }
 
-function positions(max, aligned, previous) {
-  const values = new Set([inset, max, clamp(Math.round(aligned), inset, max)]);
+function positions(max, aligned, previous, preferAligned) {
+  const values = new Set(preferAligned ? [aligned, inset, max] : [inset, max, clamp(aligned, inset, max)]);
   if (previous >= inset && previous <= max) values.add(previous);
   for (let value = inset + 20; value < max; value += 20) values.add(value);
   return values;
@@ -64,27 +78,44 @@ export function placeCallouts(width, height, items, obstacles, coverage) {
   const leaders = [];
   const blocked = [...obstacles];
   const span = Math.hypot(width, height);
-  return items.map(({ point, w, h, previous }) => {
+  return items.map(({ point, w, h, previous, target }) => {
     // Fan the pointers out from close sites instead of running one through another.
     const nearby = items.map(item => item.point).filter(p =>
       p !== point && Math.hypot(p.x - point.x, p.y - point.y) < 30);
     const right = width - w - inset, bottom = height - h - inset;
     if (right < inset || bottom < inset) return null;
-    const xs = positions(right, point.x - w / 2, previous?.x);
-    const ys = positions(bottom, point.y - h / 2, previous?.y);
+    let idealX = Math.round(point.x - w / 2), idealY = Math.round(point.y - h / 2), leaderX;
+    if (target) {
+      // The base of the card follows the projected vertical above the fire.
+      // Shorten that line at the top and keep a readable arrow in plan views.
+      const rise = point.y - target.y;
+      const fraction = rise >= 24 ? clamp((point.y - h - inset) / rise, 0, 1) : 0;
+      leaderX = point.x + fraction * (target.x - point.x);
+      idealX = clamp(leaderX - w / 2, inset, right);
+      idealY = clamp(Math.min(target.y, point.y - 24) - h, inset, bottom);
+    }
+    const xs = positions(right, idealX, previous?.x, target);
+    const ys = positions(bottom, idealY, previous?.y, target);
     let best = null, cost = Infinity;
-    for (const y of ys) for (const x of xs) {
-      const edge = Math.min(x - inset, y - inset, right - x, bottom - y);
+    candidates: for (const y of ys) for (const x of xs) {
       const box = { x, y, w, h };
-      const covered = coverage(box);
-      // Prefer a free margin. When the whole pane is imagery, hug the closest edge.
-      let score = (covered ? 1 + 3 * covered : 0) * span + edge * 4;
-      if (x === previous?.x && y === previous?.y) score -= 65;
+      let score;
+      if (target) {
+        box.leaderX = leaderX;
+        score = Math.hypot(x - idealX, y - idealY);
+        if (y + h > point.y) score += h;
+      } else {
+        // Prefer a free margin. When the whole pane is imagery, hug the closest edge.
+        const edge = Math.min(x - inset, y - inset, right - x, bottom - y);
+        const covered = coverage(box);
+        score = (covered ? 1 + 3 * covered : 0) * span + edge * 4;
+        if (x === previous?.x && y === previous?.y) score -= 65;
+      }
       if (score >= cost || blocked.some(other => intersects(box, other)) ||
           anchors.some(other => intersects(box, other))) continue;
       const start = leaderStart(box, point);
       const length = Math.hypot(point.x - start.x, point.y - start.y);
-      score += length + Math.max(0, 25 - length) * 4;
+      if (!target) score += length + Math.max(0, 25 - length) * 4;
       if (score >= cost) continue;
       for (const p of nearby) {
         const along = ((start.x - point.x) * (p.x - point.x) + (start.y - point.y) * (p.y - point.y)) / length;
@@ -100,6 +131,7 @@ export function placeCallouts(width, height, items, obstacles, coverage) {
       if (score < cost) {
         cost = score;
         best = box;
+        if (target && cost === 0) break candidates;
       }
     }
     if (best) {

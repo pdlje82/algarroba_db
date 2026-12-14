@@ -237,6 +237,38 @@ try {
   assert.equal(await page.getByRole("slider", { name: "Vertical exaggeration" }).inputValue(), "1.1");
   assert.deepEqual(failures, []);
   await button("Close terrain settings").click();
+  // A tiny perimeter needs a large jump in terrain detail. Check that the
+  // selected fire stays centred at both ends of the tilt control after zooming.
+  if ((await manifest).wildfires?.available && layer.frames.some(item => item.captured >= "2023-11-28")) {
+    await button("3D").click();
+    await tilt.waitFor();
+    await button("Browse fires").click();
+    const list = page.getByRole("combobox", { name: "Wildfire event" });
+    const dalias = list.locator("option").filter({ hasText: /28 Nov 2023.*Dalías/ }).first();
+    await list.selectOption(await dalias.getAttribute("value"));
+    await button("Zoom to perimeter").click();
+    const checkFire = async (minimumRise) => page.waitForFunction(min => {
+      const line = document.querySelector(".wildfire-leader[d]");
+      const card = document.querySelector(".wildfire-notice");
+      if (!line || !card || card.style.visibility !== "visible") return false;
+      const tip = line.getPointAtLength(0);
+      const pane = line.ownerSVGElement.getBoundingClientRect();
+      const bounds = card.getBoundingClientRect();
+      const rise = tip.y + pane.top - bounds.bottom;
+      return Math.abs(tip.y - pane.height / 2) < 60 && Math.abs(tip.x - pane.width / 2) < 60 &&
+        Math.abs(tip.x + pane.left - bounds.left - bounds.width / 2) < 50 &&
+        bounds.top >= pane.top && rise >= min && (min > 24 || rise < 30);
+    }, minimumRise);
+    await checkFire(90);
+    await tilt.press("Home");
+    await checkFire(22);
+    await tilt.press("End");
+    await checkFire(90);
+    await button("2D").click();
+    await button("Close wildfire details").click();
+    await navigation.waitFor({ state: "hidden" });
+    assert.deepEqual(failures, []);
+  }
   await page.route("**/api/terrain/andarax/dem/**", route => route.fulfill({ status: 503 }));
   await button("3D").click();
   await page.getByText(/Returned to 2D/).first().waitFor();
