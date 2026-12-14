@@ -19,7 +19,7 @@ function initialSettings() {
   return TERRAIN_DEFAULTS;
 }
 
-export function useTerrain(available) {
+export function useTerrain(available, reload) {
   const [settings, setSettings] = useState(initialSettings);
   const osmPreferences = useOsmPreferences(available);
   const [status, setStatus] = useState(null);
@@ -76,7 +76,7 @@ export function useTerrain(available) {
       clearTimeout(timer);
       current?.abort();
     };
-  }, [available]);
+  }, [available, reload]);
 
   useEffect(() => {
     if (status && !status.dem && settings.enabled) setSettings(previous => ({ ...previous, enabled: false }));

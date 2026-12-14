@@ -45,12 +45,16 @@ def now():
 
 def terrain_status(root):
     from regional_terrain import current, ROOT
+    from regional_osm import current as current_osm
     _, folder = area(root)
     job = read_record(folder / "progress.json")
     dem, osm = published(folder, "dem"), published(folder, "osm")
     regional = current(root)
     if regional:
         dem = published(regional, "dem") or dem
+    vectors = current_osm(root)
+    if vectors:
+        osm = published(vectors, "osm") or osm
     if job.get("state") == "running":
         if not preparation_active(folder / "worker") and time.time() - job.get("launched", 0) > 20:
             job.update(state="paused", stage="Preparation interrupted", detail="Resume from saved work.")
@@ -169,7 +173,7 @@ def terrain_tile(root, match):
     kind, key, version, *xyz = match.groups()
     z, x, y = map(int, xyz)
     path = directory(root, key) / f"{kind}-{key}-{version}.sqlite"
-    if kind == "dem" and not path.is_file():
+    if not path.is_file():
         path = root / ROOT / key / path.name
     if z > 22 or max(x, y) >= 2**z or not path.is_file():
         return None

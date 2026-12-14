@@ -431,7 +431,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const osm = terrain.status?.osm;
   const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
   const showTerrainCredit = terrainAvailable && dem && (in3D || showContext);
-  const showOsmCredit = terrainAvailable && osm && ((showContext && dem) || (overlay.enabled && osm.studyOverlay));
+  const showOsmCredit = terrainAvailable && osm && ((showContext && (osm.municipal || (dem && !manifest.regional))) || (overlay.enabled && osm.studyOverlay));
   const lensProps = {
     focalLength: terrain.settings.focalLength,
     onLensChange: focalLength => terrain.change({ focalLength }),
@@ -858,6 +858,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     setPreparation({ fire: id, regionalJob });
     showPanel("regional");
   }
+  const regionalTerrain = ecology && manifest.regional
+    ? { ...terrain, prepareRegional: job => regionalPreparation(null, job) } : terrain;
 
   function applyTerrain(filter, display, paired) {
     setTerrainFilter(filter);
@@ -965,7 +967,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           regionalPreparation={regionalPreparation}
           compareFire={() => { fire.select(eventId); changeFireMode("pair"); setPanel(""); }}
           activeFrame={entry?.frame} chooseLayer={chooseLayer} references={referenceSettings} updateReference={updateReference}
-          terrain={terrain} manifest={manifest} archiveId={archiveId} symbols={<MapSymbols manifest={manifest} />}
+          terrain={regionalTerrain} manifest={manifest} archiveId={archiveId} symbols={<MapSymbols manifest={manifest} />}
           eventId={eventId} selectEvent={selectEvent} zoom={feature => mainMap?.locateFeature(feature)} fire={fire}
           wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null}
           showPanel={showPanel} prepare={prepare} /> : <>
@@ -985,7 +987,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
       <main className="viewer">
         <MapToolbar bookmarks={manifest.bookmarks} fit={() => mainMap?.fit()}
-          terrain={terrainAvailable && <TerrainToolbar {...terrain} error={terrainError || terrain.error}
+          terrain={terrainAvailable && <TerrainToolbar {...regionalTerrain} error={terrainError || terrain.error}
             change={options => {
               if (options.enabled) setTerrainError("");
               terrain.change(options);
@@ -1190,7 +1192,7 @@ function App() {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const cameras = useRef(new Map());
-  const terrain = useTerrain(archiveId === "andarax");
+  const terrain = useTerrain(archiveId === "andarax", reload);
   const importArea = archiveId === "andarax" ? "andarax" : "al20";
   const groups = useMemo(() => loaded ? layerGroups(loaded.manifest, loaded.id) : [], [loaded]);
   useEffect(() => {

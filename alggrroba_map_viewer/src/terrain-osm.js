@@ -75,7 +75,11 @@ const surroundings = [
   labels("places"),
 ];
 
-export const firstOsmLayer = surroundings[0].id;
+const isStudy = layer => layer.id.startsWith(source + "-study-");
+
+export function firstOsmLayer(map) {
+  return active.get(map)?.layers.find(layer => !isStudy(layer))?.id;
+}
 
 // Dark edges keep the blue channels and gold roads legible over pale soil.
 const edge = (group, size, minzoom) => ({
@@ -94,11 +98,28 @@ const study = [
   line("study-water", colors.water, width(0.65, 2), 8),
   labels("study-places"),
 ];
-const allLayers = [...surroundings, ...study];
+function filtered(layer, condition) {
+  return { ...layer, filter: layer.filter ? ["all", layer.filter, condition] : condition };
+}
 
-export function setOsm(map, meta, context, overlay, beforeId) {
+// The regional archive splits every line at municipal borders. Only inactive
+// municipalities use the muted surroundings style. Study options remain
+// independent, including for labels (which render above polygon masks).
+function layersFor(meta, selection) {
+  if (!selection) return meta.studyOverlay ? [...surroundings, ...study] : surroundings;
+  // The legacy ring crosses active municipalities and has no ownership tags.
+  if (!meta.municipal) return meta.studyOverlay ? study : [];
+  const selected = ["in", ["get", "nationalcode"], ["literal", selection.ids]];
+  const exterior = selection.ids.every(id => meta.ids.includes(id)) ? surroundings : [];
+  const neighbours = meta.ids.some(id => !selection.ids.includes(id)) ? surroundings.map(layer =>
+    filtered({ ...layer, id: layer.id + "-neighbour", "source-layer": "study-" + layer["source-layer"] },
+      ["!", selected])) : [];
+  return [...exterior, ...neighbours, ...study.map(layer => filtered(layer, selected))];
+}
+
+export function setOsm(map, meta, context, overlay, beforeId, selection) {
   const previous = active.get(map);
-  if (previous && (previous.revision !== meta?.revision || !map.getSource(source))) {
+  if (previous && (previous.revision !== meta?.revision || previous.key !== selection?.key || !map.getSource(source))) {
     for (const { id } of previous.layers) if (map.getLayer(id)) map.removeLayer(id);
     if (map.getSource(source)) map.removeSource(source);
     map.off("styleimagemissing", previous.label);
@@ -115,18 +136,18 @@ export function setOsm(map, meta, context, overlay, beforeId) {
       type: "vector", tiles: meta.tiles, bounds: meta.bounds,
       minzoom: meta.minZoom, maxzoom: meta.maxZoom,
     });
-    const layers = meta.studyOverlay ? allLayers : surroundings;
+    const layers = layersFor(meta, selection);
     for (const layer of layers) {
-      const local = layer["source-layer"].startsWith("study-") && map.getSource("municipalities");
+      const local = isStudy(layer) && selection;
       map.addLayer({ ...layer, layout: { ...layer.layout, visibility: "none" } }, local ? "outside-study" : beforeId);
     }
-    state = { label, revision: meta.revision, layers };
+    state = { label, revision: meta.revision, layers, key: selection?.key };
     active.set(map, state);
   }
   if (state.context === context && state.overlay === overlay) return;
   for (const layer of state.layers) {
     const group = layer["source-layer"];
-    const inside = group.startsWith("study-");
+    const inside = isStudy(layer);
     const option = group === "study-main" ? "roads" : group.slice(6);
     const show = inside ? enabled && overlay[option] : context;
     const visibility = show ? "visible" : "none";

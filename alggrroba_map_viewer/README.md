@@ -278,19 +278,30 @@ in `andarax-osm-settings.json` in the local map directory. Turning the overlay
 off preserves its detail choices. They apply across camera positions, map
 layers and viewer restarts.
 
-**Show surrounding map** independently adds muted relief, roads, paths,
-settlement outlines and place names up to 20 km outside the study area.
+**Show surrounding map** adds muted relief, roads, paths, settlement
+outlines and place names outside your active municipalities. In both 2D
+and 3D the selection keeps its own map and reference settings, even if an
+older terrain archive covers only part of it. The regional maps include
+the other approved municipalities and a 20 km margin around the full area.
 Watercourses appear only inside the outline. They include canals, drains
 and seasonal channels, so a blue line alone gives no evidence of flow.
 Settlement outlines follow mapped residential areas. Coverage varies.
 
 Both views use one offline [Geofabrik Andalucía extract](https://download.geofabrik.de/europe/spain/andalucia.html)
 and show the same features on every date. © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
-ODbL. For older archives, select **Prepare OpenStreetMap** to build the
-overlay from the saved extract. **Terrain → Refresh OpenStreetMap** checks
-for a newer snapshot.
+ODbL. Use **Terrain → Prepare regional terrain** for the approved area.
+This also builds missing OpenStreetMap tiles from the saved extract when
+available. **Terrain → Refresh OpenStreetMap** opens the storage estimate
+for updating the vector maps alone. Confirm to check for a newer snapshot.
+Changing active municipalities reuses these maps without a new download.
 
-All terrain files are in `sources/andarax/terrain` under the map data directory.
+The regional products live in `regional/terrain` under the map data directory.
+They reuse the elevation samples and Andalucía extract from the original
+archive in `sources/andarax/terrain`. Each product becomes available separately
+after verification. Run `node tests/terrain-context.mjs` with regional rainfall
+and terrain prepared to check both views against a smaller terrain boundary.
+
+For the original archive, the following controls and commands still apply.
 The viewer reuses compatible Alhama and AL20 height samples and verified
 download blocks. **Repair terrain tiles** rebuilds the display from these
 heights. The last published version stays available until a replacement is
@@ -303,8 +314,7 @@ session and measures playback at 5, 12, 20 and 25 fps.
 
 Select **Alpujarra–Andarax** for the approved study area. The map shows
 the approved boundary and hides data outside it by default. Check **Show
-surrounding map** above the map to see the surroundings. Until the terrain
-is available, this reveals any saved IGN reference coverage. The original
+surrounding map** above the map to see the surroundings. The original
 AL20 maps remain available as a separate area, with their import on hold.
 
 Hover over a layer to open its full menu. Use the buttons below the title

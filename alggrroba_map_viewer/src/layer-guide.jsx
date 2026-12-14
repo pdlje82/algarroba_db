@@ -46,7 +46,7 @@ const guides = {
   osm: description(
     "OpenStreetMap contributors, via the Geofabrik Andalucía extract.",
     "Contributors map settlement names, residential areas, transport routes and channels. Coverage varies by place.",
-    "The viewer clips these features to the study outline and stores them as offline vector tiles. Settlement outlines follow mapped residential areas. Watercourses include rivers, streams, canals, drains and ditches.",
+    "Offline regional tiles split roads and channels at municipal borders. Reference settings apply inside your selection. Show surrounding map adds nearby roads and places outside it. Settlement outlines follow residential areas. Watercourses include seasonal channels and drains.",
     "Locate features on the greenness map. The same snapshot appears on every date. A mapped channel may be dry.",
     "IGN topography includes contours and shaded relief. The separate Watercourses layer uses IGN hydrography.",
   ),
@@ -325,7 +325,8 @@ function OsmOptions({ terrain, reference, updateReference }) {
       {(error || status?.error) && <p className="import-notice" role="alert">{error || status.error}</p>}
       {running && <p role="status">{status.detail}</p>}
       {status && !running && <button className="layer-primary" type="button" disabled={busy}
-        onClick={() => action(resume ? "resume" : "start")}>{resume ? "Resume preparation" : "Prepare OpenStreetMap"}</button>}
+        onClick={() => terrain.prepareRegional ? terrain.prepareRegional("osm") : action(resume ? "resume" : "start")}>
+        {terrain.prepareRegional ? "Prepare regional OpenStreetMap" : resume ? "Resume preparation" : "Prepare OpenStreetMap"}</button>}
     </div>;
   }
   function toggle(key) {

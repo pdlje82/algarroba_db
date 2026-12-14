@@ -46,6 +46,9 @@ maplibregl.addProtocol("terrainrelief", async ({ url }, { signal }) => {
   reliefPixels(pixels.data, spacing);
   draw.putImageData(pixels, 0, 0);
   draw.globalCompositeOperation = "destination-out";
+  // Clip only this transparent overlay. A background fill outside an older
+  // DEM would hide observations in newly selected municipalities.
+  paintBoundaryMask(draw, context.extent, +z, +x, +y, true);
   paintBoundaryMask(draw, context.study, +z, +x, +y);
   return { data: canvas.transferToImageBitmap() };
 });
@@ -55,18 +58,20 @@ function visibility(map, id, show) {
   if (map.getLayoutProperty(id, "visibility") !== value) map.setLayoutProperty(id, "visibility", value);
 }
 
-function bindContext(meta, boundary) {
-  const previous = contexts.get(meta.revision);
+function bindContext(meta, boundary, selection) {
+  const key = meta.revision + "-" + (selection?.key || "archive");
+  const previous = contexts.get(key);
   if (previous) previous.users++;
-  else contexts.set(meta.revision, { template: meta.tiles[0], users: 1,
-    study: projectBoundary(boundary) });
+  else contexts.set(key, { template: meta.tiles[0], users: 1,
+    extent: projectBoundary(meta.context), study: projectBoundary(boundary) });
+  return key;
 }
 
 export class TerrainView {
-  constructor(map, boundary, outside) {
+  constructor(map, boundary, selection) {
     this.map = map;
     this.boundary = boundary;
-    this.outside = outside;
+    this.selection = selection;
     this.look = { pitch: 45, bearing: 0 };
     this.enabled = false;
     this.interactions(false);
@@ -86,7 +91,7 @@ export class TerrainView {
     const map = this.map;
     const { tiles, bounds, tileSize, encoding, minZoom: minzoom, maxZoom: maxzoom } = dem;
     const source = { type: "raster-dem", tiles, bounds, tileSize, encoding, minzoom, maxzoom };
-    bindContext(dem, this.boundary);
+    this.contextKey = bindContext(dem, this.boundary, this.selection);
     this.revision = dem.revision;
     map.addSource("terrain-dem", source);
     // MapLibre requires a separate DEM source for hillshade and terrain.
@@ -94,19 +99,17 @@ export class TerrainView {
     map.addLayer({ id: "terrain-light", type: "hillshade", source: "terrain-light",
       layout: { visibility: "none" }, paint: { "hillshade-illumination-anchor": "map" } }, "outside-study");
     // The overlay can already be on when the first terrain tiles are installed.
-    const before = map.getLayer(firstOsmLayer) ? firstOsmLayer : "study-outline";
+    const before = firstOsmLayer(map) || "study-outline";
     map.addSource("terrain-relief", { type: "raster", tileSize, bounds, minzoom, maxzoom: Math.min(13, maxzoom),
-      tiles: [`terrainrelief://local/${dem.revision}/{z}/{x}/{y}`] });
+      tiles: [`terrainrelief://local/${this.contextKey}/{z}/{x}/{y}`] });
     map.addLayer({ id: "terrain-relief", type: "raster", source: "terrain-relief",
       layout: { visibility: "none" }, paint: { "raster-fade-duration": 0 } }, before);
-    map.addSource("terrain-limit", { type: "geojson", data: this.outside(dem.context) });
-    map.addLayer({ id: "terrain-limit", type: "fill", source: "terrain-limit",
-      paint: { "fill-color": "#1c2623", "fill-antialias": false } }, before);
   }
 
   release() {
-    const context = contexts.get(this.revision);
-    if (context && !--context.users) contexts.delete(this.revision);
+    const context = contexts.get(this.contextKey);
+    if (context && !--context.users) contexts.delete(this.contextKey);
+    this.contextKey = null;
     this.revision = null;
   }
 
@@ -123,7 +126,7 @@ export class TerrainView {
     const enabled = Boolean(settings.enabled && dem);
     if (this.revision && this.revision !== dem?.revision) {
       if (map.getTerrain()) map.setTerrain(null);
-      for (const id of ["terrain-light", "terrain-relief", "terrain-limit", "terrain-dem"]) {
+      for (const id of ["terrain-light", "terrain-relief", "terrain-dem"]) {
         if (map.getLayer(id)) map.removeLayer(id);
         map.removeSource(id);
       }
@@ -151,10 +154,9 @@ export class TerrainView {
       visibility(map, "terrain-light", shade);
       if (shade) map.setPaintProperty("terrain-light", "hillshade-exaggeration", settings.intensity);
       visibility(map, "terrain-relief", showContext);
-      visibility(map, "terrain-limit", showContext);
       visibility(map, "outside-study", true);
     } else visibility(map, "outside-study", !!map.getSource("municipalities") || !showContext);
-    setOsm(map, osm, Boolean(dem && showContext), overlay, "study-outline");
+    setOsm(map, osm, Boolean((dem || osm?.municipal) && showContext), overlay, "study-outline", this.selection);
     if (Boolean(reduced) !== Boolean(this.reduced)) {
       this.reduced = Boolean(reduced);
       // Use fewer distant elevation tiles at high pitch, retaining the native

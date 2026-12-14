@@ -67,6 +67,21 @@ class RegionTest(unittest.TestCase):
         self.assertIsNone(jobs.plan(self.root, dict(self.pilot, jobs=["hls"],
                                                    first="2020-01-01", through="2020-12-31"))["blocked"])
 
+    def test_terrain_shares_regional_osm_and_only_explicitly_refreshes_it(self):
+        body = dict(self.pilot, jobs=["terrain"])
+        initial = jobs.plan(self.root, body)
+        self.assertEqual(initial["jobs"], ["terrain", "osm"])
+        self.assertFalse(initial["refreshOsm"])
+        with patch("regional_osm.current", return_value=self.root), patch("terrain.published", return_value={"municipal": True}):
+            self.assertEqual(jobs.plan(self.root, body)["jobs"], ["terrain"])
+            refresh = jobs.plan(self.root, dict(body, jobs=["osm"]))
+        self.assertTrue(refresh["refreshOsm"])
+        self.assertEqual(refresh["jobs"], ["osm"])
+        self.assertGreater(refresh["working"], 0)
+        with patch("regional_boundaries.prepare"), patch("regional_osm.build") as build:
+            jobs.execute(self.root, refresh)
+        self.assertTrue(build.call_args.kwargs["refresh"])
+
     def test_shared_worker_validates_storage_before_scratch(self):
         request = jobs.plan(self.root, self.pilot)
         def simulate(root, ids, progress):

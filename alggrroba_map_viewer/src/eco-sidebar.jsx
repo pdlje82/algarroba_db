@@ -64,7 +64,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
         items.get(selected)?.outside ? "Prepared regional dates only" :
         props.activeFrame?.regionalTile ? "Original archive + additional blocks" : "Original archive only on this date"}</small>
-      {!manifest.regional.terrain && <small>3D and slope filters · original terrain only</small>}
+      {!(props.terrain.status?.dem?.regional ?? manifest.regional.terrain) && <small>3D and slope filters · original terrain only</small>}
       {manifest.regional.municipalities.some(m => !m.proposed) && <small>Selection includes preview-only neighbours outside the approved data area.</small>}
       <details className="region-inventory">
         <summary>Monthly NDVI by municipality</summary>

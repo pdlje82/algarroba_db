@@ -196,7 +196,7 @@ export class MapPlayer {
     this.map = map;
     this.onTerrainError = onTerrainError;
     if (archiveId === "andarax" && clipped) {
-      this.terrain = new TerrainView(map, manifest.boundary, outsideBoundary);
+      this.terrain = new TerrainView(map, manifest.boundary, manifest.regional);
       // A north-facing, directly overhead 3D view also needs to survive opening Compare dates.
       if (camera?.elevation != null || camera?.pitch || camera?.bearing) {
         this.terrain.look = { pitch: camera.pitch, bearing: camera.bearing };

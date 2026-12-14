@@ -6,6 +6,7 @@ const choices = {
   rain: "Daily and monthly rainfall",
   catalogue: "Wildfire catalogue · 2008 onwards",
   terrain: "Elevation · 3D and slopes",
+  osm: "OpenStreetMap · overlay and surroundings",
   structure: "Height and canopy · one study",
   hls: "Three-day NDVI · NASA HLS",
   "sentinel-2": "Sentinel-2 observations · 10 m",
@@ -84,6 +85,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         <label key={label}>{label}<input type="date" min="2017-01-01" value={day} onChange={e => update(e.target.value)} /></label>)}
         <small>Up to 366 days. Reuses the dates in the original archive.</small></>}
       {job === "monthly" && <p>Reuses the original archive. Landsat and public HLS batches run first. Earlier HLS requires NASA Earthdata access. Until all inputs are ready, only observations are shown.</p>}
+      {["terrain", "osm"].includes(job) && <p>Includes a 20 km margin beyond the approved area. Changing the active municipalities reuses the saved maps.</p>}
     </fieldset>
     <div>
       {error && <p className="eco-caution" role="alert">{error} <button onClick={() => retry(attempt+1)}>Retry</button></p>}

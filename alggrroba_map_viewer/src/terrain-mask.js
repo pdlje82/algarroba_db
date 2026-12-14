@@ -17,12 +17,15 @@ export function projectBoundary({ type, coordinates }) {
   });
 }
 
-export function paintBoundaryMask(context, polygons, z, x, y) {
+export function paintBoundaryMask(context, polygons, z, x, y, outside = false) {
   const scale = 2 ** z;
   const { width, height } = context.canvas;
+  // With the tile as an outer ring, even-odd fill erases only the part
+  // outside the available relief, including tiles with no intersections.
+  context.beginPath();
+  if (outside) context.rect(0, 0, width, height);
   for (const { rings, left, top, right, bottom } of polygons) {
     if (left * scale >= x + 1 || right * scale <= x || top * scale >= y + 1 || bottom * scale <= y) continue;
-    context.beginPath();
     for (const ring of rings) {
       for (let i = 0; i < ring.length; i++) {
         const px = (ring[i][0] * scale - x) * width;
@@ -32,6 +35,6 @@ export function paintBoundaryMask(context, polygons, z, x, y) {
       }
       context.closePath();
     }
-    context.fill("evenodd");
   }
+  context.fill("evenodd");
 }

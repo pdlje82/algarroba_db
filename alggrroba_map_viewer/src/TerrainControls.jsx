@@ -18,7 +18,7 @@ function MapStatus({ map, running, children }) {
   </div>;
 }
 
-function TerrainPreparation({ status, action, busy, error }) {
+function TerrainPreparation({ status, action, busy, error, prepareRegional }) {
   const running = status?.state === "running" || status?.state === "pausing";
   const paused = status?.state === "paused";
   const failed = status?.state === "failed";
@@ -33,14 +33,16 @@ function TerrainPreparation({ status, action, busy, error }) {
   return <section className="terrain-offline" aria-label="Offline terrain">
     <strong>Offline maps</strong>
     <MapStatus map={status?.dem} running={running}>IGN MDT05 · 5 m terrain</MapStatus>
-    {status?.regionalAvailable && <p>{status.dem?.regional
-      ? "Regional heights and 30 m slope filters cover the approved municipalities. OpenStreetMap retains its original coverage."
-      : "3D terrain and slope filters cover the original area. Prepare regional terrain to extend them to all approved municipalities."}</p>}
+    {prepareRegional && status && <p>{status.dem?.regional
+      ? "Terrain and 30 m slope filters cover all approved municipalities."
+      : "Prepare regional terrain to extend 3D and slope filters to all approved municipalities."}</p>}
     <MapStatus map={status?.osm?.studyOverlay && status.osm} running={running && status?.dem}>OpenStreetMap · Geofabrik</MapStatus>
-    <p>“Show surrounding map” adds 20 km of relief with roads, paths and villages outside the study area.
-      For village names, watercourses and other details inside the outline, turn on OpenStreetMap under Reference maps.</p>
-    {status?.osm && !complete && <p>Prepare the overlay from the saved Andalucía extract. The current surroundings stay available.</p>}
-    {!complete && status?.estimatedBytes > 0 && <p>Estimated space needed · {(status.estimatedBytes / 1e9).toFixed(1)} GB</p>}
+    {prepareRegional && status && <p>{status.osm?.municipal
+      ? "OpenStreetMap covers all approved municipalities and a 20 km margin."
+      : "Prepare regional OpenStreetMap for roads and villages around the selected municipalities."}</p>}
+    <p>“Show surrounding map” adds relief, roads, paths and villages outside the selection.
+      For details inside the outline, turn on OpenStreetMap under Reference maps.</p>
+    {!prepareRegional && !complete && status?.estimatedBytes > 0 && <p>Estimated space needed · {(status.estimatedBytes / 1e9).toFixed(1)} GB</p>}
     {!status && !error && <p role="status">Checking local maps…</p>}
     {(running || paused || failed) && <div className="terrain-progress">
       <div className="terrain-row">
@@ -52,9 +54,14 @@ function TerrainPreparation({ status, action, busy, error }) {
       {status.detail && <p>{terms(status.detail)}</p>}
     </div>}
     {(error || status?.error) && <p className="terrain-error" role="alert">{terms(error || status.error)}</p>}
-    {status && <button type="button" className={command === "resume" || command === "start" ? "terrain-primary" : ""}
+    {status && prepareRegional && !running ? <>
+      {!status.dem?.regional && <button type="button" className="terrain-primary" onClick={() => prepareRegional("terrain")}>
+        Prepare regional terrain</button>}
+      <button type="button" onClick={() => prepareRegional("osm")}>
+        {status.osm?.municipal ? "Refresh OpenStreetMap" : "Prepare regional OpenStreetMap"}</button>
+    </> : status && <button type="button" className={command === "resume" || command === "start" ? "terrain-primary" : ""}
       disabled={busy || status.state === "pausing"} onClick={() => action(command)}>{labels[command]}</button>}
-    {status?.dem && !status.dem.regional && !running && <button type="button" disabled={busy} onClick={() => action("repair")}
+    {!prepareRegional && status?.dem && !status.dem.regional && !running && <button type="button" disabled={busy} onClick={() => action("repair")}
       title="Rebuild the display tiles from saved IGN elevation blocks">Repair terrain tiles</button>}
   </section>;
 }
@@ -89,7 +96,7 @@ function TerrainSettings({ settings, change }) {
   </section>;
 }
 
-export function TerrainToolbar({ settings, change, status, action, busy, error }) {
+export function TerrainToolbar({ settings, change, status, action, busy, error, prepareRegional }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const toolbar = useRef(null);
@@ -97,7 +104,8 @@ export function TerrainToolbar({ settings, change, status, action, busy, error }
   const active = status?.state === "running" || status?.state === "pausing";
   const failed = error || status?.state === "failed";
   const priority = active || failed || status?.state === "paused";
-  const preparation = <TerrainPreparation status={status} action={action} busy={busy} error={error} />;
+  const preparation = <TerrainPreparation status={status} action={action} busy={busy} error={error}
+    prepareRegional={prepareRegional && (job => { closeMenu(); prepareRegional(job); })} />;
   useEffect(() => {
     if (!open) return;
     function closeOutside(event) {

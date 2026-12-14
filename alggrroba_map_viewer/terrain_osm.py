@@ -169,7 +169,42 @@ def _features(source, study, extent, report):
                 yield from _lines(group, geom if extent.covers(geom) else extent.intersection(geom))
 
 
-def _encode(path, features, study, report):
+def _municipal_features(features, municipalities):
+    """Keep ring layers unchanged. Assign every in-area geometry to its municipality."""
+    from shapely import STRtree
+    codes = sorted(municipalities)
+    areas = [municipalities[code] for code in codes]
+    for area in areas:
+        prepare(area)
+    tree = STRtree(areas)
+    for group, geom, name, rank in features:
+        if not group.startswith("study-"):
+            yield group, geom, name, rank, None
+            continue
+        # A name exactly on a shared edge must appear only once. The same
+        # tie-break determines which side owns a road along a boundary.
+        candidates = sorted(tree.query(geom, predicate="intersects"))
+        if rank:
+            index = candidates[0] if candidates else tree.nearest(geom)
+            if not candidates and geom.distance(areas[index]) > 1e-8:
+                raise ValueError("A settlement does not match the approved municipal boundaries.")
+            yield group, geom, name, rank, codes[index]
+            continue
+        remainder = geom
+        for index in candidates:
+            area = areas[index]
+            if area.covers(remainder):
+                yield group, remainder, name, rank, codes[index]
+                break
+            for _, line, _, _ in _lines(group, area.intersection(remainder)):
+                yield group, line, name, rank, codes[index]
+            if index != candidates[-1]:
+                remainder = remainder.difference(area)
+                if remainder.is_empty:
+                    break
+
+
+def _encode(path, features, study, report, municipalities=None):
     transform = osr.CoordinateTransformation(crs(4326), crs(DISPLAY_CRS))
     edges = study.boundary
     # Keep GDAL's intermediate per-feature SQL writes in memory. The final
@@ -182,13 +217,19 @@ def _encode(path, features, study, report):
         for group, zoom in LAYERS.items():
             kind = ogr.wkbPoint if group in ("places", "study-places") else ogr.wkbUnknown
             layers[group] = tiles.CreateLayer(group, crs(DISPLAY_CRS), kind, options=[f"MINZOOM={zoom}"])
+            if municipalities and group.startswith("study-"):
+                layers[group].CreateField(ogr.FieldDefn("nationalcode", ogr.OFTString))
             if kind == ogr.wkbPoint:
                 layers[group].CreateField(ogr.FieldDefn("name", ogr.OFTString))
                 layers[group].CreateField(ogr.FieldDefn("rank", ogr.OFTInteger))
                 layers[group].CreateField(ogr.FieldDefn("label_zoom", ogr.OFTInteger))
-        for group, geom, name, rank in features:
+        records = (_municipal_features(features, municipalities) if municipalities
+                   else ((*record, None) for record in features))
+        for group, geom, name, rank, code in records:
             layer = layers[group]
             item = ogr.Feature(layer.GetLayerDefn())
+            if code is not None:
+                item["nationalcode"] = code
             if rank:
                 item["name"] = name
                 item["rank"] = rank
@@ -225,16 +266,21 @@ def _store(source, target, report):
         return count
 
 
-def build_osm(root: Path, folder: Path, boundary: dict, report, refresh: bool = False):
+def build_osm(root: Path, folder: Path, boundary: dict, report, refresh: bool = False, *,
+              municipalities=None, current_extract=None):
     """Publish a complete study overlay and 20 km context together."""
     folder.mkdir(parents=True, exist_ok=True)
-    study, extent = _masks(boundary)
     source = _download(root, report, refresh)
+    if source.name == current_extract:
+        # Extract names include the verified Geofabrik checksum.
+        report("Regional OpenStreetMap is up to date", 1, 1, source.name)
+        return None
+    study, extent = _masks(boundary)
     report("Reading Geofabrik Andalucía", 0, 1, source.name)
     with TemporaryDirectory(dir=folder) as temp:
         mbtiles = Path(temp) / "context.mbtiles"
         result = Path(temp) / "osm.sqlite"
-        counts = _encode(mbtiles, _features(source, study, extent, report), study, report)
+        counts = _encode(mbtiles, _features(source, study, extent, report), study, report, municipalities)
         if not all(counts.values()):
             raise ValueError("The Andalucía extract is missing expected map features. Refresh OpenStreetMap and retry.")
         tiles = _store(mbtiles, result, report)

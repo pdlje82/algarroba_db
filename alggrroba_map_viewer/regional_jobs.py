@@ -45,7 +45,7 @@ def plan(root, body):
     if not set(ids).issubset(active(root)):
         raise ValueError("The study area changed. Reload the regional map first.")
     jobs = body.get("jobs")
-    allowed = ("rain", "monthly", "catalogue", "comparison", "terrain", "periods", "hls", "sentinel-2", "structure")
+    allowed = ("rain", "monthly", "catalogue", "comparison", "terrain", "osm", "periods", "hls", "sentinel-2", "structure")
     if not isinstance(jobs, list) or not jobs or any(j not in allowed for j in jobs) or len(set(jobs)) != len(jobs):
         raise ValueError("Choose regional products to prepare.")
     if not set(ids).issubset(APPROVED):
@@ -70,6 +70,15 @@ def plan(root, body):
         steps.append(("periods", "Recalculate rainfall totals and changes from saved daily maps", 0, 15, 50))
     if "terrain" in jobs:
         steps.append(("terrain", "IGN terrain · 3D and slope filters for the approved area", 3000, 6000, 3000))
+    if "terrain" in jobs or "osm" in jobs:
+        from regional_osm import current
+        from terrain import published
+        folder = current(root)
+        ready = bool(folder and published(folder, "osm"))
+        if not ready or "osm" in jobs:
+            parameters["refreshOsm"] = ready
+            action = "Check Geofabrik for a newer Andalucía extract" if ready else "Reuse the saved Andalucía extract when available"
+            steps.append(("osm", f"OpenStreetMap · {action}. Build municipal details and surroundings.", 250, 150, 1000))
     if "structure" in jobs:
         if not fire and len(ids) != 1:
             raise ValueError("Choose one municipality or one fire for a detailed vegetation study.")
@@ -178,6 +187,9 @@ def execute(root, request):
             elif job == "terrain":
                 import regional_terrain
                 regional_terrain.build(root, report)
+            elif job == "osm":
+                import regional_osm
+                regional_osm.build(root, report, refresh=request["refreshOsm"])
             elif job in ("hls", "sentinel-2"):
                 import regional_detail
                 regional_detail.build(root, request["ids"], job, request["first"], request["through"], report)
