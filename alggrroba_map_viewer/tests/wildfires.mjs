@@ -115,7 +115,7 @@ export async function verifyWildfires(browser, origin, folder) {
     await page.getByTestId("display-date").filter({ hasText: /Jun 2019/ }).waitFor();
     assert.equal(await scrubber.inputValue(), "0");
     const playback = page.getByRole("region", { name: "Playback map" });
-    const notices = playback.locator(".maplibregl-popup.wildfire-notice");
+    const notices = playback.locator(".wildfire-notice");
     const popupName = "Open wildfire " + terque.properties.name;
     const notice = notices.filter({ has: page.getByRole("button", { name: popupName, exact: true }) });
     assert.equal(await notices.count(), 0, "scrubbing does not announce a fire");
@@ -135,7 +135,7 @@ export async function verifyWildfires(browser, origin, folder) {
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await notice.getByText(niceDate(terque.properties.start), { exact: false }).waitFor();
     await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
-    const initial = await notice.boundingBox();
+    const initial = await playback.locator(".wildfire-leader").evaluate(line => line.getPointAtLength(0).x);
     const canvas = await playback.locator(".maplibregl-canvas").boundingBox();
     const x = canvas.x + canvas.width / 2;
     const y = canvas.y + canvas.height / 5;
@@ -143,7 +143,7 @@ export async function verifyWildfires(browser, origin, folder) {
     await page.mouse.down();
     await page.mouse.move(x - 60, y, { steps: 4 });
     await page.mouse.up();
-    assert.ok((await notice.boundingBox()).x < initial.x - 30, "the notice follows its map location during a pan");
+    await page.waitForFunction(left => document.querySelector(".wildfire-leader")?.getPointAtLength(0).x < left - 30, initial);
     await notice.waitFor({ state: "detached", timeout: 6000 });
     const duration = await page.evaluate(() => window.fireNoticeDuration);
     assert.ok(Math.abs(duration - noticeSeconds * 1000) < 800, "the notice expires on the configured timer");
@@ -214,6 +214,32 @@ export async function verifyWildfires(browser, origin, folder) {
     await details.getByRole("button", { name: "Close wildfire details" }).click();
     await selectedMarker.waitFor({ state: "detached" });
     await scrubber.waitFor();
+
+    // The November 2023 fires include two nearby sites in Dalías. Their alerts
+    // should remain distinct and clickable through the end of fast playback.
+    const monthly = manifest.layers.find(item => item.id === "ndvi-monthly-fused");
+    const cluster = fires.features.filter(f => f.properties.start?.startsWith("2023-11"));
+    if (monthly && cluster.length >= 2 && monthly.frames.some(f => f.periodStart === "2023-12-01")) {
+      await page.getByRole("button", { name: monthly.title, exact: true }).click();
+      await page.getByRole("button", { name: "Fit area", exact: true }).click();
+      await page.getByRole("group", { name: "Timeline interval" }).getByRole("button", { name: "2023" }).click();
+      await page.getByTestId("display-date").filter({ hasText: "January 2023" }).waitFor();
+      await page.getByRole("checkbox", { name: "Loop" }).uncheck();
+      await page.getByRole("button", { name: "Play", exact: true }).click();
+      await page.getByTestId("display-date").filter({ hasText: "December 2023" }).waitFor();
+      await notices.nth(cluster.length - 1).waitFor();
+      const bounds = await playback.boundingBox();
+      const boxes = [await playback.locator(".map-label").boundingBox()];
+      for (const card of await notices.all()) {
+        const box = await card.boundingBox();
+        assert.ok(box && box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width &&
+          box.y >= bounds.y && box.y + box.height <= bounds.y + bounds.height);
+        assert.ok(boxes.every(b => b.x >= box.x + box.width || box.x >= b.x + b.width ||
+          b.y >= box.y + box.height || box.y >= b.y + b.height), "fire cards avoid each other and the date panel");
+        boxes.push(box);
+      }
+      assert.equal(await playback.locator(".wildfire-leader[d]").count(), boxes.length - 1);
+    }
     assert.deepEqual(external, []);
     assert.deepEqual(failures, []);
     console.log("Verified wildfire notices, ROI overlap, offline comparisons and " + measured.toFixed(1) + " fps cached playback with the wildfire overlay.");

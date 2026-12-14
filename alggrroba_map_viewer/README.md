@@ -355,8 +355,13 @@ In Andarax, **Wildfires** is enabled by default under **Map layers** when the
 catalogue is available. Clear the checkbox to hide the overlay. The recorded
 footprint is highlighted in gold when the playhead overlaps the reported fire
 dates. Crossing a start date during playback shows a timed flame marker and
-keeps the gold highlight visible for the same interval. The historical red
-outline starts on the mapping date or the best date available in the source.
+keeps the gold highlight visible for the same interval. Fire labels use open
+space around the study area, or the edges of the view when zoomed in. The
+arrow tip tracks the fire as you move the map. Hover over a label or focus
+it with the keyboard to highlight its arrow. In crowded views, labels
+shorten to show the name and date, or a flame button if space is tight.
+The historical red outline starts on the mapping date or the best date
+available in the source.
 Rewinding or looping clears alerts from the previous pass. Each map shows
 only fires that have started by the end of its displayed window. Outlines
 from earlier years remain visible as history. Choosing a later event in

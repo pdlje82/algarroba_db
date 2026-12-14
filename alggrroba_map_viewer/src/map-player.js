@@ -2,6 +2,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PlaybackCache, rasterView } from "./playback-cache.js";
 import { visibleFires } from "./wildfire-timeline.js";
+import { WildfireCallouts } from "./wildfire-callouts.js";
 import { villageProtocol, villageTile } from "./village-cores.js";
 import { TerrainView } from "./terrain-map.js";
 
@@ -126,7 +127,7 @@ export class MapPlayer {
     this.showingCache = false;
     this.observations = new Map();
     this.noteMarkers = new Map();
-    this.fireMarkers = new Map();
+    this.callouts = null;
     this.fireFeatures = noFires;
     this.displayedFires = new Map();
     this.viewport = 0;
@@ -345,53 +346,13 @@ export class MapPlayer {
         if (this.displayedFires.get(id) !== focus) this.map.setFeatureState({ source: fireSource, id }, { focus });
       }
       this.displayedFires = visible;
-    });
-    this.setWildfireMarkers((options.markers ?? noFires).filter(({ feature }) => visible.has(feature.id)));
-  }
-
-  setWildfireMarkers(markers) {
-    this.ready.then(() => {
-      if (this.closed) return;
-      const visible = new Set(markers.map(({ feature }) => feature.id));
-      for (const [id, { popup }] of this.fireMarkers) {
-        if (visible.has(id)) continue;
-        popup.remove();
-        this.fireMarkers.delete(id);
-      }
-      for (const { feature, summary } of markers) {
-        const { id, properties } = feature;
-        const previous = this.fireMarkers.get(id);
-        if (previous?.feature === feature && previous.summary === summary) continue;
-        previous?.popup.remove();
-
-        const button = document.createElement("button");
-        button.type = "button";
-        button.setAttribute("aria-label", "Open wildfire " + properties.name);
-        button.addEventListener("click", (event) => {
-          event.stopPropagation();
-          this.onPoint(maplibregl.LngLat.convert(properties.coordinates), id);
+      const markers = (options.markers ?? noFires).filter(({ feature }) => visible.has(feature.id));
+      if (markers.length && !this.callouts) {
+        this.callouts = new WildfireCallouts(this.map, this.manifest.boundary, feature => {
+          this.onPoint(maplibregl.LngLat.convert(feature.properties.coordinates), feature.id);
         });
-
-        const flame = document.createElement("span");
-        flame.textContent = "🔥";
-        flame.setAttribute("aria-hidden", "true");
-        const title = document.createElement("strong");
-        title.textContent = properties.name;
-        const details = document.createElement("small");
-        details.textContent = summary;
-        const label = document.createElement("span");
-        label.append(title, details);
-        button.append(flame, label);
-
-        const notice = document.createElement("div");
-        notice.setAttribute("role", "status");
-        notice.append(button);
-        const popup = new maplibregl.Popup({
-          className: "wildfire-notice", maxWidth: "245px", locationOccludedOpacity: 0.2,
-          closeButton: false, closeOnClick: false, closeOnMove: false, focusAfterOpen: false,
-        }).setLngLat(properties.coordinates).setDOMContent(notice).addTo(this.map);
-        this.fireMarkers.set(id, { popup, feature, summary });
       }
+      this.callouts?.update(markers);
     });
   }
 
@@ -612,8 +573,7 @@ export class MapPlayer {
     this.closed = true;
     for (const { marker } of this.noteMarkers.values()) marker.remove();
     this.noteMarkers.clear();
-    for (const { popup } of this.fireMarkers.values()) popup.remove();
-    this.fireMarkers.clear();
+    this.callouts?.close();
     this.playbackCache?.dispose();
     this.terrain?.release();
     this.map.remove();
