@@ -1,6 +1,6 @@
 import maplibregl from "maplibre-gl";
-import { projectCores, paintCoreMask } from "./village-cores.js";
-import { setOsm } from "./terrain-osm.js";
+import { projectBoundary, paintBoundaryMask } from "./terrain-mask.js";
+import { firstOsmLayer, setOsm } from "./terrain-osm.js";
 import { ORIGINAL_FOCAL_LENGTH, verticalFieldOfView } from "./camera-lens.js";
 
 // Context is drawn over the outside-study mask, never over the scientific layer.
@@ -46,7 +46,7 @@ maplibregl.addProtocol("terrainrelief", async ({ url }, { signal }) => {
   reliefPixels(pixels.data, spacing);
   draw.putImageData(pixels, 0, 0);
   draw.globalCompositeOperation = "destination-out";
-  paintCoreMask(draw, context.study, +z, +x, +y);
+  paintBoundaryMask(draw, context.study, +z, +x, +y);
   return { data: canvas.transferToImageBitmap() };
 });
 
@@ -59,7 +59,7 @@ function bindContext(meta, boundary) {
   const previous = contexts.get(meta.revision);
   if (previous) previous.users++;
   else contexts.set(meta.revision, { template: meta.tiles[0], users: 1,
-    study: projectCores({ features: [{ geometry: boundary }] }) });
+    study: projectBoundary(boundary) });
 }
 
 export class TerrainView {
@@ -93,13 +93,15 @@ export class TerrainView {
     map.addSource("terrain-light", source);
     map.addLayer({ id: "terrain-light", type: "hillshade", source: "terrain-light",
       layout: { visibility: "none" }, paint: { "hillshade-illumination-anchor": "map" } }, "outside-study");
+    // The overlay can already be on when the first terrain tiles are installed.
+    const before = map.getLayer(firstOsmLayer) ? firstOsmLayer : "study-outline";
     map.addSource("terrain-relief", { type: "raster", tileSize, bounds, minzoom, maxzoom: Math.min(13, maxzoom),
       tiles: [`terrainrelief://local/${dem.revision}/{z}/{x}/{y}`] });
     map.addLayer({ id: "terrain-relief", type: "raster", source: "terrain-relief",
-      layout: { visibility: "none" }, paint: { "raster-fade-duration": 0 } }, "study-outline");
+      layout: { visibility: "none" }, paint: { "raster-fade-duration": 0 } }, before);
     map.addSource("terrain-limit", { type: "geojson", data: this.outside(dem.context) });
     map.addLayer({ id: "terrain-limit", type: "fill", source: "terrain-limit",
-      paint: { "fill-color": "#1c2623", "fill-antialias": false } }, "study-outline");
+      paint: { "fill-color": "#1c2623", "fill-antialias": false } }, before);
   }
 
   release() {
@@ -116,7 +118,7 @@ export class TerrainView {
     this.map.setVerticalFieldOfView(fov, { lensOnly: true });
   }
 
-  update({ dem, osm, settings, showContext, reduced }) {
+  update({ dem, osm, overlay, settings, showContext, reduced }) {
     const map = this.map;
     const enabled = Boolean(settings.enabled && dem);
     if (this.revision && this.revision !== dem?.revision) {
@@ -152,7 +154,7 @@ export class TerrainView {
       visibility(map, "terrain-limit", showContext);
       visibility(map, "outside-study", true);
     } else visibility(map, "outside-study", !showContext);
-    setOsm(map, osm, Boolean(dem && showContext), "study-outline");
+    setOsm(map, osm, Boolean(dem && showContext), overlay, "study-outline");
     if (Boolean(reduced) !== Boolean(this.reduced)) {
       this.reduced = Boolean(reduced);
       // Use fewer distant elevation tiles at high pitch, retaining the native

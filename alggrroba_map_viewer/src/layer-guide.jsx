@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { layerStatus } from "./layer-status.js";
+import { layerStatus, osmStatus } from "./layer-status.js";
+import { osmDetails, osmDefaults } from "./terrain-osm.js";
 import { terms, hintTerms } from "./terms.jsx";
 import { LayerHint } from "./layer-hint.jsx";
 import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
@@ -36,11 +37,18 @@ const guides = {
     "The local topographic map gives a closer view of Alhama. The elevation layer supplies numeric heights.",
   ),
   mtn25: description(
-    "IGN / CNIG Mapa Topográfico Nacional at 1:25,000 and IECA’s SIPob settlement boundaries for Andalucía.",
+    "IGN / CNIG Mapa Topográfico Nacional at 1:25,000.",
     "IGN renders the national topographic data with paths, place names, contours and shaded terrain.",
-    "Village cores only clips the local 4 m tiles to mapped settlement footprints. The same outlines apply to every date, so they cannot show historical village growth. Map labels outside the outlines are also clipped. This setting leaves the analysis data unchanged.",
+    "The viewer stores the full map as local 4 m tiles. Opacity adjusts the whole reference map.",
     "Zoom in to trace local paths, ravines and contour lines around places such as Serbalillo and Terque.",
-    "The standard topographic map provides a regional overview. Aerial imagery helps identify visible features in a particular campaign.",
+    "The standard topographic map provides a regional overview. OpenStreetMap lets you select individual features over satellite imagery.",
+  ),
+  osm: description(
+    "OpenStreetMap contributors, via the Geofabrik Andalucía extract.",
+    "Contributors map settlement names, residential areas, transport routes and channels. Coverage varies by place.",
+    "The viewer clips these features to the study outline and stores them as offline vector tiles. Settlement outlines follow mapped residential areas. Watercourses include rivers, streams, canals, drains and ditches.",
+    "Locate features on the greenness map. The same snapshot appears on every date. A mapped channel may be dry.",
+    "IGN topography includes contours and shaded relief. The separate Watercourses layer uses IGN hydrography.",
   ),
   ndvi: description(
     "Copernicus Sentinel-2 Level-2A red and near-infrared bands from Element 84 Earth Search",
@@ -219,7 +227,7 @@ function StatusMark({ status, pill = false, passive = false }) {
   </span>;
 }
 
-function LayerRowText({ item, status, coresOnly }) {
+function LayerRowText({ item, status }) {
   const through = statusDate(status.history?.through);
   const missing = status.badge.label === "Update needed" && status.history?.missingCaptures;
   return <span className="layer-row-text">
@@ -227,7 +235,6 @@ function LayerRowText({ item, status, coresOnly }) {
     {status.sourceSummary && <span className="layer-row-source">{hintTerms(status.sourceSummary)}</span>}
     <span className="layer-row-status">
       <StatusMark status={status.badge} pill passive />
-      {coresOnly && <span className="layer-row-through">Village cores only</span>}
       {missing > 0 ? <span className="layer-row-missing">{missing.toLocaleString("en-GB")} missing</span>
         : through && <span className="layer-row-through">Through {through}</span>}
     </span>
@@ -321,20 +328,52 @@ function ProcessingGuide({ item, activeFrame }) {
       {activeFrame.acquisitions && <> · {activeFrame.acquisitions.length} contributing Landsat scenes</>}
     </p>}
     {item.ndviSeries && <p className="layer-help-meta">Source dates and validation details are available with the map.</p>}
-    {item.id === "mtn25" && <p className="layer-help-meta">
-      Boundaries adapted from <a href="https://www.juntadeandalucia.es/institutodeestadisticaycartografia/dega/sistema-de-informacion-de-poblaciones-de-andalucia-sipob"
-        target="_blank" rel="noreferrer">{hintTerms("IECA · SIPob")}</a> · <a href="https://creativecommons.org/licenses/by/4.0/"
-        target="_blank" rel="noreferrer">CC BY 4.0</a>
-    </p>}
     {item.sourceUrl && <a className="layer-source-link" href={item.sourceUrl} target="_blank" rel="noreferrer">Source documentation ↗</a>}
   </details>;
 }
 
-function LayerGuide({ detail, item, status, id, activeFrame, active, reference, updateReference, imports, dismiss, keepOpen, closeLater }) {
+function OsmOptions({ terrain, reference, updateReference }) {
+  const { status, error, busy, action } = terrain;
+  const meta = status?.osm;
+  const running = status?.state === "running" || status?.state === "pausing";
+  if (!meta?.studyOverlay) {
+    const resume = ["paused", "failed"].includes(status?.state);
+    return <div className="osm-prepare">
+      <p>{!status ? "Checking local maps…" : running ? status.stage : meta
+        ? "Prepare the study area from the saved Andalucía extract. The surroundings stay available."
+        : "Prepare the offline maps once for both 2D and 3D. The viewer reuses any saved terrain and Andalucía extract."}</p>
+      {(error || status?.error) && <p className="import-notice" role="alert">{error || status.error}</p>}
+      {running && <p role="status">{status.detail}</p>}
+      {status && !running && <button className="layer-primary" type="button" disabled={busy}
+        onClick={() => action(resume ? "resume" : "start")}>{resume ? "Resume preparation" : "Prepare OpenStreetMap"}</button>}
+    </div>;
+  }
+  function toggle(key) {
+    const next = { ...reference, [key]: !reference[key] };
+    next.enabled = osmDetails.some(([option]) => next[option]);
+    updateReference("osm", next);
+  }
+  return <section className="osm-options" aria-label="OpenStreetMap details">
+    <div className="osm-heading">
+      <strong>Inside the study area</strong>
+      <button type="button" onClick={() => updateReference("osm", { ...osmDefaults, enabled: true })}>Reset details</button>
+    </div>
+    <div className="osm-choices">
+      {osmDetails.map(([key, name, color]) => <label key={key}>
+        <input type="checkbox" checked={reference[key]} onChange={() => toggle(key)} />
+        <span className={"osm-sample " + key} aria-hidden="true" style={{ color }}>{key === "places" && "Aa"}</span>
+        {name}
+      </label>)}
+    </div>
+    <p>Zoom in for smaller villages, streets and paths. Blue lines show mapped channels, which may be dry.</p>
+    <p>Prepared {statusDate(meta.preparedAt)} · Same features on every date.</p>
+  </section>;
+}
+
+function LayerGuide({ detail, item, status, id, activeFrame, active, reference, updateReference, terrain, imports, dismiss, keepOpen, closeLater }) {
   const { anchor, pinned, trigger } = detail;
   const opacity = useRef(null);
-  const opacityKey = reference?.coresOnly ? "coreOpacity" : "opacity";
-  const amount = reference?.[opacityKey];
+  const amount = reference?.opacity;
   const closeButton = useRef(null);
   useEffect(() => {
     if (pinned) (opacity.current ?? closeButton.current)?.focus({ preventScroll: true });
@@ -347,7 +386,7 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
   const upper = Math.max(12, (mapArea?.top ?? 0) + 8);
   const lower = Math.max(upper + 80, Math.min(window.innerHeight - 12, (mapArea?.bottom ?? window.innerHeight) - 8));
   const desiredHeight = (inputs.length > 1 ? 555 : 480)
-    + (reference ? 34 : 0) + (item.id === "mtn25" ? 78 : 0) + (status.history.sourceDates?.length ? 55 : 0);
+    + (reference ? 34 : 0) + (item.id === "osm" ? 100 : 0) + (status.history.sourceDates?.length ? 55 : 0);
   const top = Math.max(upper, Math.min(anchor.top - 8, lower - desiredHeight));
   const overlay = reference || item.id === "wildfires";
   const inViewer = active ? { label: overlay ? "Overlay visible" : "Selected", tone: "ready" }
@@ -373,23 +412,14 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
             onClick={() => dismiss(true)}>×</button>
         </div>
       </div>
-      {imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />}
-      {reference && item.id === "mtn25" && <>
-        <div className="reference-extent" role="group" aria-label="Topographic coverage">
-          <button type="button" aria-pressed={!reference.coresOnly}
-            onClick={() => updateReference(item.id, { enabled: true, coresOnly: false })}>Full map</button>
-          <button type="button" aria-pressed={reference.coresOnly}
-            onClick={() => updateReference(item.id, { enabled: true, coresOnly: true })}>Village cores only</button>
-        </div>
-        <p className="reference-extent-hint">{reference.coresOnly
-          ? "Only village interiors show topography. The rest of this layer is transparent."
-          : "Choose Village cores only to keep the surrounding landscape visible."}</p>
-      </>}
-      {reference && <label className="reference-opacity">
+      {item.id === "osm"
+        ? <OsmOptions terrain={terrain} reference={reference} updateReference={updateReference} />
+        : imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />}
+      {reference && status.ready && <label className="reference-opacity">
         <span>Opacity</span>
         <input ref={opacity} type="range" min="0" max="100" value={amount}
           aria-label={item.title + " opacity"} aria-valuetext={amount + "%"}
-          onChange={(event) => updateReference(item.id, { [opacityKey]: Number(event.target.value) })} />
+          onChange={(event) => updateReference(item.id, { opacity: Number(event.target.value) })} />
         <output>{amount}%</output>
       </label>}
       {inputs.length > 0 && <div className="layer-status-sources">
@@ -412,7 +442,7 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
     </div>, document.body);
 }
 
-export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, manifest, archiveId, wildfires }) {
+export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires }) {
   const controller = useContext(MapImports);
   const imports = controller.area === archiveId ? controller : null;
   const importStatus = imports?.connectionError ? null : imports?.status;
@@ -427,9 +457,10 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     if (showWildfires) items.push({ ...wildfireLayer, kind: manifest.wildfires?.available ? "event" : undefined });
     return {
       itemsById: new Map(items.map((item) => [item.id, item])),
-      statuses: new Map(items.map((item) => [item.id, layerStatus(item, manifest, importStatus)])),
+      statuses: new Map(items.map((item) => [item.id, item.id === "osm"
+        ? osmStatus(terrain.status, terrain.error) : layerStatus(item, manifest, importStatus)])),
     };
-  }, [groups, showWildfires, manifest, importStatus]);
+  }, [groups, showWildfires, manifest, importStatus, terrain.status, terrain.error]);
   const openItem = detail && itemsById.get(detail.id);
 
   function keepOpen() {
@@ -563,11 +594,14 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
               role={reference ? "switch" : undefined} aria-checked={reference?.enabled}
               aria-pressed={!reference && item.kind ? isSelected : undefined} aria-disabled={!item.kind || undefined}
               aria-label={item.title} aria-description={description || undefined}
-              onFocus={(event) => show(event, item)} onClick={() => {
-                if (reference) updateReference(item.id, { enabled: !reference.enabled });
+              onFocus={(event) => show(event, item)} onClick={(event) => {
+                if (item.id === "osm" && !status.ready) show(event, item, true);
+                else if (item.id === "osm" && !osmDetails.some(([key]) => reference[key])) {
+                  updateReference("osm", { ...osmDefaults, enabled: true });
+                } else if (reference) updateReference(item.id, { enabled: !reference.enabled });
                 else if (item.kind) { dismiss(); chooseLayer(item.id); }
               }}>
-              <LayerRowText item={item} status={status} coresOnly={reference?.coresOnly} />
+              <LayerRowText item={item} status={status} />
               {reference && <span className="reference-switch" aria-hidden="true" />}
             </button>
             {detailToggle(item)}
@@ -578,7 +612,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     {openItem && <LayerGuide key={openItem.id} detail={detail} item={openItem} status={statuses.get(openItem.id)}
       id={id} activeFrame={selected === openItem.id ? activeFrame : null}
       active={openItem.id === "wildfires" ? wildfires?.active : references[openItem.id]?.enabled ?? (selected === openItem.id)}
-      reference={references[openItem.id]} updateReference={updateReference} imports={imports}
+      reference={references[openItem.id]} updateReference={updateReference} terrain={terrain} imports={imports}
       dismiss={dismiss} keepOpen={keepOpen} closeLater={closeLater} />}
   </div>;
 }

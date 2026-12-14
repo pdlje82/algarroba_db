@@ -6,7 +6,6 @@ import { chromium } from "playwright";
 import { hasSatelliteGaps, niceDate } from "../src/timeline.js";
 import { verifyMapNotes } from "./map-notes.mjs";
 import { verifyBufferedPlayback } from "./playback.mjs";
-import { verifyVillageCores } from "./village-cores.mjs";
 import { verifyWildfires } from "./wildfires.mjs";
 import { verifyGlossary } from "./glossary.mjs";
 
@@ -408,7 +407,6 @@ try {
   browser = await chromium.launch({ channel: "msedge", headless: true });
   await verifyGlossary(browser, origin, folder);
   await verifyBufferedPlayback(browser, origin);
-  await verifyVillageCores(browser, origin);
   await browser.close();
   browser = await chromium.launch({ channel: "msedge", headless: true });
   await verifyMapNotes(browser, origin, python, folder);

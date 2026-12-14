@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 import { niceDate } from "../src/timeline.js";
 import { verifyCameraPositions } from "./camera-positions.mjs";
+import { verifyOsmOverlay } from "./osm-overlay.mjs";
 
 const port = 18778;
 const origin = "http://127.0.0.1:" + port;
@@ -107,6 +108,7 @@ try {
   assert.ok(demTiles > 0, "observed a local DEM PNG tile in the tilted view");
   assert.equal(await date.textContent(), niceDate(frame.captured));
   await screenshot("overview");
+  await verifyOsmOverlay(page, status);
   const lens = navigation.getByRole("slider", { name: "Focal length" });
   assert.equal(await lens.inputValue(), "24");
   const changeLens = async mm => {
@@ -171,11 +173,11 @@ try {
   await page.waitForFunction(() => document.querySelector(".terrain-ring svg").style.transform === "rotate(0deg)");
 
   const context = page.getByRole("checkbox", { name: "Show surrounding map" });
-  const vector = status.osm && page.waitForResponse((response) => response.url().startsWith(endpoint + "/osm/") &&
+  const vector = status.osm && !osmTiles && page.waitForResponse((response) => response.url().startsWith(endpoint + "/osm/") &&
     response.ok() && Number(response.headers()["content-length"]) > 0);
   await context.check();
-  if (vector) {
-    await vector;
+  if (status.osm) {
+    if (vector) await vector;
     await page.getByRole("link", { name: /OpenStreetMap/ }).first().waitFor();
     assert.ok(osmTiles > 0, "loaded a nonempty offline surroundings vector tile");
   }

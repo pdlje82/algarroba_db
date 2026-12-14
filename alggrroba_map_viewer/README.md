@@ -80,12 +80,25 @@ keep their source values, and ROI areas remain horizontal map areas.
 on pause. **Maximum detail** can run more slowly. Both preload upcoming
 georeferenced tiles for the tilted view and keep the selected dates in order.
 
-**Show surrounding map** adds muted relief and OpenStreetMap context up to
-20 km beyond the study area in both modes. Roads, paths, waterways, settlement
-outlines and labels come from the [Geofabrik Andalucía extract](https://download.geofabrik.de/europe/spain/andalucia.html)
-and represent the saved snapshot for all dates. Outlines use mapped residential
-areas. Coverage varies. © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
-ODbL. Select **Refresh OpenStreetMap** for a newer snapshot.
+In **Reference maps**, turn on **OpenStreetMap** to show village names and
+watercourses over greenness or any other layer. Hover over the row or pin
+its details to adjust opacity and choose village names, watercourses,
+settlement outlines, roads, local streets and paths independently. Zoom
+in for smaller places, streets and tracks. **Reset details** restores the
+two default features at full opacity. Both comparison panes use the same
+settings in 2D and 3D.
+
+**Show surrounding map** independently adds muted relief, roads, paths,
+settlement outlines and place names up to 20 km outside the study area.
+Watercourses appear only inside the outline. They include canals, drains
+and seasonal channels, so a blue line alone gives no evidence of flow.
+Settlement outlines follow mapped residential areas. Coverage varies.
+
+Both views use one offline [Geofabrik Andalucía extract](https://download.geofabrik.de/europe/spain/andalucia.html)
+and show the same features on every date. © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+ODbL. For older archives, select **Prepare OpenStreetMap** to build the
+overlay from the saved extract. **Terrain → Refresh OpenStreetMap** checks
+for a newer snapshot.
 
 All terrain files are in `sources/andarax/terrain` under the map data directory.
 The viewer reuses compatible Alhama and AL20 height samples and verified
@@ -538,20 +551,8 @@ Prepare it on another local installation with
 `Prepare Maps.cmd andarax-mtn25`.
 [IGN / CNIG Mapa Topográfico Nacional](https://centrodedescargas.cnig.es/CentroDescargas/mtn25-raster)
 
-In the **IGN topography · 1:25,000** details, choose **Village cores only**
-to turn on the overlay at 100% opacity inside settlements. Everything else
-in this reference layer is transparent, including parts of map labels
-outside the boundaries. **Full map** restores the previous full-map opacity.
-Each mode keeps its own slider value during the session. Both comparison
-panes use the same setting. Other reference maps remain independent.
-
-The viewer bundles the settlement polygons from the Instituto de Estadística y
-Cartografía de Andalucía [SIPob service](https://www.juntadeandalucia.es/institutodeestadisticaycartografia/dega/sistema-de-informacion-de-poblaciones-de-andalucia-sipob)
-under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-The local `src/andarax-village-cores.geojson` records the source request
-for `sipob:d_ine_nucleo`. The extract keeps names and IDs, clipped to the
-reference extent rounded outwards to 0.001°. The same boundaries apply
-to all dates. They provide orientation and do not change NDVI analysis,
-downloads or the study outline.
+The **IGN topography · 1:25,000** opacity slider controls the full map.
+For just place names and selected lines, use **OpenStreetMap** instead.
+These overlays leave the original analysis values unchanged.
 
 See [PLAN.md](PLAN.md) for the architecture and the scope of the first function.

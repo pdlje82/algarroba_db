@@ -27,12 +27,20 @@ DATA = """<osm version="0.6">
   <node id="4" lat="36.97" lon="-2.52" />
   <node id="5" lat="36.98" lon="-2.6"><tag k="place" v="village"/><tag k="name" v="Inside"/></node>
   <node id="6" lat="36.98" lon="-2.1"><tag k="place" v="village"/><tag k="name" v="Too far"/></node>
+  <node id="7" lat="36.97" lon="-2.6" />
+  <node id="8" lat="36.97" lon="-2.62" />
+  <node id="9" lat="36.95" lon="-2.61"><tag k="place" v="hamlet"/><tag k="name" v="At edge"/></node>
   <way id="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/></way>
   <way id="2"><nd ref="2"/><nd ref="3"/><tag k="highway" v="secondary"/></way>
   <way id="3"><nd ref="3"/><nd ref="4"/><tag k="highway" v="residential"/></way>
   <way id="4"><nd ref="2"/><nd ref="4"/><tag k="highway" v="track"/></way>
   <way id="5"><nd ref="1"/><nd ref="3"/><tag k="waterway" v="river"/></way>
   <way id="6"><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="2"/><tag k="landuse" v="residential"/></way>
+  <way id="7"><nd ref="5"/><nd ref="7"/><tag k="highway" v="secondary"/></way>
+  <way id="8"><nd ref="7"/><nd ref="8"/><tag k="highway" v="residential"/></way>
+  <way id="9"><nd ref="5"/><nd ref="8"/><tag k="highway" v="track"/></way>
+  <way id="10"><nd ref="5"/><nd ref="7"/><nd ref="8"/><nd ref="5"/><tag k="landuse" v="residential"/></way>
+  <way id="11"><nd ref="2"/><nd ref="3"/><tag k="waterway" v="stream"/></way>
 </osm>"""
 
 
@@ -45,14 +53,20 @@ class TerrainOsmTests(unittest.TestCase):
         self.file = self.root / "places.osm"
         self.file.write_text(DATA, encoding="utf-8")
 
-    def test_features_clipped_to_ring(self):
-        mask = osm._ring(AREA)
-        rows = list(osm._features(self.file, mask, lambda *_: None))
+    def test_features_split_at_study_boundary_and_water_is_only_inside(self):
+        study, extent = osm._masks(AREA)
+        rows = list(osm._features(self.file, study, extent, lambda *_: None))
         self.assertEqual({row[0] for row in rows}, set(osm.LAYERS))
         self.assertEqual([name for group, geometry, name, rank in rows if group == "places"], ["Peña"])
+        self.assertCountEqual([name for group, _, name, _ in rows if group == "study-places"], ["Inside", "At edge"])
+        self.assertEqual([group for group, *_ in rows if "water" in group], ["study-water"])
         road = next(geom for group, geom, *_ in rows if group == "main")
         self.assertEqual(len(road.geoms), 2)
+        inside = next(geom for group, geom, *_ in rows if group == "study-main")
+        self.assertAlmostEqual(road.length + inside.length, .3)
+        ring = extent.difference(study)
         for group, geom, *_ in rows:
+            mask = study if group.startswith("study-") else ring
             self.assertTrue(mask.covers(geom), group)
 
     def test_plain_xyz_vector_tiles_and_cancel_preserves_archive(self):
@@ -61,12 +75,16 @@ class TerrainOsmTests(unittest.TestCase):
             output = self.root / "osm.sqlite"
             with closing(sqlite3.connect(output)) as db:
                 rows = db.execute("SELECT z,x,y,data FROM tiles").fetchall()
+            self.assertTrue(meta["studyOverlay"])
             self.assertEqual(len(rows), meta["tileCount"])
             self.assertEqual(max(z for z, *_ in rows), meta["maxZoom"])
             for z, x, y, tile in rows:
                 self.assertLess(y, 2 ** (z - 1))  # northern hemisphere XYZ, not TMS
                 self.assertFalse(tile.startswith(b"\\x1f\\x8b"))
             self.assertTrue(any("Peña".encode() in tile for *_, tile in rows))
+            self.assertTrue(any(b"study-places" in tile and b"Inside" in tile for *_, tile in rows))
+            self.assertTrue(any(b"study-water" in tile for *_, tile in rows))
+            self.assertFalse(any(b"Too far" in tile for *_, tile in rows))
             initial = output.read_bytes()
 
             def pause(stage, *_):

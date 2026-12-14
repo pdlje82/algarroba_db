@@ -74,7 +74,7 @@ def control(root, action):
             raise PreparationBusy("Terrain preparation is already running.")
         refresh = action == "refresh-osm" or (action == "resume" and status.get("refresh", False))
         repair = action == "repair" or (action == "resume" and status.get("repair", False))
-        if status["dem"] and status["osm"] and not refresh and not repair:
+        if status["dem"] and status["osm"] and status["osm"].get("studyOverlay") and not refresh and not repair:
             return status
         if os.name != "nt":
             raise ValueError("Use the QGIS preparation command to build terrain on this computer.")
@@ -140,8 +140,11 @@ def run_preparation(root, *, refresh=False, repair=False):
                 report("Verifying terrain tiles")
                 publish(folder, "dem", meta)
                 job["repair"] = False
-            if refresh or not published(folder, "osm"):
-                report("Preparing OpenStreetMap surroundings")
+            # A ring-only archive remains available until its replacement
+            # has been built and verified using the saved Andalucía extract.
+            osm = published(folder, "osm")
+            if refresh or not osm or not osm.get("studyOverlay"):
+                report("Preparing OpenStreetMap overlay and surroundings")
                 from terrain_osm import build_osm
                 meta = build_osm(root, folder, boundary, report, refresh=refresh)
                 report("Verifying OpenStreetMap tiles")

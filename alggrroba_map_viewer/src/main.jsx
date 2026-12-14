@@ -11,6 +11,7 @@ import { MapToolbar } from "./map-toolbar.jsx";
 import { TerrainToolbar, TerrainNavigation } from "./TerrainControls.jsx";
 import { CameraPositions } from "./CameraPositions.jsx";
 import { useTerrain } from "./use-terrain.js";
+import { osmDefaults, osmReference } from "./terrain-osm.js";
 import { TimelineInterval, allYears } from "./timeline-interval.jsx";
 import { MapPlayer, mapSymbolColors } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
@@ -52,8 +53,9 @@ function vegetationOrder({ id }) {
   return id.startsWith("ndvi-") ? 2 : 3;
 }
 
-function layerGroups(manifest) {
+function layerGroups(manifest, archiveId) {
   const listed = [...(manifest.layerCatalog ?? []), ...manifest.layers];
+  if (archiveId === "andarax" && manifest.contextMap) listed.push(osmReference);
   const layers = new Map(listed.map((item) => [item.id, item]));
   const groups = new Map();
   for (const layer of layers.values()) {
@@ -311,6 +313,7 @@ function Navigation({ player, focalLength, onLensChange }) {
 }
 
 function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, setShowContext, cameras, terrain }) {
+  const terrainAvailable = archiveId === "andarax" && manifest.contextMap;
   const preferred = preferredLayers?.find((id) => manifest.layers.some((item) => item.id === id)) || manifest.defaultLayer;
   const references = useMemo(() => manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
     .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base)), [manifest]);
@@ -320,9 +323,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   });
   const [referenceSettings, setReferenceSettings] = useState(() => {
     const initiallyVisible = references.find((item) => item.id === preferred)?.id ?? (layerId ? null : manifest.base);
-    return Object.fromEntries(references.map(({ id }) =>
-      [id, { enabled: id === initiallyVisible, opacity: layerId ? 35 : 100,
-        ...(id === "mtn25" && { coresOnly: false, coreOpacity: 100 }) }]));
+    const settings = Object.fromEntries(references.map(({ id }) =>
+      [id, { enabled: id === initiallyVisible, opacity: layerId ? 35 : 100 }]));
+    if (terrainAvailable) settings.osm = osmDefaults;
+    return settings;
   });
   const [cadenceChoice, setCadenceChoice] = useState(null);
   const [monthlyView, setMonthlyView] = useState("ndvi");
@@ -361,11 +365,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const lastPresentation = useRef(0);
   const maps = useRef({ main: null, left: null });
   const playbackPosition = useRef(null);
-  const terrainAvailable = archiveId === "andarax" && manifest.contextMap;
   const [terrainError, setTerrainError] = useState("");
   const dem = terrainError ? null : terrain.status?.dem;
   const osm = terrain.status?.osm;
   const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
+  const overlay = referenceSettings.osm;
+  const showTerrainCredit = terrainAvailable && dem && (in3D || showContext);
+  const showOsmCredit = terrainAvailable && osm && ((showContext && dem) || (overlay.enabled && osm.studyOverlay));
   const lensProps = {
     focalLength: terrain.settings.focalLength,
     onLensChange: focalLength => terrain.change({ focalLength }),
@@ -482,10 +488,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   useEffect(() => {
     for (const player of [mainMap, leftMap]) {
-      if (terrainAvailable) player?.setTerrain({ settings: terrain.settings, dem, osm, showContext, reduced });
+      if (terrainAvailable) player?.setTerrain({ settings: terrain.settings, dem, osm, overlay, showContext, reduced });
       else player?.setShowContext(showContext);
     }
-  }, [showContext, mainMap, leftMap, terrainAvailable, terrain.settings, dem, osm, reduced]);
+  }, [showContext, mainMap, leftMap, terrainAvailable, terrain.settings, dem, osm, overlay, reduced]);
 
   useEffect(() => {
     mainMap?.setReferenceOverlays(referenceSettings);
@@ -766,11 +772,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         <h2>Map layers</h2>
         <MapSymbols manifest={manifest} />
         <LayerList groups={groups} selected={layerId} activeFrame={entry?.frame} chooseLayer={chooseLayer}
-          references={referenceSettings} updateReference={updateReference}
+          references={referenceSettings} updateReference={updateReference} terrain={terrain}
           manifest={manifest} archiveId={archiveId}
           wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null} />
         {!fireFrames && <Legend archiveId={archiveId} layer={layer} entry={dateSeries[position]} point={point} showDataAge={showDataAge} monthlyView={monthlyView}
-          references={references.filter((item) => referenceSettings[item.id].enabled)}
+          references={[...references, ...(overlay && osm?.studyOverlay ? [osmReference] : [])]
+            .filter((item) => referenceSettings[item.id].enabled)}
           go={() => mainMap?.bookmark(layer.position, 14)} />}
       </aside>
 
@@ -827,9 +834,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <section className="map-panel" aria-label="Playback map">
             <MapPane ariaLabel="Map" attach={attach.main} />
             {in3D && mainMap && <Navigation player={mainMap} {...lensProps} />}
-            {terrainAvailable && dem && (in3D || showContext) && <div className="terrain-credit">
-              {terms("IGN / CNIG · MDT05")}{showContext && osm && <> · <a href="https://www.openstreetmap.org/copyright"
-                target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></>}
+            {(showTerrainCredit || showOsmCredit) && <div className="terrain-credit">
+              {showTerrainCredit && terms("IGN / CNIG · MDT05")}
+              {showTerrainCredit && showOsmCredit && " · "}
+              {showOsmCredit && <a href={osmReference.sourceUrl} target="_blank" rel="noreferrer">{osmReference.source}</a>}
             </div>}
             <MapDatePanel className={!fireFrames && entry?.status === "reused" ? "reused" : ""}
               hidden={fireFrames ? !visibleFireFrame : !layer}>
@@ -935,7 +943,7 @@ function App() {
   const cameras = useRef(new Map());
   const terrain = useTerrain(archiveId === "andarax");
   const importArea = archiveId === "andarax" ? "andarax" : "al20";
-  const groups = useMemo(() => loaded ? layerGroups(loaded.manifest) : [], [loaded]);
+  const groups = useMemo(() => loaded ? layerGroups(loaded.manifest, loaded.id) : [], [loaded]);
   useEffect(() => {
     const controller = new AbortController();
     setError("");

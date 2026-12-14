@@ -66,11 +66,9 @@ define("MDT05", "Modelo Digital del Terreno de 5 metros",
   "https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-terreno-mdt05-primera-cobertura");
 define("PNOA", "Plan Nacional de Ortofotografía Aérea",
   "Spain’s aerial photography programme corrects photos for terrain and camera geometry so they line up with maps.", "https://pnoa.ign.es/");
-define("IECA", "Instituto de Estadística y Cartografía de Andalucía",
-  "Andalusia’s statistics and mapping institute supplies the settlement boundaries used here.", "https://www.juntadeandalucia.es/organismos/ieca.html");
-define("SIPob", "Sistema de Información de Poblaciones de Andalucía",
-  "The viewer uses these settlement footprints to show topography only inside village cores.",
-  "https://www.juntadeandalucia.es/datosabiertos/portal/dataset/sistema-de-informacion-de-poblaciones-de-andalucia-sipob");
+define("OSM", "OpenStreetMap",
+  "Contributors map features such as villages, roads and watercourses. The viewer uses an offline extract for orientation.",
+  "https://www.openstreetmap.org/copyright");
 define("REDIAM", "Red de Información Ambiental de Andalucía",
   "Andalusia’s environmental information network provides fire perimeters and historical land-cover surveys.",
   "https://www.juntadeandalucia.es/medioambiente/portal/acceso-rediam");

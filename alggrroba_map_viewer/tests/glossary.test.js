@@ -22,6 +22,6 @@ test("full terms, adjacent abbreviations and punctuation retain their original w
 test("recognize independent fields within scene and emergency IDs without guessing substrings", () => {
   assert.deepEqual(matches("HLS.L30.T30SWF.2017003T104413.v2.0"), ["HLS", "L30"]);
   assert.deepEqual(matches("EMSR370_AOI01_GRA · QA_PIXEL and QA_RADSAT"), ["EMSR370", "AOI01", "GRA", "QA_PIXEL", "QA_RADSAT"]);
-  assert.deepEqual(matches("INSPIRE PNOA SIPob MUCVA25 MDT05 AL20"), ["INSPIRE", "PNOA", "SIPob", "MUCVA25", "MDT05", "AL20"]);
+  assert.deepEqual(matches("INSPIRE PNOA OSM MUCVA25 MDT05 AL20"), ["INSPIRE", "PNOA", "OSM", "MUCVA25", "MDT05", "AL20"]);
   assert.deepEqual(matches("CHLS NIR2 REASSIGN FIREDIAM EMSR1234 ΔNDVIx ÉNDVI ROI GeoTIFF EPSG fps"), []);
 });

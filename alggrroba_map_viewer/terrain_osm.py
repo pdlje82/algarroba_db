@@ -1,4 +1,4 @@
-"""Prepare the independently refreshable offline OpenStreetMap context for Andarax."""
+"""Prepare the offline OpenStreetMap overlay and surroundings for Andarax."""
 
 from contextlib import closing
 from hashlib import file_digest
@@ -19,9 +19,10 @@ EXTRACT = "https://download.geofabrik.de/europe/spain/andalucia-latest.osm.pbf"
 MIN_ZOOM, MAX_ZOOM = 7, 14
 MARGIN = 20_000
 # Minimum visible zoom per source layer. Never pack the dense track network at overview scale.
-LAYERS = {"main": 7, "roads": 9, "streets": 12, "paths": 11, "water": 9,
-          "settlements": 9, "places": 7}
+CONTEXT_LAYERS = {"main": 7, "roads": 9, "streets": 12, "paths": 11, "settlements": 9, "places": 7}
+LAYERS = {**CONTEXT_LAYERS, **{"study-" + key: zoom for key, zoom in CONTEXT_LAYERS.items()}, "study-water": 8}
 PLACE_RANK = {"city": 1, "town": 2, "village": 3, "hamlet": 4}
+STUDY_LABEL_ZOOM = {1: 7, 2: 8, 3: 9, 4: 11}
 
 
 def _digest(path):
@@ -78,14 +79,15 @@ def _download(root, report, refresh):
     return path
 
 
-def _ring(boundary):
+def _masks(boundary):
     region = ogr.CreateGeometryFromJson(json.dumps(boundary))
     outer = transform_geometry(region, 4326, ANALYSIS_CRS).Buffer(MARGIN)
-    # Subtract the original geographic geometry, so there is no round-trip error along the cutline.
-    ring = transform_geometry(outer, ANALYSIS_CRS, 4326).Difference(region)
-    mask = from_wkb(bytes(ring.ExportToWkb()))
-    prepare(mask)
-    return mask
+    # Keep the original geographic geometry for the shared cutline.
+    study = from_wkb(bytes(region.ExportToWkb()))
+    extent = from_wkb(bytes(transform_geometry(outer, ANALYSIS_CRS, 4326).ExportToWkb()))
+    prepare(study)
+    prepare(extent)
+    return study, extent
 
 
 def _group(feature):
@@ -103,7 +105,14 @@ def _group(feature):
     return None
 
 
-def _features(source, mask, report):
+def _lines(group, geom):
+    parts = geom.geoms if geom.geom_type == "GeometryCollection" else (geom,)
+    for part in parts:
+        if not part.is_empty and part.geom_type in ("LineString", "MultiLineString"):
+            yield group, part, "", 0
+
+
+def _features(source, study, extent, report):
     # Interleaved reading processes the PBF in one pass. A point spatial filter
     # would also drop way nodes, so only filter lines and polygons by bounds.
     with gdal.OpenEx(str(source), gdal.OF_VECTOR, allowed_drivers=["OSM"],
@@ -116,7 +125,7 @@ def _features(source, mask, report):
             layer = dataset.GetLayerByName(layer_name)
             layer.SetAttributeFilter(where)
             if layer_name in ("lines", "multipolygons"):
-                layer.SetSpatialFilterRect(*mask.bounds)
+                layer.SetSpatialFilterRect(*extent.bounds)
         scanned = 0
         while True:
             feature, layer, fraction = dataset.GetNextFeature(include_pct=True)
@@ -135,7 +144,11 @@ def _features(source, mask, report):
             if not group or not feature.GetGeometryRef():
                 continue
             geom = from_wkb(bytes(feature.GetGeometryRef().ExportToWkb()))
-            if not mask.intersects(geom):
+            if not extent.intersects(geom):
+                continue
+            if group == "places":
+                layer_name = "study-places" if study.covers(geom) else "places"
+                yield layer_name, geom, feature["name"], PLACE_RANK[feature["place"]]
                 continue
             if group == "settlements":
                 # Take the original outline before clipping. Clipping a filled
@@ -143,24 +156,22 @@ def _features(source, mask, report):
                 geom = (geom if geom.is_valid else make_valid(geom)).boundary
                 if geom is None:
                     continue
-            if not mask.contains(geom):
-                geom = mask.intersection(geom)
-            if geom.is_empty:
+            # Split crossing features once at the true boundary. In particular
+            # no waterways are emitted outside, even with both views enabled.
+            if study.covers(geom):
+                yield from _lines("study-" + group, geom)
                 continue
-            if group == "places":
-                yield group, geom, feature["name"], PLACE_RANK[feature["place"]]
-            else:
-                if geom.geom_type == "GeometryCollection":
-                    for part in geom.geoms:
-                        if part.geom_type in ("LineString", "MultiLineString"):
-                            yield group, part, "", 0
-                elif geom.geom_type in ("LineString", "MultiLineString"):
-                    yield group, geom, "", 0
+            if study.intersects(geom):
+                yield from _lines("study-" + group, study.intersection(geom))
+                if group in CONTEXT_LAYERS:
+                    geom = geom.difference(study)
+            if group in CONTEXT_LAYERS:
+                yield from _lines(group, geom if extent.covers(geom) else extent.intersection(geom))
 
 
-def _encode(path, features, mask, report):
+def _encode(path, features, study, report):
     transform = osr.CoordinateTransformation(crs(4326), crs(DISPLAY_CRS))
-    edges = mask.boundary
+    edges = study.boundary
     # Keep GDAL's intermediate per-feature SQL writes in memory. The final
     # MBTiles file still goes to disk and is verified before publication.
     options = ["FORMAT=MBTILES", "COMPRESS=NO", f"MINZOOM={MIN_ZOOM}", f"MAXZOOM={MAX_ZOOM}",
@@ -169,28 +180,32 @@ def _encode(path, features, mask, report):
     with gdal.GetDriverByName("MVT").Create(str(path), 0, 0, 0, gdal.GDT_Unknown, options) as tiles:
         layers = {}
         for group, zoom in LAYERS.items():
-            kind = ogr.wkbPoint if group == "places" else ogr.wkbUnknown
+            kind = ogr.wkbPoint if group in ("places", "study-places") else ogr.wkbUnknown
             layers[group] = tiles.CreateLayer(group, crs(DISPLAY_CRS), kind, options=[f"MINZOOM={zoom}"])
-        layers["places"].CreateField(ogr.FieldDefn("name", ogr.OFTString))
-        layers["places"].CreateField(ogr.FieldDefn("rank", ogr.OFTInteger))
-        layers["places"].CreateField(ogr.FieldDefn("label_zoom", ogr.OFTInteger))
+            if kind == ogr.wkbPoint:
+                layers[group].CreateField(ogr.FieldDefn("name", ogr.OFTString))
+                layers[group].CreateField(ogr.FieldDefn("rank", ogr.OFTInteger))
+                layers[group].CreateField(ogr.FieldDefn("label_zoom", ogr.OFTInteger))
         for group, geom, name, rank in features:
             layer = layers[group]
             item = ogr.Feature(layer.GetLayerDefn())
-            if group == "places":
+            if rank:
                 item["name"] = name
                 item["rank"] = rank
-                # Exclude labels near the study boundary until there is room
-                # for their estimated half-width in a 512 px map tile.
-                half_width = min(128, 5 * len(name) + 8)
-                gap = max(geom.distance(edges), 1e-8)
-                item["label_zoom"] = math.ceil(math.log2(half_width * 360 / (512 * gap)))
+                if group == "study-places":
+                    # A village near the cutline still needs a readable name.
+                    item["label_zoom"] = STUDY_LABEL_ZOOM[rank]
+                else:
+                    # Keep surrounding labels out of the study area.
+                    half_width = min(128, 5 * len(name) + 8)
+                    gap = max(geom.distance(edges), 1e-8)
+                    item["label_zoom"] = math.ceil(math.log2(half_width * 360 / (512 * gap)))
             geometry = ogr.CreateGeometryFromWkb(to_wkb(geom))
             geometry.Transform(transform)
             item.SetGeometry(geometry)
             layer.CreateFeature(item)
             counts[group] += 1
-        report("Encoding OpenStreetMap tiles", 0, 1, f"{sum(counts.values()):,} features in the surroundings")
+        report("Encoding OpenStreetMap tiles", 0, 1, f"{sum(counts.values()):,} features in the study area and surroundings")
     return counts
 
 
@@ -211,18 +226,18 @@ def _store(source, target, report):
 
 
 def build_osm(root: Path, folder: Path, boundary: dict, report, refresh: bool = False):
-    """Build the 20 km context in temporary files and atomically replace only a complete archive."""
+    """Publish a complete study overlay and 20 km context together."""
     folder.mkdir(parents=True, exist_ok=True)
-    mask = _ring(boundary)
+    study, extent = _masks(boundary)
     source = _download(root, report, refresh)
     report("Reading Geofabrik Andalucía", 0, 1, source.name)
     with TemporaryDirectory(dir=folder) as temp:
         mbtiles = Path(temp) / "context.mbtiles"
         result = Path(temp) / "osm.sqlite"
-        counts = _encode(mbtiles, _features(source, mask, report), mask, report)
+        counts = _encode(mbtiles, _features(source, study, extent, report), study, report)
         if not all(counts.values()):
             raise ValueError("The Andalucía extract is missing expected map features. Refresh OpenStreetMap and retry.")
         tiles = _store(mbtiles, result, report)
         result.replace(folder / "osm.sqlite")
-    return {"bounds": list(mask.bounds), "minZoom": MIN_ZOOM, "maxZoom": MAX_ZOOM, "features": counts,
+    return {"studyOverlay": True, "bounds": list(extent.bounds), "minZoom": MIN_ZOOM, "maxZoom": MAX_ZOOM, "features": counts,
             "tileCount": tiles, "source": EXTRACT, "extract": source.name, "marginMetres": MARGIN}

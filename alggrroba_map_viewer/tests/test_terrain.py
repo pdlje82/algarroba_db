@@ -35,10 +35,13 @@ class TerrainServerTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.origin = f"http://127.0.0.1:{self.server.server_port}"
 
-    def publish(self, kind, value=b"tile"):
+    def write_tiles(self, kind, value):
         with closing(sqlite3.connect(self.folder / (kind + ".sqlite"))) as db, db:
             db.execute("CREATE TABLE tiles(z,x,y,data)")
             db.execute("INSERT INTO tiles VALUES(7,62,49,?)", (value,))
+
+    def publish(self, kind, value=b"tile"):
+        self.write_tiles(kind, value)
         terrain.publish(self.folder, kind, dict(minZoom=7, maxZoom=7))
         return terrain.published(self.folder, kind)["tiles"][0].format(z=7, x=62, y=49)
 
@@ -137,6 +140,35 @@ class TerrainServerTests(unittest.TestCase):
             with self.assertRaises(terrain.PreparationBusy):
                 terrain.control(self.root, "resume")
         self.assertEqual(terrain.terrain_status(self.root)["state"], "paused")
+
+    def test_upgrade_context_only_archive_once_without_refreshing_or_rebuilding_dem(self):
+        self.publish("dem")
+        old_url = self.publish("osm")
+        dem = terrain.published(self.folder, "dem")
+
+        def rebuild(root, folder, boundary, report, *, refresh):
+            self.assertFalse(refresh)
+            self.write_tiles("osm", b"new")
+            return dict(minZoom=7, maxZoom=7, studyOverlay=True)
+
+        with patch.dict("sys.modules", {"terrain_osm": unittest.mock.Mock()}) as modules:
+            builder = modules["terrain_osm"].build_osm
+            builder.side_effect = rebuild
+            if terrain.os.name == "nt":
+                with patch.object(terrain.subprocess, "Popen") as process:
+                    self.assertEqual(terrain.control(self.root, "start")["state"], "running")
+                    process.assert_called_once()
+            terrain.run_preparation(self.root)
+            terrain.run_preparation(self.root)
+            builder.assert_called_once()
+        job = terrain.control(self.root, "start")
+        self.assertEqual(job["state"], "ready")
+        self.assertTrue(job["osm"]["studyOverlay"])
+        self.assertEqual(job["dem"], dem)
+        with urlopen(self.origin + old_url) as result:
+            self.assertEqual(result.read(), b"tile")
+        with urlopen(self.origin + job["osm"]["tiles"][0].format(z=7, x=62, y=49)) as result:
+            self.assertEqual(result.read(), b"new")
 
     def test_refresh_failure_preserves_both_published_maps(self):
         self.publish("dem")

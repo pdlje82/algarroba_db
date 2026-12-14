@@ -3,10 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { PlaybackCache, rasterView } from "./playback-cache.js";
 import { visibleFires } from "./wildfire-timeline.js";
 import { WildfireCallouts } from "./wildfire-callouts.js";
-import { villageProtocol, villageTile } from "./village-cores.js";
 import { TerrainView } from "./terrain-map.js";
-
-maplibregl.addProtocol(villageProtocol, villageTile);
 
 const backgroundColor = "#1c2623";
 const tileGrid = "{z}/{x}/{y}";
@@ -132,14 +129,10 @@ export class MapPlayer {
     this.displayedFires = new Map();
     this.viewport = 0;
     this.closed = false;
-    const overlays = references.flatMap(({ id, frames }) => {
-      const frame = frames[0];
-      const url = tileUrl(archiveId, manifest.revision, frame, tileGrid, false);
-      const full = { id: "reference-" + id, layer: id, frame, url, coresOnly: false };
-      if (id !== "mtn25") return [full];
-      return [full, { ...full, id: full.id + "-cores", coresOnly: true,
-        url: villageProtocol + "://local" + url.slice(location.origin.length) }];
-    });
+    const overlays = references.map(({ id, frames: [frame] }) => ({
+      id: "reference-" + id, layer: id, frame,
+      url: tileUrl(archiveId, manifest.revision, frame, tileGrid, false),
+    }));
     this.overlays = overlays;
     const preview = manifest.boundaryPreview;
     const southSlope = preview?.southSlope;
@@ -417,14 +410,10 @@ export class MapPlayer {
   setReferenceOverlays(settings) {
     this.ready.then(() => {
       if (this.closed) return;
-      for (const { id, layer, coresOnly } of this.overlays) {
+      for (const { id, layer } of this.overlays) {
         const setting = settings[layer];
-        const visible = setting?.enabled && Boolean(setting.coresOnly) === coresOnly;
-        this.map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
-        if (visible) {
-          const opacity = coresOnly ? setting.coreOpacity : setting.opacity;
-          this.map.setPaintProperty(id, "raster-opacity", opacity / 100);
-        }
+        this.map.setLayoutProperty(id, "visibility", setting?.enabled ? "visible" : "none");
+        if (setting?.enabled) this.map.setPaintProperty(id, "raster-opacity", setting.opacity / 100);
       }
     });
   }

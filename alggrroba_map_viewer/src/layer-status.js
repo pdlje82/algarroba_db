@@ -354,6 +354,23 @@ function sourceRows(item, manifest, job, output, importStatus) {
   ] };
 }
 
+export function osmStatus(terrain, error) {
+  const osm = terrain?.osm;
+  const ready = Boolean(osm?.studyOverlay);
+  const preparing = ["running", "pausing"].includes(terrain?.state);
+  const failed = error || terrain?.state === "failed";
+  const badge = ready ? mark("Cached", "ready")
+    : failed ? mark("Preparation failed", "failed")
+    : preparing || !terrain ? mark(preparing ? "Preparing" : "Checking", "running")
+    : mark(terrain.state === "paused" ? "Paused" : "Prepare overlay", "warning");
+  return {
+    ready, badge, history: {}, sourceSummary: "Geofabrik · Andalucía",
+    inputs: [outcome({ name: "OpenStreetMap", provider: "Geofabrik Andalucía" }, publicAccess(),
+      osm ? mark(ready ? "Tiles cached" : "Surroundings only", "ready") : noMaps(),
+      ready ? mark("Overlay ready", "ready") : noMaps())],
+  };
+}
+
 export function layerStatus(item, manifest, status) {
   const target = jobFor(item, status);
   const history = { ...historyFor(item, target.job), ...observationHistory(item, manifest, status) };

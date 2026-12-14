@@ -26,33 +26,29 @@
 .status-layer-row .layer-detail-toggle { display: grid; place-items: center; color: #bdd2c4; margin-top: 2px; }
 .layer-detail-toggle svg { transform: rotate(38deg); }
 .layer-detail-toggle[aria-pressed="true"] svg { transform: none; fill: currentColor; }
-.layer-help .reference-extent {
-  display: grid;
-  grid-template-columns: 1fr 1.4fr;
-  gap: 3px;
-  margin-top: 9px;
-  padding: 3px;
-  background: #101e1c;
+.osm-options, .osm-prepare { margin: 10px 0; }
+.osm-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.osm-heading button { background: transparent; border-color: transparent; color: var(--cyan); min-height: 25px; padding: 2px 5px; font-size: 11px; }
+.osm-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr)); gap: 5px; margin: 5px 0 8px; }
+.osm-choices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 35px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: #19251f;
   border: 1px solid #3c5449;
-  border-radius: 10px;
+  cursor: pointer;
 }
-.layer-help .reference-extent button {
-  min-height: 31px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: #bfd2c9;
-  font-size: 13px;
-}
-.layer-help .reference-extent button:hover { background: #243d35; }
-.layer-help .reference-extent button[aria-pressed="true"] {
-  border-color: #427769;
-  background: #265147;
-  color: #bcffec;
-  font-weight: 650;
-}
-.layer-help .reference-extent-hint { color: #bed4c9; margin: 6px 0 9px; font-size: 12px; }
+.osm-choices label:has(:checked) { border-color: #467f70; background: #204339; color: #eefff9; }
+.osm-choices label:hover { border-color: var(--accent); }
+.osm-choices input { accent-color: var(--accent); margin: 0; }
+.osm-sample { width: 19px; text-align: center; font-weight: 700; }
+.osm-sample:not(.places) { border-top: 3px solid; }
+.osm-sample.settlements { height: 12px; border: 2px solid #ed92c2; border-radius: 4px; }
+.osm-sample.paths { border-top: 2px dashed #d2b799; }
+.osm-options p, .osm-prepare p { color: #bed4c9; margin: 3px 0; font-size: 11px; }
 .layer-row-text { min-width: 0; display: grid; gap: 2px; }
 .layer-row-title { font-size: 13px; font-weight: 650; line-height: 1.22; overflow-wrap: anywhere; }
 .layer-row-source { font-size: 11px; color: #aec5b8; line-height: 1.2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

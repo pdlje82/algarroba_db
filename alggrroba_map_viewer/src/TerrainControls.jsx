@@ -22,19 +22,21 @@ function TerrainPreparation({ status, action, busy, error }) {
   const running = status?.state === "running" || status?.state === "pausing";
   const paused = status?.state === "paused";
   const failed = status?.state === "failed";
-  const complete = status?.dem && status.osm;
+  const complete = status?.dem && status.osm?.studyOverlay;
   const command = running ? "pause" : paused || failed ? "resume" : complete ? "refresh-osm" : "start";
   const labels = {
     pause: status?.state === "pausing" ? "Pausing…" : "Pause preparation",
     resume: paused ? "Resume preparation" : "Retry preparation",
     "refresh-osm": "Refresh OpenStreetMap",
-    start: status?.dem ? "Prepare surroundings" : "Prepare 3D terrain",
+    start: status?.dem ? "Prepare OpenStreetMap" : "Prepare 3D terrain",
   };
   return <section className="terrain-offline" aria-label="Offline terrain">
     <strong>Offline maps</strong>
     <MapStatus map={status?.dem} running={running}>IGN MDT05 · 5 m terrain</MapStatus>
-    <MapStatus map={status?.osm} running={running && status?.dem}>OpenStreetMap · Geofabrik</MapStatus>
-    <p>“Show surrounding map” adds 20 km of relief at 20 m spacing, with roads, paths, waterways and villages outside the study area.</p>
+    <MapStatus map={status?.osm?.studyOverlay && status.osm} running={running && status?.dem}>OpenStreetMap · Geofabrik</MapStatus>
+    <p>“Show surrounding map” adds 20 km of relief with roads, paths and villages outside the study area.
+      For village names, watercourses and other details inside the outline, turn on OpenStreetMap under Reference maps.</p>
+    {status?.osm && !complete && <p>Prepare the overlay from the saved Andalucía extract. The current surroundings stay available.</p>}
     {!complete && status?.estimatedBytes > 0 && <p>Estimated space needed · {(status.estimatedBytes / 1e9).toFixed(1)} GB</p>}
     {!status && !error && <p role="status">Checking local maps…</p>}
     {(running || paused || failed) && <div className="terrain-progress">
