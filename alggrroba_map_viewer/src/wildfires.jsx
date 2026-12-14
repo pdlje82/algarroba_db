@@ -4,6 +4,7 @@ import { intersect } from "@turf/intersect";
 import { niceDate } from "./timeline.js";
 import { terms, hintTerms } from "./terms.jsx";
 import { firesCrossed, wildfireDay, wildfireWindowStart } from "./wildfire-timeline.js";
+import { useWildfireLabels } from "./use-wildfire-labels.js";
 
 const emptyFeatures = [];
 const figure = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -32,6 +33,8 @@ export function useWildfires(configuration, years) {
   const [selectedId, setSelectedId] = useState("");
   const [optionIndex, setOptionIndex] = useState(0);
   const [notices, setNotices] = useState([]);
+  const [held, hold] = useState(null);
+  const labels = useWildfireLabels(configuration?.available);
   const [retry, setRetry] = useState(0);
   const previous = useRef("");
   const features = payload?.features ?? emptyFeatures;
@@ -59,13 +62,16 @@ export function useWildfires(configuration, years) {
   }, [configuration, retry]);
 
   useEffect(() => {
-    if (!notices.length) return;
-    const remaining = Math.min(...notices.map((notice) => notice.until)) - performance.now();
+    // Hold a timed label during a drag, without extending other notices or
+    // carrying any of them backwards across a rewind or loop.
+    const expiring = notices.filter(notice => notice.feature.id !== held);
+    if (!expiring.length) return;
+    const remaining = Math.min(...expiring.map((notice) => notice.until)) - performance.now();
     const timer = setTimeout(() => {
-      setNotices((active) => active.filter(({ until }) => until > performance.now()));
+      setNotices((active) => active.filter(({ until, feature }) => feature.id === held || until > performance.now()));
     }, Math.max(0, Math.min(remaining + 1, 2_147_483_647)));
     return () => clearTimeout(timer);
-  }, [notices]);
+  }, [notices, held]);
 
   function advance(entry, playing) {
     const current = wildfireDay(entry);
@@ -86,7 +92,7 @@ export function useWildfires(configuration, years) {
   }
 
   return { available: configuration?.available, features, coverage: payload?.coverage, enabled, error, open, selected,
-    notices, markers, comparison, optionIndex,
+    notices, markers, comparison, optionIndex, labels, hold,
     advance, clear() { previous.current = ""; setNotices((active) => active.length ? [] : active); },
     toggle(checked) { setEnabled(checked); if (!checked) setNotices([]); },
     browse() { setOpen(true); setEnabled(true); },
@@ -141,6 +147,12 @@ export function WildfirePanel({ fire, rois, locate, mode, day, setMode, close, s
     <div className="wildfire-panel-header">
       <h3>Wildfires</h3>
       <button onClick={close} aria-label="Close wildfire details">Close</button>
+    </div>
+    <div className="wildfire-position-controls">
+      <span>Drag a label to move it. Positions are saved separately in 2D and 3D.</span>
+      <button type="button" disabled={!fire.labels.positions.length}
+        title="Restore automatic placement for every wildfire label in 2D and 3D"
+        onClick={() => fire.labels.change({ action: "reset" })}>Reset positions</button>
     </div>
     <label>Event
       <select aria-label="Wildfire event" value={feature?.id ?? ""} onChange={(event) => select(event.target.value)}>

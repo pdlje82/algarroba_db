@@ -390,9 +390,9 @@ export class MapPlayer {
       if (markers.length && !this.callouts) {
         this.callouts = new WildfireCallouts(this.map, this.manifest.boundary, feature => {
           this.onPoint(maplibregl.LngLat.convert(feature.properties.coordinates), feature.id);
-        });
+        }, options.labels.change, options.hold);
       }
-      this.callouts?.update(markers);
+      this.callouts?.update(markers, options.labels.positions);
     });
   }
 

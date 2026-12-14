@@ -370,8 +370,19 @@ In 3D, the viewer positions each label 500 metres above the ground at the
 fire’s mapped point, using the same vertical scale as the terrain. Labels
 shift to stay on screen, leave room for the arrow and avoid other labels
 and controls. The arrow tip tracks the fire as you move the map. Hover over
-a label or focus it with the keyboard to highlight its arrow. In crowded views, labels
-shorten to show the name and date, or a flame button if space is tight.
+a label or focus it with the keyboard to highlight its arrow. In crowded
+views, labels shorten to the name and date or a flame button.
+
+Drag any wildfire label to move it. The arrow remains anchored to the fire.
+The viewer saves each label’s distance and direction from its fire separately
+for 2D and 3D in `andarax-wildfire-labels.json` in the local map directory.
+Zooming or resizing can move a label temporarily to keep it on screen.
+The saved placement returns as soon as space allows. Focus a label and use
+the arrow keys to move it, **Shift** with an arrow for fine adjustments,
+or **Home** to restore its automatic position in the current view.
+**Browse fires → Reset positions** restores automatic placement for all
+fire labels in both views.
+
 The historical red outline starts on the mapping date or the best date
 available in the source.
 Rewinding or looping clears alerts from the previous pass. Each map shows

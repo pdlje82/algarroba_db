@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { labelEndpoint, verifyWildfireLabels } from "./wildfire-labels.mjs";
 
 // Only the read-only server supplies imagery. All camera operations go to a
 // separate viewer with a temporary directory, including after a server restart.
@@ -30,7 +31,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     page.on("pageerror", e => errors.push(e.message));
     await page.route(/\/api\/(archives|terrain)(\/|$)/, async route => {
       const { pathname, search } = new URL(route.request().url());
-      if (pathname === endpoint) return route.continue();
+      if (pathname === endpoint || pathname === labelEndpoint) return route.continue();
       assert.equal(route.request().method(), "GET");
       const response = await page.request.get(archiveOrigin + pathname + search);
       await route.fulfill({ response });
@@ -127,6 +128,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     assert.ok(await button("Delete").isDisabled());
     await button("2D").click();
     await combo().waitFor({ state: "detached" });
+    await verifyWildfireLabels(page, archiveOrigin);
     assert.deepEqual(errors, []);
     console.log("Verified named 3D views, camera recall after restart, updates and deletion.");
   } finally {

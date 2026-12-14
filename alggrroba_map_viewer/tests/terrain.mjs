@@ -30,6 +30,10 @@ try {
   await page.route("**/*", (route) => {
     const request = route.request();
     const url = request.url();
+    // The automatic 500 m test must be independent of saved user overrides.
+    if (url === origin + "/api/archives/andarax/wildfire-labels" && request.method() === "GET") {
+      return route.fulfill({ json: { positions: [] } });
+    }
     if (url.startsWith("blob:") || url.startsWith("data:")) return route.continue();
     if (url.startsWith(origin + "/") && ["GET", "HEAD"].includes(request.method())) return route.continue();
     failures.push("Blocked " + request.method() + " " + url);
@@ -277,7 +281,10 @@ try {
   await button("Terrain").click();
   await button("Repair terrain tiles").waitFor();
   console.log(`Verified 3D navigation and date alignment with ${demTiles} local terrain responses and ${osmTiles} nonempty OSM responses.`);
-  await page.close();
+  // Use a fresh browser profile for the restart and drag tests. Long-lived
+  // Edge profiles can hold temporary files open during Windows cleanup.
+  await browser.close();
+  browser = await chromium.launch({ channel: "msedge", headless: true });
   await verifyCameraPositions(browser, origin, python);
 } finally {
   try { await browser?.close(); } finally { server.kill(); }

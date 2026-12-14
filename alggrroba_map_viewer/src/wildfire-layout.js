@@ -73,17 +73,59 @@ function positions(max, aligned, previous, preferAligned) {
   return values;
 }
 
+// A manual offset is relative to the fire, in screen pixels. Only the displayed
+// box is constrained. Reuse the original offset whenever space becomes available.
+function manualBox({ point, offset, w, h }, right, bottom, obstacles) {
+  const x = clamp(point.x + offset.dx - w / 2, inset, right);
+  const y = clamp(point.y + offset.dy - h / 2, inset, bottom);
+  const desired = { x, y, w, h };
+  if (!obstacles.some(rect => intersects(desired, rect))) return desired;
+
+  // The closest free location lies on an obstacle boundary or the pane edge.
+  const xs = new Set([x, inset, right]), ys = new Set([y, inset, bottom]);
+  for (const rect of obstacles) {
+    xs.add(rect.x - w - gap).add(rect.x + rect.w + gap);
+    ys.add(rect.y - h - gap).add(rect.y + rect.h + gap);
+  }
+  let best = null, distance = Infinity;
+  for (const left of xs) for (const top of ys) {
+    if (left < inset || left > right || top < inset || top > bottom) continue;
+    const d = (left - x) ** 2 + (top - y) ** 2;
+    if (d >= distance) continue;
+    const box = { x: left, y: top, w, h };
+    if (obstacles.some(rect => intersects(box, rect))) continue;
+    best = box;
+    distance = d;
+  }
+  return best;
+}
+
 export function placeCallouts(width, height, items, obstacles, coverage) {
   const anchors = items.map(({ point: { x, y } }) => ({ x: x - 5, y: y - 5, w: 10, h: 10 }));
   const leaders = [];
   const blocked = [...obstacles];
   const span = Math.hypot(width, height);
-  return items.map(({ point, w, h, previous, target }) => {
+  // Reserve the user's placements before laying out automatic cards. Keep
+  // result indices in the original order, independent of placement priority.
+  const priority = ({ offset }) => offset ? offset.priority ?? 0 : -1;
+  const order = items.map((_, i) => i).sort((a, b) => priority(items[b]) - priority(items[a]));
+  const result = Array(items.length).fill(null);
+  for (const index of order) {
+    const { point, w, h, previous, target, offset } = items[index];
+    const right = width - w - inset, bottom = height - h - inset;
+    if (right < inset || bottom < inset) continue;
+    if (offset) {
+      const box = manualBox(items[index], right, bottom, [...blocked, ...anchors]);
+      if (box) {
+        result[index] = box;
+        blocked.push(box);
+        leaders.push({ start: leaderStart(box, point), end: point });
+      }
+      continue;
+    }
     // Fan the pointers out from close sites instead of running one through another.
     const nearby = items.map(item => item.point).filter(p =>
       p !== point && Math.hypot(p.x - point.x, p.y - point.y) < 30);
-    const right = width - w - inset, bottom = height - h - inset;
-    if (right < inset || bottom < inset) return null;
     let idealX = Math.round(point.x - w / 2), idealY = Math.round(point.y - h / 2), leaderX;
     if (target) {
       // The base of the card follows the projected vertical above the fire.
@@ -138,8 +180,9 @@ export function placeCallouts(width, height, items, obstacles, coverage) {
       blocked.push(best);
       leaders.push({ start: leaderStart(best, point), end: point });
     }
-    return best;
-  });
+    result[index] = best;
+  }
+  return result;
 }
 
 // With both endpoints outside, a segment through a card crosses one of its diagonals.

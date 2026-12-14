@@ -511,6 +511,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     }
     mainMap.setWildfireDate(playableDay(item, layer, manifest), {
       enabled: fire.enabled, selectedId: selectedFire, activeIds, markers: fire.markers, comparison: !!fireFrames,
+      labels: fire.labels, hold: fire.hold,
     });
   }
 
@@ -519,7 +520,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   useEffect(() => {
     const painted = firePresentation.current;
     showPlaybackFires(painted?.series === series ? painted.item : undefined);
-  }, [mainMap, series, fireFrames, fire.features, fire.enabled, fire.markers, fire.notices, selectedFire]);
+  }, [mainMap, series, fireFrames, fire.features, fire.enabled, fire.markers, fire.notices, selectedFire, fire.labels.positions]);
 
   useEffect(() => {
     leftMap?.setWildfireDate(referenceFireDay, {
@@ -846,6 +847,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <MapNoteEditor notes={notes} />
         </div>
 
+        {fire.labels.error && <div className="error" role="alert">{fire.labels.error} <button onClick={fire.labels.retry}>Retry</button></div>}
         {terrainError && <div className="error" role="alert">{terms(terrainError)} <button onClick={() => setTerrainError("")}>Dismiss</button></div>}
         {error && <div className="error" role="alert">{terms(error)} <button onClick={() => {
           if (fireFrames) changeFireMode(null);

@@ -56,6 +56,44 @@ test("nearby 3D callouts avoid each other, the fire positions and map controls",
   }
 });
 
+test("manual labels follow the fire, stay on screen and return to the saved offset", () => {
+  const offset = Object.freeze({ dx: -175.5, dy: 90 });
+  for (const target of [null, { x: 440, y: 80 }]) {
+    const item = { ...fire(440, 200), offset, target };
+    const position = () => placeCallouts(800, 500, [item], [])[0];
+    const original = position();
+    assert.deepEqual(original, { x: 184.5, y: 266, w: 160, h: 48 });
+    item.point = { x: 215, y: 440 };
+    assert.deepEqual(position(), { x: 10, y: 442, w: 160, h: 48 });
+    // At the corner the edge placement would hide the fire itself.
+    item.point = { x: 112, y: 440 };
+    assert.equal(position().y, 379);
+    item.point = { x: 440, y: 200 };
+    assert.deepEqual(position(), original);
+  }
+});
+
+test("saved labels keep priority over automatic positions and yield to controls", () => {
+  const moved = { ...fire(410, 260), offset: { dx: -10, dy: -226, priority: 1 } };
+  const automatic = fire(400, 200);
+  const control = { x: 310, y: 0, w: 180, h: 70 };
+  const [other, saved] = placeCallouts(800, 500, [automatic, moved], [control], () => 1);
+  assert.deepEqual(saved, { x: 320, y: 78, w: 160, h: 48 });
+  assert.ok(other && !overlaps(saved, other));
+  assert.equal(placeCallouts(800, 500, [moved], [])[0].y, 10);
+});
+
+test("the newest drag wins a collision, and neither label covers a fire", () => {
+  const older = { ...fire(310, 310), offset: { dx: 90, dy: -110, priority: 0 } };
+  const recent = { ...fire(480, 310), offset: { dx: -80, dy: -110, priority: 1 } };
+  const [one, two] = placeCallouts(800, 500, [older, recent], []);
+  assert.deepEqual(two, { x: 320, y: 176, w: 160, h: 48 });
+  assert.ok(!overlaps(one, two));
+  recent.offset = { dx: 0, dy: 0 };
+  const [adjusted] = placeCallouts(800, 500, [recent], []);
+  assert.ok(Math.abs(leaderStart(adjusted, recent.point).y - recent.point.y) >= 13);
+});
+
 test("study coverage excludes holes and estimates partial overlap", () => {
   const coverage = studyCoverage(800, 500, [ring(100, 50, 700, 450), ring(300, 150, 500, 350).reverse()]);
   assert.ok(coverage({ x: 150, y: 170, w: 100, h: 60 }) > 0.95);

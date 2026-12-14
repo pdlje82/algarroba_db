@@ -15,7 +15,7 @@ from zlib import compress, crc32
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from archive import ArchiveWriter, PreparationBusy, preparation_lock, read_manifest, write_record
+from archive import ArchiveWriter, PreparationBusy, WILDFIRE_LABELS, preparation_lock, read_manifest, relocate_archive, write_record
 from andarax_boundary import MARKED_GAPS, boundary_key, compatible_boundary, local_bookmarks, publish_boundary
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, REPORT_DIR
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
@@ -24,6 +24,7 @@ from satellite_import import (
     AL20_HOLD, import_status, run_import, series_status, shared_hls_access, start_import, start_series, window_counts,
 )
 from server import MapServer, TRANSPARENT, add_andarax_products, attach_series_provenance, open_server
+from wildfire_labels import read_labels, store_label
 
 
 class ArchiveTests(unittest.TestCase):
@@ -314,6 +315,70 @@ class ArchiveTests(unittest.TestCase):
                 self.assertFalse(path.with_suffix(".partial").exists())
                 writer.publish(self.manifest("new"), verify=False)
                 self.assertEqual(read_manifest(path)["layers"][0]["frames"][0]["asset"], "new")
+
+    def test_wildfire_label_positions_persist_per_fire_and_view(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        server = self.enterContext(MapServer(0, root, root))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        origin = f"http://127.0.0.1:{server.server_port}"
+        endpoint = origin + "/api/archives/andarax/wildfire-labels"
+        with urlopen(endpoint, timeout=3) as response:
+            initial = json.load(response)
+        self.assertEqual(initial["positions"], [])
+        headers = {"Content-Type": "application/json", "Origin": origin}
+
+        def post(action, **position):
+            payload = json.dumps(dict(action=action, **position)).encode()
+            with urlopen(Request(endpoint, payload, headers), timeout=3) as response:
+                result = json.load(response)
+            self.assertEqual(result["token"], initial["token"])
+            return result["positions"]
+
+        flat = dict(id="terque-2019-07-13", mode="2d", dx=-12.5, dy=97)
+        terrain = dict(flat, mode="3d", dx=50)
+        other = dict(flat, id="alhama-2014-03-25")
+        moved = dict(flat, dy=126)
+        with self.assertRaises(HTTPError) as forbidden:
+            urlopen(Request(endpoint, headers=headers, method="POST"), timeout=3)
+        self.assertEqual(forbidden.exception.code, 403)
+        headers["X-Map-Import-Token"] = initial["token"]
+        self.assertEqual(post("move", **flat), [flat])
+        self.assertEqual(post("move", **terrain), [flat, terrain])
+        self.assertEqual(post("move", **other), [flat, terrain, other])
+        self.assertEqual(post("move", **moved), [terrain, other, moved])
+        for bad in [dict(dx=True), dict(dx=float("nan")), dict(dy=float("inf")), dict(mode="4d"),
+                    dict(id="../bad"), dict(extra=0)]:
+            with self.subTest(bad=bad), self.assertRaises(HTTPError) as invalid:
+                post("move", **dict(flat, **bad))
+            self.assertEqual(invalid.exception.code, 400)
+        with self.assertRaises(HTTPError) as invalid:
+            post("reset", id=flat["id"])
+        self.assertEqual(invalid.exception.code, 400)
+        with preparation_lock(root / WILDFIRE_LABELS):
+            with self.assertRaises(HTTPError) as busy:
+                post("reset")
+            self.assertEqual(busy.exception.code, 409)
+        with urlopen(endpoint, timeout=3) as response:
+            self.assertEqual(json.load(response)["positions"], [terrain, other, moved])
+        self.assertEqual(post("reset", id=flat["id"], mode="2d"), [terrain, other])
+        self.assertEqual(post("reset"), [])
+        self.assertEqual(read_labels(root), [])
+
+    def test_archive_relocation_includes_wildfire_labels(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "original"
+            root.mkdir()
+            with ArchiveWriter(root / "andarax.sqlite") as writer:
+                with writer.write_asset("topo", {"asset": "topo"}) as add:
+                    add([(7, 62, 49, "image/png", TRANSPARENT)])
+                writer.publish(self.manifest("topo"))
+            entry = dict(id="terque-2019-07-13", mode="3d", dx=-40, dy=15)
+            store_label(root, dict(action="move", **entry))
+            with patch("archive.location_setting", return_value=Path(folder) / "location.txt"):
+                moved = relocate_archive(root, Path(folder) / "maps")
+            self.assertEqual(read_labels(moved), [entry])
+            self.assertEqual(read_labels(root), [entry])
 
     def test_browser_launch_owns_a_server_when_the_preferred_port_is_in_use(self):
         with tempfile.TemporaryDirectory() as directory:

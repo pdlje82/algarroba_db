@@ -44,10 +44,11 @@ from wildfire_data import (
     CATALOG as FIRE_CATALOG, COMPARISONS as FIRE_COMPARISONS, HISTORY as FIRE_HISTORY,
     archive_for_asset as fire_archive_for_asset, extend_saved_series, notice_seconds, product as fire_product, wildfire_payload,
 )
+from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/19"
+VIEWER_SERVER = "AlgarrobaMapViewer/20"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -59,9 +60,11 @@ TRANSPARENT = base64.b64decode(
 CACHE_TILES = "public, max-age=31536000, immutable"
 NOTES_ENDPOINT = "/api/map-notes"
 CAMERAS_ENDPOINT = TERRAIN_ENDPOINT + "/cameras"
+WILDFIRE_LABELS_ENDPOINT = "/api/archives/andarax/wildfire-labels"
 SAVED_ITEMS = {
     NOTES_ENDPOINT: ("map note", "notes", store_note),
     CAMERAS_ENDPOINT: ("camera position", "positions", store_position),
+    WILDFIRE_LABELS_ENDPOINT: ("wildfire label position", "positions", store_label),
 }
 IMPORT_ENDPOINTS = {f"/api/import/{area}": area for area in AREAS}
 PREFERENCES_ENDPOINTS = {path + "/selection": area for path, area in IMPORT_ENDPOINTS.items()}
@@ -312,6 +315,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == CAMERAS_ENDPOINT:
             self.json(200, {"positions": read_positions(self.server.archives), "token": self.server.import_token})
+            return
+        if path == WILDFIRE_LABELS_ENDPOINT:
+            self.json(200, {"positions": read_labels(self.server.archives), "token": self.server.import_token})
             return
         if match := TERRAIN_TILE.fullmatch(path):
             tile = terrain_tile(self.server.archives, match)
