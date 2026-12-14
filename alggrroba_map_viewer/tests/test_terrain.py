@@ -1,7 +1,9 @@
 """Exercise the regular viewer server without QGIS, Internet or a real map archive."""
 from contextlib import closing
+import json
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
 import threading
 import unittest
@@ -9,7 +11,10 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from archive import ArchiveWriter, preparation_lock, write_record
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from archive import CAMERA_FILE, ArchiveWriter, preparation_lock, relocate_archive, write_record
+from camera_positions import read_positions, store_position
 from server import MapServer
 import terrain
 
@@ -36,6 +41,62 @@ class TerrainServerTests(unittest.TestCase):
             db.execute("INSERT INTO tiles VALUES(7,62,49,?)", (value,))
         terrain.publish(self.folder, kind, dict(minZoom=7, maxZoom=7))
         return terrain.published(self.folder, kind)["tiles"][0].format(z=7, x=62, y=49)
+
+    def test_named_camera_positions_persist_and_keep_order(self):
+        endpoint = self.origin + terrain.ENDPOINT + "/cameras"
+        with urlopen(endpoint) as result:
+            data = json.load(result)
+        self.assertEqual(data["positions"], [])
+        headers = {"Content-Type": "application/json", "Origin": self.origin}
+        first = dict(name="Terque", center=[-2.59872345, 36.98213123], zoom=12.34, pitch=43.2, bearing=-48.1)
+        second = dict(first, name="Gádor", pitch=0, bearing=0)
+        edited = dict(first, name="Andarax", zoom=18, pitch=75)
+        add = dict(action="save", previous=None, position=first)
+
+        def post(**change):
+            request = Request(endpoint, json.dumps(change).encode(), headers=headers)
+            with urlopen(request, timeout=3) as result:
+                response = json.load(result)
+            self.assertEqual(response["token"], data["token"])
+            return response["positions"]
+
+        with self.assertRaises(HTTPError) as forbidden:
+            urlopen(Request(endpoint, method="POST", headers=headers), timeout=3)
+        self.assertEqual(forbidden.exception.code, 403)
+        headers["X-Map-Import-Token"] = data["token"]
+        with preparation_lock(self.root / CAMERA_FILE):
+            with self.assertRaises(HTTPError) as busy:
+                post(**add)
+            self.assertEqual(busy.exception.code, 409)
+        self.assertEqual(post(**add), [first])
+        self.assertEqual(post(action="save", previous=None, position=second), [first, second])
+        self.assertEqual(post(action="save", previous=first, position=edited), [edited, second])
+        stale_view = dict(edited, pitch=33)
+        for stale in (dict(action="delete", previous=stale_view), dict(action="save", previous=first, position=first)):
+            with self.assertRaises(HTTPError) as conflict:
+                post(**stale)
+            self.assertEqual(conflict.exception.code, 409)
+        with urlopen(endpoint) as result:
+            self.assertEqual(json.load(result)["positions"], [edited, second])
+        self.assertEqual(post(action="delete", previous=edited), [second])
+        self.assertEqual(post(action="delete", previous=second), [])
+        self.assertEqual(read_positions(self.root), [])
+
+    def test_camera_validation_and_relocation(self):
+        view = dict(name="Terque", center=[-2.6, 37], zoom=7, pitch=0, bearing=180)
+        change = dict(action="save", previous=None, position=view)
+        store_position(self.root, change)
+        for invalid in [dict(name="  "), dict(name=" new ITEM "), dict(name="  TERQUE "), dict(name="x"*81),
+                        dict(zoom=6), dict(bearing=181), dict(pitch=True), dict(pitch=76), dict(center=[0, 100]),
+                        dict(center=[float("nan"), 37]), dict(extra=0)]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                store_position(self.root, dict(change, position=dict(view, **invalid)))
+        with self.assertRaises(ValueError):
+            store_position(self.root, dict(action="delete", previous=None))
+        with tempfile.TemporaryDirectory() as folder, patch("archive.location_setting", return_value=Path(folder) / "location.txt"):
+            moved = relocate_archive(self.root, Path(folder) / "maps")
+            self.assertEqual(read_positions(moved), [view])
+            self.assertEqual(read_positions(self.root), [view])
 
     def test_revision_routes_and_missing_data(self):
         self.assertEqual(terrain.terrain_status(self.root)["state"], "idle")

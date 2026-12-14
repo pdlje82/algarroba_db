@@ -9,6 +9,7 @@ import { MapDatePanel } from "./map-date-panel.jsx";
 import { MapNoteEditor, MapNotesMenu, useMapNotes } from "./map-notes.jsx";
 import { MapToolbar } from "./map-toolbar.jsx";
 import { TerrainToolbar, TerrainNavigation } from "./TerrainControls.jsx";
+import { CameraPositions } from "./CameraPositions.jsx";
 import { useTerrain } from "./use-terrain.js";
 import { TimelineInterval, allYears } from "./timeline-interval.jsx";
 import { MapPlayer, mapSymbolColors } from "./map-player.js";
@@ -779,6 +780,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             locate={(note) => mainMap?.locateNote(note)} />}
           compare={compare} toggleCompare={() => setCompare(!compare)}
           compareDisabled={dateChoices.length < 2 || Boolean(fireFrames)} boundaryPreview={manifest.boundaryPreview}>
+          {in3D && mainMap && <CameraPositions player={mainMap} />}
           {manifest.contextMap && <label className="map-context">
             <input type="checkbox" checked={showContext} onChange={(event) => setShowContext(event.target.checked)} />
             Show surrounding map

@@ -13,6 +13,7 @@ import time
 SCHEMA_VERSION = 1
 TOKEN = re.compile(r"[a-z0-9][a-z0-9_-]{0,95}", re.ASCII)
 MAP_NOTES = "map-notes.geojson"
+CAMERA_FILE = "andarax-camera-positions.json"
 
 
 class PreparationBusy(RuntimeError):
@@ -79,10 +80,11 @@ def relocate_archive(source, target):
         if list(source.glob("*.partial")):
             raise ValueError(f"Complete the pending preparation in {source} before relocating it.")
         files = list(archives)
-        notes = source / MAP_NOTES
-        locks.enter_context(preparation_lock(notes))
-        if notes.is_file():
-            files.append(notes)
+        for filename in (MAP_NOTES, CAMERA_FILE):
+            saved = source / filename
+            locks.enter_context(preparation_lock(saved))
+            if saved.is_file():
+                files.append(saved)
         settings = source / "map-viewer-settings.json"
         if settings.is_file():
             files.append(settings)

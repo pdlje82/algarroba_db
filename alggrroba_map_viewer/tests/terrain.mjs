@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
 import { niceDate } from "../src/timeline.js";
+import { verifyCameraPositions } from "./camera-positions.mjs";
 
 const port = 18778;
 const origin = "http://127.0.0.1:" + port;
@@ -276,6 +277,8 @@ try {
   await button("Terrain").click();
   await button("Repair terrain tiles").waitFor();
   console.log(`Verified 3D navigation and date alignment with ${demTiles} local terrain responses and ${osmTiles} nonempty OSM responses.`);
+  await page.close();
+  await verifyCameraPositions(browser, origin, python);
 } finally {
   try { await browser?.close(); } finally { server.kill(); }
 }

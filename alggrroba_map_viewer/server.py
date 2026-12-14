@@ -20,6 +20,7 @@ import webbrowser
 
 from andarax_boundary import compatible_boundary
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, read_record, readonly
+from camera_positions import CameraConflict, read_positions, store_position
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
 from map_notes import NoteConflict, read_notes, store_note
 from terrain import (ACTIONS as TERRAIN_ACTIONS, ENDPOINT as TERRAIN_ENDPOINT, TILE_PATH as TERRAIN_TILE,
@@ -46,7 +47,7 @@ from wildfire_data import (
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/18"
+VIEWER_SERVER = "AlgarrobaMapViewer/19"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -57,6 +58,11 @@ TRANSPARENT = base64.b64decode(
 )
 CACHE_TILES = "public, max-age=31536000, immutable"
 NOTES_ENDPOINT = "/api/map-notes"
+CAMERAS_ENDPOINT = TERRAIN_ENDPOINT + "/cameras"
+SAVED_ITEMS = {
+    NOTES_ENDPOINT: ("map note", "notes", store_note),
+    CAMERAS_ENDPOINT: ("camera position", "positions", store_position),
+}
 IMPORT_ENDPOINTS = {f"/api/import/{area}": area for area in AREAS}
 PREFERENCES_ENDPOINTS = {path + "/selection": area for path, area in IMPORT_ENDPOINTS.items()}
 GAP_FILL_ENDPOINT = "/api/import/andarax/gap-fill"
@@ -304,6 +310,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == TERRAIN_ENDPOINT:
             self.json(200, {**terrain_status(self.server.archives), "token": self.server.import_token})
             return
+        if path == CAMERAS_ENDPOINT:
+            self.json(200, {"positions": read_positions(self.server.archives), "token": self.server.import_token})
+            return
         if match := TERRAIN_TILE.fullmatch(path):
             tile = terrain_tile(self.server.archives, match)
             if tile is None:
@@ -410,28 +419,27 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
-    def update_notes(self, length):
+    def update_saved_item(self, length, label, key, store):
         if not length or self.headers.get_content_type() != "application/json":
             self.close_connection = True
-            self.json(400, {"error": "Provide the map note as JSON."})
+            self.json(400, {"error": f"Provide the {label} as JSON."})
             return
         try:
             changed = json.loads(self.rfile.read(length))
-            notes = store_note(self.server.archives, changed)
-            self.json(200, {"notes": notes, "token": self.server.import_token})
+            self.json(200, {key: store(self.server.archives, changed), "token": self.server.import_token})
         except ConnectionError:
             return
         except (UnicodeError, ValueError) as error:
             self.json(400, {"error": str(error)})
         except PreparationBusy:
-            self.json(409, {"error": "Map notes are being saved in another window. Try again."})
-        except NoteConflict as error:
+            self.json(409, {"error": f"{label.capitalize()}s are being saved in another window. Try again."})
+        except (NoteConflict, CameraConflict) as error:
             self.json(409, {"error": str(error)})
         except (OSError, KeyError) as error:
-            self.json(500, {"error": f"Cannot save the map notes. {error}"})
+            self.json(500, {"error": f"Cannot save the {label}s. {error}"})
 
     def do_POST(self):
-        notes = self.path == NOTES_ENDPOINT
+        saved_item = SAVED_ITEMS.get(self.path)
         preferences = self.path in PREFERENCES_ENDPOINTS
         fill_gaps = self.path == GAP_FILL_ENDPOINT
         extra_ndvi = self.path == EXTRA_NDVI_ENDPOINT
@@ -439,7 +447,7 @@ class Handler(BaseHTTPRequestHandler):
         area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
         series_source = SERIES_ENDPOINTS.get(self.path)
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
-        if not (area or notes or fill_gaps or extra_ndvi or series_source or wildfires or terrain):
+        if not (area or saved_item or fill_gaps or extra_ndvi or series_source or wildfires or terrain):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
             return
@@ -449,17 +457,19 @@ class Handler(BaseHTTPRequestHandler):
         if (host not in local_hosts or self.headers.get("Origin") != "http://" + host
                 or not secrets.compare_digest(token, self.server.import_token.encode())):
             self.close_connection = True
-            self.json(403, {"error": "Save map notes from the local viewer." if notes else "Start the import from the local viewer."})
+            action = f"Save {saved_item[0]}s" if saved_item else "Start the import"
+            self.json(403, {"error": f"{action} from the local viewer."})
             return
         length = self.headers.get("Content-Length", "0")
-        limit = 64_000 if notes else 2048
+        limit = 64_000 if saved_item else 2048
         if (self.headers.get("Transfer-Encoding") or not length.isascii() or not length.isdecimal()
                 or len(length) > len(str(limit)) or int(length) > limit):
             self.close_connection = True
-            self.json(400, {"error": "Invalid map note size." if notes else "Invalid map import options."})
+            reason = f"{saved_item[0]} size" if saved_item else "map import options"
+            self.json(400, {"error": f"Invalid {reason}."})
             return
-        if notes:
-            self.update_notes(int(length))
+        if saved_item:
+            self.update_saved_item(int(length), *saved_item)
             return
         products = None
         if int(length):

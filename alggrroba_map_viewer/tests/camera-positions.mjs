@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+
+// Only the read-only server supplies imagery. All camera operations go to a
+// separate viewer with a temporary directory, including after a server restart.
+export async function verifyCameraPositions(browser, archiveOrigin, python) {
+  const directory = await mkdtemp(join(tmpdir(), "camera-positions-"));
+  const endpoint = "/api/terrain/andarax/cameras";
+  const errors = [];
+  let server, page, origin;
+  const button = name => page.getByRole("button", { name, exact: true });
+  const combo = () => page.getByRole("combobox", { name: "Camera position", exact: true });
+  const tilt = () => page.getByLabel("Map tilt", { exact: true });
+  const nav = () => page.getByRole("group", { name: "3D navigation" });
+
+  async function start() {
+    server = spawn(python, ["-B", "server.py", "--data-dir", directory, "--port", "0"],
+      { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+    const output = createInterface({ input: server.stdout });
+    const [ready] = await once(output, "line", { signal: AbortSignal.timeout(10000) });
+    output.close();
+    origin = new URL(ready.split(" ").at(-1)).origin;
+    page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    page.setDefaultTimeout(7500);
+    page.on("pageerror", e => errors.push(e.message));
+    await page.route(/\/api\/(archives|terrain)(\/|$)/, async route => {
+      const { pathname, search } = new URL(route.request().url());
+      if (pathname === endpoint) return route.continue();
+      assert.equal(route.request().method(), "GET");
+      const response = await page.request.get(archiveOrigin + pathname + search);
+      await route.fulfill({ response });
+    });
+    await page.goto(origin + "/?area=andarax");
+    await button("3D").waitFor();
+    assert.equal(await combo().count(), 0);
+    await button("3D").click();
+    await page.waitForSelector(".camera-combo input:enabled");
+    await tilt().waitFor();
+  }
+  async function stop() {
+    if (page) {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await page.close();
+      page = null;
+    }
+    if (server && server.exitCode === null && server.signalCode === null) {
+      const exited = once(server, "exit");
+      server.kill();
+      await exited;
+    }
+  }
+  async function select(name) {
+    await button("Show camera positions").click();
+    await page.getByRole("option", { name, exact: true }).click();
+  }
+  async function change(action) {
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url() === origin + endpoint && r.request().method() === "POST"),
+      button(action).click(),
+    ]);
+    const result = await response.json();
+    assert.ok(response.ok(), result.error);
+    await page.locator(".camera-combo input:enabled").waitFor();
+    return result.positions;
+  }
+  try {
+    await start();
+    assert.equal(await combo().inputValue(), "");
+    assert.ok(await button("Delete").isDisabled());
+    await combo().dblclick();
+    await combo().fill("  Sierra view  ");
+    await tilt().fill("56");
+    await nav().getByRole("button", { name: "Reset north" }).press("ArrowRight");
+    await nav().getByRole("button", { name: "Zoom in" }).click();
+    await page.waitForTimeout(350);
+    await nav().getByRole("button", { name: "Pan right" }).click();
+    await page.waitForTimeout(350);
+    const [first] = await change("Save");
+    assert.equal(first.name, "Sierra view");
+    assert.equal(Math.round(first.pitch), 56);
+    assert.equal(Math.round(first.bearing), 5);
+    await select("New item");
+    await combo().dblclick();
+    await combo().fill("Terque");
+    await tilt().press("Home");
+    await nav().getByRole("button", { name: "Reset north" }).click();
+    await button("Fit area").click();
+    await page.waitForTimeout(400);
+    const saved = await change("Save");
+    assert.deepEqual(saved.map(item => item.name), ["Sierra view", "Terque"]);
+    assert.notEqual(saved[1].zoom, first.zoom);
+    assert.equal(saved[1].pitch, 0);
+    await stop();
+
+    await start();
+    assert.equal(await combo().inputValue(), first.name);
+    await button("Compare dates").click();
+    await select(first.name);
+    await page.waitForFunction(() => document.querySelector('[aria-label="Map tilt"]').value === "56");
+    await page.waitForTimeout(500);
+    const restored = await change("Save");
+    assert.equal(restored.length, 2);
+    for (const key of ["zoom", "pitch", "bearing", "center"]) {
+      const values = [first[key]].flat();
+      assert.ok([restored[0][key]].flat().every((n, i) => Math.abs(n - values[i]) < 1e-5), key);
+    }
+    await combo().press("ArrowDown");
+    await combo().press("ArrowDown");
+    await combo().press("Enter");
+    await page.waitForFunction(() => document.querySelector('[aria-label="Map tilt"]').value === "0");
+    assert.equal(await combo().inputValue(), "Terque");
+    await tilt().fill("36");
+    const updated = await change("Save");
+    assert.equal(updated.length, 2);
+    assert.equal(Math.round(updated[1].pitch), 36);
+    assert.deepEqual(await change("Delete"), [restored[0]]);
+    assert.equal(await combo().inputValue(), first.name);
+    assert.deepEqual(await change("Delete"), []);
+    assert.equal(await combo().inputValue(), "");
+    await select("New item");
+    assert.ok(await combo().isEditable());
+    assert.ok(await button("Delete").isDisabled());
+    await button("2D").click();
+    await combo().waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+    console.log("Verified named 3D views, camera recall after restart, updates and deletion.");
+  } finally {
+    await stop();
+    await rm(directory, { recursive: true, force: true });
+  }
+}

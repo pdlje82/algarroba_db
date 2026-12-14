@@ -52,6 +52,15 @@ click it to face north. Reset orientation returns to a 45° tilt facing north.
 The map opens in 2D each session and remembers your terrain preferences.
 **Compare dates** links both cameras.
 
+In 3D, use **Camera** in the map toolbar to save a view. Adjust your view,
+choose **New item**, double-click the field, type a name and click **Save**.
+Select a saved name to return to its centre, zoom, compass direction and
+tilt. The current layer, date and terrain settings stay in place. The first
+name appears by default when you enter 3D. Choose it from the list to move
+there. With a saved name selected, **Save** updates that position and
+**Delete** removes it. Positions are stored in `andarax-camera-positions.json`
+in the local map directory.
+
 The source is Spain's [IGN / CNIG MDT05](https://datos.gob.es/es/catalogo/e00125901-spaignmdt05).
 The viewer uses 5 m elevation spacing inside the boundary and blends into
 a 20 m grid outside. One terrain surface serves all dates. A historical

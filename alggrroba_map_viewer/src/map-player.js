@@ -196,7 +196,10 @@ export class MapPlayer {
     this.onTerrainError = onTerrainError;
     if (archiveId === "andarax" && clipped) {
       this.terrain = new TerrainView(map, manifest.boundary, outsideBoundary);
-      if (camera?.pitch || camera?.bearing) this.terrain.look = { pitch: camera.pitch, bearing: camera.bearing };
+      // A north-facing, directly overhead 3D view also needs to survive opening Compare dates.
+      if (camera?.elevation != null || camera?.pitch || camera?.bearing) {
+        this.terrain.look = { pitch: camera.pitch, bearing: camera.bearing };
+      }
     }
     this.ready = new Promise((resolve) => map.once("load", resolve));
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
@@ -241,7 +244,8 @@ export class MapPlayer {
 
   camera() {
     return { center: this.map.getCenter(), zoom: this.map.getZoom(),
-      pitch: this.map.getPitch(), bearing: this.map.getBearing() };
+      pitch: this.map.getPitch(), bearing: this.map.getBearing(),
+      ...(this.terrain?.enabled && { elevation: this.map.getCenterElevation() }) };
   }
 
   setTerrain(options) {
@@ -278,8 +282,23 @@ export class MapPlayer {
     this.map.easeTo({ center: position, zoom, duration: 350 });
   }
 
+  restoreCamera({ center, zoom, pitch, bearing }) {
+    const view = { center, zoom, pitch, bearing };
+    this.ready.then(() => {
+      if (this.closed || !this.map.getTerrain()) return;
+      // Use today's terrain at the saved coordinates. A move on the primary map
+      // also updates the comparison pane through the usual camera link.
+      this.map.jumpTo({ ...view, elevation: this.map.queryTerrainElevation(center) });
+      this.settleTerrain(view);
+    });
+  }
+
   locateWildfire(feature) {
     this.locateNote(feature);
+    this.settleTerrain();
+  }
+
+  settleTerrain(view) {
     const map = this.map;
     if (!map.getTerrain()) return;
     // A fast flight can end with the overview tile's elevation. Once the fine
@@ -287,9 +306,12 @@ export class MapPlayer {
     const cancel = () => map.off("idle", settle);
     const settle = () => {
       map.off("movestart", cancel);
-      const ground = map.queryTerrainElevation(map.getCenter());
-      if (ground != null && Math.abs(ground - map.getCenterElevation()) > 0.5) {
-        map.setCenterElevation(ground);
+      const ground = map.queryTerrainElevation(view?.center ?? map.getCenter());
+      if (ground == null) return;
+      const adjusted = view && (Math.abs(view.zoom - map.getZoom()) > 1e-6 ||
+        Math.abs(view.pitch - map.getPitch()) > 1e-6);
+      if (adjusted || Math.abs(ground - map.getCenterElevation()) > 0.5) {
+        map.jumpTo({ ...view, elevation: ground });
       }
     };
     map.once("movestart", cancel);
