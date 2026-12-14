@@ -39,6 +39,35 @@ click **Save marker** or **Save ROI**. Use **Edit** beside a saved note to
 rename it or change its placement. The viewer restores all saved notes
 from `map-notes.geojson` in the local map directory at startup.
 
+## Preview a larger study area
+
+Open **Study area** in the header to review 119 whole municipalities in Almería
+and Granada. The first view selects the 72 proposed municipalities in green.
+Click a polygon or checkbox to toggle it. Search accepts names without accents.
+Use the magnifier beside a municipality to locate it, **Fit selection** to frame
+the mainland selection and **Show all** to review neighbouring municipalities.
+Almería includes Isla de Alborán. Its shortcut opens the offshore view.
+
+**Saved selections** lets you save, load, rename or delete named sets of checks.
+The last selection, including an empty one, is remembered automatically in
+`study-area-preview.json` in the local archive directory. **Proposal (72)**
+restores the initial selection. **Done** returns to the unchanged archive.
+The preview never starts an import or changes analysis boundaries.
+
+The dashed gold outline shows the matching published monthly NDVI archive.
+Overlap measures geographic extent only. Gaps can vary by month. For every
+1,000 km² of additional land, allow roughly 10–13 GB on disk with source crops
+and 15–35 GB transferred. Estimates exclude other products and temporary files.
+If the boundary has changed or the monthly release is unavailable the estimate
+assumes no reuse.
+
+The offline snapshot uses [IGN/CNIG administrative units](https://api-features.ign.es/collections/administrativeunit)
+from 14 December 2026. Display borders are simplified. Areas are calculated from
+the original boundaries in EPSG 25830. To regenerate the snapshot, run
+`python-qgis-ltr.bat -B study_boundaries.py <archive-folder>` with QGIS Python
+and Shapely 2, review the result and rebuild. Run `node tests/study-preview.mjs`
+to check the built preview against a temporary archive.
+
 ## Choose a workspace
 
 For Alpujarra–Andarax, **Explore** starts with monthly greenness. Expand

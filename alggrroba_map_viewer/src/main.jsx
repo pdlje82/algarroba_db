@@ -32,6 +32,7 @@ import { MapTools, PixelInspector, ToolIcon } from "./pixel-inspector.jsx";
 import { SlopeMenu, splitTerrain, useSurface, useSlopeOverlay } from "./slope-filter.jsx";
 import { allTerrain, restricted } from "./landscape.js";
 import "./map-tools.css";
+import { StudyPreview } from "./study-preview.jsx";
 
 async function getJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -320,7 +321,7 @@ function Navigation({ player, focalLength, onLensChange }) {
     focalLength={focalLength} onLensChange={onLensChange} />;
 }
 
-function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, setShowContext, cameras, terrain }) {
+function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, setShowContext, cameras, terrain, previewOpen }) {
   const terrainAvailable = archiveId === "andarax" && manifest.contextMap;
   const ecology = archiveId === "andarax";
   const [session] = useState(() => ecology ? readPreferences() : {});
@@ -808,6 +809,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     setWanted(Math.max(0, Math.min(series.length - 1, index)));
   }
 
+  useEffect(() => { if (previewOpen) setPlaying(false); }, [previewOpen]);
+
   function togglePlay() {
     if (!canPlay || fireFrame) return;
     lastPresentation.current = 0;
@@ -1151,6 +1154,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
 function App() {
   const [archives, setArchives] = useState(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [archiveId, setArchiveId] = useState("");
   const [loaded, setLoaded] = useState(null);
   const [importedLayers, setImportedLayers] = useState([]);
@@ -1198,7 +1202,12 @@ function App() {
             <div><p>Algarroba</p><h1>Landscape time-lapse</h1></div>
           </div>
           <div className="archive-tools">
-            {archives?.length > 0 && <label>Map area <select aria-label="Map area" value={archiveId}
+            <button type="button" className="study-open" aria-haspopup="dialog" onClick={() => setPreviewOpen(true)}>
+              <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 5l5-3 6 3 5-3v13l-5 3-6-3-5 3zM7 2v13m6-10v13" />
+              </svg> Study area
+            </button>
+            {archives?.length > 0 && <label>Archive <select aria-label="Map area" value={archiveId}
               onChange={(event) => setArchiveId(event.target.value)}>
               {archives.map((archive) => <option key={archive.id} value={archive.id}>{archive.title}</option>)}
             </select></label>}
@@ -1211,6 +1220,7 @@ function App() {
               loadedWildfires={loaded?.id === importArea ? loaded.manifest.wildfires?.revision : null} />}
           </div>
         </header>
+        {previewOpen && <StudyPreview close={() => setPreviewOpen(false)} />}
         {error && <p className="app-message" role="alert">{terms(error)}</p>}
         {!archives && !error && <p className="app-message">Opening the local map archive…</p>}
         {archives?.length === 0 && <section className="app-message"><h2>Prepare a map archive</h2><p>Use Map import to start preparing the {terms("AL20")} maps.</p></section>}
@@ -1219,6 +1229,7 @@ function App() {
             <div className="coverage">{terms(loaded.manifest.subtitle)}</div>
             <Viewer key={`${loaded.id}_${loaded.manifest.revision}_${loaded.reload}`} archiveId={loaded.id} manifest={loaded.manifest} groups={groups}
               preferredLayers={loaded.id === importArea ? importedLayers : []}
+              previewOpen={previewOpen}
               showContext={showContext} setShowContext={setShowContext} cameras={cameras.current} terrain={terrain} />
           </>
         )}

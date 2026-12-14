@@ -24,6 +24,7 @@ from camera_positions import CameraConflict, read_positions, store_position
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
 from map_notes import NoteConflict, read_notes, store_note
 from osm_settings import read_osm_settings, store_osm_settings
+from study_area import read_preview, store_preview
 from terrain import (ACTIONS as TERRAIN_ACTIONS, ENDPOINT as TERRAIN_ENDPOINT, TILE_PATH as TERRAIN_TILE,
                      control as terrain_control, terrain_status, terrain_tile)
 from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, ready_reference
@@ -45,7 +46,7 @@ from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/26"
+VIEWER_SERVER = "AlgarrobaMapViewer/27"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -56,10 +57,12 @@ TRANSPARENT = base64.b64decode(
 )
 CACHE_TILES = "public, max-age=31536000, immutable"
 NOTES_ENDPOINT = "/api/map-notes"
+STUDY_AREA_ENDPOINT = "/api/study-area"
 CAMERAS_ENDPOINT = TERRAIN_ENDPOINT + "/cameras"
 OSM_SETTINGS_ENDPOINT = TERRAIN_ENDPOINT + "/osm-settings"
 WILDFIRE_LABELS_ENDPOINT = "/api/archives/andarax/wildfire-labels"
 SAVED_ITEMS = {
+    STUDY_AREA_ENDPOINT: ("study area selection", None, store_preview),
     NOTES_ENDPOINT: ("map note", "notes", store_note),
     CAMERAS_ENDPOINT: ("camera position", "positions", store_position),
     OSM_SETTINGS_ENDPOINT: ("OpenStreetMap setting", "settings", store_osm_settings),
@@ -339,6 +342,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == NOTES_ENDPOINT:
             self.json(200, {"notes": read_notes(self.server.archives), "token": self.server.import_token})
             return
+        if path == STUDY_AREA_ENDPOINT:
+            self.json(200, {**read_preview(self.server.archives), "token": self.server.import_token})
+            return
         if area := IMPORT_ENDPOINTS.get(path):
             self.json(200, {**import_status(self.server.archives, area=area), "token": self.server.import_token})
             return
@@ -439,7 +445,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             changed = json.loads(self.rfile.read(length))
-            self.json(200, {key: store(self.server.archives, changed), "token": self.server.import_token})
+            result = store(self.server.archives, changed)
+            self.json(200, result if key is None else {key: result, "token": self.server.import_token})
         except ConnectionError:
             return
         except (UnicodeError, ValueError) as error:
@@ -475,7 +482,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(403, {"error": f"{action} from the local viewer."})
             return
         length = self.headers.get("Content-Length", "0")
-        limit = 1_000_000 if analysis else 64_000 if saved_item else 2048
+        limit = 1_000_000 if analysis or self.path == STUDY_AREA_ENDPOINT else 64_000 if saved_item else 2048
         if (self.headers.get("Transfer-Encoding") or not length.isascii() or not length.isdecimal()
                 or len(length) > len(str(limit)) or int(length) > limit):
             self.close_connection = True
