@@ -18,13 +18,17 @@ NAMES = {"dynamics": "Regional vegetation and fire trends", "rain": "PTI-grid ra
          "structure": "Canopy and pilot vegetation height", "trees": "Tree evidence and sample review"}
 LAYERS = {
     "dynamics": "annual summer winter amplitude contrast median stability trend quality sensitivity controls recovery",
-    "rain": "rain rain-anomaly", "structure": "height canopy orchards", "trees": "score support hatch discrepancy"
+    "rain": ("rain rain-anomaly rain-annual rain-hydro rain-winter rain-spring rain-summer "
+             "rain-autumn rain-custom rain-trend rain-confidence rain-difference"),
+    "structure": "height canopy orchards", "trees": "score support hatch discrepancy"
 }
 LAYER_DB = {"eco-" + name: PRODUCTS[job] for job, names in LAYERS.items() for name in names.split()}
 PILOTS = ("alhama-2014-03-25", "terque-2019-07-13")
 LABELS = ("tree", "orchard", "shrub", "herb", "bare", "mixed", "uncertain")
 _LOCK = Lock()
 _RUNS = {}
+_INSPECTION = Lock()
+_SURFACE = Lock()
 
 
 def product(root, key):
@@ -49,6 +53,8 @@ def attach(root, manifest):
             eco["fires"] = record["fires"]
         if job == "trees":
             eco["weights"] = record["weights"]
+        if job == "rain":
+            eco["rain"] = record.get("rain", {})
     report = read_record(root / DATA / "summaries.json")
     if revisions.get("dynamics") == report.get("revisions", {}).get("dynamics"):
         for fire_id, values in report.get("fires", {}).items():
@@ -122,7 +128,13 @@ def selection(root, payload):
         if region["type"] == "Point":
             raise ValueError("Choose an area with a mapped perimeter.")
         area = {"type": "Feature", "geometry": region, "properties": {}, "id": str(area.get("id", ""))[:100]}
-    return {"jobs": [j for j in PRODUCTS if j in selected], "weights": weights(payload), "area": area}
+    result = {"jobs": [j for j in PRODUCTS if j in selected], "weights": weights(payload), "area": area}
+    if "rain" in payload:
+        from rain_periods import validate_rain
+        if "rain" not in selected:
+            raise ValueError("Select rainfall to calculate a seasonal window.")
+        result["rain"] = validate_rain(payload["rain"])
+    return result
 
 
 def preview(root, payload):
@@ -131,6 +143,8 @@ def preview(root, payload):
     # Conservative allowances including replacement copies, in decimal MB.
     costs = {"dynamics": (0, 2200, 1200), "rain": (60, 200, 150),
              "structure": (17000, 24000, 15000), "trees": (0, 2300, 1800)}
+    if "rain" in request:
+        costs["rain"] = (0, 100, 20)
     steps, download, working, retained = [], 0, 0, 0
     for job in request["jobs"]:
         network, peak, storage = costs[job]
@@ -146,6 +160,8 @@ def preview(root, payload):
         plan["blocked"] = "Prepare the Andarax study area first."
     elif "dynamics" in request["jobs"] and not (root / "andarax.ndvi-monthly-fused.sqlite").exists():
         plan["blocked"] = "Prepare Monthly NDVI first."
+    elif "rain" in request and not (root / PRODUCTS["rain"]).exists():
+        plan["blocked"] = "Prepare the monthly rainfall history first."
     elif used + plan["retainedBytes"] > LIMIT:
         plan["blocked"] = "This selection could exceed the 50 GB analysis allowance. Choose fewer products."
     elif shutil.disk_usage(root).free < (working + retained)*10**6 + 2*10**9:
@@ -231,7 +247,7 @@ def worker(root, mode, body):
         result = subprocess.run([launcher, "-B", "eco_worker.py", mode], cwd=Path(__file__).parent,
                                 env={**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "PYTHONIOENCODING": "utf-8"},
                                 input=json.dumps(body).encode(), capture_output=True,
-                                timeout=None if mode == "prepare" else 180,
+                                timeout={"prepare": None, "inspect": 600}.get(mode, 180),
                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired as error:
         raise ValueError('The analysis timed out. Retry with a smaller area or check the imagery connection.') from error
@@ -290,8 +306,32 @@ def start(root, body):
 def post(root, action, body):
     if not isinstance(body, dict):
         raise ValueError("Provide an analysis request.")
+    if action == "surface":
+        with _SURFACE:
+            return worker(root, "surface", {})
+    if action == "pixels":
+        from eco_pixels import block
+        return block(root, body)
     if action == "inspect":
-        return worker(root, "inspect", {"geometry": geometry(body.get("geometry"))})
+        if body.get("whole") is True:
+            request = {"geometry": None}
+        elif "fireId" in body:
+            fire = body["fireId"]
+            if not isinstance(fire, str) or fire not in product(root, "dynamics").get("fires", {}):
+                raise ValueError("Choose a fire with a prepared history.")
+            request = {"geometry": None, "fire_id": fire}
+        else:
+            request = {"geometry": geometry(body.get("geometry"))}
+        if "terrain" in body:
+            if not isinstance(body["terrain"], dict):
+                raise ValueError("Choose valid terrain settings.")
+            request["terrain"] = body["terrain"]
+        if body.get("compare") is True:
+            request["compare"] = True
+        # A regional scan can use most of the GIS worker's memory. Keep the
+        # numeric inspector, maps and normal server requests independent.
+        with _INSPECTION:
+            return worker(root, "inspect", request)
     if action == "label":
         return save_label(root, body)
     return (start if action == "start" else preview)(root, body)

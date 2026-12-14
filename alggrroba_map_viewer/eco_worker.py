@@ -38,7 +38,7 @@ def prepare(root, request):
             elif job == "rain":
                 from eco_rain import build_rain
                 with preparation_lock(root/PRODUCTS[job]):
-                    build_rain(root, progress)
+                    build_rain(root, progress, options.get("rain"))
             elif job == "structure":
                 from eco_structure import build_structure
                 build_structure(root, progress, areas=[area] if area else None)
@@ -56,9 +56,12 @@ def prepare(root, request):
 
 
 def execute(root, mode, body):
+    if mode == "surface":
+        from eco_terrain import prepare as surface
+        return surface(root)
     if mode == "inspect":
         from eco_inspect import inspect
-        return inspect(root, body["geometry"])
+        return inspect(root, **body)
     if mode == "photo":
         from eco_structure import load_sample
         data, year = load_sample(root, body["lon"], body["lat"], body["year"])

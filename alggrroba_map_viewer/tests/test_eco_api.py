@@ -72,6 +72,32 @@ class EcoTests(unittest.TestCase):
         self.worker.side_effect = ValueError("Outside study area")
         self.assertIn("Outside", self.request("inspect", body, 400)["error"])
 
+    def test_terrain_queries_and_fire_scope(self):
+        for endpoint in ("pixels", "surface", "inspect"):
+            self.request(endpoint, {}, 403, token=False)
+        self.request("inspect", {"whole": True, "terrain": "north"}, 400)
+        self.request("inspect", {"fireId": "unknown"}, 400)
+        self.worker.assert_not_called()
+        self.worker.return_value = {"cells": 123}
+        terrain = {"directions": [0, 1, 7], "maxSlope": 15}
+        self.request("inspect", {"whole": True, "terrain": terrain, "compare": True})
+        self.worker.assert_called_once_with(self.root, "inspect", {"geometry": None, "terrain": terrain, "compare": True})
+        with patch("eco_api.product", return_value={"fires": {"one": {}}}):
+            self.request("inspect", {"fireId": "one", "terrain": terrain})
+        self.worker.assert_called_with(self.root, "inspect", {"geometry": None, "fire_id": "one", "terrain": terrain})
+
+    def test_rain_period_preview_is_local_and_requires_monthly_source(self):
+        (self.root / "andarax.sqlite").touch()
+        rain = {"months": [12, 1, 2], "periodA": [2009, 2016], "periodB": [2017, 2025]}
+        body = {"jobs": ["rain"], "rain": rain}
+        self.assertIn("monthly rainfall", self.request("preview", body)["blocked"])
+        (self.root / api.PRODUCTS["rain"]).touch()
+        plan = self.request("preview", body)
+        self.assertNotIn("blocked", plan)
+        self.assertEqual(plan["downloadBytes"], 0)
+        self.request("preview", {**body, "rain": {**rain, "periodA": [2009, 2017]}}, 400)
+        self.worker.assert_not_called()
+
     def test_dependencies_storage_and_duplicate_start(self):
         options = {"jobs": ["trees", "trees"]}
         self.assertEqual(api.selection(self.root, options)["jobs"], ["dynamics", "structure", "trees"])

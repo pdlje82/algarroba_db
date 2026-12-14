@@ -27,6 +27,11 @@ import { closestDate, monthlyId, pilots, readPreferences, scopedLayer, storePref
 import { Icon, TaskSidebar } from "./eco-sidebar.jsx";
 import { AnalysisDock } from "./eco-analysis.jsx";
 import "./eco.css";
+import { RainSelector } from "./rain-selector.jsx";
+import { MapTools, PixelInspector, ToolIcon } from "./pixel-inspector.jsx";
+import { SlopeMenu, splitTerrain, useSurface, useSlopeOverlay } from "./slope-filter.jsx";
+import { allTerrain, restricted } from "./landscape.js";
+import "./map-tools.css";
 
 async function getJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -195,7 +200,7 @@ const monthlyMapViews = [
   ["evidence", "Evidence"],
 ];
 
-function Legend({ archiveId, layer, entry, point, go, showDataAge, references, monthlyView, historyOverlap }) {
+function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyView, historyOverlap }) {
   const values = entry?.frame?.values || layer?.values;
   const asset = entry?.frame?.asset;
   const download = layer && "/api/archives/" + archiveId + "/values/" + layer.id + (asset ? "/" + asset : "");
@@ -205,7 +210,7 @@ function Legend({ archiveId, layer, entry, point, go, showDataAge, references, m
   const hlsAccess = hlsSources[layer?.ndviSeries?.sourceArchive]
     ?? (hlsProvider === "NASA Earthdata" ? hlsSources.earthdata : hlsProvider === "public mirror" ? hlsSources["public-mirror"] : null);
   const sourceUrl = (historical && layer?.historicalSourceUrl) || entry?.frame?.sourceUrl || layer?.sourceUrl;
-  if (!layer && !point && !references.length) return null;
+  if (!layer && !references.length) return null;
   return (
     <section className="legend" aria-label="Legend and source">
       {layer && <>
@@ -239,7 +244,6 @@ function Legend({ archiveId, layer, entry, point, go, showDataAge, references, m
         </p> : <a href={sourceUrl} target="_blank" rel="noreferrer">{hintTerms(entry?.frame?.dataSource || layer.source)} ↗</a>}
         {hlsAccess && <p>{terms("HLS")} downloads for this build via <a href={hlsAccess.url} target="_blank" rel="noreferrer">{hintTerms(hlsAccess.name)} ↗</a></p>}
       </>}
-      {point && <p className="coordinates">{point.lat.toFixed(5)}° N, {Math.abs(point.lng).toFixed(5)}° {point.lng < 0 ? "W" : "E"}</p>}
       {references.map((reference) => <p key={reference.id}>{terms(reference.title)} <a href={reference.sourceUrl}
         target="_blank" rel="noreferrer">{hintTerms(reference.source)} ↗</a></p>)}
     </section>
@@ -324,7 +328,18 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [panel, setPanel] = useState("");
   const [preparation, setPreparation] = useState(null);
   const [studyId, setStudyId] = useState(session.eventId || pilots[0]);
-  const [selection, setSelection] = useState(session.selection || "");
+  // Discard temporary click probes left by earlier builds.
+  const [selection, setSelection] = useState(session.selection === "pixel" ? "" : session.selection || "");
+  const [inspect, setInspect] = useState(false);
+  const onFreeze = useRef(null);
+  const [terrainFilter, setTerrainFilter] = useState(allTerrain);
+  const [maskStyle, setMaskStyle] = useState("dim");
+  const [slopeMenu, setSlopeMenu] = useState(false);
+  const [terrainCompare, setTerrainCompare] = useState(false);
+  const terrainAnchor = useRef(null);
+  const filtered = restricted(terrainFilter);
+  const surface = useSurface(ecology && (inspect || slopeMenu || filtered || terrainCompare));
+  const filters = useMemo(() => splitTerrain(terrainFilter, terrainCompare), [terrainFilter, terrainCompare]);
   const [compareLayerId, setCompareLayerId] = useState("");
   const [hatch, setHatch] = useState(session.hatch ?? false);
   const hatchFrames = manifest.layers.find(l => l.id === "eco-hatch")?.frames;
@@ -358,7 +373,6 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [fps, setFps] = useState(4);
   const [loop, setLoop] = useState(true);
   const [skipSparseLandsat, setSkipSparseLandsat] = useState(true);
-  const [point, setPoint] = useState(session.point ?? null);
   const [mainMap, setMainMap] = useState(null);
   const [leftMap, setLeftMap] = useState(null);
   const [error, setError] = useState("");
@@ -386,7 +400,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const fireFrames = fireMode ? fireOption?.frames : null;
   const fireFrame = fireMode === "pair" ? fireFrames?.after : fireFrames?.change;
   const comparisonLayer = analysisLayers.find(item => item.id === compareLayerId);
-  const split = fireFrames ? fireMode === "pair" : compare || !!comparisonLayer;
+  const split = fireFrames ? fireMode === "pair" : terrainCompare || compare || !!comparisonLayer;
+  useSlopeOverlay(mainMap, surface.surface, filters[1], maskStyle);
+  useSlopeOverlay(leftMap, surface.surface, filters[0], maskStyle);
   const fireInteraction = useRef(null);
   const firePresentation = useRef(null);
   const noteClick = useRef(notes.click);
@@ -484,11 +500,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             },
             onPoint(coordinate, fireId) {
               if (noteClick.current(coordinate)) return;
+              if (onFreeze.current) return onFreeze.current(coordinate, name);
               if (fireId) fireInteraction.current.select(fireId);
-              else {
-                setPoint(coordinate);
-                if (ecology) { setSelection("pixel"); setPanel("overview"); setPlaying(false); }
-              }
             },
             onError: setError,
             onTerrainError: message => setTerrainError("Returned to 2D. " + message),
@@ -541,7 +554,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const hatchFor = (id, frame) => hatch && scoreVisible && id === "eco-score" && frame &&
     hatchFrames?.find(item => item.captured === frame.captured);
   const activeHatch = hatchFor(layerId, entry?.frame);
-  const referenceHatch = hatchFor(comparisonLayer?.id || layerId, pinnedVisible);
+  const referenceHatch = hatchFor(comparisonLayer?.id || layerId, terrainCompare ? entry?.frame : pinnedVisible);
   useEffect(() => {
     mainMap?.setReferenceOverlays(rasterSettings, activeHatch);
     leftMap?.setReferenceOverlays(rasterSettings, referenceHatch);
@@ -560,7 +573,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   const selectedFire = fire.open ? fire.selected?.id : task === "fires" ? eventId : null;
   const fireDay = playableDay(entry, layer, manifest);
-  const referenceFireDay = pinnedVisible?.periodEnd ?? pinnedVisible?.captured;
+  const referenceFireDay = terrainCompare ? fireDay : pinnedVisible?.periodEnd ?? pinnedVisible?.captured;
   function showPlaybackFires(item) {
     if (!mainMap || !fire.available) return;
     firePresentation.current = { series, item };
@@ -594,7 +607,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [layerId, compareLayerId, eventId]);
 
   useEffect(() => {
-    if (!leftMap || !split) return;
+    if (!leftMap || !split || terrainCompare) return;
     const controller = new AbortController();
     leftMap.stage(referenceFrame, controller.signal, { showDataAge }).then(async (commit) => {
       controller.signal.throwIfAborted();
@@ -603,7 +616,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       setPinnedVisible(referenceFrame);
     }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
-  }, [leftMap, split, referenceFrame, showDataAge]);
+  }, [leftMap, split, referenceFrame, showDataAge, terrainCompare]);
 
   useEffect(() => {
     if (!mainMap || !fireFrame) return;
@@ -640,7 +653,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         present: async (index, bitmap, render) => {
           // Change fire visibility before painting the next raster, including the first frame of a loop.
           fireInteraction.current.show(series[index]);
-          if (render) await mainMap.showCached(cache, bitmap, signal);
+          if (render) await Promise.all([
+            mainMap.showCached(cache, bitmap, signal),
+            terrainCompare && leftMap?.showCached(cache, bitmap, signal),
+          ]);
           signal.throwIfAborted();
           lastPresentation.current = performance.now();
           fireInteraction.current.advance(series[index], true);
@@ -662,21 +678,25 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     return () => {
       controller.abort();
       mainMap.pauseCachedPlayback();
+      if (terrainCompare) leftMap?.pauseCachedPlayback();
       setCacheProgress(null);
     };
-  }, [mainMap, fast, first, series, fps, loop, showDataAge, skipSparseMonths]);
+  }, [mainMap, fast, first, series, fps, loop, showDataAge, skipSparseMonths, terrainCompare, leftMap]);
 
   useEffect(() => {
     if (!mainMap || fast || fireFrame) return;
     if (series.length === 0) {
       const controller = new AbortController();
-      mainMap.stage(null, controller.signal).then((clear) => {
-        if (!controller.signal.aborted) return clear();
-      }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
+      for (const player of terrainCompare ? [mainMap, leftMap] : [mainMap]) {
+        player?.stage(null, controller.signal).then((clear) => {
+          if (!controller.signal.aborted) return clear();
+        }).catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
+      }
       setLoading(false);
       return () => controller.abort();
     }
     let next = wanted;
+    if (terrainCompare && !leftMap) return;
     if (playing) {
       next = wanted === null ? nextPlayback : nextPlayableIndex(series, wanted - 1, 1, skipSparseMonths);
       if (next === -1) {
@@ -703,11 +723,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     const buffered = upcomingFrames(series, next, loop, playing ? 3 : 2, playing && skipSparseMonths);
     Promise.all([
       mainMap.stage(series[next].frame, signal, { upcoming: buffered, showDataAge, reduced }),
+      terrainCompare && leftMap.stage(series[next].frame, signal, { upcoming: buffered, showDataAge, reduced }),
       delay ? wait(delay, signal) : Promise.resolve(),
-    ]).then(async ([commit]) => {
+    ]).then(async ([commit, reference]) => {
       signal.throwIfAborted();
       fireInteraction.current.show(series[next]);
-      await commit();
+      await Promise.all([commit(), reference && reference()]);
       signal.throwIfAborted();
       // Budget tile composition and GPU presentation inside the frame interval.
       // A slow frame delays the sequence. Never fast-forward past an observation.
@@ -728,13 +749,14 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       controller.abort();
       clearTimeout(buffering);
     };
-  }, [series, first, nextPlayback, wanted, playing, mainMap, fps, loop, fast, showDataAge, fireFrame, skipSparseMonths, in3D, reduced]);
+  }, [series, first, nextPlayback, wanted, playing, mainMap, fps, loop, fast, showDataAge, fireFrame, skipSparseMonths, in3D, reduced, leftMap, terrainCompare]);
 
   function changeFireMode(mode) {
     setPlaying(false);
     fire.clear();
     setError("");
     setDisplayedFireFrame(null);
+    if (mode) setTerrainCompare(false);
     setFireMode(mode);
     if (!mode && position >= 0) setWanted(position);
   }
@@ -768,7 +790,6 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     jumpDate.current = targetDate || (id.startsWith("eco-") && entry?.date
       ? entry.date.slice(0, 4) + (id.startsWith("eco-rain") ? entry.date.slice(4) : "-12-31") : null);
     setPlaying(false);
-    if (!ecology) setPoint(null);
     setRange(allYears);
     setFilter("all");
     setCadenceChoice(null);
@@ -813,6 +834,28 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     setPanel(id);
   }
 
+  function applyTerrain(filter, display, paired) {
+    setTerrainFilter(filter);
+    setMaskStyle(display);
+    setTerrainCompare(paired);
+    if (paired) {
+      setCompare(false);
+      setCompareLayerId("");
+      if (!selection) setSelection("region");
+      showPanel("overview");
+    }
+    if (paired !== terrainCompare) {
+      setPlaying(false);
+      if (position >= 0) setWanted(position);
+    }
+  }
+
+  function beginNote(kind, note, location) {
+    setPlaying(false);
+    setInspect(false);
+    notes.begin(kind, note, location);
+  }
+
   function prepare(job, weights) {
     setPreparation({ jobs: job ? [job] : ["dynamics", "rain", "structure", "trees"], weights });
     showPanel("prepare");
@@ -842,7 +885,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     chooseLayer(choices.find(id => analysisLayers.some(l => l.id === id)) ?? manifest.defaultLayer);
   }
 
-  savedState.current = { layerId, task, eventId, selection, range, point, filter, cadence: cadenceChoice, monthlyView,
+  savedState.current = { layerId, task, eventId, selection, range, filter, cadence: cadenceChoice, monthlyView,
     fires: fire.enabled, rasters: rasterSettings, opacity, monthDay, showContext, hatch,
     date: entry?.date ?? savedState.current.date ?? session.date };
   useEffect(() => {
@@ -865,12 +908,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     if (!ecology || playing) return;
     const timer = setTimeout(() => storePreferences({ ...savedState.current, camera: lastCamera.current }), 250);
     return () => clearTimeout(timer);
-  }, [ecology, playing, layerId, task, eventId, selection, entry, range, point, filter, cadenceChoice, monthlyView,
+  }, [ecology, playing, layerId, task, eventId, selection, entry, range, filter, cadenceChoice, monthlyView,
     fire.enabled, rasterSettings, opacity, monthDay, showContext, hatch]);
 
   const visibleFireFrame = displayedFireFrame === fireFrame ? displayedFireFrame : null;
   const visibleReferenceFireFrame = pinnedVisible === referenceFrame ? pinnedVisible : null;
-  const shown = layer && entryTitle(entry, layer);
+  const rain = layer?.id.startsWith("eco-rain") && !fireFrames;
+  const shown = rain && layer.kind === "static" ? entry?.frame?.label : layer && entryTitle(entry, layer);
   const onSlots = cadence === "slots" && filter === "all";
   const calendarLabel = layer?.ndviSeries
     ? (monthly ? "Monthly window" : entry?.frame?.interval === "month" ? "Monthly Landsat window" : "Three-day window")
@@ -901,7 +945,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           manifest={manifest} archiveId={archiveId}
           wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null} />
         </>}
-        {!fireFrames && <Legend archiveId={archiveId} layer={layer} entry={dateSeries[position]} point={point} showDataAge={showDataAge} monthlyView={monthlyView}
+        {!fireFrames && <Legend archiveId={archiveId} layer={layer} entry={dateSeries[position]} showDataAge={showDataAge} monthlyView={monthlyView}
           historyOverlap={layer?.historyOverlap ?? (monthly ? manifest.wildfires?.historyOverlap : null)}
           references={[...references, ...(overlay && osm?.studyOverlay ? [osmReference] : [])]
             .filter((item) => referenceSettings[item.id].enabled)}
@@ -916,15 +960,17 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               terrain.change(options);
             }} />}
           locate={(mark) => mainMap?.bookmark(mark.position, mark.zoom)}
-          notesMenu={<MapNotesMenu notes={notes} begin={(kind, note) => { setPlaying(false); notes.begin(kind, note); }}
+          notesMenu={<MapNotesMenu notes={notes} begin={beginNote}
+            analyze={ecology ? note => { setSelection("note:" + note.id); showPanel("overview"); } : null}
             locate={(note) => mainMap?.locateFeature(note)} />}
           layerCompare={ecology && <button type="button" className="eco-compare" aria-pressed={!!comparisonLayer}
             disabled={analysisLayers.length < 2 || !!fireFrames} onClick={() => {
+              setTerrainCompare(false);
               setCompare(false); setPlaying(false);
               setCompareLayerId(comparisonLayer ? "" : (analysisLayers.find(l => l.id === (layerId === monthlyId ? "eco-annual" : monthlyId))
                 ?? analysisLayers.find(l => l.id !== layerId))?.id);
             }}><Icon name="compare" />Compare layers</button>}
-          compare={compare} toggleCompare={() => { setCompareLayerId(""); setCompare(!compare); }}
+          compare={compare} toggleCompare={() => { setTerrainCompare(false); setCompareLayerId(""); setCompare(!compare); }}
           compareDisabled={dateChoices.length < 2 || Boolean(fireFrames)} boundaryPreview={manifest.boundaryPreview}>
           {in3D && mainMap && <CameraPositions player={mainMap} {...lensProps} />}
           {manifest.contextMap && <label className="map-context">
@@ -952,11 +998,31 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           {layer && <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>}
         </MapToolbar>
 
+        {rain && <RainSelector manifest={manifest} layerId={layerId} chooseLayer={chooseLayer} />}
         <div className={"maps" + (split ? " split" : "") + (fire.open ? " with-wildfire-panel" : "")}>
+          <MapTools inspect={inspect} setInspect={setInspect} notes={notes} begin={beginNote}>
+            {ecology && <button aria-label="Terrain filters" title="Terrain filters" ref={terrainAnchor}
+              className="map-filter-toggle" aria-pressed={filtered || terrainCompare} aria-expanded={slopeMenu}
+              onClick={() => setSlopeMenu(open => !open)}><ToolIcon name="slopes" />
+              {terrainCompare ? "North / South" : filtered ? "Filtered" : "Filters"}</button>}
+            {(filtered || terrainCompare) && <button aria-label="Reset terrain filters" title="Reset terrain filters"
+              onClick={() => applyTerrain(allTerrain,"dim",false)}>×</button>}
+          </MapTools>
+          {slopeMenu && <SlopeMenu anchor={terrainAnchor} close={() => setSlopeMenu(false)}
+            filter={terrainFilter} display={maskStyle} compare={terrainCompare} apply={applyTerrain}
+            reset={() => applyTerrain(allTerrain,"dim",false)} grid={surface.surface} error={surface.error}
+            retry={surface.retry} rainfall={rain} disabled={!!fireFrames} />}
+          {inspect && <PixelInspector players={{main:mainMap,left:leftMap}} archive={archiveId}
+            main={{frame:fireFrames ? visibleFireFrame : entry?.frame, layer:fireFrames ? null : layer, mode:fireFrames ? "ndvi" : monthlyView}}
+            left={split && {frame:fireFrames ? visibleReferenceFireFrame : pinnedVisible, layer:fireFrames ? null : comparisonLayer || layer,
+              mode:comparisonLayer || fireFrames ? "ndvi" : monthlyView}}
+            surface={surface.surface} error={surface.error} onFreeze={onFreeze} playing={playing} filters={filters} compare={terrainCompare}
+            onSave={location => beginNote("marker",null,location)} />}
           {split && (
             <section className="map-panel" aria-label="Reference date map">
               <MapPane ariaLabel="Reference map" attach={attach.left} />
-              <MapDatePanel className="reference" hidden={Boolean(fireFrames && !visibleReferenceFireFrame)}>
+              {terrainCompare && <div className="slope-badge north">North-facing · NW / N / NE</div>}
+              <MapDatePanel className="reference" hidden={terrainCompare || Boolean(fireFrames && !visibleReferenceFireFrame)}>
                 {fireFrames ? <WildfireMapLabel frame={visibleReferenceFireFrame} /> : <>
                   {comparisonLayer && <label>Reference layer
                     <select value={compareLayerId} aria-label="Reference layer" onChange={event => setCompareLayerId(event.target.value)}>
@@ -976,6 +1042,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           )}
           <section className="map-panel" aria-label="Playback map">
             <MapPane ariaLabel="Map" attach={attach.main} />
+            {terrainCompare && <div className="slope-badge south">South-facing · SW / S / SE</div>}
             {in3D && mainMap && <Navigation player={mainMap} {...lensProps} />}
             {(showTerrainCredit || showOsmCredit) && <div className="terrain-credit">
               {showTerrainCredit && terms("IGN / CNIG · MDT05")}
@@ -1005,8 +1072,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <MapNoteEditor notes={notes} />
         </div>
 
-        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} task={task} manifest={manifest} point={point}
-          selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire} eventId={eventId}
+        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} task={task} manifest={manifest}
+          terrainFilter={terrainFilter} terrainCompare={terrainCompare}
+          selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}
           selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}
           prepare={prepare} preparation={preparation} />}
         {fire.labels.error && <div className="error" role="alert">{fire.labels.error} <button onClick={fire.labels.retry}>Retry</button></div>}

@@ -45,7 +45,7 @@ from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/24"
+VIEWER_SERVER = "AlgarrobaMapViewer/25"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -292,6 +292,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         path = unquote(url.path)
+        if path == "/api/eco/terrain.bin":
+            directory = self.server.archives / eco_api.DATA
+            meta = read_record(directory / "terrain.json")
+            source = directory / "terrain.bin"
+            if (source.is_file() and source.stat().st_size == meta.get("bytes")
+                    and url.query == "v=" + meta.get("revision", "")):
+                self.respond(200, source.read_bytes(), "application/octet-stream", CACHE_TILES)
+            else:
+                self.json(404, {"error": "Terrain grid changed or missing. Reload the map."})
+            return
         if path == "/api/eco/status":
             self.json(200, {**eco_api.status(self.server.archives), "token": self.server.import_token})
             return
@@ -449,7 +459,7 @@ class Handler(BaseHTTPRequestHandler):
         area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
         series_source = SERIES_ENDPOINTS.get(self.path)
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
-        analysis = self.path in {"/api/eco/" + a for a in ("preview", "start", "label", "inspect")}
+        analysis = self.path in {"/api/eco/" + a for a in ("preview", "start", "label", "inspect", "pixels", "surface")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})

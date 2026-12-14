@@ -50,8 +50,8 @@ processing, legend and update information open.
 - Use **Compare layers** to align two maps and **Compare dates** for the
   same map at two dates. Check both dates. A nearby available survey may
   be the closest match. Sparse surveys do not measure each intervening year.
-- Click a map cell or use **Open analysis** to select a saved point, region
-  or fire. Drag the top edge of the panel to resize it. Select a metric,
+- Use **Open analysis** to select the entire study area, a saved marker,
+  a saved region or a wildfire. Drag the panel’s top edge to resize it. Select a metric,
   then click a month on the chart to open the corresponding monthly map.
   **CSV ↓** downloads the history with missing entries left blank. Annual
   canopy estimates and lidar survey periods have separate date columns.
@@ -71,6 +71,37 @@ Terque (13 July 2019) and Alhama (25 March 2014). Add another mapped fire or
 saved polygon in **Detail area**. A selected fire receives a 2 km buffer
 for the height surveys and can be added to the detailed comparisons when
 rebuilding dynamics. Previously prepared areas remain available.
+
+## Navigate, inspect and compare slopes
+
+The hand (**Navigate**) is active when you start. Drag to move the map.
+Clicking the landscape leaves your analysis selection unchanged. **Inspect
+pixels** switches to a crosshair. Hover for the numerical value in the
+current frame, with units, data quality and dates where available. In a date
+or layer comparison the same location is read on both maps. The inspector
+reads the stored numerical data. An aerial photograph or reference overlay
+may have no numerical value.
+
+Click to lock a location, then change the date or layer to follow the same
+spot. Press **Esc** to release it, or use **Save as marker** to name it.
+**Place marker** and **Draw region** also create named map notes. Select
+**Analyze** beside a saved note to see its history. Hovering and locking a
+reading do not save anything.
+
+In Andarax, use **Filters** on the map to select one or more compass sectors,
+slope limits in degrees and elevation limits in metres. The viewer derives
+these from local IGN MDT05 terrain on the 30 m study grid. Each compass
+sector spans 45°. Slopes below 5° form a separate flat category. Choose
+**Dim**, **Hide** or **Grey** for excluded terrain, then **Apply filter**.
+The analysis uses only matching cells. Inspecting an excluded location
+still shows its underlying measurement with a warning.
+
+**Compare terrain** synchronizes two maps. The left contains NW, N and NE
+and the right contains SW, S and SE. Both use the same height and steepness
+limits. **Open analysis** shows the two histories and **CSV ↓** includes a
+group column. Check cell counts, altitude and coverage before interpreting
+a difference. The two sides can differ in vegetation and altitude as well
+as orientation. The × beside the filter resets both views.
 
 ## Explore Alpujarra–Andarax in 3D
 
@@ -422,7 +453,7 @@ including supported monthly estimates. Blank cells lack one or both results.
 Three-year maps use the median and standard deviation of three consecutive
 annual medians and exclude cells burned during the window. **Long-term trend**
 uses the median of all pairwise slopes, in NDVI per decade, across at least
-eight valid years. It includes disturbances. Inspect a point or polygon in the
+eight valid years. It includes disturbances. Select a saved point or polygon in the
 analysis panel for its history. Rainfall cells represent the coarser native
 weather grid. Vegetation height averages use available vegetation returns only.
 
@@ -453,6 +484,28 @@ invalidates that cell's month. **Rainfall anomaly** subtracts the mean
 for the same month of 2008–2025 with at least ten supported years. The
 native grid is about 2.5 km across. A shared regional rainfall signal
 cannot identify individual irrigation events or attribute causation.
+Opposite hillsides can share the same rainfall measurement.
+
+In **Explore**, choose a rainfall layer. The **Rainfall map** menu switches
+between monthly totals, anomalies, calendar or October–September years,
+seasonal totals and the current change, trend and confidence maps. Use
+**Months & years** to choose individual months, the start of the annual
+cycle and the years to compare. For example, winter 2020 sums December 2019
+through February 2020. A missing selected month makes that total unavailable.
+**Calculate & view** reuses saved monthly data and replaces the previous
+custom calculation. Monthly maps and standard seasons remain available.
+
+- **Rainfall change** subtracts the earlier period’s mean from the later
+  period’s mean, in millimetres. Each cell needs every selected year in
+  both periods. Inspect a cell to see both averages.
+- **Rainfall trend** uses the median of all pairwise slopes (Theil–Sen),
+  expressed in millimetres per decade. It requires at least ten complete
+  totals per cell. Brown means drier and blue means wetter.
+- **Trend confidence** marks a direction only where the 95% slope interval
+  excludes zero. **Unresolved** means the data also support no change.
+  Inspect the trend map for the interval and sample count. These intervals
+  assume independent years and have no correction for testing many cells.
+  Treat spatial patterns as exploratory.
 
 **Tree cover estimate** uses [Su et al. (2025)](https://doi.org/10.1038/s41597-025-05021-9),
 an annual model for 2017–2021 based on Sentinel-1, Sentinel-2 and GEDI.

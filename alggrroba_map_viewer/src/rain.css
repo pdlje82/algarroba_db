@@ -1,0 +1,59 @@
+.rain-tools {
+  --rain-stroke: #355468;
+  --rain-text: #bfdaea;
+  position: relative;
+  color: var(--rain-text);
+  background: #14262e;
+  border: 1px solid #2f4d5b;
+  border-radius: 12px;
+  padding: 6px 10px;
+  font-size: 12px;
+  flex: none;
+  min-width: 0;
+}
+.rain-tools .rain-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.rain-tools .rain-row > svg { color: #8ed4ff; margin: 0 2px; }
+.rain-tools .rain-row > button:last-child { margin-left: auto; }
+.rain-tools .rain-key, .rain-key span { display: flex; gap: 5px; align-items: center; }
+.rain-tools .rain-key { padding-inline: 5px; gap: 10px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.rain-tools .rain-key i { width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1px #ffffff35; }
+.rain-tools .rain-key .rain-gradient { width: 96px; height: 9px; border-radius: 5px; }
+@media (max-width: 1030px) {
+  .rain-tools .rain-key { order: 5; margin-left: auto; padding: 2px 0; }
+}
+.rain-tools :is(select,button) {
+  color: #e6f4fb; min-height: 30px; border-radius: 8px; border: 1px solid var(--rain-stroke);
+  background-color: #1d3440; font-size: 12px; min-width: 0; padding-block: 4px;
+}
+.rain-tools button:enabled:hover { background-color: #2b495a; border-color: #7abedc; }
+.rain-tools button:disabled { opacity: .52; }
+.rain-tools .rain-form {
+  position: absolute; z-index: 20; right: 0; top: calc(100% + 6px); width: min(458px,100%);
+  border: 1px solid #486676; background: #11212b; border-radius: 15px; padding: 13px 15px;
+  max-height: min(65dvh, 575px); overflow-y: auto; overscroll-behavior: contain;
+  box-shadow: 0 16px 48px #020e18aa; line-height: 1.4;
+}
+.rain-tools .rain-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.rain-tools .rain-top strong { font-size: 15px; color: #ecf8ff; }
+.rain-tools .rain-top button { border: 0; background: none; font-size: 18px; line-height: 1; }
+.rain-tools fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.rain-tools p { margin: 9px 0 12px; color: #abcbdc; font-size: 12px; }
+.rain-tools p[role="alert"] { color: #ffce90; }
+.rain-tools label { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.rain-tools .rain-months { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; margin-top: 10px; }
+.rain-tools .rain-months button { padding: 4px 2px; background: #11232b; color: #accad9; }
+.rain-tools .rain-months button[aria-pressed=true] { border-color: #5896bb; background: #214766; color: #e0f6ff; }
+.rain-tools .rain-years { display: grid; grid-template-columns: 1.2fr 1fr 1fr; align-items: center; gap: 8px; margin: 5px 0; }
+.rain-tools .rain-years strong { font-size: 12px; font-weight: 580; }
+.rain-tools .rain-footer { border-top: 1px solid var(--rain-stroke); padding-top: 11px; }
+.rain-tools small { color: #accad9; flex: 1 1 215px; font-size: 11px; }
+.rain-tools button.rain-apply { border-color: #a3d8f6; background: #9bd5f7; color: #0c2636; font-weight: 650; }
+.rain-tools button.rain-apply:enabled:hover { background-color: #b6e3fc; }
+.rain-tools progress { width: 100%; accent-color: #70cefb; }
+@media (max-width: 720px) {
+  .rain-tools .rain-form { position: static; margin-top: 8px; box-shadow: none; max-height: 60dvh; }
+  .rain-tools .rain-row { gap: 6px; }
+  .rain-tools .rain-row > span { width: 100%; order: 4; }
+  .rain-tools .rain-row > svg { display: none; }
+  .rain-tools .rain-row > select { max-width: 48%; }
+}

@@ -1,0 +1,71 @@
+.map-tools, .probe-card, .slope-menu, .slope-badge {
+  background:#102226f7; border:1px solid #476164; border-radius:12px;
+  box-shadow:0 6px 22px #030e1660; color:#e4f6ef;
+  font-size:12px; line-height:1.4; font-variant-numeric:tabular-nums;
+}
+.map-tools { display:flex; align-items:center; gap:3px; padding:4px; position:absolute; top:10px; left:10px; z-index:9; }
+.map-tools button, .probe-card button, .slope-menu button {
+  display:flex; align-items:center; justify-content:center; gap:5px; background:#203638; border:1px solid transparent;
+  border-radius:8px; padding:5px 8px; min-height:30px; color:#d5e6e5; font-size:12px; font-weight:550;
+}
+.map-tools button { padding:5px 7px; background:transparent; min-height:33px; }
+.map-tools button:hover:not(:disabled), .probe-card button:hover, .slope-menu button:hover:not(:disabled) {
+  border-color:#84e4d1; background:#295050; color:#fff;
+}
+.map-tools button[aria-pressed=true], .slope-menu button[aria-pressed=true], .slope-menu .facet-apply, .probe-card .probe-save {
+  background:#74e0c6; color:#092e2c;
+}
+.map-tools button[disabled][aria-pressed=true] {opacity:1}
+.map-tools button.map-filter-toggle { background-color:#20383c; color:#9fd7fa; }
+.map-tools button.map-filter-toggle[aria-pressed=true] { color:#9df5d9; border-color:#68b99d; }
+.map-panel .map-status { top:60px; z-index:3; pointer-events:none; }
+.map-panel .probe-cursor, .map-panel .probe-cursor:active { cursor:crosshair !important; }
+.slope-menu { position:fixed; z-index:120; width:min(340px,calc(100vw - 16px)); max-height:calc(100dvh - 16px);
+  display:grid; gap:11px; overflow:auto; overscroll-behavior:contain; padding:14px; background:#0f2028; }
+.slope-menu header,.facet-row,.facet-limits,.facet-limits>div,.probe-card header { display:flex; align-items:center; gap:6px; justify-content:space-between; }
+.slope-menu header { font-size:15px; }
+.slope-menu header button { font-size:19px; line-height:16px; }
+.slope-menu p { font-size:12px; color:#bcd3d5; margin:4px 0 7px; }
+.facet-row button { flex:1; }
+.facet-picker { display:grid; grid-template-columns:152px 1fr; gap:13px; align-items:center; }
+.facet-compass { display:grid; grid-template-columns:repeat(3,1fr); gap:3px; padding:8px; border-radius:26px;
+  background:#0c181e; border:1px solid #334951; }
+.facet-compass button { padding:3px; height:40px; }
+.facet-compass button:nth-child(5) { border-radius:50%; font-size:11px; }
+.facet-limits label { display:flex; align-items:center; gap:4px; font-size:11px; color:#b9cbca; }
+.facet-limits input { width:68px; min-height:30px; padding:4px; border-radius:7px; border:1px solid #455b64;
+  background:#152e38; color:#f5fbfa; font-size:12px; }
+.slope-menu p.facet-count { margin:0; color:#97e8ce; }
+.slope-menu button.facet-compare { background:#173952; color:#a0d9fc; border-color:#335c73; }
+.slope-badge { position:absolute; left:12px; top:61px; pointer-events:none; padding:5px 9px; font-size:11px; color:#a2d8ff; }
+.slope-badge.south { color:#ffcb84; }
+.probe-root { position:absolute; inset:0; pointer-events:none; z-index:8; }
+.probe-card { position:absolute; max-height:calc(100% - 12px); padding:11px 13px; overflow:hidden; }
+.probe-card.fixed { overflow-y:auto; pointer-events:auto; overscroll-behavior:contain; }
+.probe-card header { color:#7fe4cf; font-weight:650; }
+.probe-card header button { min-height:22px; font-size:11px; padding:2px 6px; }
+.probe-card small, .probe-position, .probe-reading div, .probe-terrain { color:#abc3c4; font-size:11px; font-weight:400; }
+.probe-reading, .probe-terrain { padding-top:7px; margin-top:7px; border-top:1px solid #354d50; }
+.probe-reading strong { display:block; line-height:1.25; }
+.probe-reading b { font-size:19px; line-height:1.5; font-weight:600; color:#f6faf8; }
+.probe-reading>span { margin-left:8px; color:#9cd8fe; }
+.probe-terrain { display:flex; justify-content:space-between; gap:6px; }
+.probe-terrain b { display:block; color:#fff; font-size:12px; }
+.probe-save { width:100%; margin-top:9px; }
+.probe-card p { color:#ffcf77; margin:3px 0; }
+.probe-target { position:absolute; width:15px; height:15px; transform:translate(-50%,-50%); border-radius:50%;
+  border:2px solid #ffe46e; box-shadow:0 0 0 2px #0e2028, inset 0 0 0 1px #0e2028; }
+.probe-target::after { content:""; position:absolute; inset:4px; background:#092e2c; border-radius:50%; }
+.terrain-summary { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.terrain-summary>div { border-radius:9px; padding:8px; background:#10222b; }
+.terrain-summary>div+div { background:#282920; }
+.terrain-summary strong { color:#9cd9ff; }
+.terrain-summary>div+div strong { color:#f2c371; }
+.terrain-summary small,.terrain-summary b { display:block; }
+.terrain-summary b { font-weight:600; font-size:14px; margin-block:3px; }
+@media (max-width:780px) {
+  .map-tools { left:5px; top:6px; gap:1px; }
+  .map-tools button { padding:4px; min-height:30px; }
+  .map-tools .map-filter-toggle { font-size:11px; }
+  .slope-badge {font-size:10px; left:4px; top:48px; }
+}

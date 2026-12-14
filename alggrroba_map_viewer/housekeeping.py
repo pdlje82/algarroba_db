@@ -181,7 +181,10 @@ def prune_analysis(db, target):
             db.executemany("DELETE FROM assets WHERE id=?", retired)
         for file in folder.glob("eco-*.tif"):
             if (file not in files and file.resolve() == file and eco_api.asset_archive(file.name) == target.name
-                    and re.fullmatch(r"eco-[a-z-]+-\d{4}(?:-\d\d-\d\d)?(?:-[a-f0-9]{16}){2}\.tif", file.name)):
+                    and re.fullmatch(
+                        r"(?:eco-[a-z-]+-\d{4}(?:-\d\d-\d\d)?-[a-f0-9]{16}|"
+                        r"eco-rain-(?:annual|hydro|winter|spring|summer|autumn|custom|trend|confidence|difference)"
+                        r"-[a-f0-9]{20})-[a-f0-9]{16}\.tif", file.name)):
                 file.unlink(missing_ok=True)
         _compact_if_needed(db, target)
     except (OSError, sqlite3.Error, TypeError, KeyError, ValueError) as error:

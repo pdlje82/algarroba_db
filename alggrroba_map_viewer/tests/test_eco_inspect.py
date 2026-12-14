@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -75,6 +76,123 @@ class InspectorTests(unittest.TestCase):
         samples = {"a": inspector.Samples(self.grid, np.arange(4))}
         _, _, result = inspector._sample_frame(self.root, self.grid, samples, "ndvi-monthly-fused", frame)
         self.assertEqual(result["a"], {"ndvi": .1, "includingEstimates": .2, "coverage": 25})
+
+    def filtered_fixture(self):
+        # Four burned cells (N, NW, S, flat), two paired controls beyond the footprint.
+        terrain = np.tile(np.array([[200, 30, 0]], dtype="<u2"), (16, 1))
+        terrain[:3] = [[200, 130, 0], [300, 240, 3150], [500, 300, 1800]]
+        self.enterContext(patch.object(inspector.terrain_grid, "prepare", return_value={"revision": "terrain"}))
+        self.enterContext(patch.object(inspector.terrain_grid, "load", return_value=terrain))
+        self.enterContext(patch.object(inspector, "approved_grid", return_value=self.grid))
+        base = {"boundary": "approved", "revision": "test"}
+        def save(key, array, year, **extra):
+            path = f"values/{key}-{year}.tif"
+            with gdal.Translate(str(self.root / path), make_raster(self.grid["bounds"], array.astype(np.float32)),
+                                format="GTiff"):
+                pass
+            return {"values": {"path": path}, "captured": f"{year}-07-01", **extra}
+
+        bands = np.zeros((6, 4, 4))
+        bands[1] = 1
+        bands[0, 0] = [.4, .6, .8, .2]
+        bands[0, 1, :2] = [.5, .3]
+        frames = [save("obs", bands, year) for year in range(2016, 2020)]
+        bands[0, 0] /= 2
+        bands[0, 1, 1] = .4
+        frames.append(save("obs", bands, 2020))
+        monthly = {**base, "layers": [{"id": "ndvi-monthly-fused", "frames": frames}]}
+        self.enterContext(patch.object(inspector, "read_manifest", return_value=monthly))
+        file = inspector.DATA / "fire.npz"
+        (self.root / file).parent.mkdir(parents=True)
+        np.savez(self.root / file, burned=np.arange(4), matched=np.arange(3), control=np.array([4, 4, 5]))
+        event = {"name": "Fire", "masks": file.as_posix(), "start": "2019-07-14", "notes": [], "pilot": True}
+        rain = save("rain", np.array([[10, 30], [40, 50]]), 2020)
+        values = np.arange(16).reshape(4, 4)
+        score = save("score", values.repeat(3, axis=0).repeat(3, axis=1), 2020)
+        recovery = save("recovery", values, 2020, fireId="fire")
+        wrong = save("other", values + 100, 2020, fireId="another")
+        sources = {
+            "dynamics": {**base, "fires": {"fire": event}, "sourceRevision": "test",
+                         "layers": [{"id": "eco-recovery", "frames": [recovery, wrong]}]},
+            "rain": {**base, "layers": [{"id": "eco-rain", "frames": [rain]}]},
+            "trees": {**base, "layers": [{"id": "eco-score", "frames": [score]}]},
+        }
+        self.enterContext(patch.object(inspector, "product", side_effect=lambda r, key: sources.get(key, {})))
+        return sources
+
+    def test_fire_terrain_filter_retains_pairs_and_recomputes_recovery_and_rain(self):
+        self.filtered_fixture()
+        result = inspector.inspect(self.root, fire_id="fire", terrain={"directions": [8]}, compare=True)
+        self.assertEqual((result["cells"], result["totalCells"]), (4, 4))
+        north, south = (result["comparison"][k] for k in ("north", "south"))
+        self.assertEqual((north["cells"], north["matchedCells"], north["controlCells"]), (2, 2, 1))
+        self.assertIsNone(north["series"][-2]["ndvi"])
+        self.assertIsNone(north["series"][-2]["recovery"])
+        self.assertEqual(north["series"][-1]["recovery"], 50)
+        self.assertEqual(south["series"][-1]["recovery"], 44.44)
+        self.assertEqual(north["series"][-1]["rain"], 10)
+        self.assertEqual(south["series"][-1]["rain"], 30)
+        self.assertEqual(north["years"][0]["values"], {"eco-score": .5, "eco-recovery": .5})
+        self.assertEqual(south["terrain"]["aspect"], 180)
+        flat = inspector.inspect(self.root, fire_id="fire", terrain={"directions": [8]})
+        self.assertEqual((flat["cells"], flat["matchedCells"]), (1, 0))
+        self.assertIsNone(flat["series"][-1].get("recovery"))
+
+    def test_whole_region_and_saved_polygon_filters_are_consistent(self):
+        self.filtered_fixture()
+        north = inspector.inspect(self.root, terrain={"directions": [7, 0, 1]})
+        self.assertEqual((north["cells"], north["totalCells"]), (2, 16))
+        self.assertEqual(north["years"][0]["values"], {"eco-score": .5})
+        coords = []
+        for x, y in ((540000, 4080120), (540120, 4080120), (540120, 4080090), (540000, 4080090), (540000, 4080120)):
+            pt = ogr.Geometry(ogr.wkbPoint)
+            pt.AddPoint_2D(x, y)
+            location = transform_geometry(pt, 25830, 4326)
+            coords.append([location.GetX(), location.GetY()])
+        site = {"type": "Polygon", "coordinates": [coords]}
+        result = inspector.inspect(self.root, site, terrain={"minSlope": 5, "maxElevation": 300}, compare=True)
+        self.assertEqual((result["cells"], result["totalCells"]), (2, 4))
+        self.assertEqual(result["series"], north["series"])
+        self.assertEqual(result["comparison"]["south"]["series"], [])
+        self.assertEqual(result["comparison"]["south"]["cells"], 0)
+        with patch.object(inspector, "_records", side_effect=AssertionError("Empty filter must skip rasters")):
+            empty = inspector.inspect(self.root, site, terrain={"directions": [2]})
+        self.assertEqual((empty["cells"], empty["years"]), (0, []))
+
+    def test_stale_wildfires_cannot_be_combined_with_new_monthly_data(self):
+        sources = self.filtered_fixture()
+        sources["dynamics"]["sourceRevision"] = "previous"
+        with self.assertRaisesRegex(ValueError, "Update vegetation"):
+            inspector.inspect(self.root, fire_id="fire", compare=True)
+
+    def test_comparison_cache_reuses_directional_results_and_tracks_rain_observations(self):
+        grid = {"width": 80, "height": 80, "mask": np.ones((80, 80), bool)}
+        terrain = np.tile(np.array([[200, 190, 0], [300, 180, 1800]], dtype="<u2"), (3200, 1))
+        meta = {"revision": "terrain", "totalCells": len(terrain), "cells": len(terrain)}
+        (self.root / inspector.DATA).mkdir(parents=True)
+        (self.root / inspector.terrain_grid.META).touch()
+        self.enterContext(patch.object(inspector.terrain_grid, "prepare", return_value=meta))
+        self.enterContext(patch.object(inspector.terrain_grid, "load", return_value=terrain))
+        self.enterContext(patch.object(inspector, "approved_grid", return_value=grid))
+        self.enterContext(patch.object(inspector, "read_manifest", return_value={"revision": "m", "boundary": "a"}))
+        monthly = {"asset": "monthly", "captured": "2021-01-01"}
+        trend = {"asset": "trend", "captured": "2021-01-01"}
+        rain = {"boundary": "a", "revision": "rain", "layers": [
+            {"id": "eco-rain", "frames": [monthly]}, {"id": "eco-rain-trend", "frames": [trend]}]}
+        self.enterContext(patch.object(inspector, "product", side_effect=lambda r, k: rain if k == "rain" else {}))
+        scan = self.enterContext(patch.object(inspector, "_records", return_value=({}, {}, {})))
+        data = inspector.inspect(self.root, compare=True)
+        trend["asset"] = "new trend"
+        rain["revision"] = "new"
+        for k, dirs in [("north", [7, 0, 1]), ("south", [3, 4, 5])]:
+            result = inspector.inspect(self.root, terrain={"directions": dirs})
+            self.assertEqual(result, data["comparison"][k])
+            self.assertEqual(result["cells"], 3200)
+        self.assertNotIn("comparison", inspector.inspect(self.root))
+        scan.assert_called_once()
+        monthly["asset"] = "updated rainfall"
+        inspector.inspect(self.root)
+        self.assertEqual(scan.call_count, 2)
 
     def test_fire_masks_must_belong_to_local_analysis_and_fit_grid(self):
         source = self.root / inspector.DATA

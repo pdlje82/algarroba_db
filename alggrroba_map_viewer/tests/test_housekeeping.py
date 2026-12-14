@@ -107,6 +107,31 @@ class HousekeepingTests(unittest.TestCase):
             self.assertTrue(writer.checkpoint("wildfire-comparison", "new"))
             self.assertTrue(writer.checkpoint("other", "old"))
 
+    def test_rain_period_refresh_removes_only_superseded_generated_files(self):
+        target = self.root / "andarax.eco-rain.sqlite"
+        folder = self.root / "values" / target.stem
+        folder.mkdir(parents=True)
+        other = folder / "eco-rain-custom-my-fields.tif"
+        other.touch()
+        generated = []
+        for digit in ("a", "b"):
+            asset = "eco-rain-custom-" + digit * 20
+            path = folder / (asset + "-" + digit * 16 + ".tif")
+            path.touch()
+            generated.append(path)
+            frame = {"asset": asset, "values": {"path": path.relative_to(self.root).as_posix()}}
+            with ArchiveWriter(target, append=target.exists()) as writer:
+                with writer.write_asset(asset, frame) as add:
+                    add([(7, 62, 49, "image/png", b"test")])
+                writer.publish({
+                    "title": "Rainfall", "base": "eco-rain-custom", "bounds": [], "boundary": {},
+                    "coverage": [], "start": "2010-01-01", "end": "2011-01-01", "revision": digit,
+                    "layers": [{"id": "eco-rain-custom", "frames": [frame]}],
+                })
+        self.assertFalse(generated[0].exists())
+        self.assertTrue(generated[1].exists())
+        self.assertTrue(other.exists())
+
     def test_compaction_waits_for_free_space(self):
         from unittest.mock import MagicMock
 

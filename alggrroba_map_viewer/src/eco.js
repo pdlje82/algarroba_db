@@ -6,7 +6,7 @@ export const tasks = {
   explore: [
     ["Landscape", [monthlyId]],
     ["Vegetation dynamics", ["eco-annual", "eco-amplitude", "eco-summer", "eco-trend", "eco-median", "eco-sensitivity"]],
-    ["Climate", ["eco-rain", "eco-rain-anomaly"]],
+    ["Rainfall", ["eco-rain", "eco-rain-annual", "eco-rain-trend", "eco-rain-difference"]],
   ],
   trees: [
     ["Tree assessment", ["eco-score", "eco-support"]],
@@ -21,7 +21,7 @@ export const tasks = {
 export const jobs = {
   dynamics: "Vegetation & fire histories",
   structure: "Canopy & height surveys",
-  rain: "Rainfall history",
+  rain: "Rainfall totals, trends & comparisons",
   trees: "Tree evidence",
 };
 export function jobForLayer(id) {

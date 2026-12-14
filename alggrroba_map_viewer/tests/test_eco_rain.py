@@ -43,7 +43,9 @@ class RainTests(unittest.TestCase):
         self.enterContext(patch.object(rain, "daily_files", return_value=inputs))
         self.enterContext(patch.object(rain.gdal, "Warp", side_effect=lambda dst, src, **kw: src))
         self.enterContext(patch.object(rain, "ArchiveWriter"))
-        pack = self.enterContext(patch.object(rain, "pack_raster"))
+        self.enterContext(patch.object(rain, "derived_layers", return_value=([], {})))
+        pack = self.enterContext(patch.object(rain, "pack_raster",
+                                              side_effect=lambda writer, asset, *args, **kw: {"asset": asset}))
         with tempfile.TemporaryDirectory() as directory:
             rain.build_rain(Path(directory), Mock())
         frames = {args[1].rsplit("-", 1)[0]: args[2].ReadAsArray() for args, _ in pack.call_args_list}

@@ -90,12 +90,13 @@ export function useMapNotes() {
   return {
     ready: Boolean(record), draft, drawing: points !== null, saving, error, saved, overlay,
     reload() { setError(""); setRetry(retry + 1); },
-    begin(kind, note) {
+    begin(kind, note, location) {
       const originalName = note?.properties.name ?? null;
       setError("");
       setDraft({
         id: note?.id ?? crypto.randomUUID(), kind, originalName,
-        name: originalName ?? suggestedName(kind, saved), points: note ? null : [],
+        name: originalName ?? suggestedName(kind, saved),
+        points: note ? null : location ? [[location.lng, location.lat].map(v => Number(v.toFixed(7)))] : [],
       });
     },
     name(value) { setError(""); setDraft({ ...draft, name: value }); },
@@ -126,7 +127,7 @@ export function useMapNotes() {
   };
 }
 
-export function MapNotesMenu({ notes, begin, locate }) {
+export function MapNotesMenu({ notes, begin, locate, analyze }) {
   const [open, setOpen] = useState(false);
   const container = useRef(null);
   const trigger = useRef(null);
@@ -185,6 +186,7 @@ export function MapNotesMenu({ notes, begin, locate }) {
                 <span>{detail}</span>
                 <div className="map-note-actions">
                   <button aria-label={"Show " + name + " on map"} onClick={() => show(note)}>Show</button>
+                  {analyze && <button aria-label={"Analyze " + name} onClick={() => {setOpen(false); analyze(note);}}>Analyze</button>}
                   <button aria-label={"Edit " + name} disabled={notes.saving} onClick={() => begin(kind, note)}>Edit</button>
                   <button aria-label={"Remove " + name} disabled={notes.saving} onClick={() => notes.remove(note.id)}>Remove</button>
                 </div>
