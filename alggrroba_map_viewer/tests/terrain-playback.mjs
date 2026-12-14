@@ -31,6 +31,7 @@ try {
   const button = name => page.getByRole("button", { name, exact: true });
   const speed = page.getByLabel("Playback speed", { exact: true });
   await page.goto(origin + "/?area=andarax");
+  await page.locator(".eco-details summary").click();
   await button(layer.title).click();
   await page.mouse.move(900, 200);
   await button("Exact dates").click();

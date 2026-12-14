@@ -1,0 +1,297 @@
+"""Lightweight contracts for the local ecology viewer. GIS work runs in QGIS Python."""
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from threading import Lock, Thread
+
+from archive import preparation_lock, read_manifest, read_record, write_record, PreparationBusy
+
+LIMIT = 50_000_000_000
+DATA = Path("sources/andarax/eco")
+DEFAULTS = dict(canopy=45, height=30, summer=10, amplitude=10, stability=5)
+PRODUCTS = {"dynamics": "andarax.eco.sqlite", "rain": "andarax.eco-rain.sqlite",
+            "structure": "andarax.eco-structure.sqlite", "trees": "andarax.eco-trees.sqlite"}
+NAMES = {"dynamics": "Regional vegetation and fire trends", "rain": "PTI-grid rainfall",
+         "structure": "Canopy and pilot vegetation height", "trees": "Tree evidence and sample review"}
+LAYERS = {
+    "dynamics": "annual summer winter amplitude contrast median stability trend quality sensitivity controls recovery",
+    "rain": "rain rain-anomaly", "structure": "height canopy orchards", "trees": "score support hatch discrepancy"
+}
+LAYER_DB = {"eco-" + name: PRODUCTS[job] for job, names in LAYERS.items() for name in names.split()}
+PILOTS = ("alhama-2014-03-25", "terque-2019-07-13")
+LABELS = ("tree", "orchard", "shrub", "herb", "bare", "mixed", "uncertain")
+_LOCK = Lock()
+_RUNS = {}
+
+
+def product(root, key):
+    path = root / PRODUCTS[key]
+    return read_manifest(path) if path.is_file() else {}
+
+
+def asset_archive(key):
+    return next((db for layer, db in LAYER_DB.items() if key == layer or key.startswith(layer + "-")), None)
+
+
+def attach(root, manifest):
+    revisions = {}
+    eco = {"fires": {}, "weights": DEFAULTS, "pilots": list(PILOTS)}
+    for job in PRODUCTS:
+        record = product(root, job)
+        if not record or record["boundary"] != manifest["boundary"]:
+            continue
+        revisions[job] = record["revision"]
+        manifest["layers"].extend(record["layers"])
+        if job == "dynamics":
+            eco["fires"] = record["fires"]
+        if job == "trees":
+            eco["weights"] = record["weights"]
+    report = read_record(root / DATA / "summaries.json")
+    if revisions.get("dynamics") == report.get("revisions", {}).get("dynamics"):
+        for fire_id, values in report.get("fires", {}).items():
+            entry = eco["fires"].get(fire_id)
+            if entry:
+                for row in entry["series"]:
+                    for field, value in values.get(row["date"][:7], {}).items():
+                        key = "rain" if field == "rain" else "structure"
+                        if key in revisions and revisions[key] == report["revisions"].get(key):
+                            row[field] = value
+    manifest["eco"] = {**eco, "revisions": revisions}
+    return "-".join(revisions.values())
+
+
+def usage(root):
+    folders = [root / DATA, root / "sources/weather/andarax/pti", root / "sources/andarax/eco-structure"]
+    folders.extend(root / "values" / Path(name).stem for name in PRODUCTS.values())
+    paths = [p for p in root.glob("andarax.eco*") if p.is_file()]
+    for folder in folders:
+        if folder.is_dir():
+            paths.extend(p for p in folder.rglob("*") if p.is_file())
+    total = 0
+    for path in set(paths):
+        try:
+            total += path.stat().st_size
+        except FileNotFoundError:
+            # Downloads and analysis builds atomically replace temporary files.
+            continue
+    return total
+
+
+def weights(payload):
+    values = payload.get("weights", DEFAULTS)
+    if (not isinstance(values, dict) or set(values) != set(DEFAULTS)
+            or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 100 for v in values.values())
+            or not sum(values.values())):
+        raise ValueError("Choose at least one indicator and use weights between 0 and 100.")
+    if not (values["canopy"] or values["height"]):
+        raise ValueError("Select canopy cover or vegetation height for tree evidence.")
+    return values
+
+
+def geometry(shape):
+    if not isinstance(shape, dict) or shape.get("type") not in ("Point", "Polygon", "MultiPolygon"):
+        raise ValueError("Choose a point or polygon in the study area.")
+    def validate(points, depth):
+        if not isinstance(points, list) or not points:
+            raise ValueError("Missing or invalid map coordinates.")
+        if depth:
+            for part in points:
+                validate(part, depth - 1)
+        elif (len(points) != 2 or any(type(n) not in (float, int) or not math.isfinite(n) for n in points)
+              or not -4 < points[0] < -1 or not 36 < points[1] < 38):
+            raise ValueError("Use longitude and latitude near the Andarax study area.")
+    validate(shape.get("coordinates"), {"Point": 0, "Polygon": 2, "MultiPolygon": 3}[shape["type"]])
+    return {"type": shape["type"], "coordinates": shape["coordinates"]}
+
+
+def selection(root, payload):
+    jobs = payload.get("jobs")
+    if not isinstance(jobs, list) or not jobs or any(not isinstance(j, str) or j not in PRODUCTS for j in jobs):
+        raise ValueError("Select one or more analysis products.")
+    selected = set(jobs)
+    if "trees" in jobs:
+        selected.update(job for job in ("dynamics", "structure") if not (root / PRODUCTS[job]).is_file())
+    area = payload.get("area")
+    if area is not None:
+        if not isinstance(area, dict) or area.get("type") != "Feature":
+            raise ValueError("Select an existing study area.")
+        region = geometry(area.get("geometry"))
+        if region["type"] == "Point":
+            raise ValueError("Choose an area with a mapped perimeter.")
+        area = {"type": "Feature", "geometry": region, "properties": {}, "id": str(area.get("id", ""))[:100]}
+    return {"jobs": [j for j in PRODUCTS if j in selected], "weights": weights(payload), "area": area}
+
+
+def preview(root, payload):
+    request = selection(root, payload)
+    used = usage(root)
+    # Conservative allowances including replacement copies, in decimal MB.
+    costs = {"dynamics": (0, 2200, 1200), "rain": (60, 200, 150),
+             "structure": (17000, 24000, 15000), "trees": (0, 2300, 1800)}
+    steps, download, working, retained = [], 0, 0, 0
+    for job in request["jobs"]:
+        network, peak, storage = costs[job]
+        saved = (root / PRODUCTS[job]).is_file()
+        steps.append(NAMES[job] + (" · reuse local inputs, refresh changed outputs" if saved else " · prepare")
+                     + (" · local only" if not network else " · check missing source tiles"))
+        download += network
+        working = max(working, peak)
+        retained += storage
+    plan = dict(steps=steps, downloadBytes=download*10**6, workingBytes=working*10**6,
+                retainedBytes=retained*10**6, usedBytes=used, limitBytes=LIMIT)
+    if not (root / "andarax.sqlite").exists():
+        plan["blocked"] = "Prepare the Andarax study area first."
+    elif "dynamics" in request["jobs"] and not (root / "andarax.ndvi-monthly-fused.sqlite").exists():
+        plan["blocked"] = "Prepare Monthly NDVI first."
+    elif used + plan["retainedBytes"] > LIMIT:
+        plan["blocked"] = "This selection could exceed the 50 GB analysis allowance. Choose fewer products."
+    elif shutil.disk_usage(root).free < (working + retained)*10**6 + 2*10**9:
+        plan["blocked"] = "Free space for the new maps and temporary processing files."
+    return plan
+
+
+def status(root):
+    info = read_record(root / DATA / "status.json")
+    if info.get("state") == "running" and not active(root):
+        info.update(state="failed", detail="Preparation was interrupted. Retry to reuse finished work.")
+    sources = []
+    records = {key: product(root, key) for key in PRODUCTS}
+    revisions = {k: record.get("revision") for k, record in records.items()}
+    for key, item in records.items():
+        detail = ", ".join(f"{len(l['frames'])} {l['title']}" for l in item.get("layers", []))
+        state = "ready" if item else "missing"
+        if key == "trees" and item and any(revisions[k] != v for k, v in item.get("inputs", {}).items()):
+            state, detail = "outdated", "Source maps have changed. Rebuild tree evidence."
+        if key == "dynamics" and item:
+            monthly = root / "andarax.ndvi-monthly-fused.sqlite"
+            if monthly.exists() and item.get("sourceRevision") != read_manifest(monthly)["revision"]:
+                state, detail = "outdated", "Monthly maps have changed. Update dynamics."
+        sources.append(dict(name=NAMES[key], state=state, detail=detail or "Prepare this product to see it on the map."))
+    return {"state": "idle", "done": 0, "total": 0, **info, "usedBytes": usage(root), "limitBytes": LIMIT,
+            "sources": sources}
+
+
+def samples(root):
+    records = read_record(root / DATA / "samples.json").get("samples", [])
+    labels = read_record(root / DATA / "labels.json")
+    matrix = dict(tp=0, tn=0, fp=0, fn=0)
+    reviewed = 0
+    for item in records:
+        vote = labels.get(item["id"])
+        if vote:
+            reviewed += 1
+            item.update(vote)
+            if item["holdout"] and item["label"] not in ("mixed", "uncertain") and item["confidence"] != "low":
+                prediction = item["score"] >= 50
+                actual = item["label"] in ("tree", "orchard")
+                matrix[("t" if actual == prediction else "f") + ("p" if prediction else "n")] += 1
+    def ratio(a, b):
+        return round(a / b, 4) if b else None
+    tp = matrix["tp"]
+    return dict(samples=records, metrics=dict(**matrix, reviewed=reviewed,
+                accuracy=ratio(tp+matrix["tn"], sum(matrix.values())),
+                precision=ratio(tp, tp+matrix["fp"]), recall=ratio(tp, tp+matrix["fn"])))
+
+
+def sample(root, key):
+    found = next((s for s in samples(root)["samples"] if s["id"] == key), None)
+    if not found:
+        raise ValueError("Unknown verification location.")
+    return found
+
+
+def save_label(root, body):
+    point = sample(root, body.get("id"))
+    if body.get("label") not in LABELS or body.get("confidence") not in ("high", "medium", "low"):
+        raise ValueError("Choose a label and confidence.")
+    path = root / DATA / "labels.json"
+    with preparation_lock(path):
+        labels = read_record(path)
+        key = point["id"]
+        image = read_record(root / DATA / "photos" / (key + ".json"))
+        if (image.get("year") != point["year"] or image.get("source") != "PNOA"
+                or not (root / DATA / "photos" / (key + ".jpg")).is_file()):
+            raise ValueError("Check a year-matched aerial photograph before labelling.")
+        labels[key] = {"label": body["label"], "confidence": body["confidence"], "imageYear": image["year"],
+                       "source": "PNOA"}
+        write_record(path, labels)
+    return samples(root)
+
+
+def worker(root, mode, body):
+    launcher = os.environ.get("QGIS_PYTHON") or next((str(path) for path in
+        (Path("C:/Program Files/QGIS_3.40.6/bin/python-qgis-ltr.bat"),
+         Path("C:/Program Files/QGIS/bin/python-qgis-ltr.bat")) if path.is_file()), None)
+    if not launcher:
+        raise ValueError("Set QGIS_PYTHON to the installed QGIS Python launcher.")
+    try:
+        result = subprocess.run([launcher, "-B", "eco_worker.py", mode], cwd=Path(__file__).parent,
+                                env={**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "PYTHONIOENCODING": "utf-8"},
+                                input=json.dumps(body).encode(), capture_output=True,
+                                timeout=None if mode == "prepare" else 180,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired as error:
+        raise ValueError('The analysis timed out. Retry with a smaller area or check the imagery connection.') from error
+    line = next((v for v in reversed(result.stdout.splitlines()) if v.startswith(b"ECO_RESULT ")), None)
+    if not line:
+        raise ValueError("The GIS process stopped. Check local QGIS and available disk space.")
+    payload = json.loads(line[len("ECO_RESULT "):])
+    if "error" in payload:
+        raise ValueError(payload["error"])
+    return payload
+
+
+def photo(root, key):
+    point = sample(root, key)
+    folder = root / DATA / "photos"
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / (key + ".jpg")
+    with preparation_lock(file):
+        if not (file.exists() and file.with_suffix(".json").exists()):
+            if usage(root) + 10_000_000 > LIMIT:
+                raise ValueError("The analysis storage limit has been reached.")
+            worker(root, "photo", point)
+        return file.read_bytes()
+
+
+def active(root):
+    from archive import preparation_active
+    return root in _RUNS or preparation_active(root / DATA / "building")
+
+
+def start(root, body):
+    request = selection(root, body)
+    plan = preview(root, request)
+    if plan.get("blocked"):
+        raise ValueError(plan["blocked"])
+    path = root / DATA / "status.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    def launch():
+        try:
+            worker(root, "prepare", request)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            write_record(path, {"state": "failed", "stage": "Analysis paused", "detail": str(error)})
+        finally:
+            with _LOCK:
+                _RUNS.pop(root, None)
+    with _LOCK:
+        if active(root):
+            raise PreparationBusy("An analysis is already running.")
+        write_record(path, {"state": "running", "stage": "Starting analysis", "detail": plan["steps"][0]})
+        _RUNS[root] = Thread(target=launch, daemon=True)
+        _RUNS[root].start()
+    return status(root)
+
+
+def post(root, action, body):
+    if not isinstance(body, dict):
+        raise ValueError("Provide an analysis request.")
+    if action == "inspect":
+        return worker(root, "inspect", {"geometry": geometry(body.get("geometry"))})
+    if action == "label":
+        return save_label(root, body)
+    return (start if action == "start" else preview)(root, body)

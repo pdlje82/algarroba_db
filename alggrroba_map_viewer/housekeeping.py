@@ -151,9 +151,48 @@ def _compact_if_needed(db, target):
     db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
 
+def prune_analysis(db, target):
+    """Only generated rasters and tiles from the ecology renderers."""
+    import eco_api
+    if target.name not in (eco_api.PRODUCTS["rain"], eco_api.PRODUCTS["trees"], eco_api.PRODUCTS["structure"]):
+        return
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            doc = json.loads(db.execute("SELECT payload FROM manifest WHERE id=1").fetchone()[0])
+            folder = target.parent / "values" / target.stem
+            live, files = set(), set()
+            if not doc.get("layers") or db.execute("SELECT 1 FROM progress LIMIT 1").fetchone():
+                return
+            for layer in doc["layers"]:
+                if eco_api.LAYER_DB.get(layer["id"]) != target.name or not layer["frames"]:
+                    return
+                for frame in layer["frames"]:
+                    live.add(frame["asset"])
+                    path = _local_file(target.parent, frame["values"]["path"])
+                    if path.parent != folder:
+                        return
+                    files.add(path)
+            known = {key for key, in db.execute("SELECT id FROM assets")}
+            if not live <= known:
+                return
+            retired = [(key,) for key in known - live if eco_api.asset_archive(key) == target.name]
+            db.executemany("DELETE FROM tiles WHERE asset=?", retired)
+            db.executemany("DELETE FROM assets WHERE id=?", retired)
+        for file in folder.glob("eco-*.tif"):
+            if (file not in files and file.resolve() == file and eco_api.asset_archive(file.name) == target.name
+                    and re.fullmatch(r"eco-[a-z-]+-\d{4}(?:-\d\d-\d\d)?(?:-[a-f0-9]{16}){2}\.tif", file.name)):
+                file.unlink(missing_ok=True)
+        _compact_if_needed(db, target)
+    except (OSError, sqlite3.Error, TypeError, KeyError, ValueError) as error:
+        print(f"Analysis cleanup deferred. {error}", flush=True)
+
+
 def after_publish(db, target):
     """Prune cache records first so a build can never reuse a removed raster."""
     if target.stem not in PRODUCTS:
+        if target.stem in ("andarax.eco-rain", "andarax.eco-trees", "andarax.eco-structure"):
+            prune_analysis(db, target)
         return
     try:
         with db:

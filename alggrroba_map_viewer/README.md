@@ -37,6 +37,41 @@ click **Save marker** or **Save ROI**. Use **Edit** beside a saved note to
 rename it or change its placement. The viewer restores all saved notes
 from `map-notes.geojson` in the local map directory at startup.
 
+## Choose a workspace
+
+For Alpujarra–Andarax, **Explore** starts with monthly greenness. Expand
+**Detailed observations** for the three-day HLS timeline and the original
+10 m Sentinel-2 captures. **Trees** groups crown cover, height, seasonal
+indicators and model controls. **Fire recovery** opens the selected
+incident and its history. **All layers** searches the complete catalogue
+by topic, name, source and availability. Pin a layer to keep its source,
+processing, legend and update information open.
+
+- Use **Compare layers** to align two maps and **Compare dates** for the
+  same map at two dates. Check both dates. A nearby available survey may
+  be the closest match. Sparse surveys do not measure each intervening year.
+- Click a map cell or use **Open analysis** to select a saved point, region
+  or fire. Drag the top edge of the panel to resize it. Select a metric,
+  then click a month on the chart to open the corresponding monthly map.
+  **CSV ↓** downloads the history with missing entries left blank. Annual
+  canopy estimates and lidar survey periods have separate date columns.
+  **Indicators** shows values for the active year at points and regions.
+- Update the original monthly observations and wildfire catalogue in **Map
+  import**. Use **Prepare analysis** for the derived maps. Check the planned
+  downloads, storage and dependencies before selecting **Confirm and prepare**.
+  After completion select **Load results**. A tree-only run reuses existing
+  structure and vegetation archives. If a source is missing, its preparation
+  step is included in the preview. Refresh outdated dynamics before rebuilding
+  the tree model. Imports and analysis have independent progress indicators.
+
+The additional analysis allowance is 50 GB in decimal units. The preview
+uses conservative allowances for new data and temporary files. Actual
+transfers depend on the cached source tiles. Fire detail initially covers
+Terque (13 July 2019) and Alhama (25 March 2014). Add another mapped fire or
+saved polygon in **Detail area**. A selected fire receives a 2 km buffer
+for the height surveys and can be added to the detailed comparisons when
+rebuilding dynamics. Previously prepared areas remain available.
+
 ## Explore Alpujarra–Andarax in 3D
 
 Select **3D** beside **Places**. If the terrain is missing, choose **Prepare
@@ -373,6 +408,117 @@ date range, number of observed dates, source families, estimated error where
 validated, and seasonal difference. **Download NDVI validation report** gives
 the outcomes of the source recovery, sensor comparisons, and fill checks.
 
+### Vegetation indicators and fire recovery
+
+In **Explore**, **Annual greenness** is the median of calibrated, observed
+monthly NDVI values on the original 30 m grid. A valid year needs at least
+nine observations, including two in July–September and two from the preceding
+December through February. **Seasonal fluctuation** is the 90th minus 10th
+percentile. **Seasonal contrast** subtracts summer from winter greenness.
+**Observation quality** shows the observed fraction of all twelve months.
+**Gap sensitivity** subtracts the observed-only annual median from the median
+including supported monthly estimates. Blank cells lack one or both results.
+
+Three-year maps use the median and standard deviation of three consecutive
+annual medians and exclude cells burned during the window. **Long-term trend**
+uses the median of all pairwise slopes, in NDVI per decade, across at least
+eight valid years. It includes disturbances. Inspect a point or polygon in the
+analysis panel for its history. Rainfall cells represent the coarser native
+weather grid. Vegetation height averages use available vegetation returns only.
+
+In **Fire recovery**, select a perimeter to compare the burned area with its
+seasonal history. The calculation drops the ignition month and repeated burns,
+then takes the median for each calendar month in the preceding five years,
+requiring three valid years per month. Raw histories retain the mapped area
+inside the study boundary. For detailed fires the viewer pairs each eligible
+30 m cell with a similar unburned cell 60 m to 2 km outside the fire. It uses
+pre-fire greenness, elevation, slope, aspect and available pre-fire land use.
+Several burned cells may share a reference cell. Check the matched counts.
+
+Expected NDVI equals the burned cell’s baseline plus the reference cell’s
+change from its own baseline that month. Without suitable references, the
+viewer uses the burned area’s own baseline. Monthly percentages compare the
+means on paired cells with expected NDVI of at least 0.1. The annual recovery
+map shows each cell’s median monthly percentage. A greenness recovery year
+requires two successive full years with a median of at least 90%, each with
+at least 70% of the analyzed cells supported. This screening rule cannot
+establish that a tree canopy has returned. Compare dated height and crown
+observations separately.
+
+### Rainfall, tree evidence and photo review
+
+**Monthly rainfall** sums complete daily totals on the
+[PTI-grid](https://sarai-data.igme.es/rejilla-pti) grid. A missing day
+invalidates that cell's month. **Rainfall anomaly** subtracts the mean
+for the same month of 2008–2025 with at least ten supported years. The
+native grid is about 2.5 km across. A shared regional rainfall signal
+cannot identify individual irrigation events or attribute causation.
+
+**Tree cover estimate** uses [Su et al. (2025)](https://doi.org/10.1038/s41597-025-05021-9),
+an annual model for 2017–2021 based on Sentinel-1, Sentinel-2 and GEDI.
+It shares imagery with the vegetation indicators. Its native scale is 10 m.
+A July marker represents the whole year and may combine observations from
+both sides of a fire. The optional Copernicus Tree Cover Density import
+uses a local Copernicus Data Space access token in
+`%LOCALAPPDATA%\Algarroba\copernicus-token.txt` or `CDSE_ACCESS_TOKEN`.
+A NASA Earthdata token belongs to the HLS workflow. Alternatively place
+complete official 10 m pairs for E31N16 and E32N16 in
+`sources/andarax/eco-structure/copernicus` inside the map data directory.
+When complete Copernicus pairs are present, this series replaces the
+displayed Iberian model. Check its dates and rebuild the tree evidence.
+
+**Vegetation height** uses [IGN PNOA MDSnV](https://pnoa.ign.es/pnoa-lidar/modelo-digital-de-superficie-normalizado)
+from December 2014–January 2015 and a [later lidar canopy surface](https://doi.org/10.5281/zenodo.13946862)
+from July–October 2020. The earlier product retains the highest positive
+2.5 m return in each 10 m cell and masks ambiguous zeros. The later
+surface uses a different estimator. Direct subtraction can confound
+growth, changing coverage and processing. The first survey postdates
+the Alhama fire. **Orchard context** identifies mapped olive, citrus and
+fruit cultivation in the 2007 REDIAM survey. It has no score weight.
+
+**Tree model** produces an experimental ranking on a 10 m grid. At least
+one selected structural measurement must exist in the year. A blank
+indicates insufficient evidence. The score cannot be read as a calibrated
+probability, tree count or percentage of crown cover.
+
+| Indicator | Default weight | Input values for scores of 0 to 100 |
+| --- | ---: | --- |
+| Annual canopy | 45 | 0 to 100% |
+| Vegetation height | 30 | 1 to 6 m |
+| Summer persistence | 10 | NDVI 0.15 to 0.60 |
+| Seasonal fluctuation | 10 | NDVI 0.50 down to 0 |
+| Three-year variability | 5 | NDVI 0.10 down to 0 |
+
+Scores interpolate linearly between these provisional anchors and clip
+outside them. Missing weights are redistributed among present indicators.
+Each 30 m greenness value is shared by nine 10 m cells. **Evidence quality**
+multiplies the available fraction of selected weight by one minus the
+weighted standard deviation of the normalized inputs, scaled to 100.
+Hatching marks scores below 70 in this support measure. Compare years
+with similar input availability. An added laser survey can change a score.
+Save named settings in the browser, then **Apply** and confirm the preview
+to rebuild the shared local tree layer. Resetting the controls restores
+the defaults for the next build.
+
+**Review samples** uses up to 300 fixed 2019 locations across five score
+bands and two burn histories, excluding ignition-year burns. The viewer
+loads a year-matched PNOA aerial crop on demand. Classify its centre and
+save the confidence. Review labels remain in the local analysis folder.
+A spatial block split reserves some locations for evaluation. Only medium
+and high confidence, unambiguous labels from reserved blocks enter the
+matrix. Trees and orchards count as positive. The comparison uses a
+default score threshold of 50 even when an experiment is displayed.
+Scores and sampling are exploratory. The balanced samples cannot estimate
+prevalence or accuracy across the whole region.
+
+**Greenness–canopy gap** subtracts canopy recovery from greenness recovery
+in percentage points. Canopy recovery divides the current annual estimate
+by the last suitable cover in the three years before ignition. The map
+requires at least 10% prior crown cover and all nine underlying cells.
+Greenness uses its separate seasonally adjusted baseline. A positive gap
+suggests investigating shrubs, grasses and other explanations. No gap
+map is inferred without a pre-fire canopy baseline.
+
 ### Three-day HLS NDVI
 
 In **Map import → By layer → Regular NDVI timelines**, find **NASA HLS ·
@@ -563,6 +709,11 @@ extremes cover a complete slot of daily observations. PTI-grid and ERA5-Land
 retain distinct provenance and availability. [Earth Search processing documentation](https://github.com/Element84/earth-search/blob/main/docs/collections/sentinel-2-l2a.md) · [AL20 municipality list](https://www.juntadeandalucia.es/organismos/agriculturapescaaguaydesarrollorural/areas/desarrollo-rural/grupos-desarrollo-rural/paginas/gdr-almeria-sierranevada-2023-2027.html)
 
 ## Verification
+
+Run `npm.cmd test` and the Python suite with QGIS Python. With the
+Andarax maps prepared and a fresh production build, `node tests/eco-browser.mjs`
+checks chart exports, layer comparison, recovery charts, samples, saved
+experiments and preparation previews without starting a download job.
 
 Run `npm.cmd test` for the timeline rules and
 `..\.venv\Scripts\python.exe -m unittest discover -s tests -p test_archive.py`

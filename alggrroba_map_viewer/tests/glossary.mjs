@@ -22,6 +22,7 @@ export async function verifyGlossary(browser, origin, folder) {
   const tip = page.getByRole("tooltip");
   try {
     await page.goto(origin + "/?area=andarax");
+    await page.locator(".eco-details summary").click();
     const layer = button(hls.title);
     const previous = await layer.getAttribute("aria-pressed");
     await layer.locator("abbr").filter({ hasText: /^HLS$/ }).first().hover();
@@ -64,6 +65,7 @@ export async function verifyGlossary(browser, origin, folder) {
   mobile.setDefaultTimeout(10_000);
   try {
     await mobile.goto(origin + "/?area=andarax");
+    await mobile.locator(".eco-details summary").tap();
     await mobile.getByRole("button", { name: "Pin " + hls.title + " details", exact: true }).tap();
     const label = link(mobile.locator(".layer-card-heading"), "NDVI");
     await label.tap();

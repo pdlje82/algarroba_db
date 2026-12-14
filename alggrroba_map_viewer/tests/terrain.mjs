@@ -89,6 +89,7 @@ try {
   };
   const manifest = page.waitForResponse(origin + "/api/archives/andarax").then((response) => response.json());
   await page.goto(origin + "/?area=andarax");
+  await page.locator(".eco-details summary").click();
   const layer = (await manifest).layers.find((item) => item.id === "ndvi");
   const frame = layer.frames.reduce((best, item) => item.coverage >= (best?.coverage ?? 90) ? item : best, null);
   assert.ok(frame, "a clear Sentinel-2 date is available");

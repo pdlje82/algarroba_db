@@ -44,7 +44,7 @@ function PlacesMenu({ places, locate }) {
 }
 
 export function MapToolbar({
-  bookmarks = [], fit, locate, terrain, notesMenu, compare, toggleCompare, compareDisabled, boundaryPreview, children,
+  bookmarks = [], fit, locate, terrain, notesMenu, compare, toggleCompare, compareDisabled, layerCompare, boundaryPreview, children,
 }) {
   return <div className="map-toolbar" role="group" aria-label="Map controls">
     <div className="map-toolbar-row">
@@ -60,6 +60,7 @@ export function MapToolbar({
       </div>
       <div className="map-toolbar-actions">
         {notesMenu}
+        {layerCompare}
         {!boundaryPreview && <button className="map-toolbar-compare" type="button" onClick={toggleCompare}
           aria-pressed={compare} disabled={compareDisabled}>
           <span className="map-toolbar-compare-icon" aria-hidden="true">◫</span> Compare dates

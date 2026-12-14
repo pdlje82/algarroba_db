@@ -41,6 +41,10 @@ export async function verifyWildfireLabels(page, archiveOrigin) {
 
   await page.reload();
   await button(monthly.title).click();
+  // The workspace now restores the preceding camera test's zoom and centre.
+  // Use the same fitted extent before saving a label and after zooming back out.
+  await button("Fit area").click();
+  await page.waitForTimeout(350);
   await page.mouse.move(900, 200);
   await page.getByRole("group", { name: "Timeline interval" }).getByRole("button", { name: "2014" }).click();
   await page.getByTestId("display-date").filter({ hasText: "January 2014" }).waitFor();

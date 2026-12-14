@@ -23,6 +23,10 @@ import { useWildfires, WildfireMapLabel, WildfirePanel, WildfireToggle } from ".
 import { firesInWindow, wildfireDay } from "./wildfire-timeline.js";
 import "./style.css";
 import "./viewer-theme.css";
+import { closestDate, monthlyId, pilots, readPreferences, scopedLayer, storePreferences, tasks } from "./eco.js";
+import { Icon, TaskSidebar } from "./eco-sidebar.jsx";
+import { AnalysisDock } from "./eco-analysis.jsx";
+import "./eco.css";
 
 async function getJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -58,6 +62,7 @@ function layerGroups(manifest, archiveId) {
   const layers = new Map(listed.map((item) => [item.id, item]));
   const groups = new Map();
   for (const layer of layers.values()) {
+    if (layer.id === "eco-hatch") continue;
     if (!groups.has(layer.group)) groups.set(layer.group, []);
     groups.get(layer.group).push(layer);
   }
@@ -313,32 +318,47 @@ function Navigation({ player, focalLength, onLensChange }) {
 
 function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, setShowContext, cameras, terrain }) {
   const terrainAvailable = archiveId === "andarax" && manifest.contextMap;
-  const preferred = preferredLayers?.find((id) => manifest.layers.some((item) => item.id === id)) || manifest.defaultLayer;
+  const ecology = archiveId === "andarax";
+  const [session] = useState(() => ecology ? readPreferences() : {});
+  const [task, setTask] = useState(() => Object.hasOwn(tasks, session.task) ? session.task : "explore");
+  const [panel, setPanel] = useState("");
+  const [preparation, setPreparation] = useState(null);
+  const [studyId, setStudyId] = useState(session.eventId || pilots[0]);
+  const [selection, setSelection] = useState(session.selection || "");
+  const [compareLayerId, setCompareLayerId] = useState("");
+  const [hatch, setHatch] = useState(session.hatch ?? false);
+  const hatchFrames = manifest.layers.find(l => l.id === "eco-hatch")?.frames;
+  const imported = preferredLayers?.find(id => manifest.layers.some(item => item.id === id));
+  const preferred = imported || manifest.layers.find(l => l.id === session.layerId)?.id || manifest.defaultLayer;
+  const jumpDate = useRef(imported ? null : session.date);
+  const resume = ecology && preferred === session.layerId && !imported;
+  const lastCamera = useRef(session.camera);
+  const savedState = useRef({});
   const references = useMemo(() => manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
     .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base)), [manifest]);
   const [layerId, setLayerId] = useState(() => {
-    const data = manifest.layers.filter((item) => item.group !== "Reference maps");
+    const data = manifest.layers.filter((item) => item.group !== "Reference maps" && item.id !== "eco-hatch");
     return data.find((item) => item.id === preferred)?.id ?? data[0]?.id;
   });
   const [rasterSettings, setRasterSettings] = useState(() => {
     const initiallyVisible = references.find((item) => item.id === preferred)?.id ?? (layerId ? null : manifest.base);
     return Object.fromEntries(references.map(({ id }) =>
-      [id, { enabled: id === initiallyVisible, opacity: layerId ? 35 : 100 }]));
+      [id, session.rasters?.[id] ?? { enabled: id === initiallyVisible, opacity: layerId ? 35 : 100 }]));
   });
   const overlay = terrainAvailable ? terrain.osmPreferences.settings : null;
   const referenceSettings = overlay ? { ...rasterSettings, osm: overlay } : rasterSettings;
-  const [cadenceChoice, setCadenceChoice] = useState(null);
-  const [monthlyView, setMonthlyView] = useState("ndvi");
-  const [filter, setFilter] = useState("all");
-  const [monthDay, setMonthDay] = useState("05-01");
-  const [range, setRange] = useState(allYears);
+  const [cadenceChoice, setCadenceChoice] = useState(resume ? session.cadence ?? null : null);
+  const [monthlyView, setMonthlyView] = useState(resume ? session.monthlyView || "ndvi" : "ndvi");
+  const [filter, setFilter] = useState(resume ? session.filter || "all" : "all");
+  const [monthDay, setMonthDay] = useState(resume ? session.monthDay || "05-01" : "05-01");
+  const [range, setRange] = useState(resume && Array.isArray(session.range?.years) ? session.range : allYears);
   const [compare, setCompare] = useState(false);
-  const [opacity, setOpacity] = useState(96);
+  const [opacity, setOpacity] = useState(session.opacity ?? 96);
   const [showDataAge, setShowDataAge] = useState(false);
   const [fps, setFps] = useState(4);
   const [loop, setLoop] = useState(true);
   const [skipSparseLandsat, setSkipSparseLandsat] = useState(true);
-  const [point, setPoint] = useState(null);
+  const [point, setPoint] = useState(session.point ?? null);
   const [mainMap, setMainMap] = useState(null);
   const [leftMap, setLeftMap] = useState(null);
   const [error, setError] = useState("");
@@ -350,13 +370,23 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [pinned, setPinned] = useState(null);
   const [pinnedVisible, setPinnedVisible] = useState(null);
   const notes = useMapNotes();
-  const fire = useWildfires(manifest.wildfires, range.exact ? null : range.years);
+  const fire = useWildfires(manifest.wildfires, range.exact ? null : range.years, session.fires);
+  const eventId = fire.open && fire.selected ? fire.selected.id : studyId;
+  useEffect(() => {
+    if (fire.open && fire.selected) setStudyId(fire.selected.id);
+  }, [fire.open, fire.selected]);
+  const analysisLayers = useMemo(() => manifest.layers.map(item => scopedLayer(item, eventId))
+    .filter(item => item.id !== "eco-hatch" && item.frames?.length && item.group !== "Reference maps"), [manifest, eventId]);
+  const studyGroups = useMemo(() => groups.map(([name, layers]) => [name,
+    layers.map(item => scopedLayer(item, eventId)).filter(item => !["eco-controls", "eco-recovery"].includes(item.id) || item.frames?.length)
+  ]), [groups, eventId]);
   const [fireMode, setFireMode] = useState(null);
   const [displayedFireFrame, setDisplayedFireFrame] = useState(null);
   const fireOption = fire.comparison?.options[fire.optionIndex];
   const fireFrames = fireMode ? fireOption?.frames : null;
   const fireFrame = fireMode === "pair" ? fireFrames?.after : fireFrames?.change;
-  const split = fireFrames ? fireMode === "pair" : compare;
+  const comparisonLayer = analysisLayers.find(item => item.id === compareLayerId);
+  const split = fireFrames ? fireMode === "pair" : compare || !!comparisonLayer;
   const fireInteraction = useRef(null);
   const firePresentation = useRef(null);
   const noteClick = useRef(notes.click);
@@ -377,7 +407,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   useEffect(() => { setTerrainError(""); }, [terrain.status?.dem?.revision]);
   const reduced = in3D && playing && terrain.settings.quality === "smooth" && fps >= 5;
 
-  const layer = manifest.layers.find((item) => item.id === layerId);
+  const layer = analysisLayers.find((item) => item.id === layerId) ?? manifest.layers.find((item) => item.id === layerId && !item.id.startsWith("eco-"));
   const dynamic = layer?.kind === "satellite" || layer?.kind === "weather";
   const playable = dynamic || layer?.kind === "event";
   const satelliteGaps = layer && hasSatelliteGaps(layer, manifest);
@@ -405,9 +435,19 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     const choices = new Map(visible.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
     return [...choices.values()].sort((a, b) => a.captured.localeCompare(b.captured));
   }, [layer, seasonalComparison, series, displayedFrame]);
-  const referenceFrame = fireFrames?.before ?? dateChoices.find((item) => frameChoice(item) === pinned) ?? dateChoices[0];
   const position = presented?.series === series ? presented.index : -1;
   const entry = series[position];
+  const leftChoices = comparisonLayer?.frames ?? dateChoices;
+  const referenceFrame = useMemo(() => {
+    if (fireFrames) return fireFrames.before;
+    const manual = pinned && leftChoices.find(item => frameChoice(item) === pinned);
+    if (manual) return manual;
+    if (comparisonLayer && entry?.date) {
+      const match = comparisonLayer.kind === "event" && !comparisonLayer.id.startsWith("eco-rain") && leftChoices.find(f => f.captured?.slice(0, 4) === entry.date.slice(0, 4));
+      return match || leftChoices[closestDate(leftChoices, entry.date)] || leftChoices[0];
+    }
+    return leftChoices[0];
+  }, [fireFrames, leftChoices, pinned, comparisonLayer, entry]);
   const scrubberPosition = Math.max(0, wanted ?? position);
   const scrubberMax = Math.max(0, series.length - 1);
   const previous = nextPlayableIndex(series, position, -1);
@@ -427,10 +467,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         let map;
         try {
           map = new MapPlayer(node, archiveId, manifest, {
-            camera: cameras.get(archiveId),
+            camera: cameras.get(archiveId) ?? lastCamera.current,
             references,
             onMove(next) {
               cameras.set(archiveId, next);
+              lastCamera.current = next;
               const other = maps.current[name === "main" ? "left" : "main"];
               other?.sync(next);
             },
@@ -444,7 +485,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             onPoint(coordinate, fireId) {
               if (noteClick.current(coordinate)) return;
               if (fireId) fireInteraction.current.select(fireId);
-              else setPoint(coordinate);
+              else {
+                setPoint(coordinate);
+                if (ecology) { setSelection("pixel"); setPanel("overview"); setPlaying(false); }
+              }
             },
             onError: setError,
             onTerrainError: message => setTerrainError("Returned to 2D. " + message),
@@ -472,7 +516,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     fire.clear();
     // Skip empty leading slots, but keep the first map even if playback skips sparse months.
     const firstMap = dateSeries.findIndex((item) => item.frame);
-    setWanted(dateSeries.length ? Math.max(0, firstMap) : null);
+    const requested = closestDate(dateSeries, jumpDate.current);
+    jumpDate.current = null;
+    setWanted(dateSeries.length ? Math.max(0, requested < 0 ? firstMap : requested) : null);
   }, [dateSeries]);
 
   useEffect(() => {
@@ -491,10 +537,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     }
   }, [showContext, mainMap, leftMap, terrainAvailable, terrain.settings, dem, osm, overlay, reduced]);
 
+  const scoreVisible = !fireFrame && (layerId === "eco-score" || comparisonLayer?.id === "eco-score");
+  const hatchFor = (id, frame) => hatch && scoreVisible && id === "eco-score" && frame &&
+    hatchFrames?.find(item => item.captured === frame.captured);
+  const activeHatch = hatchFor(layerId, entry?.frame);
+  const referenceHatch = hatchFor(comparisonLayer?.id || layerId, pinnedVisible);
   useEffect(() => {
-    mainMap?.setReferenceOverlays(rasterSettings);
-    leftMap?.setReferenceOverlays(rasterSettings);
-  }, [rasterSettings, mainMap, leftMap]);
+    mainMap?.setReferenceOverlays(rasterSettings, activeHatch);
+    leftMap?.setReferenceOverlays(rasterSettings, referenceHatch);
+  }, [rasterSettings, mainMap, leftMap, activeHatch, referenceHatch]);
 
   const drawingNote = notes.drawing;
   useEffect(() => {
@@ -507,7 +558,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     leftMap?.setWildfireData(fire.features);
   }, [fire.features, mainMap, leftMap]);
 
-  const selectedFire = fire.open ? fire.selected?.id : null;
+  const selectedFire = fire.open ? fire.selected?.id : task === "fires" ? eventId : null;
   const fireDay = playableDay(entry, layer, manifest);
   const referenceFireDay = pinnedVisible?.periodEnd ?? pinnedVisible?.captured;
   function showPlaybackFires(item) {
@@ -540,7 +591,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   useEffect(() => {
     setPinned(null);
     setPinnedVisible(null);
-  }, [layerId]);
+  }, [layerId, compareLayerId, eventId]);
 
   useEffect(() => {
     if (!leftMap || !split) return;
@@ -706,10 +757,18 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     fire.close();
   }
 
-  function chooseLayer(id) {
+  function chooseLayer(id, targetDate) {
     if (fireMode) changeFireMode(null);
+    if (id === compareLayerId) setCompareLayerId(layerId);
+    if (targetDate && id === layerId && !fireMode) {
+      const index = closestDate(series, targetDate);
+      if (index >= 0 && (series[index].date?.slice(0, 7) === targetDate.slice(0, 7)
+        || (range === allYears && filter === "all" && !cadenceChoice))) return seek(index);
+    }
+    jumpDate.current = targetDate || (id.startsWith("eco-") && entry?.date
+      ? entry.date.slice(0, 4) + (id.startsWith("eco-rain") ? entry.date.slice(4) : "-12-31") : null);
     setPlaying(false);
-    setPoint(null);
+    if (!ecology) setPoint(null);
     setRange(allYears);
     setFilter("all");
     setCadenceChoice(null);
@@ -749,6 +808,66 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     return () => window.removeEventListener("keydown", keyDown);
   });
 
+  function showPanel(id) {
+    setPlaying(false);
+    setPanel(id);
+  }
+
+  function prepare(job, weights) {
+    setPreparation({ jobs: job ? [job] : ["dynamics", "rain", "structure", "trees"], weights });
+    showPanel("prepare");
+  }
+
+  function selectEvent(id) {
+    setStudyId(id);
+    setSelection("fire:" + id);
+    fire.toggle(true);
+    fire.close();
+    const day = manifest.eco?.fires?.[id]?.start || fire.features.find(f => f.id === id)?.properties.start;
+    if (manifest.layers.some(l => l.id === monthlyId)) chooseLayer(monthlyId, day);
+    else if (!analysisLayers.find(l => l.id === layerId)?.frames.some(f => f.fireId === id)) chooseLayer(manifest.defaultLayer);
+    showPanel("overview");
+  }
+
+  function changeTask(next) {
+    if (next === task) return;
+    setTask(next);
+    closeFire();
+    setCompare(false);
+    setCompareLayerId("");
+    if (next === "fires") return selectEvent(eventId);
+    setPanel("");
+    if (selection.startsWith("fire:")) setSelection("");
+    const choices = next === "trees" ? ["eco-score", "eco-canopy", "eco-height", "eco-summer", monthlyId] : [monthlyId];
+    chooseLayer(choices.find(id => analysisLayers.some(l => l.id === id)) ?? manifest.defaultLayer);
+  }
+
+  savedState.current = { layerId, task, eventId, selection, range, point, filter, cadence: cadenceChoice, monthlyView,
+    fires: fire.enabled, rasters: rasterSettings, opacity, monthDay, showContext, hatch,
+    date: entry?.date ?? savedState.current.date ?? session.date };
+  useEffect(() => {
+    if (!ecology) return;
+    let timer;
+    function save() {
+      storePreferences({ ...savedState.current, camera: lastCamera.current });
+    }
+    function later() { clearTimeout(timer); timer = setTimeout(save, 250); }
+    mainMap?.map.on("moveend", later);
+    window.addEventListener("pagehide", save);
+    return () => {
+      clearTimeout(timer);
+      mainMap?.map.off("moveend", later);
+      window.removeEventListener("pagehide", save);
+      save();
+    };
+  }, [mainMap, ecology]);
+  useEffect(() => {
+    if (!ecology || playing) return;
+    const timer = setTimeout(() => storePreferences({ ...savedState.current, camera: lastCamera.current }), 250);
+    return () => clearTimeout(timer);
+  }, [ecology, playing, layerId, task, eventId, selection, entry, range, point, filter, cadenceChoice, monthlyView,
+    fire.enabled, rasterSettings, opacity, monthDay, showContext, hatch]);
+
   const visibleFireFrame = displayedFireFrame === fireFrame ? displayedFireFrame : null;
   const visibleReferenceFireFrame = pinnedVisible === referenceFrame ? pinnedVisible : null;
   const shown = layer && entryTitle(entry, layer);
@@ -765,15 +884,23 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const years = Number(manifest.end.slice(0, 4)) - Number(manifest.start.slice(0, 4)) + 1;
 
   return (
-    <div className="workspace">
+    <div className={"workspace" + (ecology ? " eco-workspace" : "") + (panel ? " has-analysis" : "")}>
       <aside className="sidebar">
         {manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />}
+        {ecology ? <TaskSidebar task={task} changeTask={changeTask} groups={studyGroups} selected={layerId}
+          compareFire={() => { fire.select(eventId); changeFireMode("pair"); setPanel(""); }}
+          activeFrame={entry?.frame} chooseLayer={chooseLayer} references={referenceSettings} updateReference={updateReference}
+          terrain={terrain} manifest={manifest} archiveId={archiveId} symbols={<MapSymbols manifest={manifest} />}
+          eventId={eventId} selectEvent={selectEvent} zoom={feature => mainMap?.locateFeature(feature)} fire={fire}
+          wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null}
+          showPanel={showPanel} prepare={prepare} /> : <>
         <h2>Map layers</h2>
         <MapSymbols manifest={manifest} />
         <LayerList groups={groups} selected={layerId} activeFrame={entry?.frame} chooseLayer={chooseLayer}
           references={referenceSettings} updateReference={updateReference} terrain={terrain}
           manifest={manifest} archiveId={archiveId}
           wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null} />
+        </>}
         {!fireFrames && <Legend archiveId={archiveId} layer={layer} entry={dateSeries[position]} point={point} showDataAge={showDataAge} monthlyView={monthlyView}
           historyOverlap={layer?.historyOverlap ?? (monthly ? manifest.wildfires?.historyOverlap : null)}
           references={[...references, ...(overlay && osm?.studyOverlay ? [osmReference] : [])]
@@ -791,7 +918,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           locate={(mark) => mainMap?.bookmark(mark.position, mark.zoom)}
           notesMenu={<MapNotesMenu notes={notes} begin={(kind, note) => { setPlaying(false); notes.begin(kind, note); }}
             locate={(note) => mainMap?.locateFeature(note)} />}
-          compare={compare} toggleCompare={() => setCompare(!compare)}
+          layerCompare={ecology && <button type="button" className="eco-compare" aria-pressed={!!comparisonLayer}
+            disabled={analysisLayers.length < 2 || !!fireFrames} onClick={() => {
+              setCompare(false); setPlaying(false);
+              setCompareLayerId(comparisonLayer ? "" : (analysisLayers.find(l => l.id === (layerId === monthlyId ? "eco-annual" : monthlyId))
+                ?? analysisLayers.find(l => l.id !== layerId))?.id);
+            }}><Icon name="compare" />Compare layers</button>}
+          compare={compare} toggleCompare={() => { setCompareLayerId(""); setCompare(!compare); }}
           compareDisabled={dateChoices.length < 2 || Boolean(fireFrames)} boundaryPreview={manifest.boundaryPreview}>
           {in3D && mainMap && <CameraPositions player={mainMap} {...lensProps} />}
           {manifest.contextMap && <label className="map-context">
@@ -805,6 +938,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           }}>
             {monthlyMapViews.map(([value, name]) => <option key={value} value={value} title={termTitle(name)}>{name}</option>)}
           </select>}
+          {scoreVisible && hatchFrames?.length > 0 && <label className="map-context">
+            <input type="checkbox" checked={hatch} onChange={event => setHatch(event.target.checked)} />
+            Hatch low support (&lt;70%)
+          </label>}
           {layer?.gapFill && <label className="map-context">
             <input type="checkbox" checked={showDataAge} onChange={(event) => {
               setShowDataAge(event.target.checked);
@@ -821,9 +958,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               <MapPane ariaLabel="Reference map" attach={attach.left} />
               <MapDatePanel className="reference" hidden={Boolean(fireFrames && !visibleReferenceFireFrame)}>
                 {fireFrames ? <WildfireMapLabel frame={visibleReferenceFireFrame} /> : <>
+                  {comparisonLayer && <label>Reference layer
+                    <select value={compareLayerId} aria-label="Reference layer" onChange={event => setCompareLayerId(event.target.value)}>
+                      {analysisLayers.filter(l => l.id !== layerId).map(l => <option value={l.id} key={l.id}>{l.title}</option>)}
+                    </select>
+                  </label>}
                   <label>Reference date
-                    <select value={referenceFrame ? frameChoice(referenceFrame) : ""} aria-label="Reference date" onChange={(event) => setPinned(event.target.value)}>
-                      {dateChoices.map((frame) => <option value={frameChoice(frame)} key={frameChoice(frame)}>{referenceLabel(frame)}</option>)}
+                    <select value={comparisonLayer ? pinned ?? "" : (referenceFrame ? frameChoice(referenceFrame) : "")} aria-label="Reference date" onChange={(event) => setPinned(event.target.value || null)}>
+                      {comparisonLayer && <option value="">Nearest available date</option>}
+                      {leftChoices.map((frame) => <option value={frameChoice(frame)} key={frameChoice(frame)}>{referenceLabel(frame)}</option>)}
                     </select>
                   </label>
                   {pinnedVisible && <div className="capture-note">Showing {referenceLabel(pinnedVisible)}</div>}
@@ -844,7 +987,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               {fireFrames ? <WildfireMapLabel frame={visibleFireFrame} mode={fireMode} /> : layer && <>
                 {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
                 <strong data-testid="display-date">{terms(shown)}</strong>
-                <div className="capture-note" data-testid="capture-note">{terms(frameDescription(entry, layer))}</div>
+                <div className="capture-note" data-testid="capture-note">{terms(layer.id.startsWith("eco-") && entry?.frame
+                  ? [layer.title, Number.isFinite(entry.frame.coverage) && entry.frame.coverage.toFixed(1) + "% coverage"].filter(Boolean).join(" · ")
+                  : frameDescription(entry, layer))}</div>
                 <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
               </>}
             </MapDatePanel>
@@ -860,6 +1005,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <MapNoteEditor notes={notes} />
         </div>
 
+        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} task={task} manifest={manifest} point={point}
+          selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire} eventId={eventId}
+          selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}
+          prepare={prepare} preparation={preparation} />}
         {fire.labels.error && <div className="error" role="alert">{fire.labels.error} <button onClick={fire.labels.retry}>Retry</button></div>}
         {terrainError && <div className="error" role="alert">{terms(terrainError)} <button onClick={() => setTerrainError("")}>Dismiss</button></div>}
         {error && <div className="error" role="alert">{terms(error)} <button onClick={() => {
@@ -937,7 +1086,7 @@ function App() {
   const [archiveId, setArchiveId] = useState("");
   const [loaded, setLoaded] = useState(null);
   const [importedLayers, setImportedLayers] = useState([]);
-  const [showContext, setShowContext] = useState(false);
+  const [showContext, setShowContext] = useState(() => Boolean(readPreferences().showContext));
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const cameras = useRef(new Map());

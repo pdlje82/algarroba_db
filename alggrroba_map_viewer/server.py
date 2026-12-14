@@ -19,6 +19,7 @@ from urllib.parse import unquote, urlsplit
 import webbrowser
 
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, read_record, readonly
+import eco_api
 from camera_positions import CameraConflict, read_positions, store_position
 from import_products import GROUP_VEGETATION, LAYER_CATALOG
 from map_notes import NoteConflict, read_notes, store_note
@@ -44,7 +45,7 @@ from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/23"
+VIEWER_SERVER = "AlgarrobaMapViewer/24"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -153,8 +154,9 @@ def add_andarax_products(root, manifest):
     if reference:
         manifest["layers"].extend(reference["layers"])
         manifest["revision"] += "-" + reference["revision"]
-    if fire_revision or reference:
-        manifest["revision"] = sha256(manifest["revision"].encode()).hexdigest()[:24]
+    analysis_revision = eco_api.attach(root, manifest)
+    if fire_revision or reference or analysis_revision:
+        manifest["revision"] = sha256((manifest["revision"] + analysis_revision).encode()).hexdigest()[:24]
     return manifest
 
 
@@ -227,7 +229,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         filename = archive_id + ".sqlite"
         if archive_id == "andarax":
-            if asset.startswith(EXTRA_PREFIX):
+            if analysis := eco_api.asset_archive(asset):
+                filename = analysis
+            elif asset.startswith(EXTRA_PREFIX):
                 filename = EXTRA_ARCHIVE
             elif source := source_for_asset(asset):
                 filename = series_archive(source)
@@ -288,6 +292,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         path = unquote(url.path)
+        if path == "/api/eco/status":
+            self.json(200, {**eco_api.status(self.server.archives), "token": self.server.import_token})
+            return
+        if path == "/api/eco/samples":
+            self.json(200, eco_api.samples(self.server.archives))
+            return
+        if path.startswith("/api/eco/sample/"):
+            try:
+                self.respond(200, eco_api.photo(self.server.archives, path.split("/")[-1]), "image/jpeg")
+            except (OSError, ValueError, PreparationBusy, TimeoutError) as error:
+                self.json(404, {"error": str(error)})
+            return
         if path == TERRAIN_ENDPOINT:
             self.json(200, {**terrain_status(self.server.archives), "token": self.server.import_token})
             return
@@ -369,6 +385,11 @@ class Handler(BaseHTTPRequestHandler):
                             if not archive_path.is_file():
                                 self.json(404, {"error": "Supplemental NDVI has not been prepared yet."})
                                 return
+                        elif archive_id == "andarax" and tail[1] in eco_api.LAYER_DB:
+                            archive_path = self.server.archives / eco_api.LAYER_DB[tail[1]]
+                            if not archive_path.is_file():
+                                self.json(404, {"error": "Analysis unavailable."})
+                                return
                         elif archive_id == "andarax" and (source := source_for_layer(tail[1])):
                             series = ready_series(self.server.archives, source, read_manifest(archive_path))
                             if not series:
@@ -428,7 +449,8 @@ class Handler(BaseHTTPRequestHandler):
         area = PREFERENCES_ENDPOINTS.get(self.path) if preferences else IMPORT_ENDPOINTS.get(self.path)
         series_source = SERIES_ENDPOINTS.get(self.path)
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
-        if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain):
+        analysis = self.path in {"/api/eco/" + a for a in ("preview", "start", "label", "inspect")}
+        if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
             return
@@ -442,12 +464,23 @@ class Handler(BaseHTTPRequestHandler):
             self.json(403, {"error": f"{action} from the local viewer."})
             return
         length = self.headers.get("Content-Length", "0")
-        limit = 64_000 if saved_item else 2048
+        limit = 1_000_000 if analysis else 64_000 if saved_item else 2048
         if (self.headers.get("Transfer-Encoding") or not length.isascii() or not length.isdecimal()
                 or len(length) > len(str(limit)) or int(length) > limit):
             self.close_connection = True
             reason = f"{saved_item[0]} size" if saved_item else "map import options"
             self.json(400, {"error": f"Invalid {reason}."})
+            return
+        if analysis:
+            try:
+                body = json.loads(self.rfile.read(int(length)))
+                self.json(200, eco_api.post(self.server.archives, self.path.split("/")[-1], body))
+            except (ValueError, KeyError, TypeError) as error:
+                self.json(400, {"error": str(error)})
+            except PreparationBusy as error:
+                self.json(409, {"error": str(error)})
+            except (OSError, sqlite3.Error) as error:
+                self.json(500, {"error": str(error)})
             return
         if saved_item:
             self.update_saved_item(int(length), *saved_item)

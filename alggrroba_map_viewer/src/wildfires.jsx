@@ -25,9 +25,9 @@ function fireMarker(feature) {
   return { feature, summary: fireDate(fire) + " · " + area };
 }
 
-export function useWildfires(configuration, years) {
+export function useWildfires(configuration, years, initiallyEnabled = true) {
   const [payload, setPayload] = useState(null);
-  const [enabled, setEnabled] = useState(Boolean(configuration?.available));
+  const [enabled, setEnabled] = useState(Boolean(configuration?.available && initiallyEnabled));
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState("");

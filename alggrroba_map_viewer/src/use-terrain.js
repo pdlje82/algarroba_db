@@ -13,7 +13,7 @@ function initialSettings() {
         Number.isFinite(saved.intensity) && saved.intensity >= 0 && saved.intensity <= 1 &&
         typeof saved.shading === "boolean" && ["smooth", "detail"].includes(saved.quality)) {
       const focalLength = validFocalLength(saved.focalLength) ? saved.focalLength : TERRAIN_DEFAULTS.focalLength;
-      return { ...saved, focalLength, enabled: false };
+      return { ...saved, focalLength, enabled: saved.enabled === true };
     }
   } catch { /* Local preferences are optional. */ }
   return TERRAIN_DEFAULTS;
@@ -85,7 +85,7 @@ export function useTerrain(available) {
   function change(options) {
     const next = { ...settings, ...options };
     setSettings(next);
-    try { localStorage.setItem(preferences, JSON.stringify({ ...next, enabled: false })); } catch { /* Session only. */ }
+    try { localStorage.setItem(preferences, JSON.stringify(next)); } catch { /* Session only. */ }
   }
 
   return { settings, status, busy, error, change, osmPreferences, action: action => request.current?.(action) };

@@ -129,7 +129,8 @@ export class MapPlayer {
     this.displayedFires = new Map();
     this.viewport = 0;
     this.closed = false;
-    const overlays = references.map(({ id, frames: [frame] }) => ({
+    const hatch = manifest.layers.find(layer => layer.id === "eco-hatch" && layer.frames?.length);
+    const overlays = (hatch ? [hatch, ...references] : references).map(({ id, frames: [frame] }) => ({
       id: "reference-" + id, layer: id, frame,
       url: tileUrl(archiveId, manifest.revision, frame, tileGrid, false),
     }));
@@ -407,11 +408,16 @@ export class MapPlayer {
     });
   }
 
-  setReferenceOverlays(settings) {
+  setReferenceOverlays(settings, hatch) {
     this.ready.then(() => {
       if (this.closed) return;
-      for (const { id, layer } of this.overlays) {
-        const setting = settings[layer];
+      for (const overlay of this.overlays) {
+        const { id, layer } = overlay;
+        const setting = layer === "eco-hatch" ? { enabled: !!hatch, opacity: 100 } : settings[layer];
+        if (layer === "eco-hatch" && hatch && overlay.frame !== hatch) {
+          this.map.getSource(id).setTiles([tileUrl(this.archiveId, this.manifest.revision, hatch, tileGrid, false)]);
+          overlay.frame = hatch;
+        }
         this.map.setLayoutProperty(id, "visibility", setting?.enabled ? "visible" : "none");
         if (setting?.enabled) this.map.setPaintProperty(id, "raster-opacity", setting.opacity / 100);
       }

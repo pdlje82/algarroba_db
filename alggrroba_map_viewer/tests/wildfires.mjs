@@ -41,6 +41,7 @@ export async function verifyWildfires(browser, origin, folder) {
 
   try {
     await page.goto(origin + "/?area=andarax");
+    await page.locator(".eco-details summary").click();
     const layer = manifest.layers.find((item) => item.id === "ndvi-3day-hls");
     assert.ok(layer);
     const layerButton = page.getByRole("button", { name: layer.title, exact: true });

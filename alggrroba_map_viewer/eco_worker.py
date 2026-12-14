@@ -1,0 +1,90 @@
+"""Run analysis in the same isolated QGIS environment as satellite preparation."""
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+from archive import preparation_lock, read_record, write_record
+from eco_api import DATA, LIMIT, PRODUCTS, selection, usage
+
+
+def prepare(root, request):
+    options = selection(root, request)
+    directory = root / DATA
+    directory.mkdir(parents=True, exist_ok=True)
+    status = directory / "status.json"
+    last_check = 0
+
+    def progress(**fields):
+        nonlocal last_check
+        if time.monotonic() - last_check > 5:
+            last_check = time.monotonic()
+            if usage(root) >= LIMIT:
+                raise ValueError("Reached the 50 GB analysis allowance. Preparation paused.")
+        write_record(status, {"state":"running", **fields})
+
+    with preparation_lock(directory / "building"):
+        area = options.get("area")
+        for job in options["jobs"]:
+            progress(stage="Preparing " + job, done=0, total=1)
+            if job == "dynamics":
+                from eco_dynamics import build
+                from wildfire_data import CATALOG
+                active = {f.get("id") for f in read_record(root / CATALOG).get("features", [])}
+                pilots = [area["id"]] if area and area["id"] in active else None
+                with preparation_lock(root/"andarax.ndvi-monthly-fused.sqlite"):
+                    build(root, progress, pilots=pilots)
+            elif job == "rain":
+                from eco_rain import build_rain
+                with preparation_lock(root/PRODUCTS[job]):
+                    build_rain(root, progress)
+            elif job == "structure":
+                from eco_structure import build_structure
+                build_structure(root, progress, areas=[area] if area else None)
+            elif job == "trees":
+                from eco_trees import build
+                with preparation_lock(root/PRODUCTS[job]):
+                    build(root, options["weights"], progress)
+        if (root / PRODUCTS["dynamics"]).is_file() and set(options["jobs"]) - {"trees"}:
+            from eco_inspect import summarize
+            summarize(root, progress)
+        result = {"state":"complete", "stage":"Analysis ready", "done":1, "total":1,
+                  "detail":"Reload the archive to view the prepared maps."}
+        write_record(status, result)
+        return result
+
+
+def execute(root, mode, body):
+    if mode == "inspect":
+        from eco_inspect import inspect
+        return inspect(root, body["geometry"])
+    if mode == "photo":
+        from eco_structure import load_sample
+        data, year = load_sample(root, body["lon"], body["lat"], body["year"])
+        if str(year) != str(body["year"]) or not data.startswith(b"\xff\xd8") or len(data) > 10_000_000:
+            raise ValueError("No matching aerial survey is available.")
+        path = root / DATA / "photos" / (body["id"] + ".jpg")
+        if path.parent != root / DATA / "photos":
+            raise ValueError("Unexpected image location.")
+        path.with_suffix(".part").write_bytes(data)
+        path.with_suffix(".part").replace(path)
+        write_record(path.with_suffix(".json"), {"year": int(year), "source": "PNOA"})
+        return {"year": int(year)}
+    if mode == "prepare":
+        return prepare(root, body)
+    raise ValueError("Unknown analysis request.")
+
+
+if __name__ == "__main__":
+    try:
+        result = execute(Path(os.environ["MAP_VIEWER_DATA_DIR"]).resolve(), sys.argv[1], json.load(sys.stdin))
+        output = json.dumps(result, allow_nan=False)
+    except Exception as error:
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        message = str(error).splitlines()[0][:230] if str(error) else "GIS preparation stopped."
+        if "://" in message or "token=" in message.lower():
+            message = "A data provider request failed. Check source access and retry."
+        output = json.dumps({"error":message})
+    print("ECO_RESULT " + output, flush=True)

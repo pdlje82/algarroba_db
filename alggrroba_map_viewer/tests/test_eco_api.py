@@ -1,0 +1,197 @@
+"""Exercise the local analysis API with temporary archives and no external downloads."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import eco_api as api
+from archive import ArchiveWriter, preparation_lock, write_record
+from server import MapServer, TRANSPARENT
+
+
+class EcoTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.data = self.root / api.DATA
+        self.data.mkdir(parents=True)
+        self.server = self.enterContext(MapServer(0, self.root, self.root))
+        thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": .01})
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(self.server.shutdown)
+        self.origin = f"http://127.0.0.1:{self.server.server_port}"
+        self.worker = self.enterContext(patch("eco_api.worker"))
+        self.enterContext(patch("eco_api.shutil.disk_usage", return_value=SimpleNamespace(free=100_000_000_000)))
+
+    def request(self, action, body=None, status=200, token=True):
+        headers = {"Origin": self.origin, "Content-Type": "application/json"}
+        if token:
+            headers["X-Map-Import-Token"] = self.server.import_token
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode() if token else b""
+        request = Request(self.origin + "/api/eco/" + action, data=data, headers=headers)
+        try:
+            response = urlopen(request, timeout=4)
+        except HTTPError as error:
+            response = error
+        with response:
+            value = json.load(response) if response.headers.get_content_type() == "application/json" else response.read()
+            self.assertEqual(response.status, status, value)
+            return value
+
+    def test_status_and_interrupted_preparation(self):
+        status = self.request("status", token=False)
+        self.assertEqual(status["token"], self.server.import_token)
+        self.assertEqual([s["state"] for s in status["sources"]], ["missing"] * len(api.PRODUCTS))
+        write_record(self.data / "status.json", {"state": "running"})
+        self.assertEqual(self.request("status")["state"], "failed")
+        with preparation_lock(self.data / "building"):
+            self.assertEqual(self.request("status")["state"], "running")
+
+    def test_inspection_is_local_and_preserves_nulls(self):
+        shape = {"type": "Point", "coordinates": [-2.7, 36.91]}
+        body = {"geometry": {**shape, "ignore": "unused"}}
+        self.request("inspect", body, 403, token=False)
+        for coordinates in ([0, 0], [False, 36.91], [-2.7, float("nan")], [], "coordinates"):
+            self.request("inspect", {"geometry": {**shape, "coordinates": coordinates}}, 400)
+        self.worker.assert_not_called()
+        result = {"cells": 1, "series": [{"date": "2018-03", "ndvi": None, "coverage": 0, "rain": 0}],
+                  "years": [{"year": 2018, "values": {"eco-annual": None}}]}
+        self.worker.return_value = result
+        self.assertEqual(self.request("inspect", body), result)
+        self.worker.assert_called_once_with(self.root, "inspect", {"geometry": shape})
+        self.worker.side_effect = ValueError("Outside study area")
+        self.assertIn("Outside", self.request("inspect", body, 400)["error"])
+
+    def test_dependencies_storage_and_duplicate_start(self):
+        options = {"jobs": ["trees", "trees"]}
+        self.assertEqual(api.selection(self.root, options)["jobs"], ["dynamics", "structure", "trees"])
+        self.assertIn("blocked", self.request("preview", options))
+        (self.root / "andarax.sqlite").touch()
+        self.assertIn("Monthly", self.request("preview", options)["blocked"])
+        (self.root / "andarax.ndvi-monthly-fused.sqlite").touch()
+        plan = self.request("preview", options)
+        self.assertEqual(len(plan["steps"]), 3)
+        self.assertGreater(plan["downloadBytes"], 0)
+        self.assertNotIn("blocked", plan)
+        with patch("eco_api.usage", return_value=api.LIMIT - 1):
+            self.assertIn("blocked", self.request("preview", options))
+            self.request("start", options, 400)
+        with preparation_lock(self.data / "building"):
+            self.request("start", options, 409)
+        for job in ("dynamics", "structure"):
+            (self.root / api.PRODUCTS[job]).touch()
+        self.assertEqual(api.selection(self.root, options)["jobs"], ["trees"])
+        self.assertEqual(self.request("preview", options)["downloadBytes"], 0)
+        self.worker.assert_not_called()
+
+    def test_start_passes_the_previewed_request_to_worker_and_writes_completion(self):
+        (self.root / "andarax.sqlite").touch()
+        request = {"jobs": ["rain", "rain"]}
+        started = threading.Event()
+        release = threading.Event()
+
+        def run(root, mode, body):
+            started.set()
+            release.wait(5)
+            write_record(self.data / "status.json", {"state": "complete"})
+
+        self.worker.side_effect = run
+        try:
+            self.assertEqual(self.request("start", request)["state"], "running")
+            self.assertTrue(started.wait(2))
+            self.worker.assert_called_once_with(self.root, "prepare", api.selection(self.root, request))
+            self.request("start", request, 409)
+        finally:
+            thread = api._RUNS.get(self.root)
+            release.set()
+            if thread:
+                thread.join(5)
+        self.assertEqual(self.request("status")["state"], "complete")
+
+    def test_invalid_options_cannot_start_preparation(self):
+        for weights in ({}, dict.fromkeys(api.DEFAULTS, 0), {**api.DEFAULTS, "height": 0, "canopy": 0},
+                        {**api.DEFAULTS, "canopy": True},
+                        {**api.DEFAULTS, "height": 101}, {**api.DEFAULTS, "summer": float("inf")}):
+            self.request("start", {"jobs": ["trees"], "weights": weights}, 400)
+        for jobs in ([], "trees", [None], ["unknown"]):
+            self.request("preview", {"jobs": jobs}, 400)
+        point = {"type": "Point", "coordinates": [-2.7, 36.91]}
+        self.request("preview", {"jobs": ["structure"], "area": {"type": "Feature", "geometry": point}}, 400)
+        self.worker.assert_not_called()
+
+    def test_labels_need_year_matched_photos_and_only_holdouts_count(self):
+        rows = [{"id": str(i), "year": 2020, "score": score, "holdout": i != 4}
+                for i, score in enumerate([50, 20, 70, 10, 90, 55, 60])]
+        write_record(self.data / "samples.json", {"samples": rows})
+        empty = self.request("samples")["metrics"]
+        self.assertIsNone(empty["precision"])
+        self.assertIsNone(empty["recall"])
+        self.assertIsNone(empty["accuracy"])
+        self.request("sample/unknown", status=404)
+        body = {"id": "0", "label": "orchard", "confidence": "high"}
+        self.request("label", body, 400)
+        photos = self.data / "photos"
+        photos.mkdir(exist_ok=True)
+        write_record(photos / "0.json", {"year": 2020, "source": "PNOA"})
+        self.request("label", body, 400)
+        (photos / "0.jpg").write_bytes(b"photo")
+        write_record(photos / "0.json", {"year": 2019, "source": "PNOA"})
+        self.request("label", body, 400)
+        for i, label in enumerate(["orchard", "tree", "bare", "shrub", "tree", "mixed", "tree"]):
+            write_record(photos / f"{i}.json", {"year": 2020, "source": "PNOA"})
+            (photos / f"{i}.jpg").write_bytes(b"photo")
+            self.request("label", {**body, "id": str(i), "label": label, "confidence": "low" if i == 6 else "high"})
+        self.assertEqual(self.request("sample/0"), b"photo")
+        self.worker.assert_not_called()
+        expected = dict(reviewed=7, tp=1, tn=1, fp=1, fn=1, accuracy=.5, precision=.5, recall=.5)
+        self.assertEqual(self.request("samples")["metrics"], expected)
+
+    def test_only_matching_boundary_and_revisions_extend_fire_series(self):
+        manifest = {"boundary": "approved", "layers": []}
+        row = {"date": "2020-07"}
+        products = {
+            "dynamics": {"revision": "d", "fires": {"fire": {"series": [row]}}},
+            "structure": {"revision": "s-new"}, "rain": {"revision": "r"},
+            "trees": {"revision": "t", "boundary": "previous"},
+        }
+        report = {"revisions": {"dynamics": "d", "structure": "s-old", "rain": "r"},
+                  "fires": {"fire": {"2020-07": {"rain": 0, "height": 4.2, "canopy": 80}}}}
+        write_record(self.data / "summaries.json", report)
+        with patch("eco_api.product", side_effect=lambda root, k: {"layers": [], "boundary": "approved", **products[k]}):
+            api.attach(self.root, manifest)
+        self.assertEqual(row, {"date": "2020-07", "rain": 0})
+        self.assertNotIn("trees", manifest["eco"]["revisions"])
+
+    def test_eco_maps_are_served_with_tiles_and_analysis_values(self):
+        for filename, key in [("andarax.sqlite", "map"), (api.PRODUCTS["dynamics"], "eco-sensitivity")]:
+            asset = key + "-sample"
+            frame = {"asset": asset, "values": {"path": "values/test.tif"}}
+            manifest = {
+                "title": "Region", "bounds": [-3, 36, -2, 37], "boundary": {"type": "Polygon", "coordinates": []},
+                "base": key, "revision": "test-1", "coverage": [], "start": "2020-01-01", "end": "2020-01-31",
+                "layers": [{"id": key, "title": key, "frames": [frame]}], "fires": {},
+            }
+            with ArchiveWriter(self.root / filename) as writer:
+                with writer.write_asset(asset, {"asset": asset}) as add:
+                    add([(7, 62, 49, "image/png", TRANSPARENT)])
+                writer.publish(manifest)
+        (self.root / "values").mkdir(exist_ok=True)
+        (self.root / "values/test.tif").write_bytes(b"analysis")
+        origin = self.origin + "/api/archives/andarax"
+        with urlopen(origin, timeout=4) as response:
+            opened = json.load(response)
+        self.assertEqual(opened["eco"]["revisions"], {"dynamics": "test-1"})
+        with urlopen(origin + "/tiles/test-1/eco-sensitivity-sample/7/62/49", timeout=4) as response:
+            self.assertEqual(response.read(), TRANSPARENT)
+        with urlopen(origin + "/values/eco-sensitivity/eco-sensitivity-sample", timeout=4) as response:
+            self.assertEqual(response.read(), b"analysis")

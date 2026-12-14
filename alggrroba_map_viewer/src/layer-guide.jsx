@@ -353,7 +353,7 @@ function OsmOptions({ terrain, reference, updateReference }) {
   </section>;
 }
 
-function LayerGuide({ detail, item, status, id, activeFrame, active, reference, updateReference, terrain, imports, dismiss, keepOpen, closeLater }) {
+function LayerGuide({ detail, item, status, id, activeFrame, active, reference, updateReference, terrain, imports, prepareEco, dismiss, keepOpen, closeLater }) {
   const { anchor, pinned, trigger } = detail;
   const opacity = useRef(null);
   const amount = reference?.opacity;
@@ -395,7 +395,9 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
             onClick={() => dismiss(true)}>×</button>
         </div>
       </div>
-      {item.id === "osm"
+      {prepareEco && item.id.startsWith("eco-")
+        ? <button className="eco-primary" type="button" onClick={() => { dismiss(); prepareEco(item.id); }}>Review preparation</button>
+        : item.id === "osm"
         ? <OsmOptions terrain={terrain} reference={reference} updateReference={updateReference} />
         : imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />}
       {reference && status.ready && <label className="reference-opacity">
@@ -425,7 +427,7 @@ function LayerGuide({ detail, item, status, id, activeFrame, active, reference, 
     </div>, document.body);
 }
 
-export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires }) {
+export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires, prepareEco }) {
   const controller = useContext(MapImports);
   const imports = controller.area === archiveId ? controller : null;
   const importStatus = imports?.connectionError ? null : imports?.status;
@@ -583,6 +585,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
                   updateReference("osm", { ...osmDefaults, enabled: true });
                 } else if (reference) updateReference(item.id, { enabled: !reference.enabled });
                 else if (item.kind) { dismiss(); chooseLayer(item.id); }
+                else show(event, item, true);
               }}>
               <LayerRowText item={item} status={status} />
               {reference && <span className="reference-switch" aria-hidden="true" />}
@@ -596,6 +599,6 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
       id={id} activeFrame={selected === openItem.id ? activeFrame : null}
       active={openItem.id === "wildfires" ? wildfires?.active : references[openItem.id]?.enabled ?? (selected === openItem.id)}
       reference={references[openItem.id]} updateReference={updateReference} terrain={terrain} imports={imports}
-      dismiss={dismiss} keepOpen={keepOpen} closeLater={closeLater} />}
+      prepareEco={prepareEco} dismiss={dismiss} keepOpen={keepOpen} closeLater={closeLater} />}
   </div>;
 }

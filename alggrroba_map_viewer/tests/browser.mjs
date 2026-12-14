@@ -276,6 +276,7 @@ try {
   if (approved.ok) {
     const manifest = await approved.json();
     await page.getByRole("combobox", { name: "Map area" }).selectOption("andarax");
+    await page.getByRole("button", { name: "All layers", exact: true }).click();
     const catalog = page.locator(".layer-list");
     await catalog.getByText("Greenness · NDVI", { exact: true }).waitFor();
     const detailed = manifest.layers.find((layer) => layer.id === "mtn25");
@@ -286,6 +287,7 @@ try {
       await row.check();
       await tile;
       await catalog.getByRole("button", { name: "Greenness · NDVI", exact: true }).click();
+      await page.getByRole("button", { name: "All layers", exact: true }).click();
       assert.equal(await row.isChecked(), true, "reference overlays stay enabled while changing the data layer");
       await page.getByRole("region", { name: "Legend and source" }).getByRole("link", { name: /MTN25/ }).waitFor();
     }
