@@ -92,6 +92,17 @@ function binValue(row, i, volume) {
   return row.total > 0 && finite(row.binDepth?.[i]) ? 100 * row.binDepth[i] / row.total : null;
 }
 
+function heatReading(row, bin, volume) {
+  if (row.partial) return "Incomplete";
+  const count = row.binCount[bin];
+  const spells = valueText(count) + (count === 1 ? " spell" : " spells");
+  if (!row.total) return volume ? "No rainfall · share undefined" : spells + " · No rainfall";
+  const amount = valueText(row.binDepth[bin]) + " mm";
+  const share = valueText(binValue(row, bin, true), 1) + "%";
+  return volume ? amount + " of " + valueText(row.total) + " mm (" + share + ") · " + spells
+    : spells + " · " + amount + " · " + share + " of rain";
+}
+
 function EventHeatmap({rows, volume, index, bin, select, jump}) {
   const {ref,width,height} = usePlot();
   const hatch = useId();
@@ -107,12 +118,10 @@ function EventHeatmap({rows, volume, index, bin, select, jump}) {
     v < max/2 ? "color-mix(in srgb, #4bc5c8 "+(200*v/max)+"%, #235080)"
               : "color-mix(in srgb, #ffe197 "+(200*v/max-100)+"%, #4bc5c8)";
   const row = rows[index];
-  const share = binValue(row,bin,true);
   return <div className="event-heatmap">
     <div className="event-reading">
       <strong>{row.year} · {bins[bin]} mm</strong>
-      <span>{row.partial ? "Incomplete" : !finite(share) ? "No rainfall" :
-        valueText(row.binCount[bin])+" spells · "+valueText(row.binDepth[bin])+" mm · "+valueText(share,1)+"%"}</span>
+      <span>{heatReading(row,bin,volume)}</span>
       <span className="event-scale">0 <i/> {valueText(max)} {volume ? "% of all rain" : "spells"}</span>
     </div>
     <svg ref={ref} aria-hidden="true" onPointerMove={event => select(pick(event),pickBin(event))}
@@ -134,7 +143,7 @@ function EventHeatmap({rows, volume, index, bin, select, jump}) {
         stroke="#fff" strokeWidth={Math.min(2,step/3)} fill="none"/>
       {labels(height-5)}
     </svg>
-    <small>Event depth in mm · Grey means zero · Hatching means unavailable</small>
+    <small>Rows group wet spells by total rain in mm · Grey means zero · Hatching means unavailable</small>
   </div>;
 }
 
@@ -163,8 +172,7 @@ export function EventCharts({rows,tracks,mode,windowYears,jump,currentYear}) {
     select(key === "Home" ? 0 : key === "End" ? last : clamp(index + (forward ? 1 : -1),last),bin);
   }
   const reading = item.partial ? "Incomplete" : heat ?
-    bins[bin]+" mm, "+(volume && !item.total ? "No rainfall" :
-      valueText(binValue(item,bin,volume))+(volume ? "%" : " spells")) :
+    bins[bin]+" mm, "+heatReading(item,bin,volume) :
     tracks.map(t => t.label+" "+(finite(item[t.key]) ? valueText(item[t.key],t.digits)+" "+t.unit : "unavailable") +
       (finite(t.mean?.[index]) ? ", "+windowYears+"-year mean "+valueText(t.mean[index],t.digits)+" "+t.unit : "")
     ).join(", ");

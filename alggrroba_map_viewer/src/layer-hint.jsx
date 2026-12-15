@@ -51,7 +51,14 @@ export function LayerHint({ as: Element = "div", className = "", hint, label, in
 
   const button = indicator && <button className="layer-hint-info" type="button"
     aria-label={"Explain " + label} aria-description={hint} aria-expanded={open}
-    onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setOpen(true); }}
+    onFocus={(event) => {
+      // Tabbing can scroll the panel under the pointer. Let that scroll finish
+      // before placing the hint and listening for outside pointer movement.
+      const button = event.currentTarget;
+      if (button.matches(":focus-visible")) requestAnimationFrame(() => {
+        if (button.matches(":focus-visible")) setOpen(true);
+      });
+    }}
     onBlur={() => setOpen(false)} onClick={() => setOpen((shown) => !shown)} />;
 
   // A definition group only permits dt and dd as direct children.

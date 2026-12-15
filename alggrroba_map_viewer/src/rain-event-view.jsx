@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, number } from "./eco.js";
 import { shortDate } from "./history-view.jsx";
+import { LayerHint } from "./layer-hint.jsx";
 import { cycles, monthLabel, monthNames, orderedMonths } from "./rain-choices.js";
 import { Years } from "./rain-selector.jsx";
 import { EventCharts } from "./rain-event-charts.jsx";
@@ -11,6 +12,20 @@ const same = (a,b) => a.join() === b.join();
 const cycleFor = months => Object.keys(cycles).find(id => same(months,cycles[id][1])) || "custom";
 const signed = (v, digits) => Math.abs(v) < .5 * 10 ** -digits ? "0" : (v > 0 ? "+" : "") + number(v,digits);
 const empty = [];
+const eventViews = {
+  charts: {
+    label: "Paired charts",
+    hint: "Compare two measures for the same years. Choose them below the charts and hover over a year to read both. A wet spell is a stretch of rainy days grouped by your event rules. Gold shows the moving average and the dashed line shows the trend when enabled.",
+  },
+  frequency: {
+    label: "Heatmap · frequency",
+    hint: "How often did wet spells of each size occur? Each column covers the selected months of one year. Imagine a summer with four 5 mm spells and one 30 mm spell. The 5–<10 mm row shows 4 and the 20–<50 mm row shows 1. Counts across an area are local averages, so they can include fractions.",
+  },
+  volume: {
+    label: "Heatmap · rain share",
+    hint: "How much of the rain came from wet spells of each size? Each column covers the selected months of one year. Imagine a summer with four 5 mm spells and one 30 mm spell. The 20–<50 mm row shows 60% because that one spell supplied 30 of the summer’s 50 mm. Brighter cells mean a larger share.",
+  },
+};
 
 function useEvents(location, rules, token, revision) {
   const [record, setRecord] = useState(null);
@@ -200,11 +215,11 @@ export function RainEventView({selectors, selection, location, token, revision, 
           {Object.entries(cycles).map(([id,[label,months]])=><option key={id} value={id}>{label} · {monthLabel(months)}</option>)}
           <option value="custom">Custom months</option>
         </select>
-        <select aria-label="Event view" value={mode} onChange={e=>setMode(e.target.value)}>
-          <option value="charts">Paired charts</option>
-          <option value="frequency">Heatmap · frequency</option>
-          <option value="volume">Heatmap · rain share</option>
-        </select>
+        <LayerHint as="span" className="event-view-choice" {...eventViews[mode]}>
+          <select aria-label="Event view" aria-description={eventViews[mode].hint} value={mode} onChange={e=>setMode(e.target.value)}>
+            {Object.entries(eventViews).map(([id,view])=><option key={id} value={id}>{view.label}</option>)}
+          </select>
+        </LayerHint>
         {mode==="charts" && <>
           <select aria-label="Event moving average" value={smooth} onChange={e=>setSmooth(+e.target.value)}>
             <option value={0}>No smoothing</option>
@@ -235,7 +250,7 @@ export function RainEventView({selectors, selection, location, token, revision, 
                 {Object.entries(measures).map(([key,[label]])=><option key={key} value={key}>{label}</option>)}
               </select>
             </label>)}
-          </div> : <small>{mode==="volume" ? "Shares use all rainfall. Excluded showers can leave a column below 100%." : "Colours show local spells per period."} </small>}
+          </div> : <small>{mode==="volume" ? "Each share uses all rain in the selected months. Rain excluded by the event rules can leave a column below 100%." : "Brighter cells mean more wet spells in that size range."} </small>}
           <small>Select a year to open the final month on the rainfall map.</small>
         </>}
     </div>
