@@ -1,0 +1,35 @@
+.chart-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 11px;
+  color: #b0c9c4;
+}
+.eco-workspace .eco-dock .chart-navigation button {
+  min-height: 21px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid #41695f;
+  background: #193b36;
+  color: #99f5dc;
+  font: inherit;
+  white-space: nowrap;
+}
+.eco-workspace .eco-dock .chart-navigation button:disabled {
+  color: #b0c9c4;
+  border-color: #3a544e;
+  opacity: .73;
+  background: transparent;
+}
+.eco-workspace .eco-dock .chart-navigation button:enabled:hover { background: #225649; }
+.eco-dock svg[data-x-span] { touch-action: none; user-select: none; }
+.eco-dock svg[data-zone="x"] { cursor: ew-resize; }
+.eco-dock svg[data-zone="y"] { cursor: ns-resize; }
+.eco-dock svg[data-zone="plot"] { cursor: crosshair; }
+.eco-dock svg[data-zone="plot"]:is(:not([data-x-span="1"]),:not([data-y-span="1"])) { cursor: grab; }
+.eco-dock svg[data-zone="pan"] { cursor: grabbing; }
+.eco-dock svg[data-zone="y"] text[text-anchor="end"],
+.eco-dock svg[data-zone="x"] .history-dates text,
+.eco-dock .rain-event-plots svg[data-zone="x"] > text[text-anchor="middle"] { fill: #80ebd7; }

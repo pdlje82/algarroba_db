@@ -2,6 +2,7 @@ import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { number } from "./eco.js";
 import { eventDifference } from "./rain-event-stats.js";
 import { LayerHint } from "./layer-hint.jsx";
+import { ChartNavigation, useChartView, usePlotDrag } from "./chart-navigation.jsx";
 import "./rain-event-charts.css";
 
 const bins = ["<5", "5–<10", "10–<20", "20–<50", "50–<100", "≥100"];
@@ -23,20 +24,21 @@ function usePlot() {
   return { ref, width: size.width, height: size.height };
 }
 
-function yearAxis(rows, width, left) {
+function yearAxis(rows, width, left, {start,span}) {
   const right = Math.max(left + 1, width - 18);
-  const step = (right - left) / rows.length;
-  const x = i => left + step * (i + .5);
+  const step = (right - left) / (rows.length * span);
+  const x = i => left + step * (i + .5 - start * rows.length);
   const pick = event => {
     const offset = event.clientX - event.currentTarget.getBoundingClientRect().left;
-    return clamp(Math.floor((offset - left) / step), rows.length - 1);
+    return clamp(Math.round((offset - x(0)) / step), rows.length - 1);
   };
-  const last = rows.length - 1;
-  // Retain both endpoints and use round year multiples without crowding the edge labels.
+  const visible = rows.map((row,i) => i).filter(i => x(i) >= left && x(i) <= right);
+  const first = visible[0], last = visible.at(-1);
+  // Use round year multiples between the first and last visible years.
   const spacing = Math.ceil(40 / step);
   const interval = [1,2,5,10,20,25,50].find(n => n >= spacing) ?? spacing;
-  const ticks = rows.map((row,i) => i).filter(i => i === 0 || i === last ||
-    (i >= spacing && last-i >= spacing && rows[i].year % interval === 0));
+  const ticks = visible.filter(i => i === first || (i-first >= spacing &&
+    (i === last || (last-i >= spacing && rows[i].year % interval === 0))));
   const labels = y => ticks.map(i =>
     <text key={i} x={x(i)} y={y} textAnchor="middle">{rows[i].year}</text>);
   return {right, step, x, pick, labels};
@@ -49,22 +51,30 @@ function differenceText(a, b, unit, digits) {
   return value + " " + (unit === "%" ? "percentage points" : unit);
 }
 
-function EventTrack({rows, track, hint, bottom, index, select, jump, windowYears, second, other}) {
+function EventTrack({rows, track, hint, bottom, index, select, jump, windowYears, second, other, nav}) {
   const {ref,width,height} = usePlot();
+  const clip = useId();
   const {key,label,unit,digits,mean,fitted} = track;
-  const left = 43;
-  const {right,step,x,pick,labels} = yearAxis(rows,width,left);
+  const left = 48, top = 9, base = Math.max(top+1,height - (bottom ? 22 : 8));
+  const {right,step,x,pick,labels} = yearAxis(rows,width,left,nav.x);
+  const drag = usePlotDrag(nav, {
+    left,right,top,bottom:base,count:rows.length,yKey:key,
+    onHover:event => select(pick(event)),
+    onSelect:event => {const i = pick(event); select(i); jump(rows[i].date);}
+  });
   const groups = [{values:rows.map(r => r.partial ? null : r[key]), mean, fitted}];
   if (second) groups.push({values:second.map(r => r.partial ? null : r[key]), mean:other.mean, fitted:other.fitted});
   const all = groups.flatMap(g=>[...g.values, ...(g.mean || []), ...(g.fitted || [])]).filter(finite);
-  const low = Math.min(0,...all);
-  const high = Math.max(unit === "%" ? 100 : .1, ...all);
-  const base = height - (bottom ? 22 : 8);
-  const y = v => base - (v - low) / (high - low) * (base - 9);
+  const {start,span} = nav.y(key);
+  const minimum = Math.min(0,...all);
+  const range = Math.max(unit === "%" ? 100 : .1, ...all) - minimum;
+  const low = minimum + start * range, high = low + span * range;
+  const y = v => base - (v - low) / (high - low) * (base - top);
   const bar = Math.min(34,step * (second ? .38 : .76));
   const path = (series,offset) => series.map((v,i) => !finite(v) ? "" :
     (finite(series[i-1]) ? "L" : "M") + (x(i)+offset) + "," + y(v)).join("");
-  const ticks = low < 0 ? [low,0,high] : [0,high/2,high];
+  const ticks = [low, Math.min(y(low)-y(0), y(0)-y(high)) > 13 ? 0 : (low+high)/2, high];
+  const precision = clamp(Math.ceil(-Math.log10((high-low)/2))+1, 4);
   const format = v => finite(v) ? valueText(v,digits) + " " + unit : "—";
 
   return <div className={"event-track" + (bottom ? " event-bottom" : "")}>
@@ -81,34 +91,37 @@ function EventTrack({rows, track, hint, bottom, index, select, jump, windowYears
         {fitted && <span className="event-fit">Trend · {format(fitted[index])}</span>}
       </>}
     </div>
-    <svg ref={ref} aria-hidden="true" onPointerMove={event => select(pick(event))}
-      onClick={event => {const i = pick(event); select(i); jump(rows[i].date);}}>
+    <svg ref={ref} aria-hidden="true" {...drag}>
+      <defs><clipPath id={clip}>
+        <rect x={left} y={top} width={right-left} height={base-top+1}/>
+      </clipPath></defs>
       {ticks.map(v => <g key={v}>
         <line x1={left} x2={right} y1={y(v)} y2={y(v)} className="event-grid"/>
-        {(v !== 0 || !low || Math.min(y(low)-y(0), y(0)-y(high)) > 13) &&
-          <text x={left-6} y={y(v)+4} textAnchor="end">{number(v,high < 2 ? 2 : 1)}</text>}
+        <text x={left-6} y={y(v)+4} textAnchor="end">{number(v,precision)}</text>
       </g>)}
-      {groups.map(({values},i) => {
-        const offset = second ? (i ? .55 : -.55)*bar : 0;
-        const slash = Math.min(2,bar*.45);
-        return <g key={i} fill={second ? "currentColor" : "var(--event-color)"}
-          className={second ? (i ? "event-group-b" : "event-group-a") : undefined}>
-          {values.map((v,j) => finite(v) ?
-            <rect key={j} x={x(j)+offset-bar/2} y={y(v)} width={bar} height={Math.max(1,y(0)-y(v))}
-              rx={Math.min(1.5,bar/4)} opacity={index === j ? 1 : second ? .52 : .68}/> :
-            <path key={j} d={"M"+(x(j)+offset-slash)+","+(y(0)-1)+"l"+(2*slash)+",-5"} stroke="#94a8a2"/>)}
-        </g>;
-      })}
-      {groups.map(({values,mean,fitted},i) => {
-        const offset = second ? (i ? .55 : -.55)*bar : 0;
-        return <g key={i} className={second ? (i ? "event-group-b" : "event-group-a") : undefined}>
-          {mean && <path className="event-smooth" d={path(mean,offset)}/>}
-          {fitted && <path className="event-trend" d={path(fitted,offset)}/>}
-          {finite(values[index]) && <circle cx={x(index)+offset} cy={y(values[index])} r={Math.min(3.5,bar/2+1)}
-            fill={second ? "currentColor" : "var(--event-color)"} stroke="#0e1e1a"/>}
-        </g>;
-      })}
-      <line x1={x(index)} x2={x(index)} y1={5} y2={base+2} stroke="#e2fff7" opacity=".8"/>
+      <g clipPath={"url(#"+clip+")"}>
+        {groups.map(({values},i) => {
+          const offset = second ? (i ? .55 : -.55)*bar : 0;
+          const slash = Math.min(2,bar*.45);
+          return <g key={i} fill={second ? "currentColor" : "var(--event-color)"}
+            className={second ? (i ? "event-group-b" : "event-group-a") : undefined}>
+            {values.map((v,j) => finite(v) ?
+              <rect key={j} x={x(j)+offset-bar/2} y={y(v)} width={bar} height={Math.max(1,y(0)-y(v))}
+                rx={Math.min(1.5,bar/4)} opacity={index === j ? 1 : second ? .52 : .68}/> :
+              <path key={j} d={"M"+(x(j)+offset-slash)+","+(y(0)-1)+"l"+(2*slash)+",-5"} stroke="#94a8a2"/>)}
+          </g>;
+        })}
+        {groups.map(({values,mean,fitted},i) => {
+          const offset = second ? (i ? .55 : -.55)*bar : 0;
+          return <g key={i} className={second ? (i ? "event-group-b" : "event-group-a") : undefined}>
+            {mean && <path className="event-smooth" d={path(mean,offset)}/>}
+            {fitted && <path className="event-trend" d={path(fitted,offset)}/>}
+            {finite(values[index]) && <circle cx={x(index)+offset} cy={y(values[index])} r={Math.min(3.5,bar/2+1)}
+              fill={second ? "currentColor" : "var(--event-color)"} stroke="#0e1e1a"/>}
+          </g>;
+        })}
+        <line x1={x(index)} x2={x(index)} y1={top} y2={base} stroke="#e2fff7" opacity=".8"/>
+      </g>
       {bottom && labels(height - 5)}
     </svg>
   </div>;
@@ -130,15 +143,25 @@ function heatReading(row, bin, volume) {
     : spells + " · " + amount + " · " + share + " of rain";
 }
 
-function EventHeatmap({rows, volume, index, bin, select, jump, sharedMax, name, className}) {
+function EventHeatmap({rows, volume, index, bin, select, jump, sharedMax, name, className, nav}) {
   const {ref,width,height} = usePlot();
   const hatch = useId();
-  const left = 69;
-  const {step,x,pick,labels} = yearAxis(rows,width,left);
-  const h = (height - 22) / bins.length;
-  const y = b => (bins.length - 1 - b) * h;
-  const pickBin = event => bins.length - 1 - clamp(Math.floor(
-    (event.clientY - event.currentTarget.getBoundingClientRect().top) / h), bins.length - 1);
+  const clip = useId();
+  const left = 69, base = Math.max(1,height - 22);
+  const {right,step,x,pick,labels} = yearAxis(rows,width,left,nav.x);
+  const {start,span} = nav.y("bins");
+  const h = base / (bins.length * span);
+  const origin = base + start * bins.length * h;
+  const y = b => origin - (b + 1) * h;
+  const pickBin = event => {
+    const offset = event.clientY - event.currentTarget.getBoundingClientRect().top;
+    return clamp(Math.floor((origin - offset) / h), bins.length - 1);
+  };
+  const drag = usePlotDrag(nav, {
+    left,right,top:0,bottom:base,count:rows.length,yKey:"bins",levels:bins.length,
+    onHover:event => select(pick(event),pickBin(event)),
+    onSelect:event => {const i = pick(event); select(i,pickBin(event)); jump(rows[i].date);}
+  });
   const cells = rows.map(row => bins.map((_,b) => binValue(row,b,volume)));
   const max = volume ? 100 : sharedMax ?? Math.max(1,...cells.flat().filter(finite));
   const fill = v => !finite(v) ? "url(#"+hatch+")" : !v ? "#293d3a" :
@@ -152,23 +175,28 @@ function EventHeatmap({rows, volume, index, bin, select, jump, sharedMax, name, 
       <span>{heatReading(row,bin,volume)}</span>
       <span className="event-scale">0 <i/> {valueText(max)} {volume ? "% of all rain" : "spells"}</span>
     </div>
-    <svg ref={ref} aria-hidden="true" onPointerMove={event => select(pick(event),pickBin(event))}
-      onClick={event => {const i = pick(event); select(i,pickBin(event)); jump(rows[i].date);}}>
+    <svg ref={ref} aria-hidden="true" {...drag}>
       <defs>
+        <clipPath id={clip}><rect x={left} y={0} width={right-left} height={base}/></clipPath>
         <pattern id={hatch} patternUnits="userSpaceOnUse" width="5" height="5">
           <path d="M0,5L5,0" stroke="#60736f"/>
         </pattern>
       </defs>
-      {bins.map((label,b) => <text key={b} x={left-7} y={y(b)+h/2+4} textAnchor="end"
-        className={bin === b ? "event-bin" : ""}>{label}</text>)}
-      {cells.map((column,i) => <g key={i}>
-        {column.map((value,b) => <rect key={b} x={x(i)-step/2} y={y(b)}
-          width={step * .93} height={h-1} fill={fill(value)}/>)}
+      {bins.map((label,b) => {
+        const top = Math.max(0,y(b)), bottom = Math.min(base,y(b)+h);
+        return bottom-top >= 11 && <text key={b} x={left-7} y={(top+bottom)/2+4} textAnchor="end"
+          className={bin === b ? "event-bin" : ""}>{label}</text>;
+      })}
+      <g clipPath={"url(#"+clip+")"}>
+        {cells.map((column,i) => <g key={i}>
+          {column.map((value,b) => <rect key={b} x={x(i)-step/2} y={y(b)}
+            width={step * .93} height={h-1} fill={fill(value)}/>)}
       </g>)}
-      <rect x={x(index)-step/2} y={0} width={step} height={h*bins.length-1}
+      <rect x={x(index)-step/2} y={0} width={step} height={base-1}
         stroke="#f1fff8" fill="none" opacity=".55"/>
       <rect x={x(index)-step/2} y={y(bin)} width={step} height={h-1}
         stroke="#fff" strokeWidth={Math.min(2,step/3)} fill="none"/>
+      </g>
       {labels(height-5)}
     </svg>
     {!name && <small>Rows group wet spells by total rain in mm · Grey means zero · Hatching means unavailable</small>}
@@ -179,6 +207,7 @@ export function EventCharts({rows,tracks,hints,mode,windowYears,jump,currentYear
   const heat = mode !== "charts";
   const volume = mode === "volume";
   const [cursor, setCursor] = useState(null);
+  const nav = useChartView([rows[0]?.year,rows.at(-1)?.year,mode,...tracks.map(t => t.key)].join("/"));
   if (!rows.length) return <p>No complete periods for this selection.</p>;
   const last = rows.length - 1;
   const target = rows.findIndex(r => r.year === currentYear);
@@ -191,13 +220,17 @@ export function EventCharts({rows,tracks,hints,mode,windowYears,jump,currentYear
   }
   function keyDown(event) {
     const key = event.key;
+    if (key === "Escape" || key === "0") return nav.reset();
     if (!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","Enter"].includes(key)) return;
     event.preventDefault();
     if (key === "Enter") return jump(item.date);
     const forward = key === "ArrowRight" || key === "ArrowUp";
-    if (heat && ["ArrowUp","ArrowDown"].includes(key))
-      return select(index,clamp(bin + (forward ? 1 : -1),bins.length - 1));
-    select(key === "Home" ? 0 : key === "End" ? last : clamp(index + (forward ? 1 : -1),last),bin);
+    const vertical = heat && ["ArrowUp","ArrowDown"].includes(key);
+    const next = vertical ? index : key === "Home" ? 0 : key === "End" ? last : clamp(index + (forward ? 1 : -1),last);
+    const depth = vertical ? clamp(bin + (forward ? 1 : -1),bins.length - 1) : bin;
+    nav.reveal("x",(next+.5)/rows.length);
+    if (heat) nav.reveal("bins",(depth+.5)/bins.length);
+    select(next,depth);
   }
   const describe = (row,series) => row.partial ? "Incomplete" : heat ?
     bins[bin]+" mm, "+heatReading(row,bin,volume) :
@@ -207,21 +240,24 @@ export function EventCharts({rows,tracks,hints,mode,windowYears,jump,currentYear
   const reading = second ? labels.north+", "+describe(item,tracks)+", "+labels.south+", "+describe(second[index],other)
     : describe(item,tracks);
   const sharedMax = second && heat && !volume ? Math.max(1,...[...rows,...second].flatMap(r => r.binCount ?? []).filter(finite)) : null;
-  return <div className={"rain-event-plots"+(second ? " event-overlay" : "")} role="slider" tabIndex={0}
-    aria-label={heat ? "Rainfall distribution. Left and right change year, up and down change depth class. Enter opens the map."
-      : "Rainfall events by year. Left and right change year. Enter opens the map."}
-    aria-valuemin={rows[0].year} aria-valuemax={rows[last].year}
-    aria-valuenow={item.year} aria-valuetext={item.year+", "+reading}
-    onPointerLeave={() => setCursor(null)} onBlur={() => setCursor(null)} onKeyDown={keyDown}>
-    {heat ? <>
-      <EventHeatmap {...{rows,volume,index,bin,select,jump,sharedMax}} name={second && "A"} className="event-group-a"/>
-      {second && <>
-        <EventHeatmap {...{volume,index,bin,select,jump,sharedMax}} rows={second} name="B" className="event-group-b"/>
-        <small>B − A · {differenceText(binValue(item,bin,volume),binValue(second[index],bin,volume),
-          volume ? "%" : "spells",volume ? 1 : 2)} · Shared scale · Grey means zero · Hatching means unavailable</small>
-      </>}
-    </> :
-      tracks.map((track,i) => <EventTrack key={i} hint={hints[track.key]} bottom={i===tracks.length-1}
-        {...{rows,track,index,select,jump,windowYears,second}} other={other?.[i]}/>)}
-  </div>;
+  return <>
+    <ChartNavigation nav={nav}/>
+    <div className={"rain-event-plots"+(second ? " event-overlay" : "")} role="slider" tabIndex={0}
+      aria-label={heat ? "Rainfall distribution. Left and right change year, up and down change depth class. Enter opens the map."
+        : "Rainfall events by year. Left and right change year. Enter opens the map."}
+      aria-valuemin={rows[0].year} aria-valuemax={rows[last].year}
+      aria-valuenow={item.year} aria-valuetext={item.year+", "+reading}
+      onPointerLeave={() => setCursor(null)} onBlur={() => setCursor(null)} onKeyDown={keyDown}>
+      {heat ? <>
+        <EventHeatmap {...{rows,volume,index,bin,select,jump,sharedMax,nav}} name={second && "A"} className="event-group-a"/>
+        {second && <>
+          <EventHeatmap {...{volume,index,bin,select,jump,sharedMax,nav}} rows={second} name="B" className="event-group-b"/>
+          <small>B − A · {differenceText(binValue(item,bin,volume),binValue(second[index],bin,volume),
+            volume ? "%" : "spells",volume ? 1 : 2)} · Shared scale · Grey means zero · Hatching means unavailable</small>
+        </>}
+      </> :
+        tracks.map((track,i) => <EventTrack key={i} hint={hints[track.key]} bottom={i===tracks.length-1}
+          {...{rows,track,index,select,jump,windowYears,second,nav}} other={other?.[i]}/>)}
+    </div>
+  </>;
 }

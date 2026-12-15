@@ -211,6 +211,17 @@ use the full history for this selection. The map date moves the chart cursor.
 A terrain filter restricts the measurements. Comparing north and south gives
 each exposure its own series and trend.
 
+Drag the **bottom axis** right to zoom in on time or left to zoom out.
+Drag the **left axis** up to zoom in on values or down to zoom out.
+Start near the date or value you want to keep in view. Drag inside the
+zoomed plot to pan, or click once to open the corresponding map date.
+Use **Reset zoom**, double-click an axis or press **0** with the plot
+focused to restore the full view.
+
+Paired rainfall charts share a time axis and have separate value scales.
+Paired heatmaps share both axes. Zooming only changes the display.
+The trend, statistics and CSV export still use the chosen analysis periods.
+
 - **12-month mean** draws a trailing average including the selected month.
   It requires twelve consecutive measurements. A missing month interrupts
   the line.
@@ -1128,6 +1139,8 @@ Run `npm.cmd test` and the Python suite with QGIS Python. With the
 Andarax maps prepared and a fresh production build, `node tests/eco-browser.mjs`
 checks chart exports, layer comparison, recovery charts, samples, saved
 experiments and preparation previews without starting a download job.
+With municipal rainfall available, `node tests/chart-navigation.mjs` checks
+axis zoom, panning, linked charts and date picking in an isolated viewer.
 With regional rainfall prepared, run `node tests/layer-descriptions.mjs`
 to check the hover and pin controls and all installed layer descriptions
 in a read-only viewer.

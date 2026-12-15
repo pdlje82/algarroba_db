@@ -21,7 +21,7 @@
 .rain-event-plots .event-bottom { --event-color: #65dec0; margin-top: 6px; }
 .rain-event-plots svg {
   display: block; width: 100%; height: var(--track-height); overflow: visible;
-  cursor: crosshair; user-select: none; touch-action: pan-y;
+  user-select: none; touch-action: none;
 }
 .rain-event-plots .event-bottom svg { height: calc(var(--track-height) + 14px); }
 .rain-event-plots svg text { fill: #b6d0c8; font-size: 11px; }

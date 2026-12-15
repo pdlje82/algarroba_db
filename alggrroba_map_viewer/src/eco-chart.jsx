@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChartNavigation, useChartView, usePlotDrag } from "./chart-navigation.jsx";
+import { timeTicks } from "./chart-window.js";
 import { restricted } from "./landscape.js";
 import { historyCsv, monthlyId, number } from "./eco.js";
 import { AnalysisProgress } from "./analysis-progress.jsx";
@@ -60,7 +62,12 @@ const HistoryBars = React.memo(function HistoryBars({rows, field, start, step, w
       stroke={row.partial ? "inherit" : "none"} strokeDasharray="3,3" />);
 });
 
-function Chart({ view, day, ignition, jump, comparing, groupLabels }) {
+function Chart(props) {
+  if (!props.view.rows.length) return <p>No complete periods for this selection.</p>;
+  return <HistoryPlot {...props}/>;
+}
+
+function HistoryPlot({ view, day, ignition, jump, comparing, groupLabels }) {
   const { rows, keys, lines, dry, monthly, cycle, rain } = view;
   const labels = comparing ? {
     north: [groupLabels?.north ?? "North-facing", dry ? "days" : measures[comparing][1], "#87ceff"],
@@ -69,13 +76,13 @@ function Chart({ view, day, ignition, jump, comparing, groupLabels }) {
   const [hover, setHover] = useState(-1);
   const plot = useRef(null);
   const [size, setSize] = useState({width:800, height:120});
-  const ready = rows.length > 0;
+  const clip = useId();
+  const nav = useChartView([cycle, keys.join(","), rows[0].date, rows.at(-1).date].join("/"));
   useEffect(() => {
-    if (!ready) return;
     const observer = new ResizeObserver(([entry]) => setSize(entry.contentRect));
     observer.observe(plot.current);
     return () => observer.disconnect();
-  },[ready]);
+  },[]);
   const position = date => {
     if (!date) return -1;
     if (monthly) return rows.findIndex(row => row.date.slice(0,7) === date.slice(0,7));
@@ -83,7 +90,7 @@ function Chart({ view, day, ignition, jump, comparing, groupLabels }) {
     const year = +date.slice(0,4) + Number((cycle === "hydro" && m >= 10) || (cycle === "winter" && m === 12));
     return rows.findIndex(r => r.year === year);
   };
-  if (!rows.length) return <p>No complete periods for this selection.</p>;
+
   const target = position(day);
   const index = rows[hover] ? hover : target >= 0 ? target : rows.length - 1;
   const item = rows[index];
@@ -91,9 +98,16 @@ function Chart({ view, day, ignition, jump, comparing, groupLabels }) {
   const digits = unit === "NDVI" ? 3 : dry ? 0 : 1;
   const bars = rain || dry;
   const last = rows.length - 1;
-  const right = Math.max(80,size.width-16), base = Math.max(48,size.height-20);
-  const width = (right-40) / Math.max(1, bars ? rows.length : last);
-  const x = i => 40 + width * (i + (bars ? .5 : 0));
+  const left = 48, top = dry && ignition ? 29 : 16;
+  const right = Math.max(80, size.width - (monthly ? 23 : 18)), base = Math.max(48, size.height-22);
+  const slots = Math.max(1, bars ? rows.length : last);
+  const offset = bars || !last ? .5 : 0;
+  const width = (right-left) / (slots * nav.x.span);
+  const x = i => left + width * (i + offset - slots * nav.x.start);
+  // One extra point on both sides preserves lines intersecting the edge.
+  const first = Math.max(0, Math.floor(slots * nav.x.start - offset));
+  const end = Math.min(last+1, Math.ceil(slots * (nav.x.start+nav.x.span) - offset) + 1);
+  const visible = useMemo(() => rows.slice(first,end), [rows,first,end]);
   const pointerX = event => event.clientX - event.currentTarget.getBoundingClientRect().left;
   const hoveredIndex = event => Math.max(0, Math.min(last, Math.round((pointerX(event) - x(0)) / width)));
   const select = (i, event) => {
@@ -105,17 +119,28 @@ function Chart({ view, day, ignition, jump, comparing, groupLabels }) {
   };
   const period = !monthly ? String(item.year) : keys.some(k => Number.isFinite(item[k]))
     ? evidencePeriod(comparing || keys[0],item.date) : month(item.date);
-  const values = rows.flatMap(row => keys.map(k => row[k])).filter(Number.isFinite);
-  for (const {fitted} of lines) if (fitted) values.push(...fitted.filter(Number.isFinite));
-  const low = Math.min(0,...values);
-  const high = Math.max(unit === "%" ? 100 : dry ? 1 : .1, ...values);
-  const scale = (base - (dry && ignition ? 29 : 16)) / (high - low);
+  const drag = usePlotDrag(nav, {
+    left, right, top, bottom:base, count:rows.length, yKey:"values",
+    onHover:event => setHover(hoveredIndex(event)),
+    onSelect:event => select(hoveredIndex(event),event),
+  });
+  const [minimum, range] = useMemo(() => {
+    const values = rows.flatMap(row => keys.map(k => row[k])).filter(Number.isFinite);
+    for (const {fitted} of lines) if (fitted) values.push(...fitted.filter(Number.isFinite));
+    const minimum = Math.min(0,...values);
+    return [minimum, Math.max(unit === "%" ? 100 : dry ? 1 : .1, ...values) - minimum];
+  }, [rows, keys, lines, unit, dry]);
+  const vertical = nav.y("values");
+  const low = minimum + vertical.start * range;
+  const span = range * vertical.span;
+  const scale = (base - top) / span;
   const y = v => base - (v - low) * scale;
   const path = series => series.map((value,i) => !Number.isFinite(value) ? "" :
-    (Number.isFinite(series[i-1]) ? "L" : "M") + x(i) + "," + y(value)).join("");
+    (Number.isFinite(series[i-1]) ? "L" : "M") + x(first+i) + "," + y(value)).join("");
   const fire = monthly || view.period[1].includes(+ignition?.slice(5,7)) ? position(ignition) : -1;
-  const tickEvery = Math.max(1,Math.ceil(34 / (monthly ? 12*width : width)));
-  const firstYear = Number(rows[0].date.slice(0,4));
+  const ticks = timeTicks(rows, monthly, x, width, left, right);
+  const divisions = base-top > 165 ? 4 : 2;
+  const precision = Math.min(4, Math.max(unit === "NDVI" ? 2 : 0, 1-Math.floor(Math.log10(span/divisions))));
   const baseline = comparing === "recovery" || keys.includes("recovery");
   const current = keys.map(key => labels[key][0]+" "+number(item[key],digits)+" "+unit);
   return <div className={"eco-chart"+(view.enabled ? " history-plot" : "")}>
@@ -134,54 +159,67 @@ function Chart({ view, day, ignition, jump, comparing, groupLabels }) {
       })}
       {comparing && Number.isFinite(item.north) && Number.isFinite(item.south) &&
         <span>B − A {number(item.south-item.north,digits)} {unit}</span>}
+      <ChartNavigation nav={nav}/>
     </div>
-    <svg ref={plot} tabIndex={0} role="slider"
+    <svg ref={plot} tabIndex={0} role="slider" {...drag}
       aria-label={monthly ? "History. Select a month to view its landscape" : "History by year"}
       aria-valuenow={index} aria-valuetext={period+" · "+current.join(", ")}
       aria-valuemin={0} aria-valuemax={last}
-      onPointerMove={event => setHover(hoveredIndex(event))} onPointerLeave={() => setHover(-1)}
-      onClick={event => select(hoveredIndex(event),event)}
+      onPointerLeave={() => setHover(-1)}
       onKeyDown={event => {
+        if (event.key === "Escape" || event.key === "0") return nav.reset();
         if (event.key === "Enter") return select(index);
         if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
         event.preventDefault();
-        setHover(event.key === "Home" ? 0 : event.key === "End" ? last :
-          Math.max(0, Math.min(last, index + (event.key === "ArrowRight" ? 1 : -1))));
+        const next = event.key === "Home" ? 0 : event.key === "End" ? last :
+          Math.max(0, Math.min(last, index + (event.key === "ArrowRight" ? 1 : -1)));
+        nav.reveal("x",(next+offset)/slots);
+        setHover(next);
       }}>
-      {[low,(low+high)/2,high].map(v => <g key={v}>
-        <line x1="40" x2={right} y1={y(v)} y2={y(v)} stroke="#38514c" strokeDasharray="3,4"/>
-        <text x="34" y={y(v)+4} textAnchor="end">{number(v, unit === "NDVI" ? 2 : 0)}</text>
-      </g>)}
-      {rows.map((row,i) => (!i || !monthly || row.date.slice(5,7) === "01") && (Number(row.date.slice(0,4)) - firstYear) % tickEvery === 0 &&
-        <text key={i} x={x(i)} y={base+16} textAnchor="middle">{row.date.slice(0,4)}</text>)}
-      {baseline && <line x1="40" x2={right} y1={y(90)} y2={y(90)} stroke="#e1d592" strokeDasharray="5,4" />}
-      {fire >= 0 && <g>
+      <defs><clipPath id={clip}>
+        <rect x={left} y={top} width={right-left} height={base-top+1}/>
+      </clipPath></defs>
+      {Array.from({length:divisions+1}, (_,i) => {
+        const v = low + span*i/divisions;
+        return <g key={i}>
+          <line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke="#38514c" strokeDasharray="3,4"/>
+          <text x={left-6} y={y(v)+4} textAnchor="end">{number(v,precision)}</text>
+        </g>;
+      })}
+      <g className="history-dates">
+        {ticks.map(({pos,label}) => <text key={label} x={pos} y={base+16} textAnchor="middle">{label}</text>)}
+      </g>
+      {fire >= 0 && x(fire) >= left && x(fire) <= right && <g>
         <line x1={x(fire)} x2={x(fire)} y1="13" y2={base+2} stroke="#fb938a" strokeDasharray="4,2" />
         <text x={Math.min(right-88, x(fire)+5)} y="11" style={{fill:"#fdb0a8"}}>Fire · {month(ignition)}</text>
       </g>}
+      <g clipPath={"url(#"+clip+")"}>
+      {baseline && <line x1={left} x2={right} y1={y(90)} y2={y(90)} stroke="#e1d592" strokeDasharray="5,4" />}
       {keys.map((key,i) => {
         const color = labels[key][2];
         const w = Math.min(40, width * .8 / keys.length);
         return <g key={key} fill={color}>
-          {bars ? <g stroke={color}><HistoryBars rows={rows} field={key}
-            start={x(0) + (i - keys.length/2)*w} step={width} width={w*.94}
+          {bars ? <g stroke={color}><HistoryBars rows={visible} field={key}
+            start={x(first) + (i - keys.length/2)*w} step={width} width={w*.94}
             zero={y(0)} scale={scale} monthly={monthly} /></g>
-            : <path d={path(rows.map(r => r[key]))} fill="none" stroke={color} strokeWidth="1.7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
-          {!bars && rows.map((row,n) => Number.isFinite(row[key]) && !Number.isFinite(rows[n-1]?.[key]) &&
-            !Number.isFinite(rows[n+1]?.[key]) && <circle key={n} cx={x(n)} cy={y(row[key])} r="3" />)}
+            : <path d={path(visible.map(r => r[key]))} fill="none" stroke={color} strokeWidth="1.7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+          {!bars && visible.map((row,n) => Number.isFinite(row[key]) && !Number.isFinite(rows[first+n-1]?.[key]) &&
+            !Number.isFinite(rows[first+n+1]?.[key]) && <circle key={n} cx={x(first+n)} cy={y(row[key])} r="3" />)}
           {Number.isFinite(item[key]) && <circle cx={x(index)+(bars ? (i + .5 - keys.length/2)*w : 0)}
             cy={y(item[key])} r="4" stroke="#102020" />}
         </g>;
       })}
       {lines.map(({key,mean,fitted}) => <g key={key} fill="none" strokeLinejoin="round">
-        {mean && <path className="moving-average" d={path(mean)} stroke={comparing ? labels[key][2] : "#ffd088"}
+        {mean && <path className="moving-average" d={path(mean.slice(first,end))} stroke={comparing ? labels[key][2] : "#ffd088"}
           strokeWidth="2.2" vectorEffect="non-scaling-stroke" />}
-        {fitted && <path className="trend-line" d={path(fitted)} stroke={comparing ? labels[key][2] : "#edf7ff"}
+        {fitted && <path className="trend-line" d={path(fitted.slice(first,end))} stroke={comparing ? labels[key][2] : "#edf7ff"}
           strokeDasharray="7,5" strokeWidth="2" vectorEffect="non-scaling-stroke" />}
       </g>)}
       <line x1={x(index)} x2={x(index)} y1="12" y2={base+2} stroke="#dbeae7" opacity=".8"/>
-      {dry && !comparing && width >= 24 && rows.map((row,i) =>
-        <text key={row.year} className="spell-length" x={x(i)} y={y(row.selected ?? 0)-5} textAnchor="middle">
+      </g>
+      {dry && !comparing && width >= 24 && visible.map((row,i) =>
+        x(first+i) >= left && x(first+i) <= right && y(row.selected ?? 0) >= top && y(row.selected ?? 0) <= base &&
+        <text key={row.year} className="spell-length" x={x(first+i)} y={y(row.selected ?? 0)-5} textAnchor="middle">
           {row.selected ?? "–"}</text>)}
     </svg>
   </div>;
