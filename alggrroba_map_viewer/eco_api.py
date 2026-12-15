@@ -8,11 +8,12 @@ import subprocess
 from threading import Lock, Thread
 
 import analysis_progress
-from archive import preparation_lock, read_manifest, read_record, write_record, PreparationBusy
+from calculated_layers import TREE
+from archive import preparation_active, preparation_lock, read_manifest, read_record, write_record, PreparationBusy
 
 LIMIT = 50_000_000_000
 DATA = Path("sources/andarax/eco")
-DEFAULTS = dict(canopy=45, height=30, summer=10, amplitude=10, stability=5)
+DEFAULTS = TREE.spec["defaults"]
 PRODUCTS = {"dynamics": "andarax.eco.sqlite", "rain": "andarax.eco-rain.sqlite",
             "structure": "andarax.eco-structure.sqlite", "trees": "andarax.eco-trees.sqlite"}
 NAMES = {"dynamics": "Regional vegetation and fire trends", "rain": "PTI-grid rainfall",
@@ -28,6 +29,7 @@ PILOTS = ("alhama-2014-03-25", "terque-2019-07-13")
 LABELS = ("tree", "orchard", "shrub", "herb", "bare", "mixed", "uncertain")
 _LOCK = Lock()
 _RUNS = {}
+_CANOPY_RUNS = {}
 _INSPECTION = Lock()
 _SURFACE = Lock()
 
@@ -38,12 +40,45 @@ def product(root, key):
 
 
 def asset_archive(key):
+    if key.startswith("eco-wide"):
+        return PRODUCTS["trees"]
     return next((db for layer, db in LAYER_DB.items() if key == layer or key.startswith(layer + "-")), None)
+
+
+def tree_region(root):
+    """Report source progress without importing GDAL or starting any downloads."""
+    shared = root / "regional/structure/shared"
+    if not (root / "regional/municipalities.geojson").is_file() or not shared.is_dir():
+        return {}
+    canopy = read_record(shared / "canopy/status.json")
+    if canopy.get("state") in ("running", "retrying") and not preparation_active(shared / "canopy/source-canopy"):
+        canopy.update(state="paused", detail="Canopy transfer paused. Resume to reuse the saved strips.")
+    if root in _CANOPY_RUNS and canopy.get("state") in ("paused", "failed"):
+        canopy.update(state="running", detail="Resuming the canopy transfer.")
+    tiles = {path.name for parent in (root, shared)
+             for path in (parent / "sources/andarax/eco-structure/chm2020").glob("[0-9]*-[0-9]*.tif")}
+    return {"heightDownloading": preparation_active(shared / "source-height"),
+            "heightReady": (shared / "height-2020.tif").is_file(), "heightTiles": len(tiles),
+            "canopy": {k: canopy[k] for k in ("state", "year", "done", "total", "years", "detail", "updated")
+                       if k in canopy}}
+
+
+def _tree_layers(manifest, record):
+    """Replace matching dates only in the display catalogue. Keep original analysis grids intact."""
+    by_id = {layer["id"]: layer for layer in manifest["layers"]}
+    for entry in record["regionalTree"]["layers"]:
+        item = by_id.get(entry["id"])
+        if item is None:
+            manifest["layers"].append(entry)
+            continue
+        dates = {frame["captured"][:4]: frame for frame in item["frames"]}
+        dates.update({frame["captured"][:4]: frame for frame in entry["frames"]})
+        item.update(frames=[dates[y] for y in sorted(dates)], regionalTree=True, note=entry["note"])
 
 
 def attach(root, manifest):
     revisions = {}
-    eco = {"fires": {}, "weights": DEFAULTS, "pilots": list(PILOTS)}
+    eco = {"fires": {}, "weights": DEFAULTS, "requireAll": False, "treeRegional": False, "pilots": list(PILOTS)}
     for job in PRODUCTS:
         record = product(root, job)
         if not record or record["boundary"] != manifest["boundary"]:
@@ -54,6 +89,10 @@ def attach(root, manifest):
             eco["fires"] = record["fires"]
         if job == "trees":
             eco["weights"] = record["weights"]
+            eco["requireAll"] = record.get("requireAll", False)
+            if record.get("regionalTree", {}).get("layers"):
+                _tree_layers(manifest, record)
+                eco["treeRegional"] = True
         if job == "rain":
             eco["rain"] = record.get("rain", {})
     report = read_record(root / DATA / "summaries.json")
@@ -72,6 +111,7 @@ def attach(root, manifest):
 
 def usage(root):
     folders = [root / DATA, root / "sources/weather/andarax/pti", root / "sources/andarax/eco-structure"]
+    folders.append(root / "regional/structure/shared")
     folders.extend(root / "values" / Path(name).stem for name in PRODUCTS.values())
     paths = [p for p in root.glob("andarax.eco*") if p.is_file()]
     for folder in folders:
@@ -130,6 +170,10 @@ def selection(root, payload):
             raise ValueError("Choose an area with a mapped perimeter.")
         area = {"type": "Feature", "geometry": region, "properties": {}, "id": str(area.get("id", ""))[:100]}
     result = {"jobs": [j for j in PRODUCTS if j in selected], "weights": weights(payload), "area": area}
+    if "requireAll" in payload:
+        if not isinstance(payload["requireAll"], bool) or "trees" not in selected:
+            raise ValueError("Choose whether tree evidence requires every selected input.")
+        result["requireAll"] = payload["requireAll"]
     if "rain" in payload:
         from rain_periods import validate_rain
         if "rain" not in selected:
@@ -138,12 +182,30 @@ def selection(root, payload):
     return result
 
 
+def tree_sources(*records):
+    """Index the original study's tree indicators by observation year."""
+    return {entry["id"][4:]: {int(frame["captured"][:4]): frame for frame in entry["frames"]}
+            for record in records for entry in record["layers"] if entry["id"][4:] in DEFAULTS}
+
+
+def common_tree_years(sources, weights):
+    years = [set(sources.get(key, {})) for key, weight in weights.items() if weight]
+    return sorted(set.intersection(*years)) if years else []
+
+
+NO_COMMON_YEAR = ("No year contains every selected tree indicator. Deselect a missing input "
+                  "or allow scores from available inputs.")
+
+
 def preview(root, payload):
     request = selection(root, payload)
     used = usage(root)
     # Conservative allowances including replacement copies, in decimal MB.
     costs = {"dynamics": (0, 2200, 1200), "rain": (60, 200, 150),
              "structure": (17000, 24000, 15000), "trees": (0, 2300, 1800)}
+    regional = tree_region(root) if "trees" in request["jobs"] else {}
+    if regional:
+        costs["trees"] = (0, 3600, 5500)
     if "rain" in request:
         costs["rain"] = (0, 100, 20)
     steps, download, working, retained = [], 0, 0, 0
@@ -157,6 +219,12 @@ def preview(root, payload):
         retained += storage
     plan = dict(steps=steps, downloadBytes=download*10**6, workingBytes=working*10**6,
                 retainedBytes=retained*10**6, usedBytes=used, limitBytes=LIMIT)
+    plan["treeRegional"] = bool(regional)
+    if regional:
+        plan["treeSources"] = regional
+        steps.append("Extend tree maps to the approved mainland with saved canopy, height and greenness.")
+        if regional["heightDownloading"] or regional["canopy"].get("state") in ("running", "retrying"):
+            steps.append("Tree sources are downloading. Recalculate after downloads finish to include later arrivals.")
     if not (root / "andarax.sqlite").exists():
         plan["blocked"] = "Prepare the Andarax study area first."
     elif "dynamics" in request["jobs"] and not (root / "andarax.ndvi-monthly-fused.sqlite").exists():
@@ -167,6 +235,20 @@ def preview(root, payload):
         plan["blocked"] = "This selection could exceed the 50 GB analysis allowance. Choose fewer products."
     elif shutil.disk_usage(root).free < (working + retained)*10**6 + 2*10**9:
         plan["blocked"] = "Free space for the new maps and temporary processing files."
+    elif request.get("requireAll") and not {"dynamics", "structure"}.intersection(request["jobs"]):
+        # A requested source rebuild can change the set of available years.
+        sources = tree_sources(product(root, "dynamics"), product(root, "structure"))
+        if regional:
+            # Newly downloaded structure can supply a year omitted from the original study.
+            shared = root / "regional/structure/shared"
+            for year in range(2017, 2022):
+                if any((shared / "canopy" / str(year)).glob("*.tif")):
+                    sources.setdefault("canopy", {})[year] = {}
+            if regional["heightReady"] or regional["heightTiles"]:
+                sources.setdefault("height", {})[2020] = {}
+        plan["treeYears"] = common_tree_years(sources, request["weights"])
+        if not plan["treeYears"]:
+            plan["blocked"] = NO_COMMON_YEAR
     return plan
 
 
@@ -188,7 +270,7 @@ def status(root):
                 state, detail = "outdated", "Monthly maps have changed. Update dynamics."
         sources.append(dict(name=NAMES[key], state=state, detail=detail or "Prepare this product to see it on the map."))
     return {"state": "idle", "done": 0, "total": 0, **info, "usedBytes": usage(root), "limitBytes": LIMIT,
-            "sources": sources}
+            "sources": sources, "treeSources": tree_region(root)}
 
 
 def samples(root):
@@ -248,7 +330,7 @@ def worker(root, mode, body):
     options = dict(cwd=Path(__file__).parent,
                    env={**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "PYTHONIOENCODING": "utf-8"},
                    input=json.dumps(body).encode(),
-                   timeout={"prepare": None, "regional": None, "regional-history": 900, "terrain-analysis": 900,
+                   timeout={"prepare": None, "tree-canopy": None, "regional": None, "regional-history": 900, "terrain-analysis": 900,
                             "rain-events": 600, "inspect": 600}.get(mode, 180),
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if mode == "regional-dynamics":
@@ -314,9 +396,40 @@ def start(root, body):
     return status(root)
 
 
+def resume_canopy(root):
+    """Only resume a previously started regional transfer. No arbitrary sources or dates."""
+    def run():
+        try:
+            worker(root, "tree-canopy", {})
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            directory = root / "regional/structure/shared/canopy"
+            try:
+                with preparation_lock(directory / "source-canopy"):
+                    previous = read_record(directory / "status.json")
+                    if previous.get("state") != "complete":
+                        write_record(directory / "status.json", {**previous, "state": "failed", "detail": str(error)[:200]})
+            except PreparationBusy:
+                pass  # Another viewer already owns the download.
+        finally:
+            with _LOCK:
+                _CANOPY_RUNS.pop(root, None)
+
+    with _LOCK:
+        state = tree_region(root).get("canopy", {}).get("state")
+        if root in _CANOPY_RUNS or state not in ("failed", "paused"):
+            raise ValueError("Only interrupted canopy downloads can be resumed.")
+        _CANOPY_RUNS[root] = Thread(target=run, daemon=True)
+        _CANOPY_RUNS[root].start()
+    return tree_region(root)
+
+
 def post(root, action, body):
     if not isinstance(body, dict):
         raise ValueError("Provide an analysis request.")
+    if action == "tree-canopy-resume":
+        if body:
+            raise ValueError("Resume uses the original study boundaries and survey years.")
+        return resume_canopy(root)
     if action == "surface":
         with _SURFACE:
             return worker(root, "surface", {})

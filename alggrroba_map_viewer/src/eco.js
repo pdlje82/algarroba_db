@@ -1,4 +1,5 @@
-export const defaults = { canopy: 45, height: 30, summer: 10, amplitude: 10, stability: 5 };
+import specifications from "./calculated-layer-specs.json" with { type: "json" };
+export const defaults = specifications["eco-score"].defaults;
 export const monthlyId = "ndvi-monthly-fused";
 export const pilots = ["terque-2019-07-13", "alhama-2014-03-25"];
 export const details = ["ndvi-3day-hls", "ndvi", "eco-rain-daily"];
@@ -91,7 +92,7 @@ export function historyCsv(rows) {
 
 export function modelWeights(draft) {
   const total = Object.values(draft).reduce((a, b) => a + b, 0);
-  return Object.fromEntries(Object.keys(defaults).map(key => [key, total ? 100 * draft[key] / total : 0]));
+  return Object.fromEntries(Object.keys(draft).map(key => [key, total ? 100 * draft[key] / total : 0]));
 }
 
 export function number(value, digits = 2) {

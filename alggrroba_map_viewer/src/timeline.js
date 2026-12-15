@@ -154,6 +154,7 @@ export function frameDescription(entry, layer) {
   if (entry.status === "weather-gap") return "Weather values are unavailable for this interval";
   if (entry.status === "gap") return "Awaiting the first usable capture";
   const { frame } = entry;
+  if (frame.regionalTree) return frame.label + " · " + frame.coverage.toFixed(1) + "% of approved mainland";
   if (layer.dynamicsScope) return dynamicsFrameText(layer, frame);
   if (layer.archiveScope && layer.kind === "satellite") {
     return [frame.periodStart && niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd),

@@ -43,7 +43,10 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const available = useMemo(() => filterCatalogue(groups, query, topic, availability), [groups, query, topic, availability]);
   const overlayGroups = useMemo(() => groups.filter(([name]) => name === "Reference maps"), [groups]);
   const observations = useMemo(() => [["Observations", details.map(id => items.get(id)).filter(Boolean)]], [items]);
-  const layerProps = { ...props, openGuide, wildfires: null, prepareEco: id => items.get(id)?.dynamicsScope ?
+  const layerProps = { ...props, openGuide, wildfires: null, editCalculation: id => {
+    setCatalogue(false);
+    showPanel("model", id);
+  }, prepareEco: id => items.get(id)?.dynamicsScope ?
     regionalPreparation(null, "monthly") : items.get(id)?.regional
     ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id)) };
   const study = manifest.eco?.fires?.[eventId];
@@ -69,6 +72,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
         <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={props.activeFrame}/> :
         <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
         items.get(selected)?.outside ? "Prepared regional dates only" :
+        props.activeFrame?.regionalTree ? "Tree model · saved mainland inputs" :
         props.activeFrame?.regionalTile ? "Original archive + additional blocks" : "Original archive only on this date"}</small>}
       <DynamicsProgress status={dynamicsStatus ?? manifest.regional.dynamics} selected={!!items.get(selected)?.dynamicsScope}/>
       {!(props.terrain.status?.dem?.regional ?? manifest.regional.terrain) && <small>3D and slope filters · original terrain only</small>}
@@ -142,14 +146,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
         </>}
       </section>}
       {task === "trees" && <>
-        <p className="eco-pending">Vegetation analysis · compare dated canopy and height with seasonal greenness. Tree scores are experimental.</p>
-        <details className="eco-section">
-        <summary>Advanced analysis</summary>
-        <div className="eco-pair eco-tree-actions">
-          <button type="button" onClick={() => showPanel("model")}><Icon name="trees" />Tree model</button>
-          <button type="button" onClick={() => showPanel("review")}>Review samples</button>
-        </div>
-        </details>
+        <p className="eco-pending">Compare dated canopy and height with seasonal greenness. Tree scores are experimental.</p>
         {pilots.some(id => fire.features.some(f => f.id === id)) && <div className="eco-pilots">
           <small>Focus on a pilot</small>
           {pilots.map(id => {
@@ -159,7 +156,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
             </button>;
           })}
         </div>}
-        {selected === "eco-score" && <p className="eco-pending">Only cells with dated structural evidence receive scores. Blank areas have insufficient data.</p>}
+        {selected === "eco-score" && <p className="eco-pending">Open the layer details and choose Edit model to explore the score or review samples.</p>}
       </>}
       {task === "explore" ? <>
         <LayerList {...layerProps} groups={inTask.filter(([g]) => g === "Landscape" || g === "Also showing")} />

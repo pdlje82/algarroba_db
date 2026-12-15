@@ -9,6 +9,7 @@ import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
 import { MapImports } from "./map-imports.jsx";
 import { LayerActions } from "./layer-actions.jsx";
 import { DynamicsGuide } from "./dynamics-coverage.jsx";
+import { calculationFor } from "./calculated-layers.js";
 import "./layer-status.css";
 
 const wildfireLayer = { id: "wildfires", title: "Wildfires" };
@@ -181,7 +182,8 @@ function OsmOptions({ terrain, reference, updateReference }) {
   </section>;
 }
 
-function LayerGuide({ detail, item, guide, status, id, activeFrame, active, reference, updateReference, terrain, imports, prepareEco, dismiss, keepOpen, closeLater }) {
+function LayerGuide({ detail, item, guide, status, id, activeFrame, active, reference, updateReference, terrain, imports, prepareEco, editCalculation, dismiss, keepOpen, closeLater }) {
+  const calculation = editCalculation && calculationFor(item.id);
   const { anchor, pinned, trigger } = detail;
   const resolution = gridLabel(item.resolution);
   const opacity = useRef(null);
@@ -225,9 +227,20 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
         </div>
       </div>
       <p className="layer-description" id={id + "-description"}>{terms(guide.use)}</p>
+      {calculation && <div className="calc-open">
+        <button type="button" className="eco-primary" onClick={() => { dismiss(); editCalculation(calculation.id); }}>
+          <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M2 5h4m4 0h8M2 14h9m4 0h3"/><circle cx="8" cy="5" r="2"/><circle cx="13" cy="14" r="2"/>
+          </svg> Edit model</button>
+        <span>Inspect inputs, adjust weights and preview the result.</span>
+      </div>}
+      {item.regionalTree && <p className="layer-help-meta">
+        {activeFrame?.regionalTree ? "Coverage "+activeFrame.coverage.toLocaleString("en-GB",{maximumFractionDigits:2})+"% of the approved mainland. Raster downloads include all approved mainland municipalities." :
+          activeFrame ? "Original Andarax study only." : "Regional maps cover available mainland inputs. Earlier surveys cover the original study only."}
+      </p>}
       {item.dynamicsScope && <DynamicsGuide layer={item} frame={activeFrame} />}
       <ProcessingGuide item={item} activeFrame={activeFrame} guide={guide} />
-      {prepareEco && (item.id.startsWith("eco-") || item.regional)
+      {calculation ? null : prepareEco && (item.id.startsWith("eco-") || item.regional)
         ? <button className="eco-primary" type="button" onClick={() => { dismiss(); prepareEco(item.id); }}>
           {item.dynamicsScope ? "Check regional monthly NDVI" : "Review preparation"}</button>
         : item.id === "osm"
@@ -259,7 +272,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
     </div>, document.body);
 }
 
-export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires, prepareEco, openGuide }) {
+export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires, prepareEco, editCalculation, openGuide }) {
   const controller = useContext(MapImports);
   const imports = controller.area === archiveId ? controller : null;
   const importStatus = imports?.connectionError ? null : imports?.status;
@@ -458,6 +471,6 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
       id={id} activeFrame={selected === openItem.id ? activeFrame : null}
       active={openItem.id === "wildfires" ? wildfires?.active : references[openItem.id]?.enabled ?? (selected === openItem.id)}
       reference={references[openItem.id]} updateReference={updateReference} terrain={terrain} imports={imports}
-      prepareEco={prepareEco} dismiss={dismiss} keepOpen={keepOpen} closeLater={closeLater} />}
+      prepareEco={prepareEco} editCalculation={editCalculation} dismiss={dismiss} keepOpen={keepOpen} closeLater={closeLater} />}
   </div>;
 }

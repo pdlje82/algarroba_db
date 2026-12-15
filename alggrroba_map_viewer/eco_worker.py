@@ -46,7 +46,7 @@ def prepare(root, request):
             elif job == "trees":
                 from eco_trees import build
                 with preparation_lock(root/PRODUCTS[job]):
-                    build(root, options["weights"], progress)
+                    build(root, options["weights"], progress, require_all=options.get("requireAll", False))
         if (root / PRODUCTS["dynamics"]).is_file() and set(options["jobs"]) - {"trees"}:
             from eco_inspect import summarize
             summarize(root, progress)
@@ -99,6 +99,10 @@ def execute(root, mode, body):
         path.with_suffix(".part").replace(path)
         write_record(path.with_suffix(".json"), {"year": int(year), "source": "PNOA"})
         return {"year": int(year)}
+    if mode == "tree-canopy":
+        from regional_tree_sources import download
+        download(root)
+        return {"state":"complete"}
     if mode == "prepare":
         return prepare(root, body)
     raise ValueError("Unknown analysis request.")

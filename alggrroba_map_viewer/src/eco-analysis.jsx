@@ -1,82 +1,15 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
-import { api, defaults, jobs, modelWeights, number, readPreferences, size, storePreferences } from "./eco.js";
+import { api, jobs, modelWeights, number, size } from "./eco.js";
+import { calculationFor, treeEvidence } from "./calculated-layers.js";
+import { CalculatedLayerEditor } from "./calculated-layer-editor.jsx";
+import { TreeSourceStatus } from "./tree-source-status.jsx";
 import { Inspector } from "./eco-chart.jsx";
 import { RegionalPreparation } from "./regional-preparation.jsx";
 import { noteLocation } from "./location-labels.js";
 
-const panels = { overview: "Overview", indicators: "Indicators", model: "Tree model", review: "Review samples", prepare: "Preparation" };
-const experimentKey = "algarroba.tree-models.v1";
-const criteria = { canopy: "Tree cover", height: "Vegetation height", summer: "Summer persistence",
-  amplitude: "Seasonal fluctuation", stability: "Multi-year stability" };
-
-function TreeModel({ prepare, manifest }) {
-  const [saved, setSaved] = useState(() => readPreferences(experimentKey));
-  const experiments = saved.experiments || [];
-  const [name, setName] = useState(saved.current || "");
-  const selected = experiments.find(item => item.name === name);
-  const published = manifest.eco?.weights || defaults;
-  const [draft, setDraft] = useState(selected?.weights || published);
-  const weights = modelWeights(draft);
-  const [notice, setNotice] = useState("");
-  const structural = weights.canopy > 0 || weights.height > 0;
-
-  function edit(key, amount) {
-    setDraft({ ...draft, [key]: amount });
-    setNotice("");
-  }
-  function remember(current, list, status = "") {
-    const next = { current, experiments: list };
-    if (storePreferences(next, experimentKey)) {
-      setSaved(next);
-      setName(current);
-      setNotice(status);
-    } else setNotice("Browser storage unavailable. Changes are temporary.");
-  }
-  return <section className="eco-model">
-    <div>
-      <div className="eco-line">
-        <select aria-label="Tree experiment" value={selected?.name || ""} onChange={event => {
-          const key = event.target.value;
-          setDraft(experiments.find(item => item.name === key)?.weights || published);
-          remember(key, experiments);
-        }}>
-          <option value="">Current map settings</option>
-          {experiments.map(item => <option key={item.name}>{item.name}</option>)}
-        </select>
-        <button onClick={() => { setDraft(defaults); setNotice("Provisional default weights"); setName(""); }}>Reset</button>
-        <button className="eco-primary" disabled={!structural} onClick={() => prepare("trees", draft)}>Apply</button>
-      </div>
-      {Object.entries(criteria).map(([key, title]) => <div key={key} className="eco-weight">
-        <label><input type="checkbox" checked={draft[key] > 0} onChange={event => edit(key, event.target.checked ? defaults[key] : 0)} />
-          {title}</label>
-        <input type="range" min="0" max="100" step="1" value={draft[key] || 0} aria-label={title + " weight"}
-          onChange={event => edit(key, Number(event.target.value))} />
-        <output>{number(weights[key], 1)}%</output>
-      </div>)}
-    </div>
-    <div>
-      <strong>Evidence score · 0 to 100</strong>
-      <p>These are relative weights, normalized for comparison. The score is experimental. It measures support for trees, including orchards. Greenness can also come from shrubs.</p>
-      <p>Apply opens a preparation preview. The current map stays available until you load the new results.</p>
-      {!structural && <p className="eco-caution">Enable tree cover or height to calculate a score.</p>}
-      <form className="eco-line" onSubmit={event => {
-        event.preventDefault();
-        const key = name.trim();
-        if (!key) return;
-        remember(key, [...experiments.filter(item => item.name !== key), { name: key, weights: draft }], "Saved in this browser.");
-      }}>
-        <input type="text" aria-label="Experiment name" value={name} placeholder="Experiment name" maxLength={70} onChange={event => { setName(event.target.value); setNotice(""); }} />
-        <button type="submit" disabled={!name.trim() || !structural}>{selected ? "Update" : "Save"}</button>
-        {selected && <button type="button" onClick={() => {
-          remember("", experiments.filter(item => item !== selected), "Experiment removed.");
-          setDraft(published);
-        }}>Delete</button>}
-      </form>
-      {notice && <small role="status">{notice}</small>}
-    </div>
-  </section>;
-}
+const panels = { overview: "Overview", indicators: "Indicators", model: "Edit model", review: "Review samples", prepare: "Preparation" };
+const criteria = Object.fromEntries(treeEvidence.inputs.map(input => [input.key, input.title]));
 
 const coverTypes = { tree: "Natural tree", orchard: "Cultivated tree", shrub: "Shrub", herb: "Herbaceous",
   bare: "Bare or sparse", mixed: "Mixed", uncertain: "Uncertain" };
@@ -185,7 +118,9 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const running = ["running", "starting", "busy"].includes(status?.state);
   const body = { jobs: selected,
     ...(selected.includes("structure") && feature && { area: { type: "Feature", id: feature.id, geometry: feature.geometry, properties: { name: feature.properties.name } } }),
-    ...(preparation?.weights && selected.includes("trees") && { weights: preparation.weights }) };
+    ...(selected.includes("trees") && (preparation?.weights
+      ? {weights: preparation.weights, requireAll: preparation.requireAll}
+      : treeEvidence.published(manifest))) };
   const key = JSON.stringify(body);
 
   useEffect(() => {
@@ -224,7 +159,9 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   return <section className="eco-preparation">
     <fieldset disabled={running || busy}>
       <legend>What to prepare</legend>
-      {manifest.regional && <p className="eco-caution">Original Andarax study. Open Regional data for additional areas.</p>}
+      {manifest.regional && <p className="eco-caution">{preview?.treeRegional
+        ? "Tree evidence includes saved mainland inputs. Other products here cover the original Andarax study."
+        : "Original Andarax study. Open Regional data for additional areas."}</p>}
       {manifest.regional?.dynamics && <small>Vegetation maps for added areas update automatically from regional monthly NDVI.</small>}
       {Object.entries(jobs).map(([id, name]) => <label key={id}>
         <input type="checkbox" checked={selected.includes(id)} onChange={event =>
@@ -252,6 +189,8 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
           <strong>Preparation preview</strong>
           <ol>{preview.steps?.map((step, index) => <li key={index}>{step}</li>)}</ol>
           {body.weights && <p>Experiment · {Object.entries(modelWeights(body.weights)).map(([k, v]) => criteria[k] + " " + number(v, 1) + "%").join(" · ")}</p>}
+          {body.weights && <p>{body.requireAll ? "All selected inputs required at each pixel" : "Rescale over available inputs"}
+            {preview.treeYears?.length > 0 && " · Matching years "+preview.treeYears.join(", ")}</p>}
           {preview.blocked && <p className="eco-caution">{preview.blocked}</p>}
           <button type="button" className="eco-primary" onClick={start}
             disabled={busy || !token || !!preview.blocked || preview.key !== key || !status}>Confirm and prepare</button>
@@ -268,6 +207,10 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
 
 export function AnalysisDock(props) {
   const { panel, showPanel, preparation } = props;
+  const definition = calculationFor(props.editorId);
+  // Preserve unsaved adjustments while checking the preparation plan or sample photos.
+  const editing = ["model","review","prepare"].includes(panel);
+  const draft = React.useMemo(() => ({}), [definition, editing, props.manifest]);
   const { status, loadMaps } = useContext(MapImports);
   const token = status?.token;
   const [height, setHeight] = useState(null);
@@ -302,7 +245,8 @@ export function AnalysisDock(props) {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event.currentTarget.parentElement.getBoundingClientRect().bottom - event.clientY);
       }} />
     <div className="eco-dock-tabs">
-      {Object.entries(panels).filter(([id]) => !["model","review"].includes(id) || ["model","review"].includes(panel))
+      {Object.entries(panels).filter(([id]) => !["model","review"].includes(id) ||
+        (definition && (id === "model" || definition.review) && ["model","review","prepare"].includes(panel)))
         .map(([id, title]) => <button key={id} type="button"
         aria-pressed={id === panel} onClick={() => showPanel(id)}>{title}</button>)}
       {props.manifest.regional && <button type="button" aria-pressed={panel === "regional"}
@@ -310,7 +254,8 @@ export function AnalysisDock(props) {
       <button aria-label="Close analysis" onClick={() => showPanel("")}>×</button>
     </div>
     <div className="eco-content" key={panel === "indicators" ? "overview" : panel}>
-      {panel === "model" ? <TreeModel {...props} /> : panel === "review" ? <Review {...props} token={token} />
+      {panel === "model" && definition ? <CalculatedLayerEditor key={definition.id} {...props} token={token} definition={definition} session={draft}
+        sourceStatus={definition === treeEvidence && <TreeSourceStatus token={token} />} /> : panel === "review" ? <Review {...props} token={token} />
         : panel === "regional" ? <RegionalPreparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : panel === "prepare" ? <Preparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : <Inspector {...props} token={token} />}

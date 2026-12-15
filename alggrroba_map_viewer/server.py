@@ -51,7 +51,7 @@ from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/28"
+VIEWER_SERVER = "AlgarrobaMapViewer/30"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -279,7 +279,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def values(self, path, layer_id, asset=None):
         manifest = read_manifest(path)
-        entry = next((item for item in manifest["layers"] if item["id"] == layer_id), None)
+        layers = (manifest.get("regionalTree", {}).get("layers", []) if asset and asset.startswith("eco-wide")
+                  else manifest["layers"])
+        entry = next((item for item in layers if item["id"] == layer_id), None)
         value = entry.get("values") if entry else None
         if asset and entry:
             observation = next((item for item in entry["frames"] if item["asset"] == asset), None)
@@ -448,7 +450,8 @@ class Handler(BaseHTTPRequestHandler):
                                 self.json(404, {"error": "Supplemental NDVI has not been prepared yet."})
                                 return
                         elif archive_id == "andarax" and tail[1] in eco_api.LAYER_DB:
-                            archive_path = self.server.archives / eco_api.LAYER_DB[tail[1]]
+                            archive_path = self.server.archives / (eco_api.PRODUCTS["trees"]
+                                if len(tail) == 3 and tail[2].startswith("eco-wide") else eco_api.LAYER_DB[tail[1]])
                             if not archive_path.is_file():
                                 self.json(404, {"error": "Analysis unavailable."})
                                 return
@@ -506,6 +509,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def analysis(self, action, body):
         root = self.server.archives
+        if action == "tree-preview":
+            from eco_tree_preview import preview
+            return preview(root, body)
         if action == "regional-plan":
             return regional_jobs.plan(root, body)
         if action == "regional-start":
@@ -523,7 +529,7 @@ class Handler(BaseHTTPRequestHandler):
         series_source = SERIES_ENDPOINTS.get(self.path)
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
         analysis = self.path in {"/api/eco/" + a for a in (
-            "preview", "start", "label", "inspect", "daily-rain", "rain-events", "pixels", "surface",
+            "preview", "tree-preview", "tree-canopy-resume", "start", "label", "inspect", "daily-rain", "rain-events", "pixels", "surface",
             "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True

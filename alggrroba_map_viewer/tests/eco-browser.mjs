@@ -80,7 +80,7 @@ try {
   await button("Before / after", sidebar).click();
   await page.locator(".maps.split").waitFor();
   await button("Close wildfire details").click();
-  await task("Trees");
+  await task("Vegetation");
   if (find("eco-hatch")) {
     const hatch = page.getByLabel(/Hatch low support/);
     const pattern = page.waitForResponse(r => r.url().includes("/eco-hatch-") && r.ok());
@@ -88,13 +88,16 @@ try {
     await pattern;
     await hatch.uncheck();
   }
-  await button("Tree model", sidebar).click();
-  await page.getByLabel("Experiment name").fill("Local test");
-  await button("Save", dock).click();
+  const editor = page.getByRole("region", { name: "Layer editor" });
+  async function editTreeModel() {
+    await button("Pin Tree evidence score details", sidebar).click();
+    await button("Edit model", page.getByRole("dialog")).click();
+    await editor.waitFor();
+  }
+  await editTreeModel();
+  await editor.getByLabel("Experiment name").fill("Local test");
+  await button("Save", editor).click();
   await save("model");
-  await button("Apply", dock).click();
-  await dock.getByText("Preparation preview").waitFor();
-  await save("prepare");
   await button("Review samples", dock).click();
   await dock.locator(".eco-review").waitFor();
   await save("review");
@@ -102,6 +105,10 @@ try {
     await page.getByLabel("Sample class").selectOption("tree");
     assert.ok(await button("Save label", dock).isDisabled(), "a label requires a loaded aerial photo");
   }
+  await editTreeModel();
+  await button("Recalculate map", editor).click();
+  await dock.getByText("Preparation preview").waitFor();
+  await save("prepare");
   await button("Close analysis", dock).click();
   await task("Explore");
   await button("Fit area").click();
@@ -257,11 +264,11 @@ try {
   await button("Indicators", dock).click();
   await dock.locator(".eco-values button").first().waitFor();
   await save("indicators");
-  await task("Trees");
+  await task("Vegetation");
   await sleep(800);
   await page.reload();
-  await page.locator('.eco-tabs [aria-selected="true"]').filter({hasText: "Trees"}).waitFor();
-  await button("Tree model", sidebar).click();
+  await page.locator('.eco-tabs [aria-selected="true"]').filter({hasText: "Vegetation"}).waitFor();
+  await editTreeModel();
   assert.equal(await page.getByLabel("Experiment name").inputValue(), "Local test");
   assert.deepEqual(errors, []);
   console.log("Andarax ecology workspace verified.");

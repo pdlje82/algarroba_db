@@ -70,7 +70,15 @@ def save_tif(path, bounds, values, name, unit):
         with gdal.Open(str(temp)) as src:
             if not np.array_equal(src.ReadAsArray(), values):
                 raise ValueError("The downloaded vegetation data did not pass the write check.")
-        temp.replace(path)
+        # Windows scanners sometimes keep a freshly verified TIFF open briefly.
+        for retry in range(8):
+            try:
+                temp.replace(path)
+                break
+            except PermissionError:
+                if retry == 7:
+                    raise
+                sleep(.1 * (retry + 1))
     finally:
         temp.unlink(missing_ok=True)
 

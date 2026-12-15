@@ -341,6 +341,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [metricRequest, setMetricRequest] = useState(null);
   const [task, setTask] = useState(() => Object.hasOwn(tasks, session.task) ? session.task : "explore");
   const [panel, setPanel] = useState("");
+  const [editorId, setEditorId] = useState(null);
   const [preparation, setPreparation] = useState(null);
   const [studyId, setStudyId] = useState(session.eventId || pilots[0]);
   // Discard temporary click probes left by earlier builds.
@@ -874,7 +875,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     return () => window.removeEventListener("keydown", keyDown);
   });
 
-  const showPanel = React.useCallback(id => {
+  const showPanel = React.useCallback((id, modelId) => {
+    if (modelId) setEditorId(modelId);
     setPlaying(false);
     if (id === "overview") setSelection(previous => previous || "region");
     setPanel(id);
@@ -922,8 +924,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     else setInspect({lng,lat,pane,frozen:true});
   }, [analyzeProbes, analyzeNote]);
 
-  function prepare(job, weights) {
-    setPreparation({ jobs: job ? [job] : ["dynamics", "rain", "structure", "trees"], weights });
+  function prepare(job, weights, requireAll = false) {
+    setPreparation({ jobs: job ? [job] : ["dynamics", "rain", "structure", "trees"], weights, requireAll });
     showPanel("prepare");
   }
 
@@ -1161,7 +1163,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <MapNoteEditor notes={notes} />
         </div>
 
-        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} task={task} manifest={manifest} metricRequest={metricRequest}
+        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} task={task} manifest={manifest} metricRequest={metricRequest}
           terrainFilter={terrainFilter} terrainCompare={terrainCompare}
           selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}
           selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}

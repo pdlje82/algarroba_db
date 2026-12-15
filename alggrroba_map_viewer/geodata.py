@@ -308,18 +308,24 @@ def webp_encoder():
     return encode
 
 
-def display_tiles(bounds, max_zoom, paint, *, imagery=False):
+def display_tiles(bounds, max_zoom, paint, *, imagery=False, strip_rows=None):
+    """Optionally paint a few tile rows at a time for wide high-resolution surveys."""
     metres = geometry_bounds(transform_geometry(rectangle(bounds), 4326, DISPLAY_CRS))
     encode_webp = webp_encoder() if imagery else None
     for zoom in range(MIN_ZOOM, max_zoom + 1):
         x0, y0, x1, y1, extent = tile_extent(metres, zoom)
-        image = paint(extent, (x1 - x0) * TILE_SIZE, (y1 - y0) * TILE_SIZE)
-        indexed = image.mode == "P" and image.info.get("transparency") == 0
-        if not indexed:
-            image = image.convert("RGBA")
+        rows = strip_rows or (y1 - y0)
+        span = 2 * WORLD / 2**zoom
         for y in range(y0, y1):
+            if (y - y0) % rows == 0:
+                stop = min(y + rows, y1)
+                strip = (extent[0], WORLD - stop * span, extent[2], WORLD - y * span)
+                image = paint(strip, (x1 - x0) * TILE_SIZE, (stop - y) * TILE_SIZE)
+                indexed = image.mode == "P" and image.info.get("transparency") == 0
+                if not indexed:
+                    image = image.convert("RGBA")
             for x in range(x0, x1):
-                left, top = (x - x0) * TILE_SIZE, (y - y0) * TILE_SIZE
+                left, top = (x - x0) * TILE_SIZE, ((y - y0) % rows) * TILE_SIZE
                 tile = image.crop((left, top, left + TILE_SIZE, top + TILE_SIZE))
                 alpha = tile if indexed else tile.getchannel("A")
                 if not alpha.getbbox():

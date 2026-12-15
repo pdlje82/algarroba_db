@@ -1,5 +1,6 @@
 """Dated IGN lidar vegetation survey subsets, land use and review orthophotos."""
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from io import BytesIO
 import json
 from uuid import uuid4
@@ -101,6 +102,7 @@ def first_height(root, grid, mask, progress):
     return result
 
 
+@lru_cache(maxsize=1)
 def _chm_index():
     # Published 2020 Andalusia laser-derived CHM. Published 128x128 float tiles,
     # BigTIFF, uncompressed. Fetch only rows intersecting the requested footprints.

@@ -5,48 +5,21 @@ import numpy as np
 from osgeo import osr, gdal
 
 from alhama import layer
+from calculated_layers import TREE
 from archive import ArchiveWriter, read_manifest, write_record
-from eco_api import DATA, DEFAULTS, PRODUCTS, product
+from eco_api import DATA, DEFAULTS, NO_COMMON_YEAR, PRODUCTS, common_tree_years, product, tree_region, tree_sources
 from geodata import NODATA, make_raster, pack_raster, ramp_legend, crs, keep_values
 from ndvi_monthly import approved_grid
 
-SCORE = [(0,"#654633"), (20,"#c49b58"), (40,"#e3d78b"), (60,"#8abd68"), (80,"#1b8153"), (100,"#073c38")]
-SUPPORT = [(0,"#703a32"), (35,"#d49853"), (60,"#d5d9bb"), (85,"#57c6c6"), (100,"#13719a")]
+SCORE = TREE.spec["palette"]
+SUPPORT = TREE.spec["qualityPalette"]
 GAP = [(-100,"#664392"), (-20,"#8984cb"), (0,"#e1e3cc"), (20,"#df9548"), (100,"#a62929")]
 METHOD = "tree-evidence-1"
 URL = "https://doi.org/10.1038/s41597-025-05021-9"
 
 
-def normalise(key, a):
-    """Provisional anchors, in % canopy, metres and NDVI, as shown in the viewer."""
-    low, high = {"canopy": (0, 100), "height": (1, 6), "summer": (.15, .60),
-                 "amplitude": (.50, .0), "stability": (.10, .0)}[key]
-    return np.clip((a-low)/(high-low), 0, 1)
-
-
-def combine(inputs, weights):
-    shape = next(iter(inputs.values())).shape
-    total, numerator, squared = (np.zeros(shape, np.float32) for _ in range(3))
-    structural = np.zeros(shape, bool)
-    for k, a in inputs.items():
-        w = weights[k]
-        if not w:
-            continue
-        valid = np.isfinite(a)
-        if k in ("height", "canopy"):
-            structural |= valid
-        z = np.where(valid, normalise(k, a), 0)
-        numerator += z * w
-        squared += z * z * w
-        total += valid * w
-    supported = total > 0
-    if weights["height"] or weights["canopy"]:
-        supported &= structural
-    denom = np.where(supported, total, 1)
-    average = numerator / denom
-    spread = np.sqrt(np.maximum(0, squared / denom - average**2))
-    quality = 100 * total / sum(weights.values()) * np.maximum(0, 1-spread)
-    return np.where(supported, 100*average, np.nan), np.where(supported, quality, np.nan)
+normalise = TREE.normalise
+combine = TREE.combine
 
 
 def read_grid(root, frame, grid):
@@ -65,11 +38,6 @@ def read_grid(root, frame, grid):
         values = band.ReadAsArray().astype(np.float32)
         values[values == band.GetNoDataValue()] = np.nan
         return values
-
-
-def _index(record):
-    return {entry["id"][4:]: {int(f["captured"][:4]): f for f in entry["frames"]}
-            for entry in record["layers"]}
 
 
 def _publish(writer, base, grid, collection, name, year, data, palette, title, note, *, fire=None):
@@ -193,33 +161,46 @@ def _pattern(writer, base, grid, layers, year, support):
     layers["hatch"]["frames"].append(frame)
 
 
-def build(root, weights, progress):
+def build(root, weights, progress, *, require_all=False):
     base = read_manifest(root/"andarax.sqlite")
     grid = approved_grid(base)
     dynamics, structure = product(root,"dynamics"), product(root,"structure")
     if not dynamics or not structure or any(x["boundary"] != base["boundary"] for x in (dynamics,structure)):
         raise ValueError("Prepare vegetation dynamics and dated structural evidence for the current outline.")
     inputs = {"dynamics":dynamics["revision"], "structure":structure["revision"]}
-    revision = sha256(json.dumps([METHOD,weights,inputs],sort_keys=True).encode()).hexdigest()[:16]
+    method = METHOD + "-all" if require_all else METHOD
+    core_revision = sha256(json.dumps([method,weights,inputs],sort_keys=True).encode()).hexdigest()[:16]
+    revision, snapshots = core_revision, {}
+    if tree_region(root):
+        from regional_tree_model import METHOD as regional_method, snapshot
+        progress(stage="Checking saved mainland tree inputs", done=0, total=1)
+        snapshots = snapshot(root)
+        stamps = [s["revision"] for s in snapshots.values()]
+        revision = sha256(json.dumps([core_revision, regional_method, stamps]).encode()).hexdigest()[:16]
+    review_model = weights == DEFAULTS and not require_all
     target = root / PRODUCTS["trees"]
     current = product(root, "trees")
     folder = root/DATA
     folder.mkdir(parents=True,exist_ok=True)
-    if (current.get("revision") == revision and (folder/"samples.json").is_file()
+    if (current.get("revision") == revision and (not review_model or (folder/"samples.json").is_file())
             and all((root / frame["values"]["path"]).is_file()
-                    for item in current["layers"] for frame in item["frames"])):
+                    for item in [*current["layers"], *current.get("regionalTree", {}).get("layers", [])]
+                    for frame in item["frames"])):
         progress(stage="Reused tree evidence",done=1,total=1)
         return
-    sources = {**_index(dynamics), **_index(structure)}
-    years = sorted(set(sources.get("height",{})) | set(sources.get("canopy",{})))
-    if not years:
-        raise ValueError("No compatible structural observations were prepared.")
+    sources = tree_sources(dynamics, structure)
+    years = (common_tree_years(sources, weights) if require_all else
+             sorted(set(sources.get("height", {})) | set(sources.get("canopy", {}))))
+    if not years and not snapshots:
+        raise ValueError(NO_COMMON_YEAR if require_all else "No compatible structural observations were prepared.")
     sample_set = None
     layers = {}
     high = _expanded(grid["mask"])
     model_note = ("Experimental index without structural evidence." if not (weights["canopy"] or weights["height"])
                   else "Evidence index, not a probability. Requires at least one selected structural measurement.")
-    note = (model_note + " Only same-year inputs contribute. Weights rescale over available inputs. "
+    rule = ("Every selected input must be available in the same year at this pixel." if require_all else
+            "Only same-year inputs contribute. Weights rescale over available inputs.")
+    note = (f"{model_note} {rule} "
             "Crown cover uses 0–100%, height 1–6 m, summer NDVI 0.15–0.60, inverted fluctuation 0.50–0 "
             "and inverted three-year variability 0.10–0. Greenness is measured at 30 m. "
             "Irrigated crops and shrubs can score highly. Compare only similar evidence support.")
@@ -234,7 +215,7 @@ def build(root, weights, progress):
                     data[key] = _expanded(values) if values.shape==grid["mask"].shape else values
             if not data:
                 continue
-            score, support = combine(data, weights)
+            score, support = combine(data, weights, require_all=require_all)
             score[~high] = np.nan
             support[~high] = np.nan
             del data
@@ -244,7 +225,7 @@ def build(root, weights, progress):
                      "A high value means good support and agreement, not measured accuracy.")
             if np.isfinite(support).any():
                 _pattern(writer, base, grid, layers, year, support)
-            if year == 2019 and np.isfinite(score).any() and weights == DEFAULTS:
+            if review_model and year == 2019 and np.isfinite(score).any():
                 block = np.zeros_like(grid["mask"])
                 burned = block.copy()
                 for fire in dynamics["fires"].values():
@@ -252,16 +233,38 @@ def build(root, weights, progress):
                         y = int(fire["start"][:4])
                         if y <= year:
                             (block if y==year else burned).flat[saved["burned"]] = True
-                sample_set = sample_points(score, grid, year, _expanded(block), _expanded(burned), revision)
+                sample_set = sample_points(score, grid, year, _expanded(block), _expanded(burned), core_revision)
             del score, support
+        regional = {}
+        if snapshots:
+            from regional_tree_model import build as extend
+            regional = extend(writer, snapshots, weights, require_all, note, progress, current)
+            for item in regional["layers"]:
+                # Preserve a valid original catalogue even if only regional cells qualify.
+                if item["id"] == "eco-score" and "score" not in layers:
+                    layers["score"] = dict(item, frames=[])
         if not layers:
+            if require_all:
+                raise ValueError("No pixel has every selected indicator in the same year. "
+                                 "Deselect a missing input or allow scores from available inputs.")
             raise ValueError("The chosen indicators have no common support. Select canopy or height.")
         discrepancy(root,writer,base,grid,dynamics,sources.get("canopy",{}),layers)
         score_years = [frame["year"] for frame in layers["score"]["frames"]]
+        score_years.extend(frame["year"] for item in regional.get("layers", []) if item["id"] == "eco-score"
+                           for frame in item["frames"])
         writer.publish({**{k:base[k] for k in ("boundary","bounds")}, "title":"Tree evidence",
                         "base":"eco-score","start":f"{min(score_years)}-01-01","end":f"{max(score_years)}-12-31",
                         "revision":revision,"inputs":inputs,"layers":list(layers.values()),"coverage":[],
-                        "weights":weights,"method":METHOD})
+                        "weights":weights,"requireAll":require_all,"method":method,"regionalTree":regional})
+        if snapshots and writer.append:
+            # Superseded, content-addressed derivatives only. Raw inputs and samples stay separate.
+            import sqlite3
+            from eco_dynamics import _prune
+            keep = {**layers, **{item["id"]: item for item in regional["layers"]}}
+            try:
+                _prune(writer, keep, root, {}, {})
+            except (OSError, sqlite3.Error, ValueError, KeyError) as error:
+                print(f"Tree cache cleanup deferred. {error}", flush=True)
     if sample_set:
         write_record(folder/"samples.json",sample_set)
     progress(stage="Tree evidence ready",done=len(years),total=len(years))

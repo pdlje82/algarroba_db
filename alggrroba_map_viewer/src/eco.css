@@ -107,7 +107,6 @@
 .eco-fire-select .eco-line button { color: var(--sky); background: none; border: 0; padding: 0; }
 .eco-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .eco-pair :is(select,button) { width: 100%; min-width: 0; padding-inline: 5px; }
-.eco-tree-actions { margin: 0 0 6px; }
 .eco-pilots { display: flex; align-items: center; gap: 8px; padding: 3px 4px; color: var(--subtle); }
 .eco-pilots small { font-size: 11px; margin-right: auto; }
 .eco-pilots button { background: none; border: 0; color: var(--sky); min-height: 26px; font-size: 12px; padding: 1px 3px; }
@@ -192,10 +191,6 @@
   background: #7ae0c8; color: #0d352b; font-weight: 650; border-color: #97e4d1;
 }
 .eco-workspace .eco-dock button.eco-primary:hover:not(:disabled) { background: #affbe8; }
-.eco-weight { display: grid; grid-template-columns: minmax(120px, 145px) 1fr 48px; align-items: center; gap: 7px; min-height: 31px; }
-.eco-weight label { display: flex; gap: 6px; align-items: center; }
-.eco-weight input[type="range"] { width: 100%; min-width: 30px; }
-.eco-weight output { color: var(--aqua); font-variant-numeric: tabular-nums; text-align: right; }
 .eco-sample-image { min-height: 160px; max-height: 100%; text-align: center; background: #0e1815; display: grid; place-items: center; border-radius: 9px; overflow: hidden; }
 .eco-sample-image img { max-width: 100%; max-height: max(175px, calc(var(--dock-height) - 78px)); }
 .eco-review table { width: 100%; border-collapse: collapse; }

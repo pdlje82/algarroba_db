@@ -169,7 +169,8 @@ to check the built preview against a temporary archive.
 For Alpujarra–Andarax, **Explore** starts with monthly greenness. Expand
 **Detailed observations** for daily rainfall, the three-day HLS timeline and the original
 10 m Sentinel-2 captures. **Vegetation** groups crown cover, height and seasonal
-indicators. Expand **Advanced analysis** for tree weights and sample review.
+indicators. Hover over or pin **Tree evidence score** or **Evidence quality**,
+then select **Edit model**. **Review samples** is a tab in that editor.
 **Fire recovery** opens the selected
 incident and its history. **All layers** searches the complete catalogue
 by topic, name, source and availability. Hover over a layer or focus it with
@@ -927,9 +928,43 @@ multiplies the available fraction of selected weight by one minus the
 weighted standard deviation of the normalized inputs, scaled to 100.
 Hatching marks scores below 70 in this support measure. Compare years
 with similar input availability. An added laser survey can change a score.
-Save named settings in the browser, then **Apply** and confirm the preview
-to rebuild the shared local tree layer. Resetting the controls restores
-the defaults for the next build.
+In **Edit model**, choose a year and a saved probe or move the cursor on the map.
+Each row shows the raw measurement, its scaled score, the weight actually used
+here and its contribution in points. Check **Require all selected inputs** for
+a consistent set of inputs. This leaves missing cells blank and can remove
+entire years. With all five inputs, only 2020 has both height and canopy.
+Uncheck height to compare the five canopy years on equal terms where the
+other inputs are present. Presets are exploratory examples.
+
+The small north-up previews sample the map extent. **Compare with** places a
+second configuration beside your draft. Both use the same local observations.
+**Save** stores a named configuration in this browser. **Reset** returns to the
+balanced preset. To publish at full resolution, choose **Recalculate map**,
+check the proposed years and storage, then **Confirm and prepare** and
+**Load results**. A build uses the inputs present when it starts.
+
+The download row in the editor tracks the 2020 laser survey and annual
+2017–2021 canopy strips for the 72 approved mainland municipalities. Expand
+it to resume an interrupted canopy transfer. The 2014/15 survey remains
+limited to the original study. Alborán is outside the height survey.
+New regional scores use saved canopy and height alongside available monthly
+NDVI indicators. Regional exports cover the approved mainland even if fewer
+municipalities are displayed. Check quality where NDVI is still arriving.
+Recalculate after new observations arrive to include them.
+
+For a new archive, run `python-qgis-ltr.bat -B regional_tree_sources.py both`
+after preparing municipal boundaries. Use `height` or `canopy` in place of
+`both` for one source. This resumable command caches local subsets under
+`regional/structure/shared` and runs independently of the monthly importer.
+The source stores canopy in compressed Iberian rows, so transfers can be
+much larger than the saved strips.
+
+For developers, `src/calculated-layer-specs.json` defines the shared input
+scales, eligibility, weights and palettes. `calculated_layers.WeightedLayer`
+applies them to numerical grids. Register each product adapter in
+`src/calculated-layers.js` with its local preview endpoint and preparation job.
+The editor supplies controls, persistence, point readouts and map comparisons.
+Test a new product's sparse preview against full-resolution cells.
 
 **Review samples** uses up to 300 fixed 2019 locations across five score
 bands and two burn histories, excluding ignition-year burns. The viewer

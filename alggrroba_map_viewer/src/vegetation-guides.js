@@ -99,7 +99,7 @@ const vegetation = {
   ),
   "eco-score": guide(
     treeData, treeInputs,
-    "The viewer averages available inputs using the model weights. If canopy or height has a positive weight, at least one selected structural input must be available.",
+    "Edit model shows the source values and how they contribute to each score. A cell needs canopy or height. Missing inputs normally redistribute their weights. Require all selected inputs leaves incomplete cells blank.",
     "Rank possible tree cover from 0 to 100. A score of 80 does not mean an 80% chance of trees. Irrigated crops and shrubs can also score highly.",
     "Evidence quality shows how well the inputs agree. Compare similar survey coverage across years and check aerial photos.",
   ),

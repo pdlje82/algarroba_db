@@ -1,0 +1,24 @@
+.tree-source-status {
+  grid-column: 1 / -1;
+  min-width: 0;
+  background: #102530;
+  border: 1px solid #2e4856;
+  border-radius: 8px;
+  color: #b6d2de;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tree-source-status summary {
+  cursor: pointer;
+  padding: 5px 9px;
+  color: #9adef7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-source-status summary:hover { color: #c1efff; }
+.tree-source-status summary span + span,
+.tree-source-status progress + span { margin-left: 12px; }
+.tree-source-status progress { width: 76px; height: 7px; margin-left: 8px; accent-color: var(--aqua); }
+.tree-source-status [data-warning="true"] { color: #ffd093; }
+.tree-source-status > div { padding: 2px 10px 7px; overflow-wrap: anywhere; }

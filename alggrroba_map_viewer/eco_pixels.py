@@ -52,7 +52,8 @@ def _archive(root, area, asset):
 def _frames(path, stamp):
     """Keep the minimal lookup table, not full manifests or open SQLite handles."""
     table = {}
-    for entry in read_manifest(path)["layers"]:
+    manifest = read_manifest(path)
+    for entry in [*manifest["layers"], *manifest.get("regionalTree", {}).get("layers", [])]:
         layer = entry["id"]
         if layer in DISPLAY_ONLY:
             continue
@@ -483,8 +484,13 @@ if __name__ == "__main__":
     for message in sys.stdin.buffer:
         try:
             args = json.loads(message)
-            inspect = _inspect_many if len(args) == 5 else _inspect
-            response = json.dumps(inspect(*args), allow_nan=False, separators=(",", ":"))
-        except (RuntimeError, ValueError, TypeError, IndexError, AttributeError, OSError):
+            if args[0] == "tree-preview":
+                from eco_tree_preview import sample
+                result = sample(args[1], args[2], _projection(25830), _stamp)
+            else:
+                inspect = _inspect_many if len(args) == 5 else _inspect
+                result = inspect(*args)
+            response = json.dumps(result, allow_nan=False, separators=(",", ":"))
+        except (RuntimeError, ValueError, TypeError, IndexError, AttributeError, OSError, KeyError, sqlite3.Error):
             response = '{"error":"The numerical grid could not be read for this observation."}'
         print("GRID " + response, flush=True)

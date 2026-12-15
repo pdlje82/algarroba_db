@@ -103,7 +103,8 @@ class StructureTests(unittest.TestCase):
 
         with patch("eco_structure_survey.second_height", side_effect=missing) as second:
             study = module.build(self.root, ["B"], None, lambda **kwargs: None)
-        self.assertEqual(second.call_args.args[0], self.root / module.ROOT / "shared")
+        # Windows can give TemporaryDirectory a short 8.3 path to the same folder.
+        self.assertEqual(second.call_args.args[0], self.root.resolve() / module.ROOT / "shared")
         self.assertEqual(len(study["layers"]), 3)
         for layer in study["layers"]:
             self.assertEqual([frame["year"] for frame in layer["frames"]], [2020])

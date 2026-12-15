@@ -101,6 +101,17 @@ export function regionalManifest(manifest) {
     " · " + area.toLocaleString("en-GB", { maximumFractionDigits: 1 }) + " km²" +
     (region.rainfall?.ready ? " · Rain through " + region.rainfall.end : "") + extra;
   const layers = rainfallLayers(region, manifest.layers).map(l => {
+      if (l.regionalTree) {
+        const approved = municipalities.some(m => m.proposed !== false);
+        const frames = l.frames.filter(f => f.regionalTree ? approved : !outside);
+        const partialArea = municipalities.some(m => m.proposed === false) ||
+          frames.some(f => !f.regionalTree || f.coverage < 100);
+        const note = "Regional maps use the saved inputs at the last tree calculation. " +
+          "Coverage and downloads refer to the full approved mainland. Alborán is outside the survey. " +
+          (frames.some(f => !f.regionalTree) ? "Earlier surveys cover the original study only. " : "");
+        return { ...l, frames, kind: frames.length ? l.kind : undefined, partialArea,
+          note: note + l.note, coverage: frames.map(f => [f.periodStart || f.captured, f.periodEnd || f.captured]) };
+      }
       if (l.regionalDynamics) return scopeDynamicsLayer(l, region);
       if (l.regional) return l;
       const mixed = ["ndvi-monthly-fused", "ndvi-3day-hls", "ndvi"].includes(l.id);
