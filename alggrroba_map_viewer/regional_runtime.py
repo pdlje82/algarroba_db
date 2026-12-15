@@ -71,6 +71,10 @@ def attach(root, manifest):
     from regional_fire_data import regional_fire_status
     ids = active(root)
     key = selection_key(ids)
+    # Capture the vegetation revision before reading the source snapshots.
+    # A release during assembly must still trigger the next viewer refresh.
+    from regional_dynamics import read_status as dynamics_status
+    dynamics = dynamics_status(root) if ids else None
     fires = regional_fire_status(root)
     if fires.get("available"):
         manifest["wildfires"].update(available=True, regional=fires)
@@ -94,7 +98,7 @@ def attach(root, manifest):
                                    complete=bool(dates) and all(b["complete"] for b in parts)))
     meta = dict(key=key, ids=ids, pilot=PILOT, terrain=bool(current(root)),
                 municipalities=municipalities,
-                rainfall=rainfall, liveRain=True, fires=fires)
+                rainfall=rainfall, liveRain=True, fires=fires, dynamics=dynamics)
     mosaics = {}
     monthly = next((l for l in manifest["layers"] if l["id"] == MONTHLY_LAYER), None)
     if monthly and blocks:
@@ -133,6 +137,9 @@ def attach(root, manifest):
                     ARCHIVE if frame["asset"].startswith(PREFIX) else "andarax.sqlite")
                 mosaics[asset] = [(root / original, frame["asset"]), *table[day]]
     manifest.update(regional=meta, revision=revision)
+    if ids:
+        from regional_vegetation import attach as vegetation_layers
+        vegetation_layers(root, manifest, blocks)
     if (root / "regional" / "structure").exists():
         from regional_structure import attach as structural_layers
         structural_layers(root, manifest)
@@ -147,7 +154,38 @@ def attach(root, manifest):
 
 # Tile requests contain only an immutable selection and release, never filesystem paths.
 _mosaics = OrderedDict()
+_vegetation = OrderedDict()
 _lock = Lock()
+
+
+def remember_vegetation(root, revision, mosaics, bounds):
+    with _lock:
+        _vegetation[root, revision] = (mosaics, bounds)
+        _vegetation.move_to_end((root, revision))
+        while len(_vegetation) > 16:
+            _vegetation.popitem(last=False)
+
+
+def mosaic_entries(root, revision, asset, coords=None):
+    """Probes and tiles must use the exact same published source assets."""
+    with _lock:
+        release = _vegetation.get((root, revision))
+        if not release:
+            return _mosaics.get((root, revision), {}).get(asset)
+    mosaics, bounds = release
+    entries = mosaics.get(asset)
+    if entries is None or coords is None:
+        return entries
+    from regional_vegetation import tile_range
+    z, x, y = coords
+    selected = []
+    for path, source in entries:
+        if path in bounds:
+            west, north, east, south = tile_range(bounds[path], z)
+            if not (west <= x <= east and north <= y <= south):
+                continue
+        selected.append((path, source))
+    return selected
 
 
 def tile(root, revision, asset, z, x, y):
@@ -164,10 +202,9 @@ def tile(root, revision, asset, z, x, y):
     if cadence.startswith("rain"):
         from regional_rain import render_tile
         return render_tile(root, decode(key), day, cadence.removeprefix("rain"), z, x, y)
-    with _lock:
-        entries = _mosaics.get((root, revision), {}).get(asset)
-    if not entries:
-        raise ValueError("Reload the archive to use the current monthly images.")
+    entries = mosaic_entries(root, revision, asset, (z, x, y))
+    if entries is None:
+        raise ValueError("Reload the archive to use the latest regional maps.")
     combined = None
     for path, source in entries:
         with closing(readonly(path)) as db:

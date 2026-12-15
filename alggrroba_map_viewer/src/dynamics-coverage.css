@@ -1,0 +1,22 @@
+.layer-status-card .dynamics-coverage {
+  margin: 8px 0;
+  background: #162d36;
+  border: 1px solid #335262;
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: #c5e8f6;
+  font-size: 12px;
+}
+.layer-status-card .dynamics-coverage p, .region-inventory p { font-size: 12px; margin: 5px 0 0; color: #c0d5df; }
+.dynamics-coverage small { color: #aac7d5; font-size: 11px; }
+.dynamics-years { display: flex; gap: 2px; margin: 7px 0 3px; }
+.dynamics-years span { height: 8px; flex: 1; background: #697f82; border-radius: 2px; }
+.dynamics-years span[data-state="empty"] { background: transparent; }
+.dynamics-years span[data-state="ready"] { background: #69d7ac; }
+.dynamics-years span[data-state="partial"] { background: #5abbfc; }
+.dynamics-years span[data-state="provisional"] { background: #f0bf6f; }
+.dynamics-years span[data-active="true"] { outline: 1px solid #fff; outline-offset: 1px; }
+.dynamics-progress { display: grid; gap: 4px; font-size: 12px; padding: 6px 0; border-top: 1px solid #305264; }
+.dynamics-progress progress { display: block; width: 100%; height: 6px; accent-color: #75e9d8; }
+.dynamics-progress small, .regional-coverage .dynamics-error { overflow-wrap: anywhere; }
+.regional-coverage .dynamics-error { color: #ffbaaa; }

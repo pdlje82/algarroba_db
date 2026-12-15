@@ -57,6 +57,9 @@ def prepare(root, request):
 
 
 def execute(root, mode, body):
+    if mode == "regional-dynamics":
+        from regional_dynamics import prepare as vegetation
+        return vegetation(root, body["ids"])
     if mode == "regional-display":
         from regional_boundaries import display_mesh
         return display_mesh()

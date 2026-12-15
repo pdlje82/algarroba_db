@@ -16,7 +16,7 @@ import time
 
 
 READS = frozenset({"inspect", "daily-rain", "rain-events", "regional-history", "terrain-analysis"})
-WORKERS = READS | {"regional-rain-shape"}
+WORKERS = READS | {"regional-rain-shape", "regional-dynamics"}
 _current = ContextVar("analysis_progress", default=None)
 
 
@@ -82,7 +82,7 @@ def stream(handler, query):
 
 
 def worker_input():
-    """Only opt-in, read-only workers get a private cancellation pipe.
+    """Opt-in workers get a private cancellation pipe to the owning viewer.
 
     Windows starts QGIS Python through a .bat wrapper. Cancelling via stdin
     reaches this Python process directly, without looking up or killing PIDs.

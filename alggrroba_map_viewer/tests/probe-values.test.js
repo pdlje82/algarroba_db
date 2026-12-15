@@ -24,6 +24,21 @@ test("read keys identify date, interval, mode and regional tile even when the ma
   assert.deepEqual(pixelFrame(frame.archive, source), {...frame, asset:"regional", mode:"trend"});
 });
 
+test("vegetation probes refresh on an expanded map and distinguish interrupted local trend years", async () => {
+  const source = {frame:{regionalTile:"rg-1-trend-2025-12-31", captured:"2025-12-31", regionalRevision:"first"},
+    layer:{id:"eco-trend"},mode:"ndvi"};
+  const request = () => JSON.stringify({...pixelFrame("andarax",source),points:points.slice(0,1)});
+  const first=request();
+  source.frame.regionalRevision="second";
+  assert.notEqual(request(),first);
+  const [reading]=await readProbes(request(),new AbortController().signal,"token",true,async (path,body) => {
+    assert.equal(body.regionalRevision,"second");
+    return {readings:[{...cell(points[0],-.0123), unit:"NDVI/decade", provisional:true,
+      eligibleYears:[2008,2009,2010,2011,2012,2014,2021,2022,2023]}]};
+  });
+  assert.deepEqual(reading,{text:"-0.0123 NDVI/decade",info:"Provisional · Local map years 2008–2012, 2014, 2021–2023"});
+});
+
 test("readings retain zero, category labels and unit-specific precision", () => {
   assert.equal(pixelText({unit:"mm"}, {raw:0}), "0 mm");
   assert.equal(pixelText({unit:"dimensionless"}, {raw:.46666}), "0.4667");

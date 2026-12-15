@@ -92,7 +92,7 @@ function outsideBoundary(boundary) {
 
 function tileUrl(archiveId, revision, frame, coords, showDataAge) {
   const palette = frame.gapQuality && !showDataAge ? "?palette=ndvi" : "";
-  return `${location.origin}/api/archives/${archiveId}/tiles/${revision}/${frame.regionalTile ?? frame.asset}/${coords}${palette}`;
+  return `${location.origin}/api/archives/${archiveId}/tiles/${frame.regionalRevision ?? revision}/${frame.regionalTile ?? frame.asset}/${coords}${palette}`;
 }
 
 function tileSource(frame, url) {
@@ -515,6 +515,8 @@ export class MapPlayer {
     const corners = geographic.map((point) => maplibregl.MercatorCoordinate.fromLngLat(point));
     const overview = map.cameraForBounds(this.manifest.bounds, { padding: 62 })?.zoom ?? 7;
     const view = rasterView(corners, map.getZoom(), Math.max(overview, map.getMinZoom()), window.devicePixelRatio || 1);
+    // The same original frame can gain new regional tiles while the camera stays put.
+    view.key += "-" + [...new Set(frames.map(f => f?.regionalRevision ?? this.manifest.revision))].join(",");
     if (showDataAge) view.key += "-age";
     if (this.playbackCache?.closed || this.playbackCache?.view.key !== view.key) {
       this.playbackCache?.dispose();

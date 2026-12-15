@@ -1,5 +1,6 @@
 import { intersection, union } from "polyclip-ts";
 import { cycles } from "./rain-choices.js";
+import { scopeDynamicsLayer } from "./regional-dynamics.js";
 
 const iso = day => day.toISOString().slice(0, 10);
 const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -100,6 +101,7 @@ export function regionalManifest(manifest) {
     " · " + area.toLocaleString("en-GB", { maximumFractionDigits: 1 }) + " km²" +
     (region.rainfall?.ready ? " · Rain through " + region.rainfall.end : "") + extra;
   const layers = rainfallLayers(region, manifest.layers).map(l => {
+      if (l.regionalDynamics) return scopeDynamicsLayer(l, region);
       if (l.regional) return l;
       const mixed = ["ndvi-monthly-fused", "ndvi-3day-hls", "ndvi"].includes(l.id);
       const frames = outside && (mixed || l.id.startsWith("eco-")) ? l.frames.filter(f => f.regionalTile) : l.frames;

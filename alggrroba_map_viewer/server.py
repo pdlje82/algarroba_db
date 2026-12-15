@@ -15,6 +15,7 @@ import shutil
 from pathlib import Path
 import socket
 import sqlite3
+from threading import Event, Thread
 from urllib.parse import unquote, urlsplit
 import webbrowser
 
@@ -371,6 +372,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/eco/regional-status":
             self.json(200, regional_jobs.status(self.server.archives))
             return
+        if path == "/api/eco/dynamics-status":
+            from regional_dynamics import read_status
+            self.json(200, read_status(self.server.archives))
+            return
+        if path == "/api/eco/dynamics-layers":
+            from regional_vegetation import refresh
+            self.json(200, refresh(self.server.archives))
+            return
         if area := IMPORT_ENDPOINTS.get(path):
             self.json(200, {**import_status(self.server.archives, area=area), "token": self.server.import_token})
             return
@@ -627,6 +636,12 @@ def main():
     with open_server(args.port, archives, build, args.open) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Algarroba map viewer is ready at {url}", flush=True)
+        stop = Event()
+        # A normal desktop session follows published NDVI even if another
+        # process owns the import. Leave isolated test/inspection ports read-only.
+        if args.open or (not args.data_dir and args.port == VIEWER_PORT):
+            from regional_dynamics import watch
+            Thread(target=watch, args=(archives, stop), daemon=True, name="vegetation").start()
         if args.open:
             print("Close this window or press Ctrl+C to stop the viewer.", flush=True)
             webbrowser.open(url)
@@ -634,6 +649,8 @@ def main():
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            stop.set()
 
 
 if __name__ == "__main__":

@@ -38,6 +38,8 @@ import { allTerrain, restricted } from "./landscape.js";
 import "./map-tools.css";
 import { StudyPreview } from "./study-preview.jsx";
 import { regionalManifest, selectedNotes } from "./regional.js";
+import { dynamicsFrameText } from "./regional-dynamics.js";
+import { useDynamics, useUpdatedLayers } from "./use-dynamics.js";
 
 async function getJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -241,7 +243,7 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
           {(!historical || layer.ndviSeries.cadence === "monthly") && <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>{hintTerms("Download NDVI validation report")}</a></p>}
         </>}
         {layer.kind === "station" && <Station layer={layer} go={go} />}
-        {values && <p className="retained"><a href={download} download>Download analysis data</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
+        {values && <p className="retained"><a href={download} download>{layer.dynamicsScope ? "Download original area only" : "Download analysis data"}</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
         {monthly ? <p>
           <a href="https://planetarycomputer.microsoft.com/dataset/landsat-c2-l2" target="_blank" rel="noreferrer">{hintTerms("USGS Landsat")} ↗</a>
           {" · "}
@@ -357,9 +359,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [hatch, setHatch] = useState(session.hatch ?? false);
   const hatchFrames = manifest.layers.find(l => l.id === "eco-hatch")?.frames;
   const [climate, setClimate] = useState(() => initialClimate(manifest, readPreferences(rainSetting)));
-  const layers = useMemo(() => liveRainLayers(manifest, climate), [manifest, climate]);
-  const activeGroups = useMemo(() => climate ? layerGroups({ ...manifest, layers }, archiveId) : groups,
-    [manifest, layers, archiveId, groups, climate]);
+  const [playing, setPlaying] = useState(false);
+  const {status:dynamicsStatus, snapshot} = useDynamics(manifest.regional,playing,getJSON);
+  const localLayers = useMemo(() => liveRainLayers(manifest, climate), [manifest, climate]);
+  const layers = useUpdatedLayers(localLayers,snapshot);
+  const activeGroups = useMemo(() => climate || snapshot ? layerGroups({ ...manifest, layers }, archiveId) : groups,
+    [manifest, layers, archiveId, groups, climate, snapshot]);
   useEffect(() => { if (climate) storePreferences(climate, rainSetting); }, [climate]);
   const imported = preferredLayers?.find(id => layers.some(item => item.id === id));
   const preferred = imported || layers.find(l => l.id === session.layerId && l.frames?.length)?.id || manifest.defaultLayer;
@@ -394,7 +399,6 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [mainMap, setMainMap] = useState(null);
   const [leftMap, setLeftMap] = useState(null);
   const [error, setError] = useState("");
-  const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
   const [cacheProgress, setCacheProgress] = useState(null);
   const [presented, setPresented] = useState(null);
@@ -548,13 +552,17 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     return { main: pane("main", setMainMap), left: pane("left", setLeftMap) };
   }, [archiveId, manifest, references, cameras]);
 
+  const lastTimelineLayer = useRef(null);
   useEffect(() => {
     setPlaying(false);
     setPresented(null);
     fire.clear();
     // Skip empty leading slots, but keep the first map even if playback skips sparse months.
     const firstMap = dateSeries.findIndex((item) => item.frame);
-    const requested = closestDate(dateSeries, jumpDate.current);
+    const refreshed = layer?.dynamicsScope && lastTimelineLayer.current?.id === layer.id && lastTimelineLayer.current !== layer;
+    const previousDate = refreshed && presented ? presented.series[presented.index]?.date : null;
+    lastTimelineLayer.current = layer;
+    const requested = closestDate(dateSeries, jumpDate.current || previousDate);
     jumpDate.current = null;
     setWanted(dateSeries.length ? Math.max(0, requested < 0 ? firstMap : requested) : null);
   }, [dateSeries]);
@@ -1009,7 +1017,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       <aside className="sidebar">
         {manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />}
         {ecology ? <TaskSidebar task={task} changeTask={changeTask} groups={studyGroups} selected={layerId}
-          regionalPreparation={regionalPreparation}
+          regionalPreparation={regionalPreparation} dynamicsStatus={dynamicsStatus}
           compareFire={() => { fire.select(eventId); changeFireMode("pair"); setPanel(""); }}
           activeFrame={entry?.frame} chooseLayer={chooseLayer} references={referenceSettings} updateReference={updateReference}
           terrain={regionalTerrain} manifest={manifest} archiveId={archiveId} symbols={<MapSymbols manifest={manifest} />}
@@ -1133,7 +1141,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               {fireFrames ? <WildfireMapLabel frame={visibleFireFrame} mode={fireMode} /> : layer && <>
                 {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
                 <strong data-testid="display-date">{terms(shown)}</strong>
-                <div className="capture-note" data-testid="capture-note">{terms(layer.id.startsWith("eco-") && entry?.frame
+                <div className="capture-note" data-testid="capture-note">{terms(layer.dynamicsScope && entry?.frame
+                  ? [layer.title, dynamicsFrameText(layer,entry.frame)].join(" · ")
+                  : layer.id.startsWith("eco-") && entry?.frame
                   ? [layer.title, Number.isFinite(entry.frame.coverage) && entry.frame.coverage.toFixed(1) + "% coverage"].filter(Boolean).join(" · ")
                   : frameDescription(entry, layer))}</div>
                 <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />

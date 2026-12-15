@@ -1,4 +1,5 @@
 import { otherBuild, seriesDetail, seriesState } from "./ndvi-workflow.js";
+import { dynamicsBadge } from "./regional-dynamics.js";
 
 const labels = new Intl.NumberFormat("en");
 
@@ -242,6 +243,14 @@ export function wildfireSources(events) {
 
 function sourceRows(item, manifest, job, output, importStatus) {
   const ready = hasMaps(item);
+  if (item.dynamicsScope) {
+    const months = manifest.layers.find(l => l.id === "ndvi-monthly-fused")?.frames?.length;
+    const source = { name: "Monthly NDVI", provider: "USGS Landsat, Copernicus Sentinel-2 and NASA HLS" };
+    const available = months || item.dynamicsScope.extended ? mark("Monthly maps saved", "ready", "Coverage varies by date") : noMaps();
+    return { sourceSummary: "Saved monthly NDVI", inputs: [
+      outcome(source, mark("Local archive", "ready"), available, ready ? dynamicsBadge(item) : noMaps()),
+    ] };
+  }
   if (item.id === "ndvi-monthly-fused") {
     return { sourceSummary: "HLS · Landsat · Sentinel-2", inputs: monthlyInputs(item, manifest, job, importStatus) };
   }
@@ -326,7 +335,7 @@ export function layerStatus(item, manifest, status) {
   if (item.id === "ndvi") history.sourceDates = captureDates(item);
   const update = jobUpdate(item, manifest, target, history);
   const ready = hasMaps(item) || item.id === "wildfires" && Boolean(manifest.wildfires?.available);
-  const badge = update?.badge || (ready
+  const badge = item.dynamicsScope ? dynamicsBadge(item) : update?.badge || (ready
     ? mark(item.group === "Reference maps" ? "Cached" : "Ready", "ready")
     : mark(SERIES[item.id] ? "Build pending" : "Not imported"));
   return {

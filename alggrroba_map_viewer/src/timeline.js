@@ -1,3 +1,5 @@
+import { dynamicsFrameText } from "./regional-dynamics.js";
+
 const DAY = 86_400_000;
 const toTime = (date) => Date.parse(date + "T00:00:00Z");
 const iso = (time) => new Date(time).toISOString().slice(0, 10);
@@ -152,6 +154,7 @@ export function frameDescription(entry, layer) {
   if (entry.status === "weather-gap") return "Weather values are unavailable for this interval";
   if (entry.status === "gap") return "Awaiting the first usable capture";
   const { frame } = entry;
+  if (layer.dynamicsScope) return dynamicsFrameText(layer, frame);
   if (layer.archiveScope && layer.kind === "satellite") {
     return [frame.periodStart && niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd),
       layer.outside ? "Regional observations" : frame.regionalTile ? "Original archive + prepared regional blocks" : "Original archive only"].filter(Boolean).join(" · ");

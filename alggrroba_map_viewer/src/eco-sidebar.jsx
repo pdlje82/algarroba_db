@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LayerList } from "./layer-guide.jsx";
 import { details, filterCatalogue, jobForLayer, pilots, tasks } from "./eco.js";
+import { DynamicsInventory, DynamicsProgress } from "./dynamics-coverage.jsx";
 
 const paths = {
   explore: "M4 19V5l5 2 6-2 5 2v13l-5-2-6 2-5-1ZM9 7v13m6-15v13",
@@ -26,10 +27,11 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const [availability, setAvailability] = useState("");
   const search = useRef(null);
   const openGuide = useRef(null);
-  const { groups, selected, wildfires, chooseLayer, manifest } = props;
+  const { groups, selected, wildfires, chooseLayer, manifest, dynamicsStatus } = props;
   const items = useMemo(() => new Map(groups.flatMap(([, layers]) => layers.map(item => [item.id, item]))), [groups]);
   const inTask = useMemo(() => {
-    const rows = tasks[task].map(([group, ids]) => [group, ids.map(id => items.get(id)).filter(item => item?.frames?.length)]);
+    const rows = tasks[task].map(([group, ids]) => [group, ids.map(id => items.get(id))
+      .filter(item => item?.frames?.length || item?.dynamicsScope)]);
     if (task !== "explore") rows.unshift(["Regional vegetation", [...items.values()].filter(item =>
       item.product === "structure" && item.regional && (task !== "fires" || !item.fire || item.fire === eventId))]);
     if (!rows.some(([, layers]) => layers.some(item => item.id === selected)) &&
@@ -41,7 +43,8 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const available = useMemo(() => filterCatalogue(groups, query, topic, availability), [groups, query, topic, availability]);
   const overlayGroups = useMemo(() => groups.filter(([name]) => name === "Reference maps"), [groups]);
   const observations = useMemo(() => [["Observations", details.map(id => items.get(id)).filter(Boolean)]], [items]);
-  const layerProps = { ...props, openGuide, wildfires: null, prepareEco: id => items.get(id)?.regional
+  const layerProps = { ...props, openGuide, wildfires: null, prepareEco: id => items.get(id)?.dynamicsScope ?
+    regionalPreparation(null, "monthly") : items.get(id)?.regional
     ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id)) };
   const study = manifest.eco?.fires?.[eventId];
   const event = fire.features.find(item => item.id === eventId);
@@ -62,9 +65,12 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
     </div>
     {manifest.regional && <div className="regional-coverage">
       <strong>{manifest.regional.ids.length} active · {fire.features.length} {fire.features.length === 1 ? "fire" : "fires"}</strong>
-      <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
+      {items.get(selected)?.dynamicsScope ?
+        <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={props.activeFrame}/> :
+        <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
         items.get(selected)?.outside ? "Prepared regional dates only" :
-        props.activeFrame?.regionalTile ? "Original archive + additional blocks" : "Original archive only on this date"}</small>
+        props.activeFrame?.regionalTile ? "Original archive + additional blocks" : "Original archive only on this date"}</small>}
+      <DynamicsProgress status={dynamicsStatus ?? manifest.regional.dynamics} selected={!!items.get(selected)?.dynamicsScope}/>
       {!(props.terrain.status?.dem?.regional ?? manifest.regional.terrain) && <small>3D and slope filters · original terrain only</small>}
       {manifest.regional.municipalities.some(m => !m.proposed) && <small>Selection includes preview-only neighbours outside the approved data area.</small>}
       <details className="region-inventory">
@@ -165,6 +171,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       </> : <LayerList {...layerProps} groups={inTask} />}
       {!items.get(task === "trees" ? "eco-score" : "eco-annual")?.frames?.length && <div className="eco-pending">
         {task === "trees" ? "Prepare canopy and height data to build the tree assessment."
+          : items.get("eco-annual")?.dynamicsScope ? "Annual maps appear automatically as regional monthly NDVI becomes available."
           : "Build annual indicators and fire histories from saved monthly observations."}
       </div>}
     </>}

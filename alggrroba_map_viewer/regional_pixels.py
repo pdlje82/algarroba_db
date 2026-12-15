@@ -1,4 +1,4 @@
-"""Inspect a single calibrated cell from the monthly or detailed regional mosaic."""
+"""Inspect a single native cell from a regional satellite or vegetation mosaic."""
 
 from datetime import date
 from functools import lru_cache
@@ -10,10 +10,13 @@ from eco_pixels import HLS, MONTHLY, _single, _stamp
 from ndvi_extras import ARCHIVE as EXTRA
 from ndvi_series import archive_name
 from regional_detail import FILES
+from regional_dynamics import FOLDER as DYNAMICS_FOLDER, LAYERS as DYNAMICS_LAYERS
 from regional_ndvi import BLOCK, FOLDER
 from regional_runtime import REGIONAL_ASSET, decode
 
-VIEWS = ("ndvi", "observed", "difference", "evidence", "hls", "sentinel")
+DYNAMICS = {layer.removeprefix("eco-"): layer for layer in DYNAMICS_LAYERS}
+VIEWS = {"ndvi": MONTHLY, "observed": MONTHLY, "difference": MONTHLY, "evidence": MONTHLY,
+         "hls": HLS, "sentinel": "ndvi", **DYNAMICS}
 
 
 def contains(shape, point):
@@ -36,7 +39,7 @@ def _town(path, stamp, key, point):
     return next((code for code in decode(key) if code in towns and contains(towns[code], point)), None)
 
 
-@lru_cache(maxsize=12)
+@lru_cache(maxsize=48)
 def _dates(path, stamp, layer):
     manifest = read_manifest(path)
     rows = {}
@@ -46,9 +49,22 @@ def _dates(path, stamp, layer):
         for frame in entry.get("frames", []):
             if frame.get("values") and frame.get("captured"):
                 day = frame["captured"]
-                rows[day[:7] if layer == MONTHLY else day] = (
+                # Asset identity is essential for derived layers. New data can
+                # replace the same year's result while an older map is open.
+                key = day[:7] if layer == MONTHLY else day
+                if layer in DYNAMICS_LAYERS:
+                    key = frame["asset"]
+                rows[key] = (
                     frame["values"]["path"], day, frame.get("interval"), frame.get("sourceDates", []))
-    return manifest["boundary"], manifest.get("regionalKey"), rows
+    metadata = {}
+    if layer in DYNAMICS_LAYERS:
+        metadata["provisional"] = manifest.get("monthlyRelease") is False
+        if layer == "eco-trend":
+            metadata["eligibleYears"] = manifest.get("years") or sorted({
+                int(f["captured"][:4]) for entry in manifest["layers"] if entry["id"] == "eco-annual"
+                for f in entry.get("frames", [])
+            })
+    return manifest["boundary"], manifest.get("regionalKey"), rows, metadata
 
 
 def _archives(root, town, layer):
@@ -69,6 +85,42 @@ def _archives(root, town, layer):
         yield folder / key / name, revision
 
 
+def _vegetation(root, town, body, layer, day):
+    """Only sample the exact files contributing to the currently displayed tiles."""
+    from regional_runtime import mosaic_entries
+    revision = body.get("regionalRevision")
+    if (body.get("archive", "andarax") != "andarax" or body.get("layer", layer) != layer
+            or body.get("captured", day) != day or not day.endswith("-12-31")):
+        raise ValueError("Choose the matching vegetation layer and year.")
+    if not isinstance(revision, str) or not revision:
+        raise ValueError("Reload the archive to inspect this vegetation map.")
+    entries = mosaic_entries(root, revision, body["asset"])
+    if not entries:
+        raise ValueError("Reload the archive to inspect this vegetation map.")
+    folder = root / DYNAMICS_FOLDER / town
+    for path, source in entries:
+        if path != root / "andarax.eco.sqlite" and not path.is_relative_to(folder):
+            continue
+        if path.resolve() != path or not path.is_file():
+            continue
+        boundary, _, rows, metadata = _dates(path, _stamp(path), layer)
+        row = rows.get(source)
+        # A combined trend can have a shorter time span in one block. The
+        # individual source asset still identifies that block's exact result.
+        if row and (row[1] == day or (layer == "eco-trend" and row[1] < day)):
+            yield path, boundary, row, metadata
+
+
+def _satellite(root, town, layer, day):
+    for path, revision in _archives(root, town, layer):
+        if not path.is_file():
+            continue
+        boundary, regional_key, rows, metadata = _dates(path, _stamp(path), layer)
+        row = rows.get(day[:7] if layer == MONTHLY else day)
+        if row and regional_key == revision:
+            yield path, boundary, row, metadata
+
+
 def block(root, body, read_cell=None):
     """Match the displayed date to a published observation, never to a nearby month."""
     root = Path(root).resolve()
@@ -77,22 +129,20 @@ def block(root, body, read_cell=None):
     lon, lat = point = body.get("lon"), body.get("lat")
     if (not match or match[2] not in VIEWS or not all(type(v) in (float, int) for v in point)
             or not -5 < lon < -1 or not 35 < lat < 39):
-        raise ValueError("Choose a regional NDVI frame and a point in the study area.")
+        raise ValueError("Choose a regional map and a point in the study area.")
     key, view, day = match.groups()
     date.fromisoformat(day)
-    layer = {"hls": HLS, "sentinel": "ndvi"}.get(view, MONTHLY)
+    layer = VIEWS[view]
     mode = view if layer == MONTHLY else "ndvi"
     missing = {"available": False, "asset": asset, "mode": mode}
     path = root / "regional/municipalities.geojson"
     town = _town(path, _stamp(path), key, point)
     if not town:
         return missing
-    for archive, revision in _archives(root, town, layer):
-        if not archive.is_file():
-            continue
-        boundary, regional_key, rows = _dates(archive, _stamp(archive), layer)
-        row = rows.get(day[:7] if layer == MONTHLY else day)
-        if not row or regional_key != revision or not contains(boundary, point):
+    sources = (_vegetation(root, town, body, layer, day) if view in DYNAMICS
+               else _satellite(root, town, layer, day))
+    for archive, boundary, row, metadata in sources:
+        if not contains(boundary, point):
             continue
         relative, captured, interval, dates = row
         raster = (archive.parent / relative).resolve()
@@ -101,6 +151,6 @@ def block(root, body, read_cell=None):
         # One native cell avoids caching across a municipal seam or an unselected town.
         read = read_cell or _single
         data = read(str(raster), raster.stat().st_mtime_ns, layer, mode, lon, lat, True)
-        return {"available": True, **data, "asset": asset, "layer": layer, "captured": captured,
+        return {"available": True, **data, **metadata, "asset": asset, "layer": layer, "captured": captured,
                 "sourceDates": dates, "mode": mode, "interval": interval, "lon": lon, "lat": lat}
     return missing

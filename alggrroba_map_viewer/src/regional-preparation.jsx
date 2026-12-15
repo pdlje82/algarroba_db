@@ -192,6 +192,8 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         <small>Up to 366 days. Reuses the dates in the original archive.</small></>}
       {job === "monthly" && <p>Saved maps are checked first. When a provider fails, the viewer tries matching imagery elsewhere.
         HLS before 2020 requires NASA Earthdata. Incomplete maps show observations only.</p>}
+      {job === "monthly" && region.dynamics && <p>The six vegetation layers update automatically from saved monthly maps.
+        Annual maps need a full calendar year. Gap sensitivity waits for gap filling and validation.</p>}
       {["terrain", "osm"].includes(job) && <p>Includes a 20 km margin beyond the approved area. Changing the active municipalities reuses the saved maps.</p>}
     </fieldset>
     <div>

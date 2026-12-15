@@ -8,6 +8,7 @@ import { LayerHint } from "./layer-hint.jsx";
 import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
 import { MapImports } from "./map-imports.jsx";
 import { LayerActions } from "./layer-actions.jsx";
+import { DynamicsGuide } from "./dynamics-coverage.jsx";
 import "./layer-status.css";
 
 const wildfireLayer = { id: "wildfires", title: "Wildfires" };
@@ -24,12 +25,15 @@ function StatusMark({ status, pill = false, passive = false }) {
 function LayerRowText({ item, status }) {
   const through = statusDate(status.history?.through);
   const missing = status.badge.label === "Update needed" && status.history?.missingCaptures;
+  const additional = item.dynamicsScope?.extended;
   return <span className="layer-row-text">
     <span className="layer-row-title">{hintTerms(item.title)}</span>
     {status.sourceSummary && <span className="layer-row-source">{hintTerms(status.sourceSummary)}</span>}
     <span className="layer-row-status">
       <StatusMark status={status.badge} pill passive />
-      {missing > 0 ? <span className="layer-row-missing">{missing.toLocaleString("en-GB")} missing</span>
+      {additional > 0 && !item.dynamicsScope.complete ?
+        <span className="layer-row-through">{additional} {additional === 1 ? "map" : "maps"} extended</span>
+        : missing > 0 ? <span className="layer-row-missing">{missing.toLocaleString("en-GB")} missing</span>
         : through && <span className="layer-row-through">Through {through}</span>}
     </span>
   </span>;
@@ -110,8 +114,10 @@ function ProcessingGuide({ item, activeFrame, guide }) {
         ["Compare with", guide.compare],
       ].map(([label, text]) => text && <div key={label}><dt>{label}</dt><dd>{terms(text)}</dd></div>)}
     </dl>
-    {item.archiveScope && (item.outside || item.partialArea) && <p className="layer-help-meta">
-      {item.id.startsWith("ndvi") ? "Additional municipalities appear only on prepared dates. Archive exports cover the original Andarax area."
+    {item.archiveScope && (item.outside || item.partialArea || item.dynamicsScope) && <p className="layer-help-meta">
+      {item.dynamicsScope ? (item.outside ? "Only prepared regional dates are listed. Raster downloads are unavailable outside the original Andarax area."
+        : "Regional maps use local monthly NDVI. Raster downloads cover the original Andarax area only.")
+        : item.id.startsWith("ndvi") ? "Additional municipalities appear only on prepared dates. Archive exports cover the original Andarax area."
         : "This archive layer covers the original Andarax area. Other selected areas may be blank."}
     </p>}
     {item.regional && item.product === "structure" && <p className="layer-help-meta">
@@ -219,9 +225,11 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
         </div>
       </div>
       <p className="layer-description" id={id + "-description"}>{terms(guide.use)}</p>
+      {item.dynamicsScope && <DynamicsGuide layer={item} frame={activeFrame} />}
       <ProcessingGuide item={item} activeFrame={activeFrame} guide={guide} />
       {prepareEco && (item.id.startsWith("eco-") || item.regional)
-        ? <button className="eco-primary" type="button" onClick={() => { dismiss(); prepareEco(item.id); }}>Review preparation</button>
+        ? <button className="eco-primary" type="button" onClick={() => { dismiss(); prepareEco(item.id); }}>
+          {item.dynamicsScope ? "Check regional monthly NDVI" : "Review preparation"}</button>
         : item.id === "osm"
         ? <OsmOptions terrain={terrain} reference={reference} updateReference={updateReference} />
         : imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />}
@@ -246,7 +254,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
           </LayerHint>
         </>}
       </div>}
-      <MapHistory history={status.history} />
+      {!item.dynamicsScope && <MapHistory history={status.history} />}
       {imports?.status?.ndviSeries?.[status.jobId]?.state !== "running" && <LayerUpdate update={status.update} />}
     </div>, document.body);
 }
@@ -271,6 +279,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
       statuses: new Map(items.map(item => {
         const status = item.id === "osm" ? osmStatus(terrain.status, terrain.error) :
           layerStatus(item, manifest, item.outside ? null : importStatus);
+        if (item.dynamicsScope) return [item.id, status];
         if (item.outside && !item.frames?.length) return [item.id, { ...status, ready: false,
           badge: { tone: "muted", label: "Outside coverage" } }];
         if (item.partialArea && item.frames?.length && status.badge?.label === "Ready")

@@ -224,6 +224,7 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
     <fieldset disabled={running || busy}>
       <legend>What to prepare</legend>
       {manifest.regional && <p className="eco-caution">Original Andarax study. Open Regional data for additional areas.</p>}
+      {manifest.regional?.dynamics && <small>Vegetation maps for added areas update automatically from regional monthly NDVI.</small>}
       {Object.entries(jobs).map(([id, name]) => <label key={id}>
         <input type="checkbox" checked={selected.includes(id)} onChange={event =>
           setSelected(event.target.checked ? [...selected, id] : selected.filter(item => item !== id))} />{name}

@@ -102,6 +102,37 @@ or **Sentinel-2 observations** for up to 366 days at a time. These use matching
 dates on the original timeline. Raster exports from the original layer still
 refer to the original footprint.
 
+### Automatic vegetation maps for the selected municipalities
+
+The desktop viewer follows the published regional monthly files, including
+an import running in another viewer window. Leave that import window open.
+There is no separate satellite download for **Vegetation dynamics**.
+The first calculation can take several minutes. The sidebar counts spatial
+blocks with at least one full calendar year, separately from the monthly
+download batches. Inspect the layer's year strip and expand the current map
+in the sidebar to check which municipalities contribute to that date.
+
+- **Annual greenness**, **Seasonal fluctuation** and **Summer persistence**
+  use the calibrated observations as soon as all twelve monthly maps for a
+  year exist. The usual per-pixel coverage checks still apply. When the
+  previous December arrives later, the winter check runs again.
+- **Three-year greenness** requires three consecutive supported years and
+  excludes mapped fire perimeters for that window. **Long-term trend** uses
+  the actual calendar distances between at least eight observed years.
+  Probes show which map years are available locally. Check them before
+  comparing provisional trends across areas with different histories.
+- **Gap sensitivity** needs the final validated monthly release for each
+  added block. While it is pending, the map leaves the added area blank.
+  Identical medians on a validated release can legitimately give zero.
+
+The original Andarax maps and fire recovery studies remain in place.
+Regional maps are stored separately under `regional/dynamics` in the map
+data folder. The viewer reuses unchanged years and refreshes the map
+after a block is published. During playback the refresh waits for a pause.
+Closing the updated viewer stops its local calculations. Reopening it
+resumes outstanding work from the saved monthly maps and checkpoints.
+Raster download links on these layers still cover the original area only.
+
 Rainfall and wildfire updates cover the full approved area. In **Open analysis**,
 choose **Entire study area** for the active selection or pick one municipality.
 The combined series includes a monthly NDVI mean only where every required block
@@ -744,7 +775,7 @@ the outcomes of the source recovery, sensor comparisons, and fill checks.
 ### Vegetation indicators and fire recovery
 
 In **Explore**, **Annual greenness** is the median of calibrated, observed
-monthly NDVI values on the original 30 m grid. A valid year needs at least
+monthly NDVI values on the shared 30 m grid. A valid year needs at least
 nine observations, including two in July–September and two from the preceding
 December through February. **Seasonal fluctuation** is the 90th minus 10th
 percentile. **Seasonal contrast** subtracts summer from winter greenness.

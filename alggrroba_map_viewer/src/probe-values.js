@@ -8,7 +8,21 @@ export const showReadings = (playing, fps) => !playing || fps <= MAX_PROBE_FPS;
 // Two dates can share a rendered tile but have different numerical values.
 export function pixelFrame(archive, {frame, layer, mode}) {
   return {archive, asset:frame?.regionalTile ?? frame?.asset, layer:layer?.id,
+    ...(frame?.regionalRevision && {regionalRevision:frame.regionalRevision}),
     captured:frame?.captured, interval:frame?.interval, mode};
+}
+
+// A trend tile can include a shorter or interrupted record in one municipality.
+// These are eligible years for the block. Each pixel can have additional gaps.
+export function vegetationDetail(data) {
+  const spans = [];
+  for (const year of data?.eligibleYears ?? []) {
+    const last = spans.at(-1);
+    if (last && last.end + 1 === year) last.end = year;
+    else spans.push({start:year,end:year});
+  }
+  const years = spans.map(({start,end})=>start===end ? start : start+"–"+end).join(", ");
+  return [data?.provisional && "Provisional", years && "Local map years "+years].filter(Boolean).join(" · ");
 }
 
 export function pixelText(data, detail) {
@@ -26,7 +40,7 @@ function summarize(data, {lon,lat}) {
   const dates = detail?.dates.length ? detail.dates : data.sourceDates;
   return {
     text: pixelText(data, detail),
-    info: [detail?.status, dates?.join(" – ")].filter(Boolean).join(" · "),
+    info: [detail?.status, vegetationDetail(data), dates?.join(" – ")].filter(Boolean).join(" · "),
   };
 }
 

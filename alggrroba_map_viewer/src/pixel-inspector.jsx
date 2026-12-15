@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
 import { api, number } from "./eco.js";
 import { accepted, pixelDetails, pixelIndex, terrainAt } from "./landscape.js";
-import { pixelFrame, pixelText } from "./probe-values.js";
+import { pixelFrame, pixelText, vegetationDetail } from "./probe-values.js";
 
 const paths = {
   hand: "M5 12V6a1.6 1.6 0 0 1 3.2 0v5V3.8a1.6 1.6 0 0 1 3.2 0V11 3a1.6 1.6 0 0 1 3.2 0v8-6a1.6 1.6 0 0 1 3.2 0v7l1.4-2a1.7 1.7 0 0 1 2.8 2l-4.1 7a6 6 0 0 1-5.3 3h-1A6 6 0 0 1 6 18l-3.5-6a1.5 1.5 0 0 1 2.5 0Z",
@@ -64,6 +64,7 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
   const value = Number.isFinite(detail?.raw);
   const share = data?.unit === "percentage points";
   const dateList = detail?.dates.length ? detail.dates : data?.sourceDates ?? [];
+  const vegetation = vegetationDetail(data);
   const failed = failure?.key===key && failure.point===point;
   return <div className="probe-reading">
     <strong>{prefix}{layer?.title || "Wildfire comparison"}</strong>
@@ -71,6 +72,7 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
     {!source.asset ? "No frame" : failed ? failure.message :
       !data ? "Reading…" : !data.available ? "No numerical raster for this layer" : <>
         <b>{pixelText(data,detail)}</b>
+        {vegetation && <div>{vegetation}</div>}
         {detail?.status && detail.label !== detail.status && (value || detail.status !== "Missing") && <span>{detail.status}</span>}
         {value && Number.isFinite(detail.lower) && <div>95% interval · {number(detail.lower,1)} to {number(detail.upper,1)} {data.unit === "%/decade" ? "%/decade" : "mm/decade"} · {detail.years} years</div>}
         {value && Number.isFinite(data.mean?.[0]) && <div>Period mean · {number(data.mean[0],1)} mm</div>}

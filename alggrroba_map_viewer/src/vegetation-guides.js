@@ -1,7 +1,7 @@
 // The original 30 m vegetation series and individual 10 m regional studies
 // have different inputs, especially for tree scores and their support.
 const monthly = "Monthly NDVI from USGS Landsat, Copernicus Sentinel-2 and NASA HLS on the 30 m grid.";
-const observed = "The main map uses calibrated months with direct observations. A separate band includes supported gap estimates.";
+const observed = "The main map uses calibrated months with direct observations. Validated maps also have a separate band with supported gap estimates. Provisional regional maps use observations alone.";
 const validYear = "A year needs at least nine months, with two or more in July–September and two in the preceding December through February.";
 const threeYears = "The viewer uses three consecutive annual NDVI medians ending in the displayed year. It excludes cells with a mapped fire in those years.";
 const fireData = "Observed monthly NDVI, mapped fire perimeters and local terrain. The viewer also uses pre-fire land use when available.";
