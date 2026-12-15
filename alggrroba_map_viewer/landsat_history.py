@@ -5,11 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date, timedelta
 from functools import partial
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
 import shutil
 from time import sleep
+from urllib.error import HTTPError
 from uuid import uuid4
 
 import numpy as np
@@ -21,6 +23,8 @@ from download_failure import DownloadFailed, describe_download_failure
 from geodata import ANALYSIS_CRS, NDVI, NODATA, geometry_bounds, make_raster, pack_raster, ramp_legend, transform_geometry
 from import_products import GROUP_VEGETATION
 from landsat_gap_screen import PublicAssetSigner, clear_quality
+import landsat_look
+import provider_status as providers
 from ndvi_observations import from_saved, resample, signature
 from ndvi_reconstruction import median_clear, valid
 from regional import grid_for, normalized_difference
@@ -39,6 +43,7 @@ SOURCE_URL = "https://www.usgs.gov/landsat-missions/landsat-collection-2-level-2
 MAX_ZOOM = 12
 WORKERS = 6
 LANDSAT_PROVIDER = "Microsoft Planetary Computer"
+_REMOTE_ERRORS = (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, HTTPException)
 
 
 def andarax_grid(base):
@@ -51,11 +56,37 @@ def catalog(root, base, first, last):
     saved = read_record(path)
     if saved.get("boundary") == base["boundary"]:
         return saved["items"]
+    with_fallback = providers.enabled()
+    try:
+        with providers.attempt("microsoft", "catalogue"):
+            result = _read_catalogue(base, first, last)
+    except _REMOTE_ERRORS as error:
+        providers.check_storage(error)
+        if not with_fallback:
+            raise
+        try:
+            with providers.attempt("usgs", "catalogue", fallback=True):
+                result = _read_catalogue(base, first, last, usgs=True)
+        except _REMOTE_ERRORS as other:
+            providers.check_storage(other)
+            reason = describe_download_failure(other, "USGS Landsat") or "USGS could not supply a Landsat catalogue."
+            raise DownloadFailed("Microsoft Landsat catalogue unavailable. " + reason) from None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_record(path, {"boundary": base["boundary"], "items": result})
+    log_message(f"Found {len(result)} Landsat scenes from {first} through {last}.")
+    return result
+
+
+def _read_catalogue(base, first, last, *, usgs=False):
     study = ogr.CreateGeometryFromJson(json.dumps(base["boundary"]))
     items = {}
     body = {"collections": [LANDSAT_COLLECTION], "bbox": base["bounds"],
             "datetime": f"{first}T00:00:00Z/{last}T23:59:59Z", "limit": 100}
-    for item in pages(PLANETARY + "/stac/v1/search", body):
+    if usgs:
+        body["collections"] = [landsat_look.COLLECTION]
+    for item in pages(landsat_look.CATALOGUE if usgs else PLANETARY + "/stac/v1/search", body):
+        if usgs:
+            item = landsat_look.normalize(item, BANDS)
         properties = item["properties"]
         stamp, platform = properties.get("datetime"), properties.get("platform")
         if not stamp or platform not in PLATFORMS or not item["geometry"]:
@@ -69,11 +100,7 @@ def catalog(root, base, first, last):
         scene = {"id": item["id"], "date": stamp[:10], "datetime": stamp, "platform": platform,
                  "assets": {name: assets[name]["href"] for name in BANDS}}
         items[scene["id"]] = scene
-    result = sorted(items.values(), key=lambda item: (item["date"], item["id"]))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_record(path, {"boundary": base["boundary"], "items": result})
-    log_message(f"Found {len(result)} Landsat scenes from {first} through {last}.")
-    return result
+    return sorted(items.values(), key=lambda item: (item["date"], item["id"]))
 
 
 @contextmanager
@@ -88,11 +115,20 @@ def scene_band(href, grid, signer):
         signed = signer.sign(href)
     except (OSError, RuntimeError, ValueError, KeyError) as error:
         # The signing service already retries its own network requests.
+        providers.check_storage(error)
+        if providers.enabled() and isinstance(error, HTTPError) and error.code == 429:
+            raise  # Keep Retry-After intact until the monitor sets its cooldown.
         reason = describe_download_failure(error, LANDSAT_PROVIDER)
         raise DownloadFailed(reason or "Could not obtain access to the Landsat image.") from None
+    return _remote_band(signed, grid, signer)
+
+
+def _remote_band(signed, grid, signer=None):
     address = "/vsicurl/" + signed
-    with gdal.config_options({"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "GDAL_HTTP_TIMEOUT": "35",
-                              "GDAL_HTTP_MAX_RETRY": "0"}, thread_local=True):
+    options = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "GDAL_HTTP_TIMEOUT": "35", "GDAL_HTTP_MAX_RETRY": "0"}
+    if signer is None:
+        options["CPL_VSIL_CURL_USE_HEAD"] = "NO"
+    with gdal.config_options(options, thread_local=True):
         try:
             with gdal.Open(address) as source:
                 return resample(source, grid, nodata=65535).astype(np.uint16, copy=False)
@@ -100,7 +136,7 @@ def scene_band(href, grid, signer):
             # A failed range read can otherwise be cached across all attempts.
             gdal.VSICurlPartialClearCache(address)
             reason = describe_download_failure(error, LANDSAT_PROVIDER) or ""
-            if "HTTP 401" in reason or "HTTP 403" in reason:
+            if signer and ("HTTP 401" in reason or "HTTP 403" in reason):
                 signer.invalidate(signed)
             raise
 
@@ -118,18 +154,23 @@ def cropped_bands(item, folder, grid, signer, *, on_retry=None):
         gdal.PushErrorHandler("CPLQuietErrorHandler")
         try:
             for name in BANDS[len(bands):]:
-                values = scene_band(item["assets"][name], grid, signer)
+                with providers.attempt("microsoft", "image"):
+                    values = scene_band(item["assets"][name], grid, signer)
                 bands.append(values)
                 if name == "qa_pixel" and not np.any(clear_quality(values) & grid["mask"]):
                     bands.extend(np.full(values.shape, 65535, dtype=np.uint16) for _ in BANDS[1:])
                     break
             break
-        except DownloadFailed:
-            raise
-        except (OSError, RuntimeError, ValueError) as error:
+        except _REMOTE_ERRORS as error:
+            providers.check_storage(error)
             reason = describe_download_failure(error, LANDSAT_PROVIDER) or "The Landsat image is unreadable."
             detail = f"{name} · {reason}"
-            if attempt == 2:
+            if attempt == 2 or isinstance(error, DownloadFailed) or not providers.available("microsoft"):
+                if providers.enabled() and landsat_look.usgs_configured():
+                    _finish_from_usgs(item, grid, bands, detail)
+                    break
+                if providers.enabled():
+                    detail += " USGS file fallback needs a USGS M2M token."
                 raise DownloadFailed(f"{item['id']} · {detail}") from None
         finally:
             gdal.PopErrorHandler()
@@ -143,6 +184,24 @@ def cropped_bands(item, folder, grid, signer, *, on_retry=None):
     finally:
         temporary.unlink(missing_ok=True)
     return bands
+
+
+def _finish_from_usgs(item, grid, bands, detail):
+    """Keep earlier bands from the same processing date. No credentials enter crop metadata."""
+    remaining = BANDS[len(bands):]
+    links = landsat_look.signed_bands([item["assets"][name] for name in remaining])
+    try:
+        for name in remaining:
+            with providers.attempt("usgs", "image", fallback=True):
+                values = _remote_band(next(links), grid)
+            bands.append(values)
+            if name == "qa_pixel" and not np.any(clear_quality(values) & grid["mask"]):
+                bands.extend(np.full(values.shape, 65535, dtype=np.uint16) for _ in BANDS[1:])
+                break
+    except _REMOTE_ERRORS as error:
+        providers.check_storage(error)
+        reason = describe_download_failure(error, "USGS Landsat") or "USGS could not supply this Landsat band."
+        raise DownloadFailed(f"{item['id']} · {detail} {reason}") from None
 
 
 def surface_ndvi(bands, mask):

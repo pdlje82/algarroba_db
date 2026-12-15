@@ -27,6 +27,7 @@ from regional import fetch
 from satellite_import import START, write_record
 from satellite_inventory import PLANETARY, inventory, pages
 from satellite_progress import log_message
+import provider_status as providers
 
 METHOD = "landsat-qa-pixel-v1"
 WORKERS = 6
@@ -41,9 +42,14 @@ REPORT_COLUMNS = (
 
 
 class PublicAssetSigner:
+    # One ephemeral SAS per account/container across municipality batches.
+    # The dedicated regional process owns this cache and discards it on exit.
+    _shared_lock = Lock()
+    _shared_tokens = {}
+
     def __init__(self):
-        self.lock = Lock()
-        self.tokens = {}
+        self.lock = self._shared_lock if providers.enabled() else Lock()
+        self.tokens = self._shared_tokens if providers.enabled() else {}
 
     def sign(self, href):
         url = urlsplit(href)

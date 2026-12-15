@@ -61,7 +61,7 @@ const guides = {
     "Monthly NDVI covers a longer period and shows evidence for each estimate. Use individual Sentinel-2 captures for 10 m detail and the Wildfires comparison for observed changes around a fire.",
   ),
   "ndvi-monthly-fused": description(
-    "USGS Landsat Collection 2 Level-2 via Microsoft Planetary Computer from 2008. NASA HLS v2.0 via Earthdata (LP DAAC) from April 2013 or the Microsoft mirror from 2020. Extra Copernicus Sentinel-2 Level-2A scenes via Element 84 Earth Search where needed.",
+    "USGS Landsat Collection 2 Level-2 via Microsoft Planetary Computer from 2008. NASA HLS v2.0 via Earthdata (LP DAAC) from April 2013 or the Microsoft mirror from 2020. Extra Copernicus Sentinel-2 Level-2A scenes via Element 84 Earth Search where needed. Regional imports can also use USGS LandsatLook, the Copernicus catalogue and matching Sentinel-2 images on AWS.",
     "Quality-screened daily observations share the approved 30 m grid. NASA harmonizes HLS reflectance across sensors. The viewer checks adjustments for the other observations against paired dates.",
     "The viewer checks monthly coverage using saved observations, historical Landsat and HLS. It requests extra originals for sparse coverage and calibration, including former cutouts. Each month uses the median of clear, distinct dates. Only validated short gaps receive estimates.",
     "Track monthly greenness since 2008. Each map combines clear observations and fills short gaps where validation supports an estimate.",

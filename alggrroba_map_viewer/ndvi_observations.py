@@ -6,13 +6,17 @@ from datetime import date
 from hashlib import sha256
 import json
 import os
+from threading import Lock
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 import numpy as np
 from osgeo import gdal, ogr
 
+import provider_status as providers
 from download_failure import DownloadFailed, describe_download_failure
+from earthdata import earthdata_token
 from geodata import ANALYSIS_CRS, NODATA, crs, make_raster, raster_bounds
 from landsat_gap_screen import PublicAssetSigner
 from ndvi_reconstruction import median_clear, valid
@@ -87,12 +91,21 @@ def remote_band(asset, signer, earthdata):
             "CPL_VSIL_CURL_USE_HEAD": "NO",
             "CPL_VSIL_CURL_AUTHORIZATION_HEADER_ALLOWED_IF_REDIRECT": "IF_SAME_HOST",
         }
+    path = None
     try:
         path = asset if earthdata else signer.sign(asset)
         with gdal.config_options(options, thread_local=True), gdal.Open("/vsicurl/" + path) as source:
             yield source
     except (OSError, RuntimeError) as error:
+        providers.check_storage(error)
+        if providers.enabled() and isinstance(error, HTTPError) and error.code == 429:
+            # Keep Retry-After until the provider monitor records the pause.
+            raise
         detail = describe_download_failure(error, provider, earthdata=bool(earthdata))
+        if path:
+            gdal.VSICurlPartialClearCache("/vsicurl/" + path)
+            if not earthdata and detail and ("HTTP 401" in detail or "HTTP 403" in detail):
+                signer.invalidate(path)
         raise DownloadFailed(detail or f"{provider} did not supply a readable HLS image. Retry the download.") from None
     finally:
         gdal.PopErrorHandler()
@@ -231,23 +244,93 @@ def read_hls_cache(root, metadata, grid, source_ids=None):
         return None
 
 
+class _HlsSources:
+    """Resolve each provider's catalogue once per batch, even with concurrent image workers."""
+
+    def __init__(self, base, first, last, earthdata):
+        self.base, self.first, self.last = base, first, last
+        self.preferred = "nasa" if earthdata else "microsoft"
+        self.credentials = {self.preferred: earthdata}
+        # A partial mirror catalogue must never replace a pre-2020 inventory.
+        if providers.enabled() and first >= MIRROR_START:
+            if earthdata:
+                self.credentials["microsoft"] = None
+            elif token := earthdata_token():
+                self.credentials["nasa"] = token
+        self.signer = PublicAssetSigner() if "microsoft" in self.credentials else None
+        self.catalogues = {}
+        self.failures = {}
+        self.lock = Lock()
+
+    def _read(self, key, kind, operation):
+        try:
+            with providers.attempt(key, kind, fallback=key != self.preferred):
+                return operation()
+        except (KeyError, OSError, RuntimeError, ValueError) as error:
+            providers.check_storage(error)
+            provider = "NASA Earthdata" if key == "nasa" else "Microsoft Planetary Computer"
+            detail = describe_download_failure(error, provider, earthdata=key == "nasa")
+            raise DownloadFailed(detail or f"{provider} did not supply a readable HLS {kind}. Retry the download.") from None
+
+    def _catalogue(self, key, progress=None):
+        def load():
+            found = hls_catalogue(self.base, self.first, self.last, self.credentials[key], progress=progress)
+            if not found and providers.enabled():
+                raise ValueError("Empty regional HLS catalogue.")
+            return found
+
+        with self.lock:
+            if key in self.failures:
+                raise DownloadFailed(self.failures[key])
+            if key not in self.catalogues:
+                try:
+                    self.catalogues[key] = self._read(key, "catalogue", load)
+                except DownloadFailed as error:
+                    self.failures[key] = str(error)
+                    raise
+            return self.catalogues[key]
+
+    def _try_sources(self, operation):
+        errors = []
+        for key in self.credentials:
+            try:
+                return operation(key)
+            except DownloadFailed as error:
+                errors.append(str(error))
+        raise DownloadFailed(" ".join(errors))
+
+    def dates(self, progress):
+        self.origin, dates = self._try_sources(lambda key: (key, self._catalogue(key, progress)))
+        return dates
+
+    def image(self, day, items, grid):
+        def read(key):
+            scenes = self._catalogue(key).get(day, ())
+            if key != self.origin:
+                # Platform metadata differs between catalogues. Keep the original grouping,
+                # order and exact granule versions, changing only the download locations.
+                lookup = {s["id"]: s["assets"] for s in scenes}
+                if any(s["id"] not in lookup for s in items):
+                    raise DownloadFailed(f"No matching HLS granules for {day} on the alternate provider.")
+                scenes = [{**s, "assets": lookup[s["id"]]} for s in items]
+            signer = self.signer if key == "microsoft" else None
+            pixels, paired = self._read(key, "image", lambda: hls_day(scenes, grid, signer, self.credentials[key]))
+            return pixels, paired, "NASA Earthdata" if key == "nasa" else "public mirror"
+        return self._try_sources(read)
+
+
 def prepare_observations(root, base, mode, grid, first, last, progress, earthdata):
     if mode != "hls":
         raise ValueError("Three-day maps use HLS observations.")
     folder = root / REPORTS / HLS_VERSION / signature(base["boundary"])
     folder.mkdir(parents=True, exist_ok=True)
-    signer = PublicAssetSigner() if not earthdata else None
+    sources = _HlsSources(base, first, last, earthdata)
     # Index once. Older manifests can use a digest of a different ordering
     # of precisely the same scene IDs. Always try the current digest first.
     by_day = {}
     for metadata in folder.glob("????-??-??-*.json"):
         by_day.setdefault(metadata.name[:10], []).append(metadata)
-    provider = "NASA Earthdata" if earthdata else "Microsoft Planetary Computer"
-    try:
-        acquired = hls_catalogue(base, first, last, earthdata, progress=progress)
-    except (KeyError, OSError, RuntimeError, ValueError) as error:
-        detail = describe_download_failure(error, provider, earthdata=bool(earthdata))
-        raise DownloadFailed(detail or f"{provider} did not supply a readable HLS catalogue. Retry the download.") from None
+    acquired = sources.dates(progress)
 
     def prepare(entry):
         day, items = entry
@@ -258,8 +341,8 @@ def prepare_observations(root, base, mode, grid, first, last, progress, earthdat
         for candidate in dict.fromkeys(candidates):
             if cached := read_hls_cache(root, candidate, grid, identities):
                 return day, cached, True
-        values, paired = hls_day(items, grid, signer, earthdata)
-        provenance = {"sourceIds": identities, "sensorComparison": paired}
+        values, paired, provider = sources.image(day, items, grid)
+        provenance = {"sourceIds": identities, "sensorComparison": paired, "hlsProvider": provider}
         pixels = int(np.count_nonzero(valid(values)))
         result = {"raster": path.relative_to(root).as_posix() if pixels else None, "clearPixels": pixels, **provenance}
         if pixels:

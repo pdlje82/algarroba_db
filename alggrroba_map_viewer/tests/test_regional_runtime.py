@@ -94,11 +94,15 @@ class RegionTest(unittest.TestCase):
     def test_retries_preserve_scope_and_pending_state_until_a_successful_retry(self):
         request = jobs.plan(self.root, self.pilot)
         def simulate(root, ids, progress):
+            import provider_status
+            with provider_status.attempt("nasa", "image", fallback=True):
+                provider_status.received("nasa", 512)
             progress(stage="Image pending", pendingCount=1, pending=[{"municipality": "Tabernas"}])
             progress(stage="Preparing other dates")
             live = jobs.status(root)
             self.assertEqual(live["pendingCount"], 1)
             self.assertEqual(live["job"], "monthly")
+            self.assertEqual(next(p for p in live["providers"] if p["id"] == "nasa")["bytesReceived"], 512)
             self.assertEqual(live["ids"], sorted(runtime.PILOT))
             if recover:
                 progress(stage="Recovered", pendingCount=0, pending=[], recoveredCount=1)
@@ -109,6 +113,13 @@ class RegionTest(unittest.TestCase):
                 self.assertEqual(result["state"], "complete" if recover else "partial")
                 self.assertEqual(len(result["pending"]), 0 if recover else 1)
                 self.assertEqual(jobs.status(self.root), result)
+                self.assertEqual(next(p for p in result["providers"] if p["id"] == "nasa")["fallbacks"], 1)
+
+    def test_temporary_progress_file_lock_is_retried(self):
+        with patch.object(jobs, "read_record", side_effect=[PermissionError(), {"state": "partial"}]), \
+                patch.object(jobs.time, "sleep") as pause:
+            self.assertEqual(jobs.status(self.root)["state"], "partial")
+            pause.assert_called_once()
 
     def test_resuming_credits_saved_crops_but_preserves_disk_reserve(self):
         before = jobs.plan(self.root, self.pilot)

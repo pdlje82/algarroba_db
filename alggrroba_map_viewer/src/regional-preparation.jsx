@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { api, size } from "./eco.js";
+import { api, number, size } from "./eco.js";
 
 const choices = {
   monthly: "Monthly NDVI · since 2008",
@@ -28,7 +28,9 @@ function PendingBatches({ status, resume, restore }) {
   const { pendingCount: count, pending = [] } = status;
   return <div className="regional-pending">
     <strong role="status">Monthly NDVI · {count} {count === 1 ? "batch" : "batches"} pending</strong>
-    <p>{status.state === "running"
+    <p>{status.state === "running" && status.batchProgress?.retrying
+      ? "Retrying missing images. Recovered batches leave this list automatically."
+      : status.state === "running"
       ? "Preparation continues. The viewer retries missing images automatically at the end."
       : resume ? "Resume to retry missing images. Completed batches stay saved."
       : "Choose Monthly NDVI and the same area to retry missing images. Completed batches stay saved."}</p>
@@ -41,9 +43,64 @@ function PendingBatches({ status, resume, restore }) {
           <strong>{municipality} · {block}</strong>
           <time dateTime={first}>{first}</time> – <time dateTime={last}>{last}</time>
           <p>{reason}</p>
+          {reason?.includes("qa_radsat") && <p>The saturation mask is needed to exclude unreliable Landsat pixels.</p>}
           {scenes?.map(scene => <code key={scene}>{scene}</code>)}
         </li>)}</ul>
     </details>}
+  </div>;
+}
+
+function DownloadSources({ status }) {
+  const { providers, providerAccess: access = {}, state } = status;
+  const live = state === "running";
+  if (!providers?.length) return null;
+  const recovered = providers.reduce((sum, p) => sum + p.fallbacks, 0);
+  return <section className="provider-list" aria-label="Download sources">
+    <header><strong>Download sources</strong><span>{number(recovered)} alternate reads</span></header>
+    {providers.map(p => {
+      const active = live && p.active > 0;
+      const waiting = Object.entries(live ? p.cooldown : {});
+      const catalogueOnly = p.id === "usgs" && !access.usgs && !p.image;
+      const badge = active ? "Receiving" : waiting.length ? "Cooling down"
+        : catalogueOnly ? "Catalogue only"
+        : p.id === "nasa" && !access.nasa ? "Token missing"
+        : p.catalogue + p.image ? (live ? "Idle" : "Used") : p.errors ? "Check" : "Standby";
+      return <details key={p.id} data-busy={active} data-wait={!!waiting.length}>
+        <summary>
+          <span className="provider-name">{p.name}</span>
+          <span className="provider-badge">{badge}</span>
+          <span className="provider-stats">
+            <span>{number(p.catalogue)} lookups · {number(p.image)} reads</span>
+            <span>{p.bytesReceived ? size(p.bytesReceived) : "0 B"}{live && " · " + (p.bytesPerSecond ? size(p.bytesPerSecond) : "0 B") + "/s"}</span>
+            {!!p.errors && <b>{number(p.errors)} {p.errors === 1 ? "error" : "errors"}</b>}
+          </span>
+        </summary>
+        <p>{number(p.fallbacks)} successful reads after switching provider.</p>
+        {waiting.map(([op, seconds]) => <p key={op} className="eco-caution">
+          Paused {op} requests · {seconds}s remaining
+        </p>)}
+        {p.lastError && <p className="provider-error">Last {p.lastOperation} error · {p.lastError}</p>}
+        {catalogueOnly && <p>Scene searches are public. For direct Landsat downloads, save your USGS username and an{" "}
+          <a href="https://www.usgs.gov/media/files/m2m-application-token-documentation" target="_blank" rel="noreferrer">M2M application token</a>{" "}
+          as <code>{'{"username":"…","token":"…"}'}</code> in <code>%LOCALAPPDATA%\Algarroba\usgs-m2m.json</code>.
+          The viewer checks this file when a Microsoft download fails.</p>}
+        {p.id === "nasa" && !access.nasa && <p>Save an Earthdata Login token in <code>%LOCALAPPDATA%\Algarroba\earthdata-token.txt</code> for NASA downloads.</p>}
+      </details>;
+    })}
+    <small>Counts cover this run. Lookups find scenes. Reads fetch imagery and may cover a band, crop or day.
+      Speed uses recent image transfers. A provider error can be recovered elsewhere.</small>
+  </section>;
+}
+
+function BatchProgress({ status }) {
+  const batches = status.batchProgress;
+  if (!batches) return null;
+  const { ready, total, reused } = batches;
+  return <div className="regional-batches">
+    <strong>{number(ready)}{total ? " of " + number(total) : ""} source batches ready</strong>
+    {total > 0 && <progress aria-label="Monthly source batches ready" max={total} value={ready} />}
+    <small>{number(reused)} reused · {number(status.recoveredCount || 0)} recovered
+      {total ? " · Batches vary in size" : " · Checking the area"}</small>
   </div>;
 }
 
@@ -57,6 +114,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
   const [through, setThrough] = useState("2020-01-31");
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState(null);
+  const [pollError, setPollError] = useState("");
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -80,13 +138,22 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
     function poll() {
       api("regional-status", null, token, controller.signal).then(next => {
         if (controller.signal.aborted) return;
+        setPollError("");
         setStatus(next);
+        if (next.state === "running" && next.job === "monthly") {
+          setJob("monthly");
+          setScope(monthlyScope(region, next));
+        }
         if (next.state === "running") timer = setTimeout(poll, 1800);
-      }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
+      }).catch(() => {
+        if (controller.signal.aborted) return;
+        setPollError("Progress unavailable. Retrying in 3 seconds. Downloads may still be running.");
+        timer = setTimeout(poll, 3000);
+      });
     }
     poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [token, attempt, busy]);
+  }, [token, attempt, busy, region]);
   useEffect(() => {
     if (!token || running || busy) return;
     setError("");
@@ -123,22 +190,29 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
       {detail && <>{[["From", first, setFirst], ["Through", through, setThrough]].map(([label, day, update]) =>
         <label key={label}>{label}<input type="date" min="2017-01-01" value={day} onChange={e => update(e.target.value)} /></label>)}
         <small>Up to 366 days. Reuses the dates in the original archive.</small></>}
-      {job === "monthly" && <p>Reuses the original archive. Landsat and public HLS batches run first. Earlier HLS requires NASA Earthdata access. Until all inputs are ready, only observations are shown.</p>}
+      {job === "monthly" && <p>Saved maps are checked first. When a provider fails, the viewer tries matching imagery elsewhere.
+        HLS before 2020 requires NASA Earthdata. Incomplete maps show observations only.</p>}
       {["terrain", "osm"].includes(job) && <p>Includes a 20 km margin beyond the approved area. Changing the active municipalities reuses the saved maps.</p>}
     </fieldset>
     <div>
+      {pollError && <p className="eco-caution" role="alert">{pollError}</p>}
       {error && <p className="eco-caution" role="alert">{error} <button onClick={() => retry(attempt+1)}>Retry</button></p>}
       {status && status.state !== "idle" && <div className="eco-progress" role="status" data-state={status.state}>
+        <BatchProgress status={status} />
         <strong>{status.stage || status.state}</strong>
         <p>{status.detail}</p>
         {running && <><progress aria-label="Regional progress" max={status.total || 1} value={status.total ? status.done : undefined} />
-          <small>{status.total ? (status.done || 0) + " of " + status.total + " · " : ""}{Math.floor((status.seconds || 0)/60)} min elapsed</small></>}
+          <small>{status.total ? (status.done || 0) + " of " + status.total + " " + (status.progressUnit || "in this step") + " · " : ""}
+            {Math.floor((status.seconds || 0)/3600)} h {Math.floor((status.seconds || 0)/60)%60} min elapsed</small></>}
         {!running && <button onClick={() => loadMaps([])}>Load saved maps</button>}
       </div>}
+      {status?.job === "monthly" && <DownloadSources status={status} />}
+      {running && status?.job === "monthly" && !status.providers && <p>This run started before provider switching was available.
+        The next run will reuse completed downloads.</p>}
       {!running && plan && <>
         {plan.steps.map(step => <p key={step}>{step}</p>)}
         {plan.blocked && <p className="eco-caution">{plan.blocked}</p>}
-        <button className="eco-primary" onClick={start} disabled={!status || busy || !!plan.blocked || !!error}>
+        <button className="eco-primary" onClick={start} disabled={!status || busy || !!plan.blocked || !!error || !!pollError}>
           {resume ? "Confirm and resume" : "Confirm and prepare"}</button>
       </>}
       {!plan && !running && !error && <p>Checking saved maps and disk space…</p>}

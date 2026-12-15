@@ -4,7 +4,6 @@ from calendar import monthrange
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
-import errno
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -18,6 +17,7 @@ from osgeo import gdal, ogr
 from andarax_boundary import compatible_boundary
 from archive import read_manifest, read_record, write_record
 from download_failure import DownloadFailed, describe_download_failure
+from provider_status import check_storage as _check_storage
 from earthdata import TOKEN_REQUIRED, earthdata_token
 from geodata import ANALYSIS_CRS, NODATA, crs, cutline_mask, lonlat_bounds, raster_bounds, subset_grid, transform_geometry
 from landsat_gap_screen import PublicAssetSigner
@@ -41,19 +41,6 @@ from wildfire_data import DIRECTORY
 CACHE = "sources/andarax/ndvi-monthly/observations-v1"
 HLS_FIRST = date(2013, 4, 11)
 _CLEAN_SOURCE_ERRORS = (KeyError, OSError, RuntimeError, ValueError)
-
-
-def _check_storage(error):
-    """Local storage failures cannot be recovered by deferring an image."""
-    if isinstance(error, (PermissionError, FileNotFoundError, FileExistsError, NotADirectoryError, IsADirectoryError)):
-        raise error
-    if isinstance(error, OSError) and error.errno in (
-            errno.ENOSPC, errno.EIO, errno.EROFS, errno.ENOMEM, errno.EMFILE, errno.EFBIG):
-        raise error
-    if isinstance(error, RuntimeError) and re.search(
-            r"no space left on device|not enough (?:free )?(?:space on the disk|disk space)|disk quota exceeded",
-            str(error), re.I):
-        raise OSError("Insufficient disk space for the monthly NDVI archive.") from None
 
 
 def open_monthly_source(root, record):
@@ -554,11 +541,14 @@ def _hls(root, base, grid, first, through, progress, backfill, blockers, *, pref
     # crops in prepare_observations once, without mixing stale daily variants.
     dates = {}
     earthdata = None if prefer_mirror and first >= MIRROR_START else earthdata_token()
+    providers = set()
     blockers.extend(monthly_backfill_blockers(first, through))
     start = max(first, HLS_FIRST if earthdata else MIRROR_START)
     if start <= through:
         try:
             for day, saved in prepare_observations(root, base, "hls", grid, start, through, progress, earthdata):
+                if saved.get("hlsProvider") in ("NASA Earthdata", "public mirror"):
+                    providers.add(saved["hlsProvider"])
                 row = _hls_record(str(day), saved)
                 if row["path"]:
                     dates[str(day)] = row
@@ -568,7 +558,8 @@ def _hls(root, base, grid, first, through, progress, backfill, blockers, *, pref
                 blockers.insert(0, str(error))
             else:
                 blockers.append("The HLS catalogue or original quality-screened bands could not be read. Resume to retry.")
-    return list(dates.values()), "NASA Earthdata" if earthdata else "public mirror"
+    source = " and ".join(sorted(providers)) or ("NASA Earthdata" if earthdata else "public mirror")
+    return list(dates.values()), source
 
 
 def _sentinel_catalogue(root, base, first, through, targets, blockers, progress):

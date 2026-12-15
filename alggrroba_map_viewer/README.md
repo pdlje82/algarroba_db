@@ -74,6 +74,24 @@ resume** with the same area. Completed batches are reused. Only blocks with
 a complete inventory can advance to gap filling and validation. Storage
 limits and local processing errors can still stop the run.
 
+Open **Prepare missing data → Download sources** to see successful catalogue
+lookups, image reads, recent transfer speeds, errors and alternate reads
+for this run. Expand a provider to see the last error or remaining pause.
+Rate limits pause searches and image requests independently. The batch
+counter measures completed source periods, which can vary greatly in size.
+
+Regional monthly NDVI can switch between Microsoft and NASA Earthdata
+for matching HLS products from 2020 onwards. Earlier HLS still needs
+`earthdata-token.txt`. Sentinel-2 can use the Copernicus catalogue and a
+second public AWS copy when the product matches. The USGS LandsatLook
+catalogue is public. Direct USGS Landsat image fallback additionally needs
+a USGS Machine-to-Machine application token. To enable it, save
+`{"username":"your USGS username","token":"your USGS application token"}`
+in `%LOCALAPPDATA%\Algarroba\usgs-m2m.json`, or set `USGS_M2M_USERNAME`
+and `USGS_M2M_TOKEN` before starting the viewer. Keep credentials outside
+the repository. Without this optional account, the USGS catalogue can
+still locate Landsat images for download from Microsoft.
+
 The monthly extension uses the original 30 m grid and skips the original
 footprint. Observed monthly medians can appear before the full series is ready.
 Public Landsat and HLS batches run first. Earlier HLS requires NASA Earthdata

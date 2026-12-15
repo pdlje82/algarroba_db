@@ -24,6 +24,7 @@ from archive import ArchiveWriter, read_manifest
 from import_products import satellite_checkpoint_keys
 from satellite_import import AL20_HOLD, weeks
 from satellite_progress import SatelliteProgress, log_message
+import provider_status as providers
 from geodata import (
     ANALYSIS_CRS, NDMI, NDVI, NODATA, crs, cutline_mask, geometry_bounds, keep_values, lonlat_bounds,
     make_raster, normalized_bounds, pack_raster, ramp_legend, raster_painter, reflectance_values, temporary_file,
@@ -58,6 +59,9 @@ def fetch(url, params=None, *, body=None, headers=None, timeout=55):
             with urlopen(Request(url, data=data, headers=request_headers), timeout=timeout) as response:
                 return response.read()
         except HTTPError as error:
+            if error.code == 429 and providers.enabled():
+                # Let the regional monitor honor Retry-After before any further request.
+                raise
             if error.code not in (429, 500, 502, 503, 504) or attempt == 2:
                 raise
             time.sleep(2**attempt)
@@ -206,6 +210,9 @@ def stac_items(bounds, first, last):
 
 
 def candidates(bounds, first, last, requested):
+    if providers.enabled() and tuple(requested) == ("ndvi",):
+        from sentinel_fallback import monthly_candidates
+        return monthly_candidates(bounds, first, last)
     return group_candidates(stac_items(bounds, first, last), requested, first, last)
 
 
@@ -253,6 +260,13 @@ def scene_classification(url, receive=None):
 
 
 def read_asset(item, name, grid, receive=None):
+    if providers.enabled() and name in ("red", "nir", "scl"):
+        from sentinel_fallback import monthly_band
+        return monthly_band(item, name, grid)
+    return _read_asset(item, name, grid, receive)
+
+
+def _read_asset(item, name, grid, receive=None, *, ranges_only=False):
     asset = item["assets"][name]
     href = asset["href"]
     if href.startswith("s3://"):
@@ -268,7 +282,7 @@ def read_asset(item, name, grid, receive=None):
             warpMemoryLimit=128,
         ).ReadAsArray()
 
-    if name == "scl":
+    if name == "scl" and not ranges_only:
         remote = scene_classification(href, receive)
         path = "/vsimem/scl-" + uuid4().hex + ".tif"
         gdal.FileFromMemBuffer(path, remote)
@@ -280,7 +294,7 @@ def read_asset(item, name, grid, receive=None):
     try:
         raw = read("/vsicurl/" + href)
     except RuntimeError as error:
-        if "IReadBlock" not in str(error) and "TIFFReadEncoded" not in str(error):
+        if ranges_only or ("IReadBlock" not in str(error) and "TIFFReadEncoded" not in str(error)):
             raise
         log_message(f"Range transfer failed for {item['id']} {name}. Retrying from a verified local copy.")
         with temporary_file(".tif") as path:
@@ -296,6 +310,8 @@ def read_asset(item, name, grid, receive=None):
             if expected and path.stat().st_size != int(expected):
                 raise ValueError(f"Source download for {item['id']} {name} was incomplete.")
             raw = read(path)
+    if name == "scl":
+        return raw
     meta = asset.get("raster:bands", [{}])[0]
     scale = meta.get("scale")
     offset = meta.get("offset")

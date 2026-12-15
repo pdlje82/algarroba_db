@@ -153,6 +153,9 @@ class RegionalNdviTests(unittest.TestCase):
             self.assertIn("HTTP 502", issue["reason"])
             self.assertEqual(updates[-1]["pendingCount"], 0 if recover else 1)
             self.assertEqual(updates[-1]["recoveredCount"], int(recover))
+            counts = self.progress.call_args.kwargs["batchProgress"]
+            self.assertEqual(counts["total"], 4)
+            self.assertEqual(counts["ready"], 4 if recover else 3)
             audit = read_record(self.work / "batches/2008-01-01-2008-01-31.json")
             self.assertEqual(audit["complete"], recover)
             if not recover:
@@ -160,6 +163,7 @@ class RegionalNdviTests(unittest.TestCase):
                 calls.clear()
                 worker.prepare(self.root, [CODE, "34010404088"], self.progress, date(2026, 1, 31))
                 self.assertEqual(calls, [(self.work, JAN[0])])
+                self.assertEqual(self.progress.call_args.kwargs["batchProgress"]["reused"], 3)
 
     def test_temporary_download_failure_is_retried_after_other_towns(self):
         self.run_with_missing_image(recover=True)

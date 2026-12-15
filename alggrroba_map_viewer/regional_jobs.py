@@ -5,6 +5,7 @@ import os
 import shutil
 import threading
 import time
+import provider_status as providers
 
 from archive import PreparationBusy, preparation_active, preparation_lock, read_record, write_record
 from regional_runtime import ITEMS, APPROVED, active, checked, products, rain_status
@@ -145,7 +146,15 @@ def plan(root, body):
 
 
 def status(root):
-    state = read_record(root / STATUS)
+    # A Windows reader can briefly lose access during an atomic progress update.
+    for attempt in range(4):
+        try:
+            state = read_record(root / STATUS)
+            break
+        except PermissionError:
+            if attempt == 3:
+                raise
+            time.sleep(.04)
     if state.get("state") == "running" and root not in _running and not preparation_active(root / LOCK):
         return dict(state, state="paused", detail="Preparation was interrupted. Run it again to reuse saved results.")
     return state or {"state": "idle"}
@@ -190,6 +199,25 @@ def execute(root, request):
     checked_at = written_at = -10
     last_stage = None
     summary = _scope(request)
+    current = {}
+    writes = threading.Lock()
+
+    def publish():
+        if providers.enabled():
+            summary["providers"] = providers.snapshot()
+        write_record(path, {**current, **summary, "state": "running", "seconds": round(time.monotonic() - started),
+                            "updated": datetime.now(timezone.utc).isoformat()})
+
+    def heartbeat(finished):
+        # A long catalogue request or crop can span several UI polls.
+        while not finished.wait(2):
+            with writes:
+                if current and time.monotonic() - written_at >= 1:
+                    try:
+                        publish()
+                    except OSError:
+                        # The next normal report will retry and propagate a persistent failure.
+                        pass
 
     def report(**event):
         nonlocal checked_at, written_at, last_stage
@@ -200,14 +228,16 @@ def execute(root, request):
             if budget["blocked"]:
                 raise ValueError(budget["blocked"])
             checked_at = now
-        # Ordinary image and map progress updates must not erase pending work.
-        if "pendingCount" in event:
-            summary.update({key: event[key] for key in ("pendingCount", "pending", "recoveredCount") if key in event})
-        if now - written_at >= .45 or event.get("stage") != last_stage or "pendingCount" in event:
-            last_stage = event.get("stage")
-            written_at = now
-            write_record(path, {**event, **summary, "state": "running", "seconds": round(now - started),
-                                "updated": datetime.now(timezone.utc).isoformat()})
+        with writes:
+            # Ordinary image and map progress updates must not erase pending work.
+            summary.update({key: event[key] for key in ("pendingCount", "pending", "recoveredCount", "batchProgress")
+                            if key in event})
+            current.clear()
+            current.update(event)
+            if now - written_at >= .45 or event.get("stage") != last_stage or "pendingCount" in event:
+                last_stage = event.get("stage")
+                written_at = now
+                publish()
 
     with preparation_lock(root / LOCK):
         check = space(root, request["working"] + request["retained"])
@@ -242,7 +272,19 @@ def execute(root, request):
                 regional_fire_comparison.build(root, request["fire"], report)
             elif job == "monthly":
                 import regional_ndvi
-                regional_ndvi.build(root, request["pending"], report)
+                from earthdata import earthdata_token
+                from landsat_look import usgs_configured
+                summary["providerAccess"] = dict(nasa=bool(earthdata_token()), usgs=bool(usgs_configured()))
+                with providers.tracking():
+                    finished = threading.Event()
+                    sampler = threading.Thread(target=heartbeat, args=(finished,), daemon=True)
+                    sampler.start()
+                    try:
+                        regional_ndvi.build(root, request["pending"], report)
+                    finally:
+                        finished.set()
+                        sampler.join()
+                        summary["providers"] = providers.snapshot(final=True)
         final = dict(state="complete", stage="Preparation complete", detail="Reload maps to see the new data.",
                      seconds=round(time.monotonic() - started), used=usage(root), **summary)
         if summary.get("pendingCount"):

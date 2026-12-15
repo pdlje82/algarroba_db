@@ -214,6 +214,23 @@
 .regional-pending li strong, .regional-pending code { display: block; }
 .regional-pending li strong { color: #ffda9d; }
 .regional-pending code { font-size: 11px; }
+.regional-batches { color: #8fe6d0; padding-bottom: 10px; margin-bottom: 9px; border-bottom: 1px solid #335254; }
+.regional-batches progress { accent-color: #73d9c3; }
+.provider-list { margin-top: 12px; color: #d3e2ef; font-variant-numeric: tabular-nums; }
+.provider-list header, .provider-stats { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+.provider-list header { margin-bottom: 6px; }
+.provider-list header span { color: #8fe6d0; }
+.provider-list details { margin-bottom: 4px; background: #112333; border: 1px solid #2c475e; border-radius: 8px; padding: 6px 9px; }
+.provider-list summary { cursor: pointer; color: #9dcdeb; }
+.provider-name { font-weight: 600; color: #e0efff; }
+.provider-badge { float: right; font-size: 11px; }
+.provider-list [data-busy=true] .provider-badge { color: #7cebd0; }
+.provider-stats { margin-top: 3px; font-size: 11px; line-height: 1.4; }
+.provider-list [data-wait=true] .provider-badge, .provider-stats b { color: #ffce8b; }
+.provider-list .provider-error { color: #ffb1a3; }
+.provider-list code { overflow-wrap: anywhere; }
+.provider-list a { color: #99d9ff; }
+.provider-list small { color: #a7bfce; }
 .eco-chart { margin-top: 6px; }
 .eco-chart svg { display: block; width: 100%; height: clamp(106px, calc(var(--dock-height) - 168px), 320px); cursor: crosshair; }
 .eco-chart svg text { fill: #b5cbbf; font: 12px system-ui, sans-serif; }

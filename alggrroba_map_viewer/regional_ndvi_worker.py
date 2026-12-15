@@ -5,6 +5,7 @@ from collections import defaultdict
 import json
 import re
 import tempfile
+import time
 from uuid import uuid4
 
 import numpy as np
@@ -14,6 +15,7 @@ from shapely import box, get_parts, to_wkb, union_all
 from alhama import GROUP_VEGETATION, layer
 from archive import ArchiveWriter, preparation_lock, read_manifest, read_record, write_record
 from download_failure import DownloadFailed
+import provider_status as providers
 from geodata import ANALYSIS_CRS, NDVI, geometry_bounds, normalized_bounds, ramp_legend, transform_geometry
 from ndvi_fill import observations
 from ndvi_monthly import (METHOD, OBSERVED_FIELDS, RESULT_FIELDS, UNCALIBRATED, assemble_observations,
@@ -144,7 +146,7 @@ def source_batch(work, base, grid, first, last, progress, *, root=None):
     if (audit.get("boundaryRevision") == base["revision"] and audit.get("complete")
             and audit.get("nativeInputs") == inputs
             and all((work / record["path"]).is_file() for record in audit["records"])):
-        return audit
+        return {**audit, "reused": True}
     def notify(**event):
         try:
             progress(**event)
@@ -267,10 +269,18 @@ def prepare(root, ids, progress, last):
     schedule = phases(last)
     pending = {}
     recovered = 0
+    ready = set()
+    reused = 0
+    blocks_seen = set()
+    batches_per_block = sum(map(len, schedule))
+
+    def counts():
+        return dict(ready=len(ready), reused=reused, retrying=retry and bool(pending),
+                    total=None if phase is schedule[0] else len(blocks_seen) * batches_per_block)
 
     def update(stage, detail):
         # Keep the live response small. Full inventories and failures remain in batches/*.json.
-        progress(stage=stage, detail=detail, pendingCount=len(pending), recoveredCount=recovered,
+        progress(stage=stage, detail=detail, pendingCount=len(pending), recoveredCount=recovered, batchProgress=counts(),
                  pending=list(pending.values())[:10])
 
     for phase in [*schedule, None]:
@@ -279,6 +289,12 @@ def prepare(root, ids, progress, last):
             break
         retry_blocks = defaultdict(list)
         if retry:
+            # Let short provider cooldowns expire before the final pass. Longer
+            # Retry-After deadlines stay enforced by the individual providers.
+            delay = max((s for row in providers.snapshot() for s in row["cooldown"].values()), default=0)
+            if delay:
+                update("Waiting to retry satellite data", f"Giving providers up to {min(delay, 180)} seconds to recover.")
+                time.sleep(min(delay, 180))
             for code, work, period in pending:
                 retry_blocks[code, work].append(period)
         selected = sorted({code for code, _ in retry_blocks}) if retry else ids
@@ -289,10 +305,12 @@ def prepare(root, ids, progress, last):
 
             def report(**fields):
                 fields["detail"] = " · ".join(filter(None, (base["title"], work.name, fields.get("detail"))))
+                fields["batchProgress"] = counts()
                 progress(**fields)
 
             def defer(error):
                 pending[code, work, error.period] = error.issue
+                ready.discard((work, error.period))
                 update("Monthly NDVI · image data pending",
                        f"{base['title']} · {error.period[0]} – {error.period[1]} · {error}")
 
@@ -305,6 +323,7 @@ def prepare(root, ids, progress, last):
                             and previous.get("sensorProfile") == signature(calibration["sourceTransforms"])
                             and previous.get("fireRevision") == fire_catalog.get("revision"))):
                     continue
+                blocks_seen.add(work)
                 for first, end in batch_list:
                     report(stage="Retrying missing monthly imagery" if retry else "Preparing monthly NDVI",
                            detail=f"{first} – {end}")
@@ -314,6 +333,8 @@ def prepare(root, ids, progress, last):
                         defer(error)
                         continue
                     interim(work, base, grid, month_bounds(first, end), audit["records"], calibration, report)
+                    ready.add((work, (first, end)))
+                    reused += int(audit.get("reused", False))
                     if retry:
                         del pending[code, work, (first, end)]
                         recovered += 1
@@ -326,4 +347,5 @@ def prepare(root, ids, progress, last):
                     except PendingBatch as error:
                         # A source may need rechecking if its cached file changed before validation.
                         defer(error)
+    progress(stage="Checking prepared monthly maps", batchProgress=counts())
     return products(root, ids)

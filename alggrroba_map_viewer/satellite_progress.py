@@ -16,7 +16,12 @@ NETWORK_STATS = "CPL_VSIL_NETWORK_STATS_ENABLED"
 
 
 def log_message(message):
-    print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
+    # A regional worker can outlive the viewer that was reading stdout.
+    # Console diagnostics must never turn a valid catalogue into a failed batch.
+    try:
+        print(f"[{datetime.now():%H:%M:%S}] {message}", flush=True)
+    except (OSError, ValueError):
+        pass
 
 
 class SatelliteProgress:
