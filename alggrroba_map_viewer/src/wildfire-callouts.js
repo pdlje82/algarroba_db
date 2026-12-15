@@ -1,7 +1,7 @@
 import maplibregl from "maplibre-gl";
 import { leaderStart, placeCallouts, studyCoverage, terrainTarget } from "./wildfire-layout.js";
 
-const controls = ".map-label, .map-status, .terrain-navigation, .terrain-credit, .maplibregl-ctrl, .map-note-marker";
+const controls = ".map-label, .map-status, .terrain-navigation, .terrain-credit, .maplibregl-ctrl, .map-note-marker, .saved-probe-label";
 const svg = name => document.createElementNS("http://www.w3.org/2000/svg", name);
 
 function arrow(point, box) {

@@ -1,0 +1,206 @@
+// Run after npm run build with Andarax regional rainfall prepared.
+// Real map tiles, deliberately distinct test measurements, isolated notes.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { chromium } from "playwright";
+import { workspaceKey } from "../src/eco.js";
+
+const temp = await mkdtemp(join(tmpdir(), "andarax-probes-"));
+const file = join(temp, "map-notes.geojson");
+const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? "../.venv/Scripts/python.exe" : "python");
+// Only map note writes are permitted and both halves of that API use the same scratch folder.
+const fixture = [
+  "import map_notes, regional_runtime, server, sys",
+  "from pathlib import Path",
+  "folder = Path(sys.argv.pop(1))",
+  "regional_runtime.active = lambda root: regional_runtime.APPROVED",
+  "server.read_notes = lambda root: map_notes.read_notes(folder)",
+  "server.SAVED_ITEMS[server.NOTES_ENDPOINT] = ('map note', 'notes', lambda root, body: map_notes.store_note(folder, body))",
+  "post = server.Handler.do_POST",
+  "server.Handler.do_POST = lambda self: post(self) if self.path == server.NOTES_ENDPOINT else self.send_error(405)",
+  "server.main()",
+].join("; ");
+const point = (id, name, coordinates) => ({
+  type: "Feature", id, properties: {name}, geometry: {type:"Point", coordinates},
+});
+const original = {type:"FeatureCollection", features:[
+  point("marker", "Terrace", [-2.572,36.955]), point("ridge", "Ridge", [-2.81,37.01]),
+]};
+const saved = async () => JSON.parse(await readFile(file, "utf8")).features;
+// Month and longitude distinguish the values of both dates and locations.
+const amount = (day, lon) => (lon < -2.7 ? 70 : 20) + Number(day.slice(5,7));
+const reading = ({lon,lat}, frame) => ({
+  available:true, lon, lat, asset:frame.asset, layer:frame.layer, captured:frame.captured,
+  width:1, height:1, x:[0,0,0,0,0,0], y:[0,0,0,0,0,0],
+  unit:"mm", values:[amount(frame.captured, lon)],
+});
+let server, browser, page;
+try {
+  await mkdir("test-results", {recursive:true});
+  await writeFile(file, JSON.stringify(original));
+  server = spawn(python, ["-B", "-c", fixture, temp, "--port", "0"], {
+    stdio:["ignore","pipe","inherit"], windowsHide:true,
+  });
+  const [ready] = await once(server.stdout, "data", {signal:AbortSignal.timeout(15000)});
+  const home = String(ready).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  assert.ok(home);
+  browser = await chromium.launch({channel:"msedge",headless:true});
+  page = await browser.newPage({viewport:{width:1540,height:940},serviceWorkers:"block"});
+  page.setDefaultTimeout(20000);
+  const errors = [], reads = [], history = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.addInitScript(key => localStorage.setItem(key,JSON.stringify({layerId:"eco-rain"})), workspaceKey);
+  await page.route("**/*",route=>{
+    const req = route.request(), url = req.url();
+    if (/^(blob:|data:)/.test(url)) return route.continue();
+    if (!url.startsWith(home+"/")) return route.abort();
+    const path = new URL(url).pathname;
+    if (path === "/api/eco/pixels") {
+      const body = req.postDataJSON();
+      reads.push(body);
+      return route.fulfill({json:body.points
+        ? {readings:body.points.map(p=>reading(p,body))} : reading(body,body)});
+    }
+    if (path === "/api/eco/regional-history") {
+      history.push(req.postDataJSON());
+      return route.fulfill({json:{rainCoverage:100,series:[
+        {date:"1961-01-01",rain:21}, {date:"1961-02-01",rain:22},
+      ]}});
+    }
+    // Avoid generating a new terrain product when the locked inspector opens.
+    if (path === "/api/eco/surface") return route.fulfill({json:{
+      revision:"fixture",width:1,height:1,resolution:200000,bounds:[450000,4000000,650000,4200000],missing:65535,
+    }});
+    if (path === "/api/eco/terrain.bin") return route.fulfill({body:Buffer.from(new Uint16Array([410,100,900]).buffer)});
+    if (req.method() === "POST" && path !== "/api/map-notes") return route.abort();
+    return route.continue();
+  });
+  const button = name => page.getByRole("button",{name,exact:true});
+  const field = name => page.getByLabel(name,{exact:true});
+  const main = page.getByRole("region",{name:"Playback map"});
+  const left = page.getByRole("region",{name:"Reference date map"});
+  const symbol = name => main.getByRole("img",{name,exact:true});
+  const label = (name, pane=main) => pane.locator(".map-note-marker").filter({hasText:name});
+  const value = (name, pane) => label(name,pane).locator(".saved-probe-value");
+  const timeline = field("Timeline position");
+  const date = () => timeline.getAttribute("aria-valuetext");
+  const advance = async before => {
+    before ??= await date();
+    await page.waitForFunction(day=>document.querySelector('[aria-label="Timeline position"]')
+      .getAttribute("aria-valuetext")!==day,before);
+  };
+  const expected = async (pane=main, day) => {
+    day ??= await date();
+    for (const {properties, geometry} of original.features) {
+      const n = amount(day,geometry.coordinates[0]);
+      await value(properties.name,pane).filter({hasText:new RegExp("\\b"+n+"\\b")}).waitFor();
+    }
+  };
+
+  await page.goto(home+"/?area=andarax");
+  await timeline.waitFor();
+  await symbol("Terrace").waitFor();
+  await value("Terrace").filter({hasText:/\d/}).waitFor();
+  const first = await date();
+  await expected(main,first);
+  assert.deepEqual(await saved(),original.features);
+  assert.ok(reads.some(r=>r.layer==="eco-rain" && r.points?.length===2),"Read both probes in one request");
+  await button("Next frame").click();
+  await advance(first);
+  await expected();
+  await button("Compare dates").click();
+  await expected(left,first);
+  await expected();
+  await page.screenshot({path:"test-results/probes-compare.png"});
+  await button("Compare dates").click();
+
+  await label("Terrace").locator(".saved-probe-name").click();
+  await page.locator(".eco-dock .eco-chart svg").waitFor();
+  assert.equal(await field("Analyze location").inputValue(),"note:marker");
+  assert.deepEqual(history.at(-1).geometry,original.features[0].geometry);
+  await button("Close analysis").click();
+
+  await button("Inspect pixels").click();
+  await label("Terrace").locator(".saved-probe-name").click();
+  await page.locator(".probe-card.fixed .probe-position").filter({hasText:"36.95500°"}).waitFor();
+  await button("Release pixel").click();
+  const canvas = main.locator("canvas.maplibregl-canvas");
+  const size = await canvas.boundingBox();
+  await canvas.click({position:{x:size.width*.58,y:size.height*.58}});
+  const locked = page.locator(".probe-card.fixed .probe-reading b");
+  await locked.waitFor();
+  const speed = field("Playback speed");
+  await speed.fill("4");
+  const slowStart = reads.length;
+  await button("Play").click();
+  await advance();
+  await advance();
+  await value("Terrace").filter({hasText:/\d/}).waitFor();
+  await locked.waitFor();
+  assert.ok(reads.slice(slowStart).some(r=>r.points?.length===2));
+  assert.ok(reads.slice(slowStart).some(r=>!r.points));
+
+  await speed.fill("5");
+  await main.locator(".saved-probe-value").first().waitFor({state:"hidden"});
+  await locked.waitFor({state:"hidden"});
+  await symbol("Terrace").waitFor();
+  await label("Terrace").locator(".saved-probe-name").waitFor();
+  await advance();
+  const fastStart = reads.length;
+  await advance();
+  await advance();
+  assert.equal(reads.length,fastStart,"Neither saved nor locked probes read pixels above 4 fps");
+  await speed.fill("4");
+  await advance();
+  await value("Terrace").filter({hasText:/\d/}).waitFor();
+  await locked.waitFor();
+  await speed.fill("12");
+  await main.locator(".saved-probe-value").first().waitFor({state:"hidden"});
+  await advance();
+  await button("Pause").click();
+  await expected();
+  await locked.waitFor();
+  const lastPoint = reads.findLast(r=>!r.points);
+  assert.equal(lastPoint.captured,await date());
+  assert.match(await locked.innerText(),new RegExp("\\b"+amount(lastPoint.captured,lastPoint.lon)+"\\b"));
+  await button("Save as probe").click();
+  await field("Probe name").fill("New probe");
+  await button("Save probe").click();
+  await field("Probe name").waitFor({state:"hidden"});
+  assert.ok((await saved()).some(f=>f.properties.name==="New probe"));
+
+  await button("Probes & Regions").click();
+  await field("Show symbol for Terrace").uncheck();
+  await symbol("Terrace").waitFor({state:"hidden"});
+  await value("Terrace").waitFor();
+  const updated = page.waitForResponse(response=>response.url()===home+"/api/map-notes"
+    && response.request().method()==="POST" && response.request().postDataJSON().id==="ridge");
+  await field("Show measurement for Ridge").uncheck();
+  assert.ok((await updated).ok());
+  await value("Ridge").waitFor({state:"hidden"});
+  await symbol("Ridge").waitFor();
+  await page.reload();
+  await value("Terrace").filter({hasText:/\d/}).waitFor();
+  await symbol("Ridge").waitFor();
+  assert.equal(await symbol("Terrace").isVisible(),false);
+  assert.equal(await value("Ridge").isVisible(),false);
+  const notes = await saved();
+  assert.equal(notes.find(f=>f.id==="marker").properties.showSymbol,false);
+  assert.equal(notes.find(f=>f.id==="ridge").properties.showValue,false);
+  assert.deepEqual(errors,[]);
+  console.log("Verified saved probes, comparison dates, analysis, 4/5 fps, lock, saving and visibility across reload.");
+} catch(error) {
+  await page?.screenshot({path:"test-results/probes-error.png",timeout:3500}).catch(()=>{});
+  throw error;
+} finally {
+  server?.kill();
+  await Promise.race([browser?.close(),sleep(6000,null,{ref:false})]);
+  await rm(temp,{recursive:true,force:true,maxRetries:3});
+  assert.ok(!browser?.isConnected());
+}
+setTimeout(()=>process.exit(process.exitCode ?? 0),1000).unref();

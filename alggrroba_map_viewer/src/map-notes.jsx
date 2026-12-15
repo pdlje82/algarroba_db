@@ -1,22 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import "./probe-notes.css";
 
 const endpoint = "/api/map-notes";
 const emptyFeatures = [];
 const maxNameLength = 120;
 const noteSections = [
-  { kind: "marker", type: "Point", title: "Markers", add: "Add marker" },
+  { kind: "marker", type: "Point", title: "Probes", add: "Add probe" },
   { kind: "roi", type: "Polygon", title: "Regions of interest", add: "Draw ROI" },
 ];
 
 async function requestNotes(options) {
   const response = await fetch(endpoint, options);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Cannot open the saved map notes.");
+  if (!response.ok) throw new Error(data.error || "Cannot open saved probes and regions.");
   return data;
 }
 
 function suggestedName(kind, saved) {
-  const prefix = kind === "marker" ? "Marker " : "ROI ";
+  const prefix = kind === "marker" ? "Probe " : "ROI ";
   const names = new Set(saved.map((note) => note.properties.name));
   let number = 1;
   while (names.has(prefix + number)) number += 1;
@@ -27,7 +28,8 @@ export function useMapNotes() {
   const [record, setRecord] = useState(null);
   const [retry, setRetry] = useState(0);
   const [draft, setDraft] = useState(null);
-  const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState(null);
+  const saving = !!pending;
   const [error, setError] = useState("");
   const editing = Boolean(draft);
 
@@ -70,7 +72,7 @@ export function useMapNotes() {
   }, [saved, points, marker]);
 
   async function save(change) {
-    setSaving(true);
+    setPending(change);
     setError("");
     try {
       const updated = await requestNotes({
@@ -78,17 +80,17 @@ export function useMapNotes() {
         headers: { "Content-Type": "application/json", "X-Map-Import-Token": record.token },
         body: JSON.stringify(change),
       });
-      setRecord(updated);
+      setRecord(previous => ({ ...previous, ...updated }));
       setDraft(null);
     } catch (reason) {
       setError(reason.message);
     } finally {
-      setSaving(false);
+      setPending(null);
     }
   }
 
   return {
-    ready: Boolean(record), draft, drawing: points !== null, saving, error, saved, overlay,
+    ready: Boolean(record), probeBatch: !!record?.probeBatch, draft, drawing: points !== null, saving, error, saved, overlay,
     reload() { setError(""); setRetry(retry + 1); },
     begin(kind, note, location) {
       const originalName = note?.properties.name ?? null;
@@ -104,6 +106,12 @@ export function useMapNotes() {
     cancel() { setError(""); setDraft(null); },
     undo() { setError(""); setDraft({ ...draft, points: points.slice(0, -1) }); },
     remove(id) { return save({ action: "remove", id }); },
+    visible(note, key) {
+      // Older markers have neither field. Both controls start enabled.
+      const requested = pending?.id === note.id ? pending[key] : undefined;
+      return requested ?? note.properties[key] ?? true;
+    },
+    setVisibility(id, key, enabled) { return save({ action: "edit", id, [key]: enabled }); },
     saveDraft() {
       const name = draft.name.trim();
       const change = { action: draft.originalName === null ? "add" : "edit", id: draft.id };
@@ -166,8 +174,8 @@ export function MapNotesMenu({ notes, begin, locate, analyze }) {
 
   return <div className="map-notes-control" ref={container}>
     <button ref={trigger} aria-expanded={visible} aria-controls={visible ? "map-notes-menu" : undefined}
-      disabled={editing} onClick={() => setOpen(!open)}>Map notes</button>
-    {visible && <section id="map-notes-menu" className="map-notes-menu" aria-label="Map notes">
+      disabled={editing} onClick={() => setOpen(!open)}>Probes &amp; Regions</button>
+    {visible && <section id="map-notes-menu" className="map-notes-menu" aria-label="Probes & Regions">
       {notes.error && <p className="map-note-error" role="alert">{notes.error}</p>}
       {notes.ready ? noteSections.map(({ kind, type, title, add }) => {
         const items = notes.saved.filter((note) => note.geometry.type === type);
@@ -176,6 +184,11 @@ export function MapNotesMenu({ notes, begin, locate, analyze }) {
             <h3>{title}</h3>
             <button disabled={notes.saving} onClick={() => begin(kind)}>{add}</button>
           </div>
+          {type === "Point" && <p className="probe-note-guide">
+            {analyze ? "In Navigate, click a pin or name to open its history. " : "Click a pin or name to inspect its location. "}
+            Measurements pause above 4 fps and return when you pause or slow down.
+            {!notes.probeBatch && " Open a new viewer window with the launcher for visibility controls. Leave any active download window open."}
+          </p>}
           {items.length > 0 && <ul className="map-note-list">
             {items.map((note) => {
               const { geometry: { coordinates }, properties: { name } } = note;
@@ -184,6 +197,15 @@ export function MapNotesMenu({ notes, begin, locate, analyze }) {
               return <li className="map-note-entry" key={note.id}>
                 <strong>{name}</strong>
                 <span>{detail}</span>
+                {type === "Point" && notes.probeBatch && <div className="probe-note-options">
+                  {[["showSymbol", "Symbol"], ["showValue", "Measurement"]].map(([key, label]) =>
+                    <label key={key}>
+                      <input type="checkbox" checked={notes.visible(note, key)} disabled={notes.saving}
+                        aria-label={"Show " + label.toLowerCase() + " for " + name}
+                        onChange={event => notes.setVisibility(note.id, key, event.target.checked)} />
+                      {label}
+                    </label>)}
+                </div>}
                 <div className="map-note-actions">
                   <button aria-label={"Show " + name + " on map"} onClick={() => show(note)}>Show</button>
                   {analyze && <button aria-label={"Analyze " + name} onClick={() => {setOpen(false); analyze(note);}}>Analyze</button>}
@@ -194,7 +216,7 @@ export function MapNotesMenu({ notes, begin, locate, analyze }) {
             })}
           </ul>}
         </section>;
-      }) : notes.error ? <button onClick={notes.reload}>Retry loading notes</button> : <p role="status">Opening saved map notes…</p>}
+      }) : notes.error ? <button onClick={notes.reload}>Retry loading</button> : <p role="status">Opening saved probes and regions…</p>}
     </section>}
   </div>;
 }
@@ -214,25 +236,25 @@ export function MapNoteEditor({ notes }) {
   const marker = kind === "marker";
   const enough = points !== null && points.length >= (marker ? 1 : 3);
   const canSave = Boolean(name.trim()) && (points === null ? name.trim() !== originalName : enough);
-  return <form className="map-note-editor" aria-label={marker ? "Edit marker" : "Edit region of interest"} onSubmit={(event) => {
+  return <form className="map-note-editor" aria-label={marker ? "Edit probe" : "Edit region of interest"} onSubmit={(event) => {
     event.preventDefault();
     if (canSave && !notes.saving) notes.saveDraft();
   }}>
     <label className="map-note-name">
-      {marker ? "Marker name" : "ROI name"}
+      {marker ? "Probe name" : "ROI name"}
       <input ref={input} type="text" value={name} maxLength={maxNameLength} autoComplete="off" disabled={notes.saving}
         onChange={(event) => notes.name(event.target.value)} />
     </label>
     {points && <div className="map-note-instruction" aria-live="polite">
-      {marker ? (enough ? "Save this point or click again to move it." : "Click the map to place the marker.")
+      {marker ? (enough ? "Save this probe or click again to move it." : "Click the map to place the probe.")
         : points.length === 0 ? "Click the map to add at least three corners."
         : points.length + (points.length === 1 ? " corner" : " corners")}
     </div>}
     <div className="map-note-actions">
-      {points === null && <button type="button" disabled={notes.saving} onClick={notes.redraw}>{marker ? "Move marker" : "Redraw ROI"}</button>}
+      {points === null && <button type="button" disabled={notes.saving} onClick={notes.redraw}>{marker ? "Move probe" : "Redraw ROI"}</button>}
       {points && !marker && <button type="button" disabled={!points.length || notes.saving} onClick={notes.undo}>Undo corner</button>}
       <button type="submit" className="map-note-save" disabled={!canSave || notes.saving}>
-        {notes.saving ? "Saving…" : marker ? "Save marker" : "Save ROI"}
+        {notes.saving ? "Saving…" : marker ? "Save probe" : "Save ROI"}
       </button>
       <button type="button" disabled={notes.saving} onClick={notes.cancel}>Cancel</button>
     </div>

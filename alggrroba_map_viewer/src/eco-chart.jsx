@@ -321,7 +321,7 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
           {region && <option value="legacy">Original analysis footprint</option>}
           {region && <optgroup label="Active municipalities">{region.municipalities.map(m =>
             <option key={m.id} value={"municipality:" + m.id}>{m.name}</option>)}</optgroup>}
-          {notes.length > 0 && <optgroup label="Map notes">{notes.map(item =>
+          {notes.length > 0 && <optgroup label="Probes &amp; Regions">{notes.map(item =>
             <option key={item.id} value={"note:" + item.id}>{item.properties.name}</option>)}</optgroup>}
           <optgroup label="Wildfire perimeters">{fire.features.slice().reverse().map(({ id, properties }) =>
             <option key={id} value={"fire:" + id}>{properties.start || properties.visibleFrom} · {properties.name}</option>)}</optgroup>
@@ -347,7 +347,7 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
             "Save the full monthly history. Missing measurements remain blank."}>CSV ↓</button>}
       </div>
       {error ? <p className="eco-caution" role="alert">{error} <button onClick={() => setRetry(retry + 1)}>Retry</button></p>
-        : !selection || (!input && !isFire) ? <p className="eco-empty">Choose the entire study area, a saved marker, a region or a fire. Use Inspect on the map for a temporary reading.</p>
+        : !selection || (!input && !isFire) ? <p className="eco-empty">Choose the entire study area, a saved probe, a region or a fire. Use Inspect on the map for a temporary reading.</p>
         : isFire && !study && !regional ? <p>Fire history is unavailable. <button onClick={() => prepare("dynamics")}>Prepare histories</button></p>
         : !data ? <div className="history-tools">
           <span role="status">Reading observations{terrainCompare ? " for both slopes" : ""}… A new regional selection can take a minute.</span>
@@ -355,7 +355,7 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
         </div>
         : data.cells === 0 ? <p>No cells match these terrain filters. Widen the ranges or reset the filters.</p>
         : panel === "indicators" ? <>
-          {isFire && !yearData ? <p>Choose Overview for fire history. Area indicators are available for saved markers and regions.</p>
+          {isFire && !yearData ? <p>Choose Overview for fire history. Area indicators are available for saved probes and regions.</p>
             : yearData ? <div className="eco-values">{Object.entries(yearData).map(([id, value]) => {
               const item = manifest.layers.find(l => l.id === id);
               return <button key={id} disabled={!item} onClick={() => chooseLayer(id, year + "-12-31")}>

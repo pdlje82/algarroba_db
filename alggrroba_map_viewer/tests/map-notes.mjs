@@ -71,7 +71,18 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
   }
 
   function pin(name) {
-    return playback().getByRole("img", { name, exact: true });
+    return playback().locator(".map-note-marker").filter({has:page.getByRole("img", { name, exact: true })});
+  }
+
+  function option(label) {
+    return page.getByRole("checkbox", { name: "Show " + label + " for Water tank", exact: true });
+  }
+
+  async function toggle(label, enabled) {
+    const saved = page.waitForResponse(response => response.url().endsWith("/api/map-notes")
+      && response.request().method() === "POST");
+    await option(label).setChecked(enabled);
+    assert.ok((await saved).ok());
   }
 
   async function view() {
@@ -103,17 +114,24 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     await pin("Point of interest").waitFor();
     assert.equal(await readFile(file, "utf8"), original, "opening old notes needs no rewrite");
 
-    await button("Map notes").click();
-    await button("Add marker").click();
-    await page.getByRole("textbox", { name: "Marker name" }).fill("Olive terrace");
+    await button("Probes & Regions").click();
+    assert.ok(await page.getByRole("checkbox", {name: "Show measurement for Point of interest"}).isChecked());
+    await button("Add probe").click();
+    await page.getByRole("textbox", { name: "Probe name" }).fill("Olive terrace");
     await mapPoint(0.55, 0.47);
-    await button("Save marker").click();
+    await button("Save probe").click();
     await pin("Olive terrace").waitFor();
-    await button("Add marker").click();
-    await page.getByRole("textbox", { name: "Marker name" }).fill("Water tank");
+    await button("Add probe").click();
+    await page.getByRole("textbox", { name: "Probe name" }).fill("Water tank");
     await mapPoint(0.66, 0.49);
-    await button("Save marker").click();
+    await button("Save probe").click();
     await pin("Water tank").waitFor();
+    assert.ok(await option("symbol").isChecked());
+    assert.ok(await option("measurement").isChecked());
+    await toggle("measurement", false);
+    assert.ok(await option("symbol").isChecked());
+    await toggle("symbol", false);
+    await pin("Water tank").waitFor({state:"hidden"});
     await button("Draw ROI").click();
     await page.getByRole("textbox", { name: "ROI name" }).fill("Upper plot");
     for (const point of [[0.38, 0.35], [0.66, 0.35], [0.66, 0.63], [0.38, 0.63]]) await mapPoint(...point);
@@ -135,14 +153,14 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     assert.deepEqual(ring[0], ring.at(-1), "the saved GeoJSON closes the polygon");
 
     await button("Edit Olive terrace").click();
-    await page.getByRole("textbox", { name: "Marker name" }).fill("Carob terrace");
-    await button("Save marker").click();
+    await page.getByRole("textbox", { name: "Probe name" }).fill("Carob terrace");
+    await button("Save probe").click();
     await pin("Carob terrace").waitFor();
     await pin("Olive terrace").waitFor({ state: "hidden" });
     const saved = await notes();
     const expected = structuredClone(beforeRename);
     expected.features.find((note) => note.properties.name === "Olive terrace").properties.name = "Carob terrace";
-    assert.deepEqual(saved, expected, "renaming a marker preserves its location, ID, and other notes");
+    assert.deepEqual(saved, expected, "renaming a probe preserves its location, ID, and other notes");
     assert.deepEqual(saved, JSON.parse(await readFile(file, "utf8")));
 
     await button("Edit Upper plot").click();
@@ -153,7 +171,7 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     await page.keyboard.press("Escape");
     assert.deepEqual(await notes(), saved, "canceling an invalid redraw preserves all saved notes");
 
-    await button("Map notes").click();
+    await button("Probes & Regions").click();
     await playback().getByRole("button", { name: "Zoom in" }).click();
     const zoomed = await view();
     const canvas = await playback().locator("canvas.maplibregl-canvas").boundingBox();
@@ -179,14 +197,19 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     await openViewer();
     assert.deepEqual(await notes(), saved, "all features survive a full server and browser restart");
     await pin("Carob terrace").waitFor();
+    await pin("Water tank").waitFor({state:"hidden"});
+    await button("Probes & Regions").click();
+    assert.ok(!await option("symbol").isChecked());
+    assert.ok(!await option("measurement").isChecked());
+    await toggle("symbol", true);
     await pin("Water tank").waitFor();
-    await button("Map notes").click();
+    assert.ok(!await option("measurement").isChecked());
     await button("Edit Southern slope").waitFor();
     await page.getByText("4 corners", { exact: true }).waitFor();
     await button("Remove Water tank").click();
     await pin("Water tank").waitFor({ state: "hidden" });
     assert.deepEqual((await notes()).features, saved.features.filter((item) => item.properties.name !== "Water tank"));
-    console.log("Verified named markers and polygons across a restart, legacy notes, individual edits, and a stable map view.");
+    console.log("Verified probes, independent display settings, polygons, legacy notes and a stable map view across a restart.");
   } finally {
     await closeViewer();
     for (const name of ["map-notes.geojson", "map-notes.lock", "map-notes.tmp"]) {

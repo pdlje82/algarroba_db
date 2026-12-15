@@ -33,11 +33,12 @@ rendered map while a slow frame loads. The speed control sets the target frame r
 Switching layers keeps the current map center and zoom. **Fit area** returns
 to the full study area.
 
-Open **Map notes** to add markers and draw regions of interest. Give each
-one a name, click the map to place the marker or draw the polygon, then
-click **Save marker** or **Save ROI**. Use **Edit** beside a saved note to
-rename it or change its placement. The viewer restores all saved notes
-from `map-notes.geojson` in the local map directory at startup.
+Open **Probes & Regions** and choose **Add probe** or **Draw ROI**. Give the
+point or region a name, click the map to place the point or draw the polygon,
+then click **Save probe** or **Save ROI**. Existing markers become probes
+with their original names and locations. Both the pin and its measurement
+are on by default. The viewer restores names, locations and visibility from
+`map-notes.geojson` in the local map directory at startup.
 
 ## Choose the study area and prepare regional maps
 
@@ -149,7 +150,7 @@ show the months and years used to build the map.
 - Use **Compare layers** to align two maps and **Compare dates** for the
   same map at two dates. Check both dates. A nearby available survey may
   be the closest match. Sparse surveys do not measure each intervening year.
-- Use **Open analysis** to select the entire study area, a saved marker,
+- Use **Open analysis** to select the entire study area, a saved probe,
   a saved region or a wildfire. Drag the panel’s top edge to resize it. Select a metric,
   then click a month on the chart to open the corresponding monthly map.
   **CSV ↓** downloads the history with missing entries left blank. Annual
@@ -174,7 +175,7 @@ rebuilding dynamics. Previously prepared areas remain available.
 ## Read rainfall and greenness histories
 
 Open **Analysis → Overview** with **Open analysis**. Choose the study area,
-a named marker, a saved region or a wildfire. **Rainfall** and **Greenness**
+a named probe, a saved region or a wildfire. **Rainfall** and **Greenness**
 use the full history for this selection. The map date moves the chart cursor.
 A terrain filter restricts the measurements. Comparing north and south gives
 each exposure its own series and trend.
@@ -267,7 +268,7 @@ threshold, rainfall, coverage and boundary flags in this view.
 
 Daily totals come from saved PTI-grid files. For an area, the viewer averages
 the rainfall across the selected terrain each day before applying the
-threshold. A regional average can conceal local showers. Use a marker for
+threshold. A regional average can conceal local showers. Use a probe for
 a single rainfall cell. A dry spell measures low rainfall. It cannot date
 the onset of plant water stress or locate the exact rainy-season boundaries.
 [Root-zone water storage](https://www.fao.org/4/r4082e/r4082e03.htm),
@@ -276,18 +277,34 @@ irrigation and evaporation also matter.
 ## Navigate, inspect and compare slopes
 
 The hand (**Navigate**) is active when you start. Drag to move the map.
-Clicking the landscape leaves your analysis selection unchanged. **Inspect
-pixels** switches to a crosshair. Hover for the numerical value in the
-current frame, with units, data quality and dates where available. In a date
-or layer comparison the same location is read on both maps. The inspector
-reads the stored numerical data. An aerial photograph or reference overlay
-may have no numerical value.
+In the Alpujarra–Andarax study archive, click a probe's pin or name to
+open its history in analysis. Clicking elsewhere on the landscape leaves
+your analysis selection unchanged.
 
-Click to lock a location, then change the date or layer to follow the same
-spot. Press **Esc** to release it, or use **Save as marker** to name it.
-**Place marker** and **Draw region** also create named map notes. Select
-**Analyze** beside a saved note to see its history. Hovering and locking a
-reading do not save anything.
+**Inspect pixels** switches to a crosshair. Hover for the numerical value
+in the current frame, with units, data quality and dates where available.
+Click a location or an existing probe to lock the inspector there. Change
+the date or layer to follow the same spot. Press **Esc** to release it.
+To keep a new location, click **Save as probe**, enter a **Probe name**
+and click **Save probe**. You can also use **Place probe** or **Draw region**
+on the map toolbar. Hovering and locking alone do not save anything.
+
+Each probe reads the current map. In **Compare dates** and **Compare layers**,
+each panel shows its own reading at the same location. An aerial photograph
+or reference overlay may have no numerical value. At up to **4 frames per
+second**, probe readings follow playback. Above that speed, visible pins
+and names stay on the map while the numbers disappear. Pause or slow down
+to 4 frames per second or less to see the current readings again.
+
+In **Probes & Regions**, each probe has separate controls for **Symbol**
+(the pin) and **Measurement** (the name and value). Turn off both to hide
+a probe and keep it available for analysis. Use **Show** to centre the map,
+**Analyze** to open its history, **Edit** to rename it or **Move probe** to
+change its location while editing. **Remove** deletes the saved probe.
+
+If the visibility controls are missing in a viewer started before this
+update, run the map viewer launcher again to enable grouped readings and
+saved visibility settings. Leave any active download window open.
 
 In Andarax, use **Filters** on the map to select one or more compass sectors,
 slope limits in degrees and elevation limits in metres. The viewer derives
@@ -579,7 +596,7 @@ analysis rasters from the updated HLS, monthly, Landsat history or wildfire
 comparison database. It keeps all published views, active restart checkpoints
 and current validation reports, including the separate monthly pilot report.
 A completed fire update can release older comparison checkpoints. Original
-satellite observations, shared daily crops, map notes and camera positions
+satellite observations, shared daily crops, probes, regions and camera positions
 are outside this cleanup. Large amounts of unused database space are compacted
 when enough working space is available. If validation or free space is
 insufficient, the viewer logs the deferral and retries on a later update.
@@ -721,7 +738,7 @@ saved monthly values without starting a download or changing the archive.
 The map summary fits the area-weighted series over the supported parts of
 the selected municipalities. The coverage percentage reports how much of
 the selected area contributes. Use **Open analysis** for a filtered slope,
-marker or polygon. The original non-regional archive retains the
+probe or polygon. The original non-regional archive retains the
 **Calculate & view** workflow.
 
 - **Rainfall change** subtracts the earlier period’s mean from the later

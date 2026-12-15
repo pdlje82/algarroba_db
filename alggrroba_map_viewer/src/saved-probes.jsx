@@ -1,0 +1,115 @@
+import React, { useContext, useLayoutEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import maplibregl from "maplibre-gl";
+import { MapImports } from "./map-imports.jsx";
+import { accepted, terrainAt } from "./landscape.js";
+import { pixelFrame, probeReader, readProbes } from "./probe-values.js";
+import "./saved-probes.css";
+
+// MapLibre follows camera movement and terrain. Reconsider which points need
+// sampling at the end of a move, independently of the timeline's frame rate.
+function useLayout(player, probes) {
+  const [positions, setPositions] = useState(new Map());
+  useLayoutEffect(() => {
+    const map = player.map;
+    const update = () => {
+      if (player.closed) return;
+      const {clientWidth:w,clientHeight:h} = map.getCanvas();
+      const positions = new Map(), boxes = [];
+      for (const {id,geometry,properties} of probes) {
+        const {x,y} = map.project(geometry.coordinates);
+        if (x<0 || y<0 || x>w || y>h || properties.showValue===false) continue;
+        // Prefer a free side of the pin. Keep labels inside the pane on split maps.
+        const width = Math.min(154,Math.max(92,properties.name.length*7+18));
+        const options = [[1,-1],[-1,-1],[1,1],[-1,1]].map(([dx,dy]) => {
+          const left = dx>0 ? x+13 : x-13-width, top = dy<0 ? y-42 : y+4;
+          const overlap = boxes.filter(b=>left<b.right && left+width>b.left && top<b.bottom && top+40>b.top).length;
+          const outside = Math.max(0,-left,left+width-w) + Math.max(0,-top,top+40-h);
+          return {left,top,right:left+width,bottom:top+40,dx,dy,score:overlap+outside};
+        });
+        const best = options.sort((a,b)=>a.score-b.score)[0];
+        boxes.push(best);
+        positions.set(id,(best.dx<0 ? " on-left" : "") + (best.dy>0 ? " below" : ""));
+      }
+      setPositions(positions);
+    };
+    update();
+    map.on("moveend",update);
+    map.on("resize",update);
+    map.on("terrain",update);
+    return () => {
+      map.off("moveend",update);
+      map.off("resize",update);
+      map.off("terrain",update);
+    };
+  },[player,probes]);
+  return positions;
+}
+
+function ProbePin({player, note, side, reading, live, source, excluded, action, open, pane, editing}) {
+  const {properties:{name,showSymbol=true,showValue=true}, geometry:{coordinates}} = note;
+  const [host] = useState(() => {
+    const element = document.createElement("div");
+    element.className = "map-note-marker";
+    element.setAttribute("role","group");
+    element.setAttribute("aria-label","Saved probe");
+    return element;
+  });
+  const [lng,lat] = coordinates;
+  useLayoutEffect(() => {
+    if (player.closed) return;
+    const marker = new maplibregl.Marker({element:host,anchor:"bottom"})
+      .setLngLat([lng,lat]).addTo(player.map);
+    return () => { marker.remove(); };
+  },[player,host,lng,lat]);
+
+  const caption = showValue && side !== undefined;
+  const text = caption && live ? (reading?.text ?? "…") : "";
+  const info = [name, text && source, text, text && reading?.info,
+    caption && !live && "Readings pause above 4 fps", excluded && "Excluded by terrain filter",
+    action+" probe"].filter(Boolean).join(" · ");
+
+  return createPortal(<button type="button" className={"saved-probe" + (excluded ? " excluded" : "")}
+    aria-label={action+" probe "+name} aria-description={info} title={info}
+    disabled={editing} onClick={event=>{event.stopPropagation();open(note,pane);}}>
+    {showSymbol && <svg role="img" aria-label={name} viewBox="0 0 22 29" width="22" height="29">
+      <path d="M11 28C9 25 1 17 1 11a10 10 0 1 1 20 0c0 6-8 14-10 17Z" fill="#f2c463" stroke="#573d18" strokeWidth="1.3"/>
+      <circle cx="11" cy="11" r="4" fill="white"/>
+    </svg>}
+    {caption && <span className={"saved-probe-label"+side}>
+      <span className="saved-probe-name">{name}</span>
+      {text && <span className={"saved-probe-value"+(reading?.failed ? " failed" : "")}>{text}</span>}
+      {excluded && <small>Filtered out</small>}
+    </span>}
+  </button>,host);
+}
+
+export const SavedProbes = React.memo(function SavedProbes({player, probes, batch, archive, source, filter, surface, action, open, pane, editing}) {
+  const live = !!source;
+  const token = useContext(MapImports).status?.token;
+  const positions = useLayout(player, probes);
+  const points = useMemo(()=>probes.filter(p=>positions.has(p.id)).map(({geometry})=>{
+    const [lon,lat] = geometry.coordinates;
+    return {lon,lat};
+  }),[positions,probes]);
+  const reader = useMemo(()=>probeReader((key,signal)=>readProbes(key,signal,token,batch)),[player,token,batch]);
+  const [answer,setAnswer] = useState(null);
+  const frame = live && pixelFrame(archive,source);
+  const key = frame?.asset && points.length && token ? JSON.stringify({...frame, points}) : null;
+  useLayoutEffect(()=>()=>reader.request(null),[reader]);
+  useLayoutEffect(()=>{
+    reader.request(key,values=>setAnswer({key,reader,values}));
+  },[reader,key]);
+  const readings = reader.cached(key) ?? (answer?.reader===reader && answer.key===key ? answer.values : null);
+  const description = live ? [source.layer?.title, source.frame?.label || source.frame?.captured].filter(Boolean).join(" · ") : "";
+  let index = 0;
+  return probes.map(note=>{
+    const side = positions.get(note.id);
+    const i = side===undefined ? -1 : index++;
+    const [lng,lat] = note.geometry.coordinates;
+    const cell = filter && terrainAt(surface,{lng,lat});
+    const excluded = cell && !accepted(surface.data,cell.index,filter);
+    const reading = !frame?.asset ? {text:"No frame"} : readings?.[i] ?? (readings?.[0]?.failed ? readings[0] : null);
+    return <ProbePin key={note.id} {...{player,note,side,reading,live,excluded,action,open,pane,editing}} source={description} />;
+  });
+});

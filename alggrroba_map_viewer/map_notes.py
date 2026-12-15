@@ -1,10 +1,11 @@
-"""Store named points and simple polygons in the local map directory."""
+"""Store named probes and simple polygons in the local map directory."""
 
 from archive import MAP_NOTES, TOKEN, preparation_lock, read_record, write_record
 
 MAX_NAME_LENGTH = 120
 MAX_VERTICES = 1000
 COORDINATE_SCALE = 10**7
+PROBE_OPTIONS = {"showSymbol", "showValue"}
 
 
 class NoteConflict(RuntimeError):
@@ -79,15 +80,21 @@ def note_geometry(payload):
 
 
 def store_note(root, change):
-    if not isinstance(change, dict) or change.keys() - {"action", "id", "name", "geometry"}:
+    if not isinstance(change, dict) or change.keys() - ({"action", "id", "name", "geometry"} | PROBE_OPTIONS):
         raise ValueError("Choose a map note to save or remove.")
     action, note_id = change.get("action"), change.get("id")
     if action not in ("add", "edit", "remove") or not isinstance(note_id, str) or not TOKEN.fullmatch(note_id):
         raise ValueError("Choose a map note to save or remove.")
     edits = change.keys() - {"action", "id"}
-    if (action == "add" and edits != {"name", "geometry"}) or (action == "edit" and not edits) or (action == "remove" and edits):
+    if ((action == "add" and not {"name", "geometry"}.issubset(edits))
+            or (action == "edit" and not edits) or (action == "remove" and edits)):
         raise ValueError("Provide the details for this map note action.")
 
+    # Existing points have no visibility fields. Keep them intact until the
+    # user changes a preference and only update the option they changed.
+    options = {key: change[key] for key in edits & PROBE_OPTIONS}
+    if any(type(value) is not bool for value in options.values()):
+        raise ValueError("Choose whether to show the probe symbol or measurement.")
     name = None
     if "name" in edits:
         name = change["name"]
@@ -101,8 +108,12 @@ def store_note(root, change):
         notes = read_notes(root)
         features = notes["features"]
         index = next((i for i, feature in enumerate(features) if feature["id"] == note_id), None)
+        if action == "edit" and index is None:
+            raise NoteConflict("This note was removed in another window. Reopen the viewer to load the current notes.")
+        if options and (geometry or features[index]["geometry"])["type"] != "Point":
+            raise ValueError("Visibility settings apply to probes only.")
         if action == "add":
-            feature = {"type": "Feature", "id": note_id, "properties": {"name": name}, "geometry": geometry}
+            feature = {"type": "Feature", "id": note_id, "properties": {"name": name, **options}, "geometry": geometry}
             if index is not None:
                 if features[index] != feature:
                     raise NoteConflict("A note with this ID already exists. Reopen the viewer to see the saved note.")
@@ -113,8 +124,6 @@ def store_note(root, change):
                 return notes
             del features[index]
         else:
-            if index is None:
-                raise NoteConflict("This note was removed in another window. Reopen the viewer to load the current notes.")
             feature = features[index]
             if geometry is not None:
                 if feature["geometry"]["type"] != geometry["type"]:
@@ -122,5 +131,6 @@ def store_note(root, change):
                 feature["geometry"] = geometry
             if name is not None:
                 feature["properties"]["name"] = name
+            feature["properties"].update(options)
         write_record(path, notes)
     return notes

@@ -29,6 +29,13 @@ def _towns(path, stamp):
     return {f["properties"]["id"]: f["geometry"] for f in read_record(path)["features"]}
 
 
+@lru_cache(maxsize=256)
+def _town(path, stamp, key, point):
+    """A fixed probe keeps its municipality across dates, until the selection or boundary changes."""
+    towns = _towns(path, stamp)
+    return next((code for code in decode(key) if code in towns and contains(towns[code], point)), None)
+
+
 @lru_cache(maxsize=12)
 def _dates(path, stamp, layer):
     manifest = read_manifest(path)
@@ -62,7 +69,7 @@ def _archives(root, town, layer):
         yield folder / key / name, revision
 
 
-def block(root, body):
+def block(root, body, read_cell=None):
     """Match the displayed date to a published observation, never to a nearby month."""
     root = Path(root).resolve()
     asset = body.get("asset")
@@ -77,8 +84,7 @@ def block(root, body):
     mode = view if layer == MONTHLY else "ndvi"
     missing = {"available": False, "asset": asset, "mode": mode}
     path = root / "regional/municipalities.geojson"
-    towns = _towns(path, _stamp(path))
-    town = next((code for code in decode(key) if code in towns and contains(towns[code], point)), None)
+    town = _town(path, _stamp(path), key, point)
     if not town:
         return missing
     for archive, revision in _archives(root, town, layer):
@@ -93,7 +99,8 @@ def block(root, body):
         if not raster.is_relative_to(archive.parent / "values") or raster.suffix != ".tif" or not raster.is_file():
             raise ValueError("This numerical NDVI observation is unavailable.")
         # One native cell avoids caching across a municipal seam or an unselected town.
-        data = _single(str(raster), raster.stat().st_mtime_ns, layer, mode, lon, lat, True)
+        read = read_cell or _single
+        data = read(str(raster), raster.stat().st_mtime_ns, layer, mode, lon, lat, True)
         return {"available": True, **data, "asset": asset, "layer": layer, "captured": captured,
                 "sourceDates": dates, "mode": mode, "interval": interval, "lon": lon, "lat": lat}
     return missing

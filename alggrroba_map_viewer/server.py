@@ -361,7 +361,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200 if content else 204, content, mime, CACHE_TILES)
             return
         if path == NOTES_ENDPOINT:
-            self.json(200, {"notes": read_notes(self.server.archives), "token": self.server.import_token})
+            self.json(200, {"notes": read_notes(self.server.archives), "token": self.server.import_token,
+                            "probeBatch": True})
             return
         if path == STUDY_AREA_ENDPOINT:
             self.json(200, {**read_preview(self.server.archives), "token": self.server.import_token})
@@ -539,9 +540,6 @@ class Handler(BaseHTTPRequestHandler):
                     result = regional_jobs.start(self.server.archives, body)
                 elif action in ("regional-history", "daily-rain") and "municipalities" in body:
                     result = regional_runtime.history(self.server.archives, body, action == "daily-rain")
-                elif action == "pixels" and str(body.get("asset", "")).startswith("rg-"):
-                    from regional_pixels import block
-                    result = (regional_runtime.rain_pixel if "-rain" in body["asset"] else block)(self.server.archives, body)
                 else:
                     result = eco_api.post(self.server.archives, action, body)
                 self.json(200, result)

@@ -169,7 +169,7 @@ function Method({rules, group, filtered}) {
       The separate Dry spells chart uses the daily area mean.</p>
     <p>Wet days and longest dry run use only the daily threshold. Gaps count days between qualifying spells
       within each continuous period, including any smaller showers. All rainfall includes every day.</p>
-    <p>No qualifying spell measures the area without a spell, averaged across years. At a marker it gives the percentage of years
+    <p>No qualifying spell measures the area without a spell, averaged across years. At a probe it gives the percentage of years
       with none. Rain per spell, time between spells and heavy rain share pool the qualifying events, intervals and amounts.</p>
     <p>No events means zero frequency and undefined depth. Slashes mark unavailable values. Missing days exclude the period.
       Gold lines use the selected number of years ending at each bar. Trends use the individual yearly values.
@@ -239,7 +239,7 @@ export function RainEventView({selectors, selection, location, token, revision, 
         apply={next=>{setRules(next);setEditing("");}} />}
       <small className="event-definition">{monthLabel(rules.months)} · Wet ≥ {rules.wet} mm/day · {rules.minimum ? "Spell ≥ "+rules.minimum+" mm" : "All spells"} ·
         Split after {rules.separation} dry {rules.separation===1 ? "day" : "days"}</small>
-      {!location ? <p>Choose an area, a saved marker or a wildfire.</p> :
+      {!location ? <p>Choose an area, a saved probe or a wildfire.</p> :
         error ? <p className="eco-caution" role="alert">{error} <button type="button" onClick={retry}>Retry</button></p> :
         !data ? <p role="status">Counting local wet spells from saved daily maps…</p> :
         !rows.length ? <p>No complete periods for this selection. Check the slope and months.</p> : <>

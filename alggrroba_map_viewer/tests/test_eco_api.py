@@ -72,6 +72,21 @@ class EcoTests(unittest.TestCase):
         self.worker.side_effect = ValueError("Outside study area")
         self.assertIn("Outside", self.request("inspect", body, 400)["error"])
 
+    def test_probe_capability_and_bounded_authenticated_batch(self):
+        with urlopen(self.origin + "/api/map-notes", timeout=4) as response:
+            self.assertTrue(json.load(response)["probeBatch"])
+        point = {"lon": -2.75, "lat": 36.9}
+        body = {"asset": "rg-1-rainmonthly-2010-03-01", "points": [point]}
+        self.request("pixels", body, 403, token=False)
+        for points in (None, {}, [], [point] * 65):
+            self.request("pixels", {**body, "points": points}, 400)
+        self.request("pixels", {**body, **point}, 400)
+        with patch("regional_runtime.rain_pixel", return_value={"available": True, "values": [0]}) as read:
+            cells = self.request("pixels", {**body, "points": [point] * 64})["readings"]
+            self.assertEqual(len(cells), 64)
+            self.assertTrue(all(c["values"] == [0] for c in cells))
+            read.assert_called_with(self.root, {"asset": body["asset"], **point, "compact": True})
+
     def test_terrain_queries_and_fire_scope(self):
         for endpoint in ("pixels", "surface", "inspect", "daily-rain"):
             self.request(endpoint, {}, 403, token=False)

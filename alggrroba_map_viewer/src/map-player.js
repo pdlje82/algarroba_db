@@ -4,7 +4,6 @@ import { PlaybackCache, rasterView } from "./playback-cache.js";
 import { visibleFires } from "./wildfire-timeline.js";
 import { WildfireCallouts } from "./wildfire-callouts.js";
 import { TerrainView } from "./terrain-map.js";
-import { selectedNotes } from "./regional.js";
 
 const backgroundColor = "#1c2623";
 const tileGrid = "{z}/{x}/{y}";
@@ -124,7 +123,6 @@ export class MapPlayer {
     this.cachedLayer = null;
     this.showingCache = false;
     this.observations = new Map();
-    this.noteMarkers = new Map();
     this.callouts = null;
     this.fireFeatures = noFires;
     this.displayedFires = new Map();
@@ -226,6 +224,7 @@ export class MapPlayer {
     });
     this.onPoint = onPoint;
     map.on("click", (event) => {
+      if (event.originalEvent?.target?.closest?.(".map-note-marker")) return;
       const match = map.getLayer("wildfire-fill") ? map.queryRenderedFeatures(event.point,
         { layers: fireShapes.map(({ id }) => id) }).find(({ properties }) => this.displayedFires.has(properties.id)) : null;
       onPoint(event.lngLat, match?.properties.id);
@@ -339,36 +338,12 @@ export class MapPlayer {
   }
 
   setNotes(notes, drawing) {
-    if (this.manifest.regional) notes = selectedNotes(notes, this.manifest.boundary);
     this.ready.then(() => {
       if (this.closed) return;
       this.map.getSource(noteSource).setData(notes);
       this.map.getCanvas().classList.toggle("placing-map-note", drawing);
       if (drawing) this.map.doubleClickZoom.disable();
       else this.map.doubleClickZoom.enable();
-
-      const active = new Set();
-      for (const note of notes.features) {
-        if (note.geometry.type !== "Point" || note.properties.draft) continue;
-        const { id, properties: { name }, geometry: { coordinates } } = note;
-        active.add(id);
-        const previous = this.noteMarkers.get(id);
-        if (previous?.note === note) continue;
-        const marker = previous?.marker ?? new maplibregl.Marker({ color: mapSymbolColors.marker, scale: 0.8 });
-        const element = marker.getElement();
-        element.classList.add("map-note-marker");
-        element.setAttribute("role", "img");
-        element.setAttribute("aria-label", name);
-        element.title = name;
-        marker.setLngLat(coordinates);
-        if (!previous) marker.addTo(this.map);
-        this.noteMarkers.set(id, { note, marker });
-      }
-      for (const [id, { marker }] of this.noteMarkers) {
-        if (active.has(id)) continue;
-        marker.remove();
-        this.noteMarkers.delete(id);
-      }
     });
   }
 
@@ -619,8 +594,6 @@ export class MapPlayer {
 
   close() {
     this.closed = true;
-    for (const { marker } of this.noteMarkers.values()) marker.remove();
-    this.noteMarkers.clear();
     this.callouts?.close();
     this.playbackCache?.dispose();
     this.terrain?.release();

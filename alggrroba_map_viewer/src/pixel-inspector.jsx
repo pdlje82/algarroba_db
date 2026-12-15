@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
 import { api, number } from "./eco.js";
 import { accepted, pixelDetails, pixelIndex, terrainAt } from "./landscape.js";
+import { pixelFrame, pixelText } from "./probe-values.js";
 
 const paths = {
   hand: "M5 12V6a1.6 1.6 0 0 1 3.2 0v5V3.8a1.6 1.6 0 0 1 3.2 0V11 3a1.6 1.6 0 0 1 3.2 0v8-6a1.6 1.6 0 0 1 3.2 0v7l1.4-2a1.7 1.7 0 0 1 2.8 2l-4.1 7a6 6 0 0 1-5.3 3h-1A6 6 0 0 1 6 18l-3.5-6a1.5 1.5 0 0 1 2.5 0Z",
@@ -18,7 +19,7 @@ export function ToolIcon({name}) {
 
 export function MapTools({inspect, setInspect, notes, begin, children}) {
   const active = notes.draft?.kind || (inspect ? "inspect" : "hand");
-  const modes = [["hand","Navigate"],["inspect","Inspect pixels"],["marker","Place marker"],["roi","Draw region"]];
+  const modes = [["hand","Navigate"],["inspect","Inspect pixels"],["marker","Place probe"],["roi","Draw region"]];
   return <div role="toolbar" aria-label="Map tools" className="map-tools">
     {modes.map(([id,label]) => <button key={id} type="button" aria-label={label} title={label}
       aria-pressed={id===active} disabled={!!notes.draft || (!notes.ready && ["marker","roi"].includes(id))}
@@ -32,21 +33,22 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
   const cache = useRef([]);
   const [, refresh] = useState(0);
   const [failure,setFailure] = useState(null);
-  const asset = frame?.regionalTile ?? frame?.asset;
-  const key = [archive, layer?.id, asset, frame?.captured, frame?.interval, mode].join("|");
-  const cached = cache.current.find(item => item.key === key && pixelIndex(item.data, point) >= 0);
+  const source = pixelFrame(archive,{frame,layer,mode});
+  const key = JSON.stringify(source);
+  // An unavailable regional tile at one probe says nothing about another municipality.
+  const cached = cache.current.find(item => item.key === key && (item.data.available
+    ? pixelIndex(item.data, point) >= 0 : item.lng === point.lng && item.lat === point.lat));
   useEffect(() => {
-    if (!token || cached || !frame?.asset) return;
+    if (!token || cached || !source.asset) return;
     let active = true;
     const controller = new AbortController();
     // In a moving timeline a point read is cheaper than an entire neighbourhood.
     // Nearby cursor movement on a paused image is resolved in memory.
     const request = () => api("pixels", {
-      archive, asset, layer:layer?.id, mode, lon:point.lng, lat:point.lat,
-      captured: frame.captured, interval:frame.interval, compact:playing,
+      ...source, lon:point.lng, lat:point.lat, compact:playing,
     },token,controller.signal).then(data => {
       if (!active) return;
-      cache.current.unshift({key,data});
+      cache.current.unshift({key,data,lng:point.lng,lat:point.lat});
       cache.current.length = Math.min(cache.current.length, 8);
       setFailure(null);
       refresh(n=>n+1);
@@ -60,16 +62,15 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
   const native = String(layer?.resolution || "").startsWith("~") ? layer.resolution
     : data?.resolution ? number(data.resolution, 4) + (data.resolutionUnit || " m") : "";
   const value = Number.isFinite(detail?.raw);
-  const digits = data?.unit?.startsWith("mm") || data?.unit === "percentage points" || data?.unit === "%/decade" ? 1 : 4;
   const share = data?.unit === "percentage points";
   const dateList = detail?.dates.length ? detail.dates : data?.sourceDates ?? [];
   const failed = failure?.key===key && failure.point===point;
   return <div className="probe-reading">
     <strong>{prefix}{layer?.title || "Wildfire comparison"}</strong>
     <div>{[when, native].filter(Boolean).join(" · ")}</div>
-    {!frame?.asset ? "No frame" : failed ? failure.message :
+    {!source.asset ? "No frame" : failed ? failure.message :
       !data ? "Reading…" : !data.available ? "No numerical raster for this layer" : <>
-        <b>{value ? detail.label ?? (number(detail.raw,digits) + (data.unit && data.unit !== "dimensionless" ? " "+data.unit : "")) : "No data"}</b>
+        <b>{pixelText(data,detail)}</b>
         {detail?.status && detail.label !== detail.status && (value || detail.status !== "Missing") && <span>{detail.status}</span>}
         {value && Number.isFinite(detail.lower) && <div>95% interval · {number(detail.lower,1)} to {number(detail.upper,1)} {data.unit === "%/decade" ? "%/decade" : "mm/decade"} · {detail.years} years</div>}
         {value && Number.isFinite(data.mean?.[0]) && <div>Period mean · {number(data.mean[0],1)} mm</div>}
@@ -81,9 +82,9 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
 }
 
 // The pointer state lives here so mouse movement never rerenders the map player.
-export function PixelInspector({ players, archive, main, left, surface, error, onFreeze, onSave, playing, filters, compare }) {
+export function PixelInspector({ players, archive, main, left, surface, error, onFreeze, onSave, playing, filters, compare, live, initialPoint }) {
   const token = useContext(MapImports).status?.token;
-  const [point,setPoint] = useState(null);
+  const [point,setPoint] = useState(initialPoint);
   const [position,setPosition] = useState(null);
   const root = useRef(null);
   const frozen = point?.frozen || false;
@@ -133,21 +134,23 @@ export function PixelInspector({ players, archive, main, left, surface, error, o
   const w=Math.min(283,(pos?.width ?? 300)-16);
   const x = pos?.x ?? 0, y = pos?.y ?? 0;
   return <div ref={root} className="probe-root">
-    {point && pos && <>
+    {point && pos && (live || frozen) && <>
       {!pos.out && frozen && <div className="probe-target" style={{left:x,top:y}}/>}
       <section aria-label="Pixel readout" className={"probe-card"+(frozen?" fixed":"")}
         style={{width:w, left:Math.max(8,Math.min(pos.width-w-8,x+w+27<pos.width?x+18:x-w-18)),
           top:Math.max(6,Math.min(pos.height-(left?375:266),y-42))}}>
         <header><span>{frozen ? "Location locked" : "Inspect"}</span>
           {frozen ? <button aria-label="Release pixel" onClick={()=>setPoint(null)}>Release · Esc</button> : <small>Click to lock</small>}</header>
-        <div className="probe-position">{point.lat.toFixed(5)}°, {point.lng.toFixed(5)}° {pos.out && " · Off map"}</div>
-        {excluded && <p>Excluded by terrain filter</p>}
-        {left && !compare && <Reading {...left} archive={archive} token={token} prefix="Left · " point={point} playing={playing}/>}
-        <Reading {...main} archive={archive} token={token} prefix={left && !compare?"Right · ":""} point={point} playing={playing}/>
-        {cell ? <div className="probe-terrain"><span>Elevation<b>{number(cell.elevation)} m</b></span>
-          <span>Slope<b>{cell.slope}°</b></span><span>Aspect<b>{cell.direction}{cell.direction!=="Flat" && " "+cell.aspect+"°"}</b></span></div>
-          : archive==="andarax" && <div>{error || (surface ? "Outside study grid" : "Loading terrain…")}</div>}
-        {frozen && <button className="probe-save" onClick={()=>onSave(point)}>Save as marker</button>}
+        {live ? <>
+          <div className="probe-position">{point.lat.toFixed(5)}°, {point.lng.toFixed(5)}° {pos.out && " · Off map"}</div>
+          {excluded && <p>Excluded by terrain filter</p>}
+          {left && !compare && <Reading {...left} archive={archive} token={token} prefix="Left · " point={point} playing={playing}/>}
+          <Reading {...main} archive={archive} token={token} prefix={left && !compare?"Right · ":""} point={point} playing={playing}/>
+          {cell ? <div className="probe-terrain"><span>Elevation<b>{number(cell.elevation)} m</b></span>
+            <span>Slope<b>{cell.slope}°</b></span><span>Aspect<b>{cell.direction}{cell.direction!=="Flat" && " "+cell.aspect+"°"}</b></span></div>
+            : archive==="andarax" && <div>{error || (surface ? "Outside study grid" : "Loading terrain…")}</div>}
+        </> : <small>Readings pause above 4 fps</small>}
+        {frozen && <button className="probe-save" onClick={()=>onSave(point)}>Save as probe</button>}
       </section>
     </>}
   </div>;

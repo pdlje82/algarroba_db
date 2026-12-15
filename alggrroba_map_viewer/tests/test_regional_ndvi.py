@@ -233,6 +233,11 @@ class RegionalNdviTests(unittest.TestCase):
             self.assertEqual(obs["values"], [1])
             self.assertEqual(obs["resolution"], 30)
             self.assertFalse(regional_pixels.block(self.root, {**body, "lon": -2.0})["available"])
+            points = [{"lon": lon, "lat": body["lat"]} for lon in (-2.0, body["lon"])]
+            with patch.object(eco_pixels, "_single", eco_pixels._inspect):
+                batch = eco_pixels.block(self.root, {"asset": body["asset"], "points": points})
+            self.assertFalse(batch["readings"][0]["available"])
+            self.assertEqual(batch["readings"][1], obs)
             body["asset"] = body["asset"].replace("2008-01", "2008-02")
             self.assertFalse(regional_pixels.block(self.root, body)["available"])
 

@@ -63,6 +63,26 @@ class RequestTests(unittest.TestCase):
             self.assertEqual(pixels.block(self.root, body | {"asset": parent})["mode"], "ndvi")
             self.assertEqual(request.call_count, 2)
 
+    def test_batch_keeps_order_and_isolates_bad_coordinates_and_cell_errors(self):
+        (self.root / "values/test.tif").touch()
+        fake = {"ndvi-sample": [("ndvi", "values/test.tif", "2019-01-01", [], None, None, None)]}
+        a = dict(lon=-2.9, lat=36.9)
+        b = dict(lon=-2.85, lat=36.95)
+        invalid = [None, dict(lon=float("nan"), lat=37), dict(lon=True, lat=37),
+                   dict(a, asset="other"), dict(lat=37), dict(lon=-100, lat=37)]
+        body = dict(asset="ndvi-sample", layer="ndvi", points=[a, *invalid, b, a])
+        result = {"readings": [{"values": [.23]}, {"error": "Missing cell"}]}
+        with patch.object(pixels, "_frames", return_value=fake), patch.object(pixels, "_request", return_value=result) as read:
+            readings = pixels.block(self.root, body)["readings"]
+            self.assertEqual(len(readings), len(body["points"]))
+            self.assertEqual(readings[0]["values"], [.23])
+            self.assertEqual(readings[-1], readings[0])
+            self.assertEqual(readings[-2]["error"], "Missing cell")
+            self.assertTrue(all(not row["available"] for row in readings[1:-1]))
+            self.assertEqual(read.call_count, 1)
+            self.assertEqual(read.call_args.args[-1], ((-2.9, 36.9), (-2.85, 36.95)))
+            json.dumps(readings, allow_nan=False)
+
     def test_repeated_weather_asset_distinguishes_daily_and_interval_and_requires_complete_data(self):
         (self.root / "al20.sqlite").touch()
         (self.root / "values/test.csv").write_text(
@@ -84,6 +104,13 @@ class RequestTests(unittest.TestCase):
             slot = pixels.block(self.root, body | {"interval": "slot"})
             self.assertEqual(slot["values"], [5.5, None])
             self.assertEqual(slot["crs"], "4326")
+            points = [dict(lon=lon, lat=36.95) for lon in (-2.85, -2.95, -2.7)]
+            batch = pixels.block(self.root, dict(item, archive="al20", layer="pti-rain", interval="daily",
+                                                 points=points))["readings"]
+            self.assertEqual([r["values"] for r in batch], [[1], [4], [None]])
+            for r in batch:
+                self.assertEqual((r["width"], r["height"]), (1, 1))
+                self.assertTrue(0 <= r["x"][0] < 1 and 0 <= r["y"][0] < 1)
 
 
 @unittest.skipUnless(gdal, "Requires QGIS Python with GDAL.")
@@ -148,6 +175,10 @@ class CellTests(unittest.TestCase):
         self.assertEqual(cell["values"][0], shown["values"][ix])
         missing = pixels._inspect(self.file, 0, "eco-rain", "ndvi", -2.6, 37., True)
         self.assertEqual(missing["values"], [None])
+        with patch.object(gdal, "Open", wraps=gdal.Open) as opened:
+            group = pixels._inspect_many(self.file, 0, "eco-rain", "ndvi", [(lon, lat), (-2.6, 37.)])
+            self.assertEqual(group["readings"], [cell, missing])
+            self.assertEqual(opened.call_count, 1)
 
     def test_browser_local_transform_agrees_with_utm_inside_block(self):
         lon, lat = -2.61, 36.88

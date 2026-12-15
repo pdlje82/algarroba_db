@@ -5,11 +5,12 @@ process avoids a Python/GDAL startup per frame. Only published, versioned raster
 paths are accepted. Returned arrays are row-major and use null for unknowns.
 """
 import atexit
-from functools import lru_cache
+from functools import lru_cache, partial
 import json
 import math
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -148,24 +149,86 @@ def _weather_values(path, stamp, layer, bounds, step, start, days):
     return values, width, height
 
 
-def _weather(file, layer, info, lon, lat):
+def _weather(file, layer, info, lon, lat, single=False):
     spec, start, days = info
     bounds = tuple(spec["bounds"])
     step = spec["gridSpacing"]
     values, w, h = _weather_values(file, file.stat().st_mtime_ns, layer, bounds, step, start, days)
     name = {"rain": "Rainfall", "tmin": "Minimum temperature", "tmax": "Maximum temperature"}[layer.rsplit("-", 1)[-1]]
+    x, y = (lon-bounds[0])/step, (bounds[3]-lat)/step
+    if single:
+        col, row = math.floor(x), math.floor(y)
+        values = [values[row*w + col] if 0 <= col < w and 0 <= row < h else None]
+        x, y, w, h = x - col, y - row, 1, 1
     return {"values": values, "width": w, "height": h, "name": name, "labels": {},
             "unit": "mm" if layer.endswith("-rain") else "°C", "crs": "4326",
-            "x": [(lon-bounds[0])/step, 1/step, 0., 0., 0., 0.],
-            "y": [(bounds[3]-lat)/step, 0., -1/step, 0., 0., 0.],
+            "x": [x, 1/step, 0., 0., 0., 0.],
+            "y": [y, 0., -1/step, 0., 0., 0.],
             "resolution": step, "resolutionUnit": "°"}
 
 
 def block(root, body):
+    """Keep single and batched probes on the same published frame and selection."""
+    asset = body.get("asset")
+    if not isinstance(asset, str) or not asset:
+        raise ValueError("Choose a map frame.")
+    if "points" not in body:
+        return _point(root, body)
+
+    points = body["points"]
+    if not isinstance(points, list) or not 1 <= len(points) <= 64 or "lon" in body or "lat" in body:
+        raise ValueError("Provide 1 to 64 probe locations in points.")
+    frame = {k: v for k, v in body.items() if k != "points"}
+    readings = []
+    rasters = {}
+
+    def defer(file, stamp, layer, mode, lon, lat, compact):
+        # A regional mosaic may use different source files for different points.
+        # Resolve all files and dates first. Group only within the same revision.
+        rasters.setdefault((file, stamp, layer, mode), []).append((len(readings), (lon, lat)))
+        return {}
+
+    for point in points:
+        if (not isinstance(point, dict) or point.keys() != {"lon", "lat"}
+                or any(type(v) not in (int, float) for v in point.values())
+                or not -180 <= point["lon"] <= 180 or not -90 <= point["lat"] <= 90):
+            readings.append({"available": False, "error": "Choose a valid probe location."})
+            continue
+        try:
+            readings.append(_point(root, dict(frame, **point, compact=True), defer))
+        except (ValueError, KeyError, TypeError, OSError, sqlite3.Error):
+            readings.append({"available": False, "error": "No numerical map at this location."})
+
+    for args, locations in rasters.items():
+        coordinates = tuple(dict.fromkeys(point for _, point in locations))
+        try:
+            if len(coordinates) == 1:
+                results = [_single(*args, *coordinates[0], True)]
+            else:
+                results = _many(*args, coordinates)
+            cells = dict(zip(coordinates, results, strict=True))
+            for index, point in locations:
+                cell = cells[point]
+                readings[index].update(cell)
+                if "error" in cell:
+                    readings[index]["available"] = False
+        except (ValueError, OSError):
+            for index, _ in locations:
+                readings[index].update(available=False, error="Could not read the numerical map.")
+    return {"readings": readings}
+
+
+def _point(root, body, read_cell=None):
     """Validate a pointer request and return a reusable native grid, or a single cell."""
+    asset = body["asset"]
+    if asset.startswith("rg-"):
+        if "-rain" in asset:
+            from regional_runtime import rain_pixel
+            return rain_pixel(root, body)
+        from regional_pixels import block as regional_block
+        return regional_block(root, body, read_cell)
     root = Path(root).resolve()
     area = body.get("archive", "andarax")
-    asset = body.get("asset")
     layer = body.get("layer", "")
     lon, lat = body.get("lon"), body.get("lat")
     if (not all(isinstance(s, str) and TOKEN.fullmatch(s) for s in (area, asset))
@@ -191,9 +254,10 @@ def block(root, body):
     compact = body.get("compact") is True
     args = (str(file), file.stat().st_mtime_ns, key, mode, lon, lat, compact)
     if weather:
-        result = _weather(file, key, weather, lon, lat)
+        result = _weather(file, key, weather, lon, lat, single=read_cell is not None)
     else:
-        result = _single(*args) if compact else _request(*args)
+        read = read_cell or (_single if compact else _request)
+        result = read(*args)
     return {"available": True, **result, "asset": asset, "layer": key, "captured": captured,
             "sourceDates": dates, "mode": mode, "interval": interval, "lon": lon, "lat": lat}
 
@@ -255,6 +319,12 @@ def _request(*args):
 def _single(*args):
     return _request(*args)
 
+
+@lru_cache(maxsize=32)
+def _many(*args):
+    return _request(*args)["readings"]
+
+
 @lru_cache(maxsize=4)
 def _projection(epsg):
     from osgeo import osr
@@ -300,9 +370,16 @@ def _numbers(array, integers=False):
 
 @lru_cache(maxsize=16)
 def _read(file, stamp, layer, mode, left, top, size):
-    import numpy as np
     from osgeo import gdal
     with gdal.Open(file, gdal.GA_ReadOnly) as ds:
+        return _reader(ds, layer, mode)(left, top, size)
+
+
+def _reader(ds, layer, mode):
+    """Capture one open dataset for the lifetime of a single query."""
+    import numpy as np
+
+    def window(left, top, size):
         x, y = max(left, 0), max(top, 0)
         width = min(ds.RasterXSize, left + size) - x
         height = min(ds.RasterYSize, top + size) - y
@@ -357,25 +434,46 @@ def _read(file, stamp, layer, mode, left, top, size):
                            counts=_numbers(band(2), True))
         out["values"] = _numbers(values, bool(out["labels"]))
         return out
+    return window
 
 
 @lru_cache(maxsize=128)
 def _grid(file, stamp):
     from osgeo import gdal
     with gdal.Open(file, gdal.GA_ReadOnly) as ds:
-        projection = ds.GetSpatialRef()
-        return int(projection.GetAuthorityCode(None)), ds.GetGeoTransform()
+        return _grid_info(ds)
+
+
+def _grid_info(ds):
+    return int(ds.GetSpatialRef().GetAuthorityCode(None)), ds.GetGeoTransform()
 
 
 def _inspect(file, stamp, layer, mode, lon, lat, compact):
     epsg, transform = _grid(file, stamp)
+    return _cell(epsg, transform, partial(_read, file, stamp, layer, mode), lon, lat, 1 if compact else 128)
+
+
+def _cell(epsg, transform, read, lon, lat, size):
     cx, cy = _coordinates(epsg, transform, lon, lat)
-    size = 1 if compact else 128
     left, top = math.floor(cx[0] / size) * size, math.floor(cy[0] / size) * size
-    data = _read(file, stamp, layer, mode, left, top, size)
+    data = read(left, top, size)
     return {**data, "width": size, "height": size, "resolution": transform[1],
             "crs": str(epsg), "resolutionUnit": "°" if epsg == 4326 else "m",
             "x": [cx[0] - left, *cx[1:]], "y": [cy[0] - top, *cy[1:]]}
+
+
+def _inspect_many(file, stamp, layer, mode, points):
+    from osgeo import gdal
+    readings = []
+    with gdal.Open(file, gdal.GA_ReadOnly) as ds:
+        epsg, transform = _grid_info(ds)
+        read = lru_cache(maxsize=64)(_reader(ds, layer, mode))
+        for lon, lat in points:
+            try:
+                readings.append(_cell(epsg, transform, read, lon, lat, 1))
+            except (RuntimeError, ValueError, TypeError, IndexError, AttributeError, OSError):
+                readings.append({"error": "Could not read this map cell."})
+    return {"readings": readings}
 
 
 if __name__ == "__main__":
@@ -384,7 +482,9 @@ if __name__ == "__main__":
     gdal.UseExceptions()
     for message in sys.stdin.buffer:
         try:
-            response = json.dumps(_inspect(*json.loads(message)), allow_nan=False, separators=(",", ":"))
+            args = json.loads(message)
+            inspect = _inspect_many if len(args) == 5 else _inspect
+            response = json.dumps(inspect(*args), allow_nan=False, separators=(",", ":"))
         except (RuntimeError, ValueError, TypeError, IndexError, AttributeError, OSError):
             response = '{"error":"The numerical grid could not be read for this observation."}'
         print("GRID " + response, flush=True)

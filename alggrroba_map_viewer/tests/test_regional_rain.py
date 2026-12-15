@@ -81,6 +81,19 @@ class RegionalRainTests(unittest.TestCase):
         self.assertIsNone(read.history(self.root, ["A", "B"])["series"][0]["rain"])
         self.assertAlmostEqual(read.history(self.root, ["A", "B"])["series"][1]["rain"], 58, places=5)
 
+    def test_probe_batch_keeps_native_cells_and_boundary_selection_across_dates(self):
+        import eco_pixels
+
+        self.publish()
+        points = [dict(lon=lon, lat=37.01) for lon in (-2.49, -2.46)]
+        def monthly(month):
+            return eco_pixels.block(self.root, {"asset": f"rg-1-rainmonthly-2008-{month}-01", "points": points})["readings"]
+        with patch.object(regional_runtime, "decode", return_value=["A"]):
+            self.assertEqual([r["values"] for r in monthly("01")], [[31], [None]])
+            self.assertEqual([r["values"] for r in monthly("02")], [[29], [None]])
+        with patch.object(regional_runtime, "decode", return_value=["A", "B"]):
+            self.assertEqual([r["values"] for r in monthly("02")], [[29], [87]])
+
     def test_marker_polygon_and_frame_use_the_native_grid(self):
         self.publish()
         point = {"type": "Point", "coordinates": [-2.49, 37.01]}

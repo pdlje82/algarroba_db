@@ -120,6 +120,12 @@ def sample(root, ids, date, cadence, lon, lat):
 
 
 def _point_index(version, codes, lon, lat):
+    return _native_index(version, tuple(codes), lon, lat)
+
+
+@lru_cache(maxsize=256)
+def _native_index(version, codes, lon, lat):
+    """Cache the selected land mask check across dates for a fixed probe."""
     grid = _metadata(version)["grid"]
     x, y = (lon - grid["west"]) / grid["step"], (grid["north"] - lat) / grid["step"]
     if not (0 <= x < grid["width"] and 0 <= y < grid["height"]):
@@ -135,13 +141,13 @@ def spatial_history(root, ids, geometry, cadence="monthly"):
     """Evaluate markers in the viewer. Use the QGIS worker for polygon intersections."""
     from eco_api import worker
     if not isinstance(geometry, dict) or geometry.get("type") not in {"Point", "Polygon", "MultiPolygon"}:
-        raise ValueError("Select a saved marker, a region or a wildfire.")
+        raise ValueError("Select a saved probe, a region or a wildfire.")
     if geometry["type"] != "Point":
         return worker(root, "regional-rain-shape", {"ids": list(ids), "geometry": geometry, "cadence": cadence})
     position = geometry.get("coordinates")
     if (not isinstance(position, list) or len(position) != 2 or
             any(type(n) not in (int, float) or not isfinite(n) for n in position)):
-        raise ValueError("Invalid marker position.")
+        raise ValueError("Invalid probe position.")
     version = _version(Path(root) / ARCHIVE)
     codes, missing = _selection(version, ids, cadence)
     index = _point_index(version, codes, *position)

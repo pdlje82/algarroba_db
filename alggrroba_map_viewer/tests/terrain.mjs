@@ -224,12 +224,12 @@ try {
   const canvas = page.locator(".map-pane[aria-label=Map] .maplibregl-canvas");
   const size = await canvas.boundingBox();
   const clickGround = (x, y) => canvas.click({ position: { x: x * size.width, y: y * size.height } });
-  await button("Map notes").click();
-  await button("Add marker").click();
+  await button("Probes & Regions").click();
+  await button("Add probe").click();
   await clickGround(.45, .55);
-  await page.getByText("Save this point or click again to move it.").waitFor();
+  await page.getByText("Save this probe or click again to move it.").waitFor();
   await button("Cancel").click();
-  if (!await button("Draw ROI").isVisible()) await button("Map notes").click();
+  if (!await button("Draw ROI").isVisible()) await button("Probes & Regions").click();
   await button("Draw ROI").click();
   for (const point of [[.42, .47], [.56, .54], [.48, .64]]) await clickGround(...point);
   await page.locator(".map-note-instruction").filter({ hasText: "3 corners" }).waitFor();

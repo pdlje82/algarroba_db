@@ -31,11 +31,13 @@ import "./eco.css";
 import { RainSelector } from "./rain-selector.jsx";
 import { initialClimate, liveRainLayers, rainSetting } from "./rain-live.js";
 import { MapTools, PixelInspector, ToolIcon } from "./pixel-inspector.jsx";
+import { SavedProbes } from "./saved-probes.jsx";
+import { showReadings } from "./probe-values.js";
 import { SlopeMenu, splitTerrain, useSurface, useSlopeOverlay } from "./slope-filter.jsx";
 import { allTerrain, restricted } from "./landscape.js";
 import "./map-tools.css";
 import { StudyPreview } from "./study-preview.jsx";
-import { regionalManifest } from "./regional.js";
+import { regionalManifest, selectedNotes } from "./regional.js";
 
 async function getJSON(url, signal) {
   const response = await fetch(url, { signal });
@@ -280,7 +282,7 @@ function MapSymbols({ manifest }) {
     ...(manifest.wildfires ? wildfireSymbols : []),
     ...(!manifest.boundaryPreview ? [{ label: "Study area boundary", color: mapSymbolColors.study,
       shape: manifest.contextMap ? "line" : "dashed" }] : []),
-    { label: "Saved marker", detail: "Gold pin for a point of interest", color: mapSymbolColors.marker, shape: "pin" },
+    { label: "Saved probe", detail: "Gold pin with a reading when paused or playing at up to 4 fps", color: mapSymbolColors.marker, shape: "pin" },
     { label: "Region of interest", detail: "Turquoise outline, dashed while drawing", color: mapSymbolColors.region, shape: "region" },
   ];
   return (
@@ -584,10 +586,19 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [rasterSettings, mainMap, leftMap, activeHatch, referenceHatch]);
 
   const drawingNote = notes.drawing;
+  const mapNotes = useMemo(() => manifest.regional ? selectedNotes(notes.overlay, manifest.boundary) : notes.overlay,
+    [notes.overlay, manifest]);
+  const probes = useMemo(() => mapNotes.features.filter(note => note.geometry.type === "Point" &&
+    !note.properties.draft && (note.properties.showSymbol !== false || note.properties.showValue !== false)), [mapNotes]);
   useEffect(() => {
-    mainMap?.setNotes(notes.overlay, drawingNote);
-    leftMap?.setNotes(notes.overlay, drawingNote);
-  }, [notes.overlay, drawingNote, mainMap, leftMap]);
+    mainMap?.setNotes(mapNotes, drawingNote);
+    leftMap?.setNotes(mapNotes, drawingNote);
+  }, [mapNotes, drawingNote, mainMap, leftMap]);
+  useEffect(() => {
+    if (notes.ready && selection.startsWith("note:") && !notes.saved.some(note => "note:" + note.id === selection)) {
+      setSelection("region");
+    }
+  }, [notes.ready, notes.saved, selection]);
 
   useEffect(() => {
     mainMap?.setWildfireData(fire.features);
@@ -855,11 +866,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     return () => window.removeEventListener("keydown", keyDown);
   });
 
-  function showPanel(id) {
+  const showPanel = React.useCallback(id => {
     setPlaying(false);
     if (id === "overview") setSelection(previous => previous || "region");
     setPanel(id);
-  }
+  }, []);
 
   function regionalPreparation(id, regionalJob) {
     setPreparation({ fire: id, regionalJob });
@@ -889,6 +900,19 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     setInspect(false);
     notes.begin(kind, note, location);
   }
+
+  const analyzeNote = React.useCallback(note => {
+    setSelection("note:" + note.id);
+    showPanel("overview");
+  }, [showPanel]);
+
+  const analyzeProbes = ecology && !inspect;
+  const openProbe = React.useCallback((note, pane) => {
+    if (analyzeProbes) return analyzeNote(note);
+    const [lng,lat] = note.geometry.coordinates;
+    if (onFreeze.current) onFreeze.current({lng,lat},pane);
+    else setInspect({lng,lat,pane,frozen:true});
+  }, [analyzeProbes, analyzeNote]);
 
   function prepare(job, weights) {
     setPreparation({ jobs: job ? [job] : ["dynamics", "rain", "structure", "trees"], weights });
@@ -952,6 +976,20 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   const visibleFireFrame = displayedFireFrame === fireFrame ? displayedFireFrame : null;
   const visibleReferenceFireFrame = pinnedVisible === referenceFrame ? pinnedVisible : null;
+  // Sample the frame presented in each pane, never the one still loading.
+  const live = showReadings(playing, fps);
+  const mainSource = {frame:fireFrames ? visibleFireFrame : entry?.frame, layer:fireFrames ? null : layer,
+    mode:fireFrames ? "ndvi" : monthlyView};
+  const leftSource = split && (terrainCompare ? mainSource : {
+    frame:fireFrames ? visibleReferenceFireFrame : pinnedVisible, layer:fireFrames ? null : comparisonLayer || layer,
+    mode:comparisonLayer || fireFrames ? "ndvi" : monthlyView});
+  function renderProbes(player, pane, source, filter) {
+    if (!player || !probes.length) return null;
+    // Keep the entire overlay stable between frames during fast playback.
+    return <SavedProbes player={player} probes={probes} batch={notes.probeBatch} archive={archiveId}
+      source={live ? source : null} surface={surface.surface} filter={filtered || terrainCompare ? filter : null}
+      editing={!!notes.draft} action={analyzeProbes ? "Analyze" : "Inspect"} pane={pane} open={openProbe} />;
+  }
   const rain = layer?.id.startsWith("eco-rain") && !fireFrames;
   const shown = rain && layer.kind === "static" ? entry?.frame?.label : layer && entryTitle(entry, layer);
   const onSlots = cadence === "slots" && filter === "all";
@@ -1001,7 +1039,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             }} />}
           locate={(mark) => mainMap?.bookmark(mark.position, mark.zoom)}
           notesMenu={<MapNotesMenu notes={notes} begin={beginNote}
-            analyze={ecology ? note => { setSelection("note:" + note.id); showPanel("overview"); } : null}
+            analyze={ecology ? analyzeNote : null}
             locate={(note) => mainMap?.locateFeature(note)} />}
           layerCompare={ecology && <button type="button" className="eco-compare" aria-pressed={!!comparisonLayer}
             disabled={analysisLayers.length < 2 || !!fireFrames} onClick={() => {
@@ -1053,10 +1091,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             filter={terrainFilter} display={maskStyle} compare={terrainCompare} apply={applyTerrain}
             reset={() => applyTerrain(allTerrain,"dim",false)} grid={surface.surface} error={surface.error}
             retry={surface.retry} rainfall={rain} disabled={!!fireFrames} />}
+          {renderProbes(mainMap, "main", mainSource, filters[1])}
+          {split && renderProbes(leftMap, "left", leftSource, filters[0])}
           {inspect && <PixelInspector players={{main:mainMap,left:leftMap}} archive={archiveId}
-            main={{frame:fireFrames ? visibleFireFrame : entry?.frame, layer:fireFrames ? null : layer, mode:fireFrames ? "ndvi" : monthlyView}}
-            left={split && {frame:fireFrames ? visibleReferenceFireFrame : pinnedVisible, layer:fireFrames ? null : comparisonLayer || layer,
-              mode:comparisonLayer || fireFrames ? "ndvi" : monthlyView}}
+            main={mainSource} left={leftSource} live={live} initialPoint={typeof inspect === "object" ? inspect : null}
             surface={surface.surface} error={surface.error} onFreeze={onFreeze} playing={playing} filters={filters} compare={terrainCompare}
             onSave={location => beginNote("marker",null,location)} />}
           {split && (
@@ -1137,7 +1175,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                   <button onClick={() => seek(following)} disabled={following === -1} title="Next frame" aria-label="Next frame">›</button>
                   <label className="loop"><input type="checkbox" checked={loop} onChange={(event) => setLoop(event.target.checked)} /> Loop</label>
                 </div>
-                <label className="speed">Speed
+                <label className="speed" title="Probe readings pause above 4 fps">Speed
                   <input type="range" min="1" max={MAX_PLAYBACK_FPS} value={fps} aria-label="Playback speed" onChange={(event) => setFps(Number(event.target.value))} />
                   <span>{fps} fps</span>
                 </label>
