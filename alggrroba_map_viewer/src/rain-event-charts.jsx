@@ -1,5 +1,6 @@
 import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { number } from "./eco.js";
+import { LayerHint } from "./layer-hint.jsx";
 import "./rain-event-charts.css";
 
 const bins = ["<5", "5–<10", "10–<20", "20–<50", "50–<100", "≥100"];
@@ -40,7 +41,7 @@ function yearAxis(rows, width, left) {
   return {right, step, x, pick, labels};
 }
 
-function EventTrack({rows, track, bottom, index, select, jump, windowYears}) {
+function EventTrack({rows, track, hint, bottom, index, select, jump, windowYears}) {
   const {ref,width,height} = usePlot();
   const {key,label,unit,digits,mean,fitted} = track;
   const left = 43;
@@ -59,7 +60,7 @@ function EventTrack({rows, track, bottom, index, select, jump, windowYears}) {
 
   return <div className={"event-track" + (bottom ? " event-bottom" : "")}>
     <div className="event-reading">
-      <strong>{label}</strong>
+      <LayerHint as="strong" className="event-measure" hint={hint} indicator={false}>{label}</LayerHint>
       <span>{rows[index].year} · <b>{rows[index].partial ? "Incomplete" : format(values[index])}</b></span>
       {mean && <span className="event-mean">{windowYears}-yr mean · {format(mean[index])}</span>}
       {fitted && <span className="event-fit">Trend · {format(fitted[index])}</span>}
@@ -147,7 +148,7 @@ function EventHeatmap({rows, volume, index, bin, select, jump}) {
   </div>;
 }
 
-export function EventCharts({rows,tracks,mode,windowYears,jump,currentYear}) {
+export function EventCharts({rows,tracks,hints,mode,windowYears,jump,currentYear}) {
   const heat = mode !== "charts";
   const volume = mode === "volume";
   const [cursor, setCursor] = useState(null);
@@ -183,7 +184,7 @@ export function EventCharts({rows,tracks,mode,windowYears,jump,currentYear}) {
     aria-valuenow={item.year} aria-valuetext={item.year+", "+reading}
     onPointerLeave={() => setCursor(null)} onBlur={() => setCursor(null)} onKeyDown={keyDown}>
     {heat ? <EventHeatmap {...{rows,volume,index,bin,select,jump}}/> :
-      tracks.map((track,i) => <EventTrack key={i} bottom={i===tracks.length-1}
+      tracks.map((track,i) => <EventTrack key={i} hint={hints[track.key]} bottom={i===tracks.length-1}
         {...{rows,track,index,select,jump,windowYears}}/>)}
   </div>;
 }

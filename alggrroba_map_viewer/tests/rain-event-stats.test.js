@@ -1,6 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {pool, track, eventCsv, eventPresets, compareEvents, defaultRules} from "../src/rain-event-stats.js";
+import {pool, track, eventCsv, eventPresets, compareEvents, defaultRules, measures, measureHints} from "../src/rain-event-stats.js";
+
+test("every rainfall measure has help reflecting the active event rules",()=>{
+  const hints=measureHints(defaultRules);
+  assert.deepEqual(Object.keys(hints).sort(),Object.keys(measures).sort());
+  assert.match(hints.heavyShare,/at least 20 mm/);
+  assert.match(hints.dryArea,/no day received at least 1 mm/);
+  const changed=measureHints({...defaultRules,wet:0.1,minimum:50,separation:3});
+  assert.match(changed.frequency,/3 consecutive dry days/);
+  assert.match(changed.gapDays,/at least 50 mm/);
+  assert.match(changed.longestDry,/less than 0.1 mm/);
+  assert.match(changed.wetDays,/at least 0.1 mm/);
+  assert.match(changed.heavyShare,/at least 50 mm/);
+  assert.match(changed.dryArea,/no wet spell reached 50 mm/);
+});
 
 const rows = [
   {year:1961, frequency:0, depth:null, gapCount:0, gapTotal:0, wetTotal:0, heavyTotal:0, total:.5, dryArea:100},

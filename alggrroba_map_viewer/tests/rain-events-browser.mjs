@@ -64,6 +64,31 @@ try {
   await hint.waitFor({state:"hidden"});
   assert.equal(await page.locator(".event-track").count(),2);
   const table=page.locator(".event-comparison table");
+  const titles=plots.locator(".event-track .event-measure");
+  const metric=field("Lower event metric");
+  const options=await metric.locator("option").evaluateAll(nodes=>nodes.map(node=>[node.value,node.label]));
+  assert.equal(options.length,8);
+  for (const [key,label] of options) {
+    await metric.selectOption(key);
+    assert.equal(await titles.last().innerText(),label);
+    await titles.last().hover();
+    await hint.waitFor({timeout:3000});
+    const text=await hint.innerText();
+    assert.ok(text.length>50);
+    assert.equal(await metric.getAttribute("aria-description"),text);
+    await table.getByRole("rowheader").filter({hasText:label}).hover();
+    await hint.waitFor({timeout:3000});
+    assert.equal(await hint.innerText(),text);
+  }
+  await field("Upper event metric").selectOption("frequency");
+  await metric.selectOption("depth");
+  assert.equal(await titles.first().innerText(),"Wet spells");
+  assert.equal(await titles.last().innerText(),"Rain per spell");
+  await titles.first().hover();
+  await hint.waitFor({timeout:3000});
+  assert.match(await hint.innerText(),/How many wet spells/);
+  await page.keyboard.press("Escape");
+  await hint.waitFor({state:"hidden"});
   console.log(await table.innerText());
   assert.match(await table.innerText(),/7.73\s+8.74/);
   await field("Event moving average").selectOption("30");
@@ -120,6 +145,14 @@ try {
   await button("Apply").click();
   await loaded();
   assert.match(await dock.innerText(),/Split after 2 dry days/);
+  await titles.last().hover();
+  await hint.waitFor({timeout:3000});
+  assert.match(await hint.innerText(),/at least 50 mm.*50 mm out of 100 mm/);
+  const box=await hint.boundingBox();
+  const viewport=page.viewportSize();
+  assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=viewport.width && box.y+box.height<=viewport.height);
+  await page.screenshot({path:"test-results/events-measure.png"});
+  await page.keyboard.press("Escape");
   assert.equal(await field("Compare event periods").inputValue(),"custom");
   assert.equal(await field("Later first year").inputValue(),"1991");
   await field("Event season").selectOption("winter");

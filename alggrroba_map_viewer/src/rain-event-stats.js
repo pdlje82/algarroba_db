@@ -16,6 +16,22 @@ export const measures = {
 };
 export const defaultPair = ["frequency", "depth"];
 
+export function measureHints({wet, minimum, separation, heavy}) {
+  const split = separation === 1 ? "One dry day separates spells." : `It takes ${separation} consecutive dry days to separate spells.`;
+  const minimumRule = minimum > wet ? ` Only spells totalling at least ${minimum} mm count.` : "";
+  const heavyLimit = Math.max(heavy, minimum, wet);
+  return {
+    frequency: `How many wet spells occurred in the selected months? A spell groups days with at least ${wet} mm of rain each. ${split}${minimumRule} Counts are averaged across the area, so they can be fractional.`,
+    depth: `The average amount of rain per qualifying wet spell. Add the rain on wet days (at least ${wet} mm each) in those spells and divide by the number of spells.${minimumRule} A dash means no spell qualified or data are missing.`,
+    wetDays: `How many days received at least ${wet} mm of rain? Three consecutive wet days count as three days, even if they form a single spell. Changing the minimum spell total or the dry break leaves this count unchanged.`,
+    gapDays: `The average number of full days between the end of one wet spell and the start of the next at the same location. ${split}${minimumRule} Smaller showers can fall in the gap. A dash means no pair was available within a continuous period.`,
+    longestDry: `The longest stretch of consecutive days with less than ${wet} mm per day. A day with at least ${wet} mm ends the run. Runs can start or end at the edge of the selected months. For an area, the viewer averages the longest run at each location.`,
+    heavyShare: `The percentage of all rain supplied by wet spells totalling at least ${heavyLimit} mm each. A spell can reach that total over several wet days. If heavy spells supplied ${heavyLimit} mm out of ${heavyLimit * 2} mm overall, the share is 50%. All rain includes light showers.`,
+    dryArea: `The percentage of land where ${minimum > wet ? "no wet spell reached " + minimum + " mm in total" : "no day received at least " + wet + " mm"} during the selected months. Light rain can still fall. At a single point, the value is 100% if no spell qualified and 0% otherwise. Comparisons average these percentages across years.`,
+    total: "All rain during the selected months, including light showers and spells excluded by your rules. For an area, this is the average depth in millimetres. Period comparisons show the average total per year.",
+  };
+}
+
 // Pool event depths, intervals and shares across all qualifying events. A dry
 // year contributes a zero count, never an invented zero-depth observation.
 export function pool(rows, key) {

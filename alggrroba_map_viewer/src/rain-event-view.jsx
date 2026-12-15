@@ -5,7 +5,7 @@ import { LayerHint } from "./layer-hint.jsx";
 import { cycles, monthLabel, monthNames, orderedMonths } from "./rain-choices.js";
 import { Years } from "./rain-selector.jsx";
 import { EventCharts } from "./rain-event-charts.jsx";
-import { compareEvents, defaultPair, defaultRules, eventCsv, eventPresets, measures, track } from "./rain-event-stats.js";
+import { compareEvents, defaultPair, defaultRules, eventCsv, eventPresets, measureHints, measures, track } from "./rain-event-stats.js";
 import "./rain-event-view.css";
 
 const same = (a,b) => a.join() === b.join();
@@ -95,7 +95,7 @@ function Rules({rules, custom, apply, close}) {
   </form>;
 }
 
-function Comparison({rows, years, rules, pair, manual, setManual}) {
+function Comparison({rows, years, hints, pair, manual, setManual}) {
   const options = eventPresets(years);
   const custom = manual?.title === "custom" && [...manual.periodA,...manual.periodB].every(y=>years.includes(y));
   const periods = custom ? manual : options.find(option=>option.title===manual?.title) || options[0];
@@ -125,7 +125,9 @@ function Comparison({rows, years, rules, pair, manual, setManual}) {
           {result.items.map(({key,earlier,later,delta})=>{
             const [label,unit,digits] = measures[key];
             return <tr key={key} data-track={pair.indexOf(key)}>
-              <th>{label}{unit==="spells" ? "" : " · "+unit}</th>
+              <LayerHint as="th" scope="row" className="event-measure" label={label} hint={hints[key]}>
+                {label}{unit==="spells" ? "" : " · "+unit}
+              </LayerHint>
               <td>{number(earlier,digits)}</td><td>{number(later,digits)}</td>
               <td>{delta === null ? "—" : signed(delta,digits)}</td>
             </tr>;
@@ -133,7 +135,7 @@ function Comparison({rows, years, rules, pair, manual, setManual}) {
         </tbody>
       </table>
       <small>Change is later minus earlier. Shares change in percentage points.
-        Heavy rain share counts spells of at least {rules.heavy} mm against all rainfall.</small>
+        Hover over a measure to see how it is calculated.</small>
       {result.without !== null && <details>
         <summary>Influence of the wettest year · {result.wettest.year}</summary>
         <p>Without {result.wettest.year}, the later period would average {number(result.without)} mm per spell.
@@ -143,11 +145,11 @@ function Comparison({rows, years, rules, pair, manual, setManual}) {
   </section>;
 }
 
-function TrendDetails({tracks}) {
+function TrendDetails({tracks,hints}) {
   return <section className="event-trends">
     <strong>Trend per decade · 95% interval</strong>
     {tracks.map(({label,key,fit,unit})=><div key={key}>
-      {label} · {!fit ? "Needs 10 measured years" :
+      <LayerHint as="span" className="event-measure" hint={hints[key]} indicator={false}>{label}</LayerHint> · {!fit ? "Needs 10 measured years" :
         <><b>{signed(10*fit.slope,2)} {unit==="%" ? "percentage points" : unit}</b> · {fit.count} years
           <small>{signed(10*fit.lower,2)} to {signed(10*fit.upper,2)}
             {fit.lower<=0 && fit.upper>=0 && " · direction uncertain"}</small></>}
@@ -177,6 +179,7 @@ function Method({rules, group, filtered}) {
 
 export function RainEventView({selectors, selection, location, token, revision, currentDate, jump}) {
   const [rules,setRules] = useState(defaultRules);
+  const hints = useMemo(()=>measureHints(rules),[rules]);
   const [editing,setEditing] = useState("");
   const [mode,setMode] = useState("charts");
   const [pair,setPair] = useState(defaultPair);
@@ -240,16 +243,16 @@ export function RainEventView({selectors, selection, location, token, revision, 
         error ? <p className="eco-caution" role="alert">{error} <button type="button" onClick={retry}>Retry</button></p> :
         !data ? <p role="status">Counting local wet spells from saved daily maps…</p> :
         !rows.length ? <p>No complete periods for this selection. Check the slope and months.</p> : <>
-          <EventCharts rows={rows} tracks={tracks} mode={mode} windowYears={smooth} jump={jump} currentYear={currentYear} />
+          <EventCharts rows={rows} tracks={tracks} hints={hints} mode={mode} windowYears={smooth} jump={jump} currentYear={currentYear} />
           {mode==="charts" ? <div className="event-tools">
-            {["Upper","Lower"].map((position,i)=><label key={position}>{position}
-              <select aria-label={position+" event metric"} value={pair[i]} onChange={e=>{
+            {["Upper","Lower"].map((position,i)=><LayerHint as="label" key={position} hint={hints[pair[i]]} indicator={false}>{position}
+              <select aria-label={position+" event metric"} aria-description={hints[pair[i]]} value={pair[i]} onChange={e=>{
                 const next=e.target.value;
-                setPair(pair.includes(next) ? [...pair].reverse() : pair.map((m,j)=>j===i ? next : m));
+                setPair(pair[1-i] === next ? [...pair].reverse() : pair.map((m,j)=>j===i ? next : m));
               }}>
                 {Object.entries(measures).map(([key,[label]])=><option key={key} value={key}>{label}</option>)}
               </select>
-            </label>)}
+            </LayerHint>)}
           </div> : <small>{mode==="volume" ? "Each share uses all rain in the selected months. Rain excluded by the event rules can leave a column below 100%." : "Brighter cells mean more wet spells in that size range."} </small>}
           <small>Select a year to open the final month on the rainfall map.</small>
         </>}
@@ -259,10 +262,10 @@ export function RainEventView({selectors, selection, location, token, revision, 
         <small>CSIC PTI-grid · {group.cells} {group.cells===1 ? "cell" : "cells"} · {number(group.coverage,1)}% coverage
           <br/>Daily data from {shortDate(data.start)} to {shortDate(data.end)}</small>
         {years.length>0 && <>
-          <Comparison {...{rows,years,pair,rules,manual,setManual}} />
+          <Comparison {...{rows,years,pair,hints,manual,setManual}} />
           {trend && mode==="charts" && <>
             {range[1]-range[0]<9 ? <p role="alert" className="eco-caution">Choose at least ten years, starting with the earlier year.</p>
-              : <TrendDetails tracks={tracks}/>}
+              : <TrendDetails tracks={tracks} hints={hints}/>}
             {years.length>=10 && <div className="event-tools">
               <Years title="Trend" years={years} value={range} change={setSpan}/>
               <button type="button" onClick={()=>setSpan(null)}>All</button>
