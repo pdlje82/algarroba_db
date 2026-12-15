@@ -198,6 +198,70 @@ each exposure its own series and trend.
   the unburned and expected series shown for context. A fire or change in
   observation coverage can affect a long-term estimate.
 
+### Compare locations, slopes and elevation bands
+
+Open **Open analysis → Overview** in the municipal viewer. Choose **Rainfall**
+to read just the rain archive. The progress bar shows the current step,
+elapsed time and counts where available. **Cancel** stops the analysis
+request and leaves downloads running. **Retry** starts a fresh attempt.
+Repeated selections can reuse local results. Use **Reload archive** to
+pick up newly published maps.
+
+**Compare groups** changes the analysis charts while leaving the map filters
+and camera in place. Choose one of these comparisons, then select **Compare
+groups** in the dialog.
+
+- **North vs south** uses northwest through northeast for A and southwest
+  through southeast for B, with shared elevation and slope limits. Terrain
+  below 5 degrees counts as flat.
+- **Elevation** starts with 400–899 m and 900–1,299 m when the map has no
+  height restrictions. Both ends of a range are included. Change either
+  range to fit the question. The groups share aspect and slope limits.
+- **Locations** compares municipalities, saved probes, regions and wildfire
+  perimeters within the active selection. A probe samples a single location.
+  Choose **Custom** for independent locations, directions and ranges.
+  A wildfire here represents its mapped perimeter. Use **Fire recovery**
+  separately for matched unburned controls.
+
+The blue and orange series share the same scale. The readout shows B minus A.
+Monthly comparisons require evidence on both sides. **Greenness** starts
+with calibrated observations. **Include estimates** adds supported gap fills.
+An unfinished monthly import can limit the available locations. **Edit groups**
+changes the selection. **End comparison** returns to the original history.
+
+**Match elevation distributions** reweights the two groups to the smaller
+available area in each shared 100 m interval. The viewer splits intervals
+at range and profile boundaries and drops unshared heights. It repeats
+matching for the available rainfall area and for each month's NDVI evidence.
+Check the retained share and mean elevation. Matching can discard most of
+a group and does not balance distance to the coast, geology or land use.
+
+Each 30 m terrain cell contributes area to its native rainfall cell, about
+2.5 km across. **Rainfall weight overlap** sums the smaller of the two
+normalized weights in each rain cell. At 100% the two series have identical
+rainfall inputs. Many terrain cells can share one estimate. These comparisons
+cannot establish the local effect of slope direction on rain.
+
+Choose **Elevation profile** for one group, or check **Show both groups as
+elevation profiles** before comparing. Set custom boundaries or regular
+100, 200, 250 or 500 m intervals. The boundaries are numerical. Actual
+bioclimatic belts depend on local climate. For example, choose **Alhama
+de Almería → Every 500 m → Build profile**, then select **Rainfall** and
+**1991–2020**. Switch between annual and seasonal totals, mean greenness
+and the annual longest dry spell. Select a row to inspect coverage.
+
+Each row averages complete periods, paired within the band when comparing.
+An empty result is a gap. **CSV** exports the underlying values by year.
+For three or more supported bands spanning at least 100 m, the rainfall
+gradient fits a straight line to band means against actual mean terrain
+elevations. Every band has equal weight and uses the same complete years.
+This describes spatial variation in the gridded product. It cannot establish
+how much rainfall a particular hillside would gain with elevation alone.
+
+Run `node tests/comparison-browser.mjs` after building the viewer with
+regional terrain, rainfall and Alhama monthly NDVI available. The check
+uses an isolated viewer and only permits analysis requests.
+
 ### Rainfall events
 
 Select **Open analysis → Overview** and choose **Rainfall events** from the
@@ -246,8 +310,10 @@ of pairwise slopes of yearly values, with at least ten defined years. The
 normals, recent years, two halves and custom ranges where available. Expand
 the wettest-year check to see how much one unusually wet season affects
 the later period. **CSV** exports the annual or seasonal measurements,
-thresholds, coverage and all six depth classes, including both exposures
-when comparing slopes.
+thresholds, coverage and all six depth classes, including both groups.
+In **Both groups**, the two series use a common scale and the heatmaps
+use the same colour limits. Select a single group to compare time periods
+within that group.
 
 ### Longest dry spell
 

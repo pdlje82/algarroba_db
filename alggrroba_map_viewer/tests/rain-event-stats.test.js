@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {pool, track, eventCsv, eventPresets, compareEvents, defaultRules, measures, measureHints} from "../src/rain-event-stats.js";
+import {pool, track, eventCsv, eventPresets, compareEvents, defaultRules, measures, measureHints,
+  alignEventGroups, eventDifference, groupSummary} from "../src/rain-event-stats.js";
 
 test("every rainfall measure has help reflecting the active event rules",()=>{
   const hints=measureHints(defaultRules);
@@ -72,4 +73,43 @@ test("export keeps both exposures, undefined depth, missing periods and six dept
   assert.equal(north[header.indexOf("months")],"6|7|8");
   assert.equal(south[header.indexOf("mm_under5")],"");
   assert.equal(south[0],"south");
+  const csv = eventCsv(data,defaultRules,{north:'A · 400–1,300 m',south:'B · "Hills"'});
+  assert.ok(csv.includes('"A · 400–1,300 m",1961'));
+  assert.ok(csv.includes('"B · ""Hills""",1961'));
+  assert.ok(!csv.includes('south,'));
+  const custom = eventCsv({...data,overlap:97.4},defaultRules,{north:"A · North",south:"B · South"},
+    {north:"Hills, 0–800 m",south:"Hills, 400–900 m"},true);
+  assert.match(custom,/,selection,matched_band_m,rain_weight_overlap_pct\r\n/);
+  assert.ok(custom.includes('"A · Hills, 0–800 m",100,97.4'));
+  assert.ok(custom.includes('"B · Hills, 400–900 m",100,97.4'));
+});
+
+test("paired rainfall events align by year and compare only jointly complete years",()=>{
+  const other=[{...rows[2],year:1961},{...rows[1],partial:true},{...rows[0],year:1964}];
+  const groups=alignEventGroups(rows,other);
+  assert.deepEqual(groups.common,[1961]);
+  assert.deepEqual(groups.left.map(r=>r.year),[1961,1962,1963,1964]);
+  assert.deepEqual(groups.right.map(r=>r.year),[1961,1962,1963,1964]);
+  assert.ok(groups.left[3].partial && groups.right[2].partial);
+  const summary=groupSummary(groups,[1961,1964]);
+  assert.equal(summary.count,1);
+  const get=key=>summary.items.find(item=>item.key===key);
+  assert.deepEqual(get("frequency"),{key:"frequency",first:0,second:3,difference:3});
+  assert.equal(get("dryArea").difference,-100);
+  assert.equal(get("depth").difference,null);
+  assert.equal(eventDifference(null,1),null);
+  assert.equal(eventDifference(5,0),-5);
+  assert.equal(eventDifference(0,0),0);
+});
+
+test("paired group summaries pool counts per group, honour year selections, and tolerate an empty slope",()=>{
+  const single=alignEventGroups([],rows);
+  assert.deepEqual(single.common,[]);
+  assert.ok(single.left.every(row=>row.partial));
+  assert.equal(groupSummary(single,[1961,1963]).items[0].difference,null);
+  const pair=alignEventGroups(rows,rows.map(r=>({...r,wetTotal:r.wetTotal*2})));
+  const get=range=>groupSummary(pair,range).items.find(item=>item.key==="depth");
+  assert.deepEqual(get([1961,1963]),{key:"depth",first:8.5,second:17,difference:8.5});
+  assert.equal(get([1963,1963]).difference,10);
+  assert.equal(get([1961,1961]).difference,null);
 });

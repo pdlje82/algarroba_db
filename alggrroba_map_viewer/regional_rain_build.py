@@ -370,8 +370,10 @@ def update_periods(root, request, progress):
 def spatial_history(root, ids, geometry, cadence="monthly"):
     """Intersect the active municipal polygons and native PTI cells in projected area."""
     from contextlib import closing
+    from analysis_progress import report
     from archive import readonly
     from regional_rain import ARCHIVE, _row, _selection, _version
+    report("Matching the area to rainfall cells")
     polygon = shape(geometry)
     if polygon.geom_type not in ("Polygon", "MultiPolygon") or polygon.is_empty or not polygon.is_valid:
         raise ValueError("Select a valid region or wildfire perimeter.")
@@ -392,13 +394,18 @@ def spatial_history(root, ids, geometry, cadence="monthly"):
         area = float(weights.sum())
         observed = float(weights[chosen].sum()) if not missing else 0
         rows = []
+        total, = db.execute("SELECT count(*) FROM frames WHERE cadence=?", (cadence,)).fetchone()
+        unit = "days" if cadence == "daily" else "months"
         for day, encoded in db.execute("SELECT day, amounts FROM frames WHERE cadence=? ORDER BY day", (cadence,)):
+            if len(rows) % 64 == 0:
+                report("Reading rainfall in this area", len(rows), total, unit)
             if observed:
                 values = np.frombuffer(zlib.decompress(encoded), dtype="<f4")
                 mean = float(np.dot(values[chosen], weights[chosen])) / observed
             else:
                 mean = float("nan")
             rows.append(_row(day, mean, observed, area))
+        report("Reading rainfall in this area", len(rows), total, unit)
     return {"series": rows, "municipalities": {}, "missing": missing,
             "coverage": round(100 * observed / area, 3)}
 

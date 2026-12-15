@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import time
 
+import analysis_progress
 from archive import preparation_lock, read_record, write_record
 from eco_api import DATA, LIMIT, PRODUCTS, selection, usage
 
@@ -65,6 +66,9 @@ def execute(root, mode, body):
     if mode == "regional-history":
         from regional_stats import aggregate
         return aggregate(root, **body)
+    if mode == "terrain-analysis":
+        from terrain_analysis import analyze
+        return analyze(root, body)
     if mode == "regional-rain-shape":
         from regional_rain_build import spatial_history
         return spatial_history(root, **body)
@@ -99,7 +103,15 @@ def execute(root, mode, body):
 
 if __name__ == "__main__":
     try:
-        result = execute(Path(os.environ["MAP_VIEWER_DATA_DIR"]).resolve(), sys.argv[1], json.load(sys.stdin))
+        root = Path(os.environ["MAP_VIEWER_DATA_DIR"]).resolve()
+        mode = sys.argv[1]
+        if mode in analysis_progress.WORKERS and os.environ.get("ECO_READ_PROGRESS") == "1":
+            body = analysis_progress.worker_input()
+            with analysis_progress.reporting(analysis_progress.worker_message):
+                result = execute(root, mode, body)
+                analysis_progress.report("Preparing chart data")
+        else:
+            result = execute(root, mode, json.load(sys.stdin))
         output = json.dumps(result, allow_nan=False)
     except Exception as error:
         import traceback

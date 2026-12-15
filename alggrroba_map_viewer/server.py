@@ -19,6 +19,7 @@ from urllib.parse import unquote, urlsplit
 import webbrowser
 
 from archive import TOKEN, PreparationBusy, data_directory, read_manifest, read_record, readonly
+import analysis_progress
 import eco_api
 import regional_jobs
 import regional_runtime
@@ -494,6 +495,16 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, KeyError) as error:
             self.json(500, {"error": f"Cannot save the {label}s. {error}"})
 
+    def analysis(self, action, body):
+        root = self.server.archives
+        if action == "regional-plan":
+            return regional_jobs.plan(root, body)
+        if action == "regional-start":
+            return regional_jobs.start(root, body)
+        if action in ("regional-history", "daily-rain") and "municipalities" in body:
+            return regional_runtime.history(root, body, action == "daily-rain")
+        return eco_api.post(root, action, body)
+
     def do_POST(self):
         saved_item = SAVED_ITEMS.get(self.path)
         preferences = self.path in PREFERENCES_ENDPOINTS
@@ -504,7 +515,7 @@ class Handler(BaseHTTPRequestHandler):
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
         analysis = self.path in {"/api/eco/" + a for a in (
             "preview", "start", "label", "inspect", "daily-rain", "rain-events", "pixels", "surface",
-            "regional-plan", "regional-start", "regional-history")}
+            "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})
@@ -531,18 +542,12 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(int(length)))
                 action = self.path.split("/")[-1]
                 if not isinstance(body, dict):
-                    raise ValueError("Provide a valid request.")
-                if not isinstance(body, dict):
                     raise ValueError("Provide a map analysis request.")
-                if action == "regional-plan":
-                    result = regional_jobs.plan(self.server.archives, body)
-                elif action == "regional-start":
-                    result = regional_jobs.start(self.server.archives, body)
-                elif action in ("regional-history", "daily-rain") and "municipalities" in body:
-                    result = regional_runtime.history(self.server.archives, body, action == "daily-rain")
-                else:
-                    result = eco_api.post(self.server.archives, action, body)
-                self.json(200, result)
+                if action in analysis_progress.READS and self.headers.get("Accept") == "application/x-ndjson":
+                    return analysis_progress.stream(self, lambda: self.analysis(action, body))
+                self.json(200, self.analysis(action, body))
+            except ConnectionError:
+                return
             except (ValueError, KeyError, TypeError) as error:
                 self.json(400, {"error": str(error)})
             except PreparationBusy as error:

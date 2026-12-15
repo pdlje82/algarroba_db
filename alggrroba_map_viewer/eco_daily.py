@@ -6,6 +6,7 @@ import numpy as np
 from osgeo import gdal
 
 import eco_terrain
+from analysis_progress import report
 from archive import read_manifest
 from eco_inspect import Samples, _compatible, _read_mask, _selection
 from geodata import NODATA, make_raster
@@ -33,7 +34,8 @@ def _local_years(root, bounds):
                 continue
             candidates.setdefault(first, []).append((last, path))
     west, south, east, north = bounds
-    for first in sorted(candidates):
+    for i, first in enumerate(sorted(candidates)):
+        report("Checking daily rainfall", i, len(candidates), "years")
         for last, path in sorted(candidates[first], key=lambda pair: pair[0], reverse=True):
             try:
                 days, y, x, data = read_subset(path, "pr", first, last, 0)
@@ -47,6 +49,7 @@ def _local_years(root, bounds):
                 continue
             yield first, last, y, x, data
             break
+    report("Checking daily rainfall", len(candidates), len(candidates), "years")
 
 
 def _counts(grid, cells, point):

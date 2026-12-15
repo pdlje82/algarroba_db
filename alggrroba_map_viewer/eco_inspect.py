@@ -7,6 +7,7 @@ import numpy as np
 from osgeo import ogr
 
 import eco_terrain as terrain_grid
+from analysis_progress import report
 from archive import PreparationBusy, preparation_lock, read_manifest, read_record, write_record
 from eco_api import DATA, geometry as validated_geometry, product
 from geodata import ANALYSIS_CRS, NODATA, cutline_mask, raster_bounds, transform_geometry
@@ -236,8 +237,10 @@ def _records(root, grid, sources, samples, pair_cells, fire_id):
                 sel.window(*shape)
     if "pairs" in monthly_samples:
         monthly_samples["pairs"].window(h, w)
+    report("Reading local observations", 0, len(tasks), "maps")
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for key, date, results in pool.map(read, tasks):
+        for i, (key, date, results) in enumerate(pool.map(read, tasks), 1):
+            report("Reading local observations", i, len(tasks), "maps")
             if "pairs" in results:
                 pairs[date] = results.pop("pairs")
             for name, value in results.items():
@@ -255,6 +258,7 @@ def _records(root, grid, sources, samples, pair_cells, fire_id):
 
 def inspect(root, geometry=None, *, terrain=None, fire_id=None, compare=False):
     """Inspect one saved site, mapped fire or the entire region, optionally split by exposure."""
+    report("Locating observations in the study area")
     root = Path(root).resolve()
     monthly = read_manifest(root / archive_name("monthly"))
     grid = approved_grid(monthly)

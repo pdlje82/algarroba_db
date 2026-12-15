@@ -9,6 +9,7 @@ from pyproj import Transformer
 from shapely import from_wkb, to_wkb
 
 from archive import read_record, readonly
+from analysis_progress import report
 from eco_terrain import subsets, summary
 from geodata import ANALYSIS_CRS, transform_geometry
 from regional import grid_for
@@ -68,7 +69,11 @@ def _read(root, cadence, weights, output):
             n = int(counts[active].sum())
             output[key]["rainCoverage"] = round(100 * n / max(1, output[key]["cells"]), 3)
             groups[key] = (np.flatnonzero(active), counts[active] / max(1, n))
-        for day, encoded in db.execute("SELECT day, amounts FROM frames WHERE cadence=? ORDER BY day", (cadence,)):
+        total, = db.execute("SELECT count(*) FROM frames WHERE cadence=?", (cadence,)).fetchone()
+        rows = db.execute("SELECT day, amounts FROM frames WHERE cadence=? ORDER BY day", (cadence,))
+        for i, (day, encoded) in enumerate(rows):
+            if i % 64 == 0:
+                report("Reading rainfall by terrain", i, total, "days" if cadence == "daily" else "months")
             values = np.frombuffer(zlib.decompress(encoded), dtype="<f4")
             for key, (cells, fraction) in groups.items():
                 value = np.dot(values[cells], fraction) if len(cells) else np.nan
@@ -94,7 +99,10 @@ def climate(root, ids, geometry, limits, compare, daily):
         weights = {name: np.zeros(count, dtype=np.int64) for name in names}
     total = 0
     individual = {}
-    for code, grid in _grids(root, ids, geometry):
+    report("Selecting terrain")
+    for i, (code, grid) in enumerate(_grids(root, ids, geometry)):
+        if geometry is None:
+            report("Selecting terrain", i, len(ids), "municipalities")
         rows, cols = np.nonzero(grid["mask"])
         if not rows.size:
             continue

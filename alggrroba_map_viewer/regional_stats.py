@@ -5,6 +5,7 @@ import json
 import threading
 
 from archive import read_manifest, read_record
+from analysis_progress import report as progress
 from ndvi_series import archive_name
 from regional_runtime import ITEMS, checked, products
 
@@ -32,7 +33,7 @@ def history(root, ids, geometry=None, *, terrain=None, compare=False, daily=Fals
                    not any(b["id"] == i and b["blockCount"] == sum(c["id"] == i for c in blocks) for b in blocks)]
         if missing and not filtered:
             return dict(empty, missing=missing)
-    version = (primary.stat().st_mtime_ns if available else None,
+    version = (primary.stat().st_mtime_ns if available and not (daily or rain_only) else None,
                tuple(str(b["manifest"]["revision"]) for b in blocks))
     options = dict(geometry=geometry)
     if filtered:
@@ -40,6 +41,7 @@ def history(root, ids, geometry=None, *, terrain=None, compare=False, daily=Fals
         from regional_rain import status
         version += (read_record(root / INDEX).get("revision"), status(root)["revision"])
         options.update(terrain=terrain, compare=compare, daily=daily, rain_only=rain_only, missing=missing)
+    progress("Waiting for regional analysis")
     with _scan:
         return _cached(root, tuple(ids), json.dumps(options, sort_keys=True), version)
 
@@ -147,10 +149,13 @@ def _vegetation(root, ids, geometry, terrain=None, compare=False):
             keep = subsets(surface[rows, cols], terrain, compare)
         jobs[key][2][code] = (rows, cols, keep)
 
+    checked_count = 0
     for feature in read_record(root / "regional/municipalities.geojson")["features"]:
         code = feature["properties"]["id"]
         if code not in ids:
             continue
+        progress("Checking greenness coverage", checked_count, len(ids), "municipalities")
+        checked_count += 1
         shape = project(feature["geometry"])
         if selection is not None:
             shape = shape.intersection(selection)
@@ -166,6 +171,8 @@ def _vegetation(root, ids, geometry, terrain=None, compare=False):
         return dict(series=[], municipalities={}, missing=sorted(missing))
     calendar = {i: common([dates[k] for k in keys]) for i, keys in required.items()}
     totals = {name: defaultdict(lambda: defaultdict(list)) for name in names}
+    total = sum(len(frames) for _, frames, _ in jobs.values())
+    done = 0
     for folder, frames, masks in jobs.values():
         top = min(int(y.min()) for y, x, _ in masks.values())
         left = min(int(x.min()) for y, x, _ in masks.values())
@@ -173,6 +180,8 @@ def _vegetation(root, ids, geometry, terrain=None, compare=False):
         height = max(int(y.max()) for y, x, _ in masks.values()) - top + 1
         indexes = {i: (y-top, x-left, keep) for i, (y, x, keep) in masks.items()}
         for date, frame in frames.items():
+            progress("Reading monthly greenness", done, total, "maps")
+            done += 1
             wanted = [i for i in masks if date in calendar[i]]
             if not wanted:
                 continue
@@ -192,6 +201,8 @@ def _vegetation(root, ids, geometry, terrain=None, compare=False):
                     measured, valid = chosen[observed[keep]], chosen[supported[keep]]
                     totals[name][i][date].append((float(measured.sum(dtype=np.float64)), int(measured.size),
                                                   float(valid.sum(dtype=np.float64)), int(valid.size), int(chosen.size)))
+    progress("Summarising greenness", done, total, "maps")
+
     def report(group):
         individual = {i: [summarize(group[i][day], day) for day in sorted(days)] for i, days in calendar.items()}
         series = [summarize([value for i in required for value in group[i][day]], day)

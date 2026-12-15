@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { restricted } from "./landscape.js";
-import { api, historyCsv, monthlyId, number } from "./eco.js";
+import { historyCsv, monthlyId, number } from "./eco.js";
+import { AnalysisProgress } from "./analysis-progress.jsx";
+import { useObservations } from "./use-observations.js";
+import { areasFor, presetConfig, resolveComparison } from "./comparison.js";
+import { ComparisonEditor } from "./comparison-editor.jsx";
+import { ComparisonPane } from "./comparison-pane.jsx";
 import { Icon } from "./eco-sidebar.jsx";
 import { dryCsv } from "./dry-spells.js";
 import { EVENTS } from "./rain-event-stats.js";
@@ -55,11 +60,11 @@ const HistoryBars = React.memo(function HistoryBars({rows, field, start, step, w
       stroke={row.partial ? "inherit" : "none"} strokeDasharray="3,3" />);
 });
 
-function Chart({ view, day, ignition, jump, comparing }) {
+function Chart({ view, day, ignition, jump, comparing, groupLabels }) {
   const { rows, keys, lines, dry, monthly, cycle, rain } = view;
   const labels = comparing ? {
-    north: ["North-facing", dry ? "days" : measures[comparing][1], "#87ceff"],
-    south: ["South-facing", dry ? "days" : measures[comparing][1], "#ffc180"],
+    north: [groupLabels?.north ?? "North-facing", dry ? "days" : measures[comparing][1], "#87ceff"],
+    south: [groupLabels?.south ?? "South-facing", dry ? "days" : measures[comparing][1], "#ffc180"],
   } : dry ? {selected:["Longest spell", "days", "#efb568"]} : measures;
   const [hover, setHover] = useState(-1);
   const plot = useRef(null);
@@ -127,6 +132,8 @@ function Chart({ view, day, ignition, jump, comparing }) {
             {spell.boundary && " (at boundary)"} · {number(spell.amount,1)} mm during spell</span>}
         </span>;
       })}
+      {comparing && Number.isFinite(item.north) && Number.isFinite(item.south) &&
+        <span>B − A {number(item.south-item.north,digits)} {unit}</span>}
     </div>
     <svg ref={plot} tabIndex={0} role="slider"
       aria-label={monthly ? "History. Select a month to view its landscape" : "History by year"}
@@ -180,8 +187,8 @@ function Chart({ view, day, ignition, jump, comparing }) {
   </div>;
 }
 
-function Summary({ study, rows, day, isFire }) {
-  const results = ["ndvi", "rain", "canopy", "height"].map(key => {
+function Summary({ study, rows, day, isFire, rainOnly }) {
+  const results = (rainOnly ? ["rain"] : ["ndvi", "rain", "canopy", "height"]).map(key => {
     const latest = rows.findLast(row => row.date.slice(0, 7) <= day.slice(0, 7) && Number.isFinite(row[key]));
     return <div className="eco-metric" key={key}>
       <small>{measures[key][0]}</small>
@@ -224,13 +231,40 @@ function TerrainSummary({comparison, field, day}) {
   </div>;
 }
 
-export function Inspector({ panel, notes, fire, selection, setSelection, selectEvent, player,
-  manifest, currentDate, chooseLayer, token, prepare, terrainFilter, terrainCompare, metricRequest, layerId }) {
-  const [metric, setMetric] = useState(layerId?.startsWith("eco-rain") ? "Rainfall" : "Greenness");
-  useEffect(() => { if (metricRequest) setMetric(metricRequest.metric); }, [metricRequest]);
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
+export function Inspector(props) {
+  const {panel,manifest,fire,notes,selection,terrainFilter,terrainCompare,layerId,metricRequest}=props;
+  const [metric,setMetric]=useState(layerId?.startsWith("eco-rain") ? "Rainfall" : "Greenness");
+  const [config,setConfig]=useState(null);
+  const [editing,setEditing]=useState(null);
+  const region=manifest.regional;
+  const areas=useMemo(()=>areasFor(region,notes,fire.features),[region,notes,fire.features]);
+  const enabled=!!region && panel==="overview";
+  const resolved=useMemo(()=>enabled && resolveComparison(config,areas),[enabled,config,areas]);
+  useEffect(()=>{ if (metricRequest) setMetric(metricRequest.metric); },[metricRequest]);
+  // Explicit actions on the map take precedence over a previous chart comparison.
+  useEffect(()=>{ setConfig(null); setEditing(null); },[selection,terrainCompare,terrainFilter,metricRequest]);
+  const start = mode=>setEditing(presetConfig(mode,selection,terrainFilter,areas));
+  const tools=enabled && <>
+    <button className="cmp-open" type="button" onClick={()=>start("slopes")}>Compare groups</button>
+    <button className="cmp-open" type="button" onClick={()=>start("profile")}>Elevation profile</button>
+  </>;
+  function save(next) {
+    if (!["Rainfall","Greenness",DRY,EVENTS].includes(metric) || (next.profile && metric===EVENTS))
+      setMetric("Rainfall");
+    setConfig(next);
+    setEditing(null);
+  }
+  return <>
+    {editing && <ComparisonEditor initial={editing} areas={areas} selection={selection} filter={terrainFilter}
+      save={save} close={()=>setEditing(null)}/>}
+    {resolved ? <ComparisonPane {...props} Chart={Chart} metric={metric} setMetric={setMetric}
+      config={config} resolved={resolved} edit={()=>setEditing(config)} finish={()=>setConfig(null)}/>
+      : <HistoryInspector {...props} metric={metric} setMetric={setMetric} tools={tools}/>}
+  </>;
+}
+
+function HistoryInspector({ panel, notes, fire, selection, setSelection, selectEvent, player,
+  manifest, currentDate, chooseLayer, token, prepare, terrainFilter, terrainCompare, metric, setMetric, tools }) {
   const isFire = selection.startsWith("fire:");
   const eventId = isFire ? selection.slice(5) : null;
   const feature = isFire ? fire.features.find(item => item.id === eventId)
@@ -249,8 +283,12 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
   });
   const canCount = panel === "overview" && !!region?.rainfall?.ready;
   const events = canCount && metric === EVENTS;
-  const query = !events && !usePrepared && location;
-  const data = usePrepared ? study : location && result?.query === location ? result.data : null;
+  const directDaily = canCount && metric===DRY;
+  const rainOnly = regional && panel==="overview" && metric==="Rainfall";
+  const query = !events && !directDaily && !usePrepared && location
+    ? rainOnly ? JSON.stringify({...JSON.parse(location),rainOnly:true}) : location : null;
+  const {data:result,error,retry,cancel,progress}=useObservations(regional?"regional-history":"inspect",query,token,manifest);
+  const data = directDaily ? {series:[]} : usePrepared ? study : result;
   const rows = data?.series ?? [];
   const comparison = data?.comparison;
   const year = (currentDate || manifest.end).slice(0, 4);
@@ -259,9 +297,10 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
   const options = useMemo(() => Object.keys(metrics).filter(name => name === "Gap sensitivity"
     ? !comparison && has(rows, "includingEstimates")
     : metrics[name].some(key => has(rows, key))), [comparison, rows]);
-  const active = events || options.includes(metric) ? metric : options[0];
+  const active = events || directDaily || rainOnly || options.includes(metric) ||
+    (regional && metric==="Greenness" && canCount) ? metric : options[0];
   // The regional vegetation history can take a while. Daily rain has its own query.
-  const menu = canCount && !options.length ? ["Greenness", "Rainfall", DRY] : options;
+  const menu = canCount ? [...new Set(["Greenness","Rainfall",DRY,...options])] : options;
   const choice = active || (menu.includes(metric) ? metric : "");
   const availableKeys = useMemo(() => metrics[active]?.filter(key => has(rows, key)).map(key =>
     key === "ndvi" && active === "Greenness" && isFire && has(rows, "matchedNDVI") ? "matchedNDVI" : key),
@@ -275,7 +314,7 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
     return domain.map(({date}) => ({date,north:n.get(date),south:s.get(date)}));
   }, [rows,comparison,field,availableKeys]);
   const view = useHistoryView(active,chartRows,comparison ? exposures : availableKeys,
-    panel === "overview" ? location : null,token);
+    panel === "overview" ? location : null,token,manifest);
   const exportSpells = panel === "overview" && view.dry;
   function downloadHistory() {
     const subsets = comparison ? Object.entries(comparison) : [["Selected", data]];
@@ -293,17 +332,6 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
   const pane = useRef(null);
-  useEffect(() => {
-    setError("");
-    if (!query || !token) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      api(regional ? "regional-history" : "inspect", JSON.parse(query), token, controller.signal).then(data => {
-        if (!controller.signal.aborted) setResult({ query, data });
-      }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
-    }, 140);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, token, retry, !!regional]);
 
   function jump(date) {
     const target = events || active === "Rainfall" || active === DRY ? "eco-rain" : monthlyId;
@@ -313,7 +341,7 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
   const selectors = <>
         <select aria-label="Analyze location" value={selection} onChange={event => {
           const id = event.target.value;
-          if (id.startsWith("fire:")) selectEvent(id.slice(5), events ? EVENTS : undefined);
+          if (id.startsWith("fire:")) selectEvent(id.slice(5), [EVENTS,DRY,"Rainfall"].includes(metric) ? metric : undefined);
           else setSelection(id);
         }}>
           <option value="">Choose a saved location or area…</option>
@@ -334,23 +362,24 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
           {canCount && <option>{EVENTS}</option>}
         </select>}
   </>;
-  if (events) return <RainEventView {...{selectors, selection, location, token, jump, currentDate}}
+  if (events) return <RainEventView {...{selectors, selection, location, token, jump, currentDate}} comparisonTools={tools}
     revision={region.rainfall.revision} />;
 
   return <section className="eco-inspector" ref={pane}>
     <div>
       <div className="eco-line">
         {selectors}
-        {rows.length > 0 && <button onClick={downloadHistory} disabled={exportSpells && !view.rows.length}
+        {tools}
+        {(rows.length > 0 || exportSpells) && <button onClick={downloadHistory} disabled={exportSpells && !view.rows.length}
           aria-label={exportSpells ? "Download dry spells as CSV" : "Download history as CSV"}
           title={exportSpells ? "Save the annual dry spells, dates, threshold and coverage." :
             "Save the full monthly history. Missing measurements remain blank."}>CSV ↓</button>}
       </div>
-      {error ? <p className="eco-caution" role="alert">{error} <button onClick={() => setRetry(retry + 1)}>Retry</button></p>
+      {error ? <p className="eco-caution" role="alert">{error} <button onClick={retry}>Retry</button></p>
         : !selection || (!input && !isFire) ? <p className="eco-empty">Choose the entire study area, a saved probe, a region or a fire. Use Inspect on the map for a temporary reading.</p>
         : isFire && !study && !regional ? <p>Fire history is unavailable. <button onClick={() => prepare("dynamics")}>Prepare histories</button></p>
         : !data ? <div className="history-tools">
-          <span role="status">Reading observations{terrainCompare ? " for both slopes" : ""}… A new regional selection can take a minute.</span>
+          <AnalysisProgress progress={progress} label={rainOnly ? "Reading regional rainfall" : "Reading observations"} cancel={cancel}/>
           {canCount && <button className="event-shortcut" type="button" onClick={()=>setMetric(EVENTS)}>Rainfall events</button>}
         </div>
         : data.cells === 0 ? <p>No cells match these terrain filters. Widen the ranges or reset the filters.</p>
@@ -362,39 +391,42 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
                 <span>{item?.title || id}</span><b>{comparison ?
                   "N "+number(annual(comparison.north)?.[id],3)+" · S "+number(annual(comparison.south)?.[id],3) : number(value, 3)}</b></button>;
             })}</div> : <p>No annual observations in {year}. Try a completed year with broader coverage.</p>}
-        </> : availableKeys?.length ? <>
+        </> : directDaily || availableKeys?.length ? <>
           <HistoryControls view={view} select={setMetric} events={canCount} />
           {view.error ? <p role="alert" className="eco-caution">{view.error} <button onClick={view.retry}>Retry</button></p>
-            : view.loading ? <p role="status">Reading saved daily rainfall…</p> : <>
-              <Chart key={active + view.cycle} view={view} comparing={comparison && field}
+            : view.loading ? <AnalysisProgress progress={view.progress} label="Reading saved daily rainfall" cancel={view.cancel}/> : <>
+              <Chart key={active + view.cycle} view={view} comparing={directDaily && terrainCompare ? "rain" : comparison && field}
                 day={currentDate} ignition={study?.start} jump={jump} />
               <small>{active === "Recovery" ? "Dashed line at 90%. The fire month is excluded. " : ""}
                 {view.dry ? "Daily area mean · Select a bar for the start month. Dashed bars are partial and excluded from trends."
                   : !view.monthly ? "Only complete periods are included. Select a year to open its final month."
                   : "Select a month or use the arrow keys and Enter. Gaps indicate missing evidence."}</small>
             </>}
-        </> : <p>No supported observations for this selection.</p>}
+        </> : <p>No supported {active==="Greenness"?"greenness ":""}observations for this selection.
+          {active==="Greenness" && canCount && <> Choose a covered location or <button type="button" onClick={()=>setMetric("Rainfall")}>Show rainfall</button></>}
+        </p>}
     </div>
     {data && <div>
-      {regional && <>
+      {regional && !directDaily && <>
         <strong>Selected area · {number(data.rainCoverage, 1)}% rainfall coverage</strong>
         {(filtered || terrainCompare) && <p>Nearby slopes can share the same 2.5 km rainfall estimate.</p>}
         {!!data.rainMissing?.length && <p className="eco-caution">Rainfall missing for {data.rainMissing.length} municipalities.</p>}
         {!!data.missing?.length && <p className="eco-caution">Combined NDVI pending · {data.missing.length} municipalities still need maps.</p>}
-        {!data.missing?.length && <p>Combined NDVI uses months prepared across the whole selection. Coverage counts calibrated observations.</p>}
+        {!rainOnly && !data.missing?.length && <p>Combined NDVI uses months prepared across the whole selection. Coverage counts calibrated observations.</p>}
         {selection === "region" && <details>
           <summary>Compare municipalities · {month(currentDate || manifest.end)}</summary>
           <div className="regional-list">{region.municipalities.map(m => {
             const row = data.municipalities?.[m.id]?.find(r => r.date.slice(0,7) === (currentDate || manifest.end).slice(0,7));
             return <button key={m.id} onClick={() => setSelection("municipality:" + m.id)}>
-              <span>{m.name}</span><span>{number(row?.rain, 1)} mm · {number(row?.ndvi, 3)} NDVI</span>
+              <span>{m.name}</span><span>{number(row?.rain, 1)} mm{!rainOnly && " · "+number(row?.ndvi, 3)+" NDVI"}</span>
             </button>;
           })}</div>
         </details>}
       </>}
       {panel === "overview" && <TrendSummary view={view} />}
-      {comparison ? <TerrainSummary comparison={comparison} field={field} day={currentDate || manifest.end} />
-        : <Summary study={data} day={currentDate || manifest.end} rows={rows} isFire={!!study} />}
+      {directDaily ? <small>Daily rainfall is averaged over each selection before measuring dry spells.</small>
+        : comparison ? <TerrainSummary comparison={comparison} field={field} day={currentDate || manifest.end} />
+        : <Summary study={data} day={currentDate || manifest.end} rows={rows} isFire={!!study} rainOnly={rainOnly} />}
     </div>}
   </section>;
 }

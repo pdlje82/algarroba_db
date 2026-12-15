@@ -14,6 +14,7 @@ from shapely.ops import unary_union
 from archive import read_manifest, readonly
 from eco_inspect import _compatible, _read_mask, _selection
 from eco_terrain import subsets, validate
+from analysis_progress import report
 from geodata import ANALYSIS_CRS
 from ndvi_monthly import approved_grid
 from rain_events import event_rows
@@ -82,7 +83,10 @@ def _populations(root, body, rain, point):
         grids = (grid for _, grid in _grids(root, body["municipalities"], body.get("geometry")))
     else:
         grids = [_original_grid(root, body)]
-    for grid in grids:
+    report("Selecting terrain for rainfall events")
+    for i, grid in enumerate(grids):
+        if "municipalities" in body and not body.get("geometry"):
+            report("Selecting terrain for rainfall events", i, len(body["municipalities"]), "municipalities")
         rows, cols = np.nonzero(grid["mask"])
         if not rows.size:
             continue
@@ -122,7 +126,9 @@ def _read(db, start, end, size, cells, months):
     """Preserve calendar offsets. Missing samples and absent dates remain unknown."""
     data = np.full(((end - start).days + 1, len(cells)), np.nan, np.float32)
     wanted = {f"{month:02d}" for month in months}
-    for day, encoded in db.execute("SELECT day, amounts FROM frames WHERE cadence='daily' ORDER BY day"):
+    for i, (day, encoded) in enumerate(db.execute("SELECT day, amounts FROM frames WHERE cadence='daily' ORDER BY day")):
+        if i % 128 == 0:
+            report("Checking daily rainfall", i, len(data), "dates")
         if day[5:7] not in wanted:
             continue
         index = (date.fromisoformat(day) - start).days
@@ -155,6 +161,7 @@ def analyze(root, body):
         if not len(cells):
             raise ValueError("No supported rainfall cells in this selection. Try another location or wider terrain limits.")
         daily = _read(db, start, end, len(support), cells, settings["months"])
+    report("Counting wet spells")
     for name, (weights, total) in groups.items():
         selected = weights[cells]
         count = int(np.count_nonzero(selected))

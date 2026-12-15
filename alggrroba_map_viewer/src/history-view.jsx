@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { api, number } from "./eco.js";
+import { number } from "./eco.js";
+import { useObservations } from "./use-observations.js";
 import { dryYears } from "./dry-spells.js";
 import { rollingMean, periodRows, senTrend, trendRange, rainfallFit } from "./history-statistics.js";
 import { cycles, monthLabel } from "./rain-choices.js";
@@ -11,29 +12,10 @@ const dayLabel = new Intl.DateTimeFormat("en-GB", { day:"numeric", month:"short"
 export const shortDate = date => dayLabel.format(new Date(date));
 const perDecade = (v, digits) => (v > 0 ? "+" : "") + number(10 * v, digits);
 
-function useDaily(query, token) {
-  const [last, setLast] = useState(null);
-  const cache = last?.query === query ? last : null;
-  useEffect(() => {
-    if (!query || !token || cache) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const daily = await api("daily-rain", JSON.parse(query), token, controller.signal);
-        if (!controller.signal.aborted) setLast({query,daily});
-      } catch (reason) {
-        if (!controller.signal.aborted) setLast({query,error:reason.message === "Unknown import endpoint."
-          ? "Close the viewer command window and reopen the viewer to enable daily rainfall." : reason.message});
-      }
-    },120);
-    return () => { clearTimeout(timer); controller.abort(); };
-  },[query, token, cache]);
-  return { ...cache, retry: () => setLast(null) };
-}
 
 // Trend inputs always represent complete reporting periods, independent of
 // the moving average, visible map date and slider playback range.
-export function useHistoryView(metric, rows, keys, query, token) {
+export function useHistoryView(metric, rows, keys, query, token, manifest) {
   const [period, setPeriod] = useState("monthly");
   const [dryPeriod, setDryPeriod] = useState("annual");
   const [limit, setLimit] = useState(1);
@@ -44,7 +26,10 @@ export function useHistoryView(metric, rows, keys, query, token) {
   const enabled = dry || rain || metric === "Greenness";
   const cycle = !enabled ? "monthly" : dry ? dryPeriod : period;
   const monthly = cycle === "monthly";
-  const { daily, error, retry } = useDaily(dry ? query : null, token);
+  const paired = !!(dry && query && JSON.parse(query).groups);
+  const dailyQuery = dry && query ? paired ? JSON.stringify({...JSON.parse(query),kind:"daily"}) : query : null;
+  const { data:daily, error, retry, progress, cancel } = useObservations(
+    paired ? "terrain-analysis" : "daily-rain",dailyQuery,token,manifest);
   const results = useMemo(() => {
     if (!enabled) return {rows, keys, lines:[]};
     const series = dry ? Object.keys(daily?.series ?? {}) : keys;
@@ -57,7 +42,8 @@ export function useHistoryView(metric, rows, keys, query, token) {
     // overlays, or both exposures when the north/south comparison is active.
     const targets = series[0] === "north" ? series : series.slice(0,1);
     const lines = targets.map(key => {
-      const complete = totals.filter(r => !r.partial && Number.isFinite(r[key]));
+      const complete = totals.filter(r => !r.partial && Number.isFinite(r[key]) &&
+        (!paired || series.every(k=>Number.isFinite(r[k]))));
       const relative = range && rainfallFit(complete, key, range.from, range.to);
       const fit = relative ? relative.fit : trend && senTrend(complete, key);
       const peak = dry && complete.reduce((best,r) => !best || r[key] > best[key] ? r : best, null);
@@ -73,9 +59,9 @@ export function useHistoryView(metric, rows, keys, query, token) {
       };
     });
     return {rows:plotted, keys:series, lines, range};
-  }, [enabled, rows, keys, cycle, dry, rain, daily, limit, trend, smooth, monthly, windowYears]);
+  }, [enabled, rows, keys, cycle, dry, rain, daily, limit, trend, smooth, monthly, windowYears, paired]);
   return {...results, enabled, dry, rain, cycle, monthly, period:cycles[cycle], setPeriod:dry ? setDryPeriod : setPeriod,
-    limit, setLimit, smooth, setSmooth, trend, setTrend, setWindowYears, loading:dry && !daily && !error, error, retry};
+    limit, setLimit, smooth, setSmooth, trend, setTrend, setWindowYears, loading:dry && !daily && !error, daily, progress, cancel, error, retry};
 }
 
 function TrendYears({range:{years, from, to}, onChange}) {
@@ -122,7 +108,7 @@ export function HistoryControls({view:v, select, events}) {
   </div>;
 }
 
-export function TrendSummary({view:v}) {
+export function TrendSummary({view:v,groupLabels}) {
   if (!v.enabled || (!v.trend && !v.dry) || !v.lines.length) return null;
   const unit = v.dry ? "days" : v.rain ? "mm" : "NDVI";
   const digits = unit === "NDVI" ? 3 : 1;
@@ -130,7 +116,7 @@ export function TrendSummary({view:v}) {
   return <aside className="history-summary" aria-label="Chart statistics">
     <strong>{basis}{v.trend && " · trend per decade"}</strong>
     {v.lines.map(({fit,count,key,peak,relative}) => <div key={key} className="history-stat">
-      {v.lines.length > 1 && <b>{key === "north" ? "North" : "South"} · </b>}
+      {v.lines.length > 1 && <b>{groupLabels?.[key] ?? (key === "north" ? "North" : "South")} · </b>}
       {v.trend && (fit ? <>
         <strong>{perDecade(fit.slope,digits)} {unit}
           {relative?.percent != null && " (" + (relative.percent > 0 ? "+" : "") + number(relative.percent,1) + "%)"}

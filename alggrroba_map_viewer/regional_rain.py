@@ -12,6 +12,7 @@ import zlib
 
 from andarax_boundary import inside
 from archive import readonly
+from analysis_progress import report
 
 ARCHIVE = Path("regional/rain/pti.sqlite")
 
@@ -76,13 +77,17 @@ def history(root, ids, cadence="monthly", compare=False):
     support = sum(s for _, s in areas.values())
     available = support > 0 and not missing and len(areas) == len(codes)
     series = []
+    unit = "days" if cadence == "daily" else "months"
     for i, day in enumerate(days):
+        if i % 128 == 0:
+            report("Combining rainfall totals", i, len(days), unit)
         value = (sum(amounts[code][i] * w for code, (_, w) in areas.items() if w) / support
                  if available else float("nan"))
         series.append(_row(day, value, support, area))
     comparisons = {}
     if compare:
-        for code, values in amounts.items():
+        for i, (code, values) in enumerate(amounts.items()):
+            report("Organising local histories", i, len(amounts), "municipalities")
             a, w = areas[code]
             comparisons[code] = [_row(day, amount, w, a) for day, amount in zip(days, values, strict=True)]
     return {"series": series, "municipalities": comparisons, "missing": missing,
@@ -154,8 +159,13 @@ def spatial_history(root, ids, geometry, cadence="monthly"):
     if index is None:
         raise ValueError("Choose a point in the active municipalities with prepared rainfall.")
     with closing(readonly(version[0])) as db:
-        rows = [_row(d, _unpack(raw)[index], 1, 1) for d, raw in db.execute(
-            "SELECT day, amounts FROM frames WHERE cadence=? ORDER BY day", (cadence,))]
+        total, = db.execute("SELECT count(*) FROM frames WHERE cadence=?", (cadence,)).fetchone()
+        frames = db.execute("SELECT day, amounts FROM frames WHERE cadence=? ORDER BY day", (cadence,))
+        rows = []
+        for i, (day, raw) in enumerate(frames):
+            if i % 128 == 0:
+                report("Reading rainfall at the probe", i, total, "days" if cadence == "daily" else "months")
+            rows.append(_row(day, _unpack(raw)[index], 1, 1))
     return {"series": rows, "municipalities": {}, "missing": missing,
             "coverage": 100 if any(row["rain"] is not None for row in rows) else 0}
 

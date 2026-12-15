@@ -83,20 +83,56 @@ export function compareEvents(rows, {periodA, periodB}) {
   return {items, wettest, without};
 }
 
-export function eventCsv(data, rules) {
+// A selection can lack an entire exposure or individual years. Keep the time
+// axis aligned and leave a gap rather than pairing one year with another.
+export function alignEventGroups(a, b) {
+  const first = new Map(a.map(r => [r.year, r]));
+  const second = new Map(b.map(r => [r.year, r]));
+  const years = [...new Set([...first.keys(), ...second.keys()])].sort((x,y) => x-y);
+  const left = [], right = [], common = [];
+  for (const year of years) {
+    const gap = {year, date:(first.get(year) ?? second.get(year)).date, partial:true};
+    const ra = first.get(year) ?? gap, rb = second.get(year) ?? gap;
+    left.push(ra);
+    right.push(rb);
+    if (!ra.partial && !rb.partial) common.push(year);
+  }
+  return {left, right, common};
+}
+
+export function eventDifference(a, b) {
+  return Number.isFinite(a) && Number.isFinite(b) ? b - a : null;
+}
+
+export function groupSummary({left, right, common}, [from, to]) {
+  const years = new Set(common.filter(year => year >= from && year <= to));
+  const [a, b] = [left, right].map(rows => rows.filter(r => years.has(r.year)));
+  const items = Object.keys(measures).map(key => {
+    const first = pool(a,key), second = pool(b,key);
+    return {key, first, second, difference:eventDifference(first,second)};
+  });
+  return {items, count:years.size};
+}
+
+export function eventCsv(data, rules, groupLabels, groupDescriptions, matchElevation = false) {
   const bins = ["under5", "5to10", "10to20", "20to50", "50to100", "100plus"];
   const header = ["group","year","through","complete","months","wet_mm_day","minimum_mm_spell","dry_days_apart",
     "heavy_mm","supported_cells","coverage_pct","spells","mm_per_spell","wet_days","between_days",
     "longest_dry_days","heavy_pct","no_spell_pct","total_mm","qualifying_mm","heavy_mm_total","intervals",
     "interval_days_total", ...bins.map(bin => "spells_"+bin), ...bins.map(bin => "mm_"+bin)];
+  if (groupDescriptions) header.push("selection","matched_band_m","rain_weight_overlap_pct");
   const lines = [header];
   for (const [group, area] of Object.entries(data.series)) {
+    const selection = groupDescriptions ? [
+      (group==="north" ? "A · " : "B · ")+groupDescriptions[group], matchElevation ? 100 : "", data.overlap,
+    ] : [];
     for (const row of area.rows) {
-      lines.push([group, row.year, row.date, !row.partial, rules.months.join("|"), rules.wet, rules.minimum,
+      lines.push([groupLabels?.[group] ?? group, row.year, row.date, !row.partial, rules.months.join("|"), rules.wet, rules.minimum,
         rules.separation, rules.heavy, area.cells, area.coverage, ...Object.keys(measures).map(key => row[key]),
         row.wetTotal, row.heavyTotal, row.gapCount, row.gapTotal,
-        ...bins.map((_,i) => row.binCount?.[i]), ...bins.map((_,i) => row.binDepth?.[i])]);
+        ...bins.map((_,i) => row.binCount?.[i]), ...bins.map((_,i) => row.binDepth?.[i]), ...selection]);
     }
   }
-  return lines.map(line => line.join(",")).join("\r\n") + "\r\n";
+  const field = v => typeof v === "string" && /[,"\r\n]/.test(v) ? '"'+v.replaceAll('"','""')+'"' : v;
+  return lines.map(line => line.map(field).join(",")).join("\r\n") + "\r\n";
 }

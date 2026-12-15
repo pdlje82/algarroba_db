@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from threading import Lock, Thread
 
+import analysis_progress
 from archive import preparation_lock, read_manifest, read_record, write_record, PreparationBusy
 
 LIMIT = 50_000_000_000
@@ -243,16 +244,21 @@ def worker(root, mode, body):
          Path("C:/Program Files/QGIS/bin/python-qgis-ltr.bat")) if path.is_file()), None)
     if not launcher:
         raise ValueError("Set QGIS_PYTHON to the installed QGIS Python launcher.")
+    command = [launcher, "-B", "eco_worker.py", mode]
+    options = dict(cwd=Path(__file__).parent,
+                   env={**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "PYTHONIOENCODING": "utf-8"},
+                   input=json.dumps(body).encode(),
+                   timeout={"prepare": None, "regional": None, "regional-history": 900, "terrain-analysis": 900,
+                            "rain-events": 600, "inspect": 600}.get(mode, 180),
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     try:
-        result = subprocess.run([launcher, "-B", "eco_worker.py", mode], cwd=Path(__file__).parent,
-                                env={**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "PYTHONIOENCODING": "utf-8"},
-                                input=json.dumps(body).encode(), capture_output=True,
-                                timeout={"prepare": None, "regional": None, "regional-history": 900,
-                                         "rain-events": 600, "inspect": 600}.get(mode, 180),
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if mode in analysis_progress.WORKERS and analysis_progress.active():
+            output = analysis_progress.run_worker(command, **options)
+        else:
+            output = subprocess.run(command, capture_output=True, **options).stdout
     except subprocess.TimeoutExpired as error:
         raise ValueError('The analysis timed out. Retry with a smaller area or check the imagery connection.') from error
-    line = next((v for v in reversed(result.stdout.splitlines()) if v.startswith(b"ECO_RESULT ")), None)
+    line = next((v for v in reversed(output.splitlines()) if v.startswith(b"ECO_RESULT ")), None)
     if not line:
         raise ValueError("The GIS process stopped. Check local QGIS and available disk space.")
     payload = json.loads(line[len("ECO_RESULT "):])
@@ -313,6 +319,10 @@ def post(root, action, body):
     if action == "pixels":
         from eco_pixels import block
         return block(root, body)
+    if action == "terrain-analysis":
+        from terrain_analysis_api import history
+        with _INSPECTION:
+            return history(root, body)
     if action == "rain-events":
         from rain_event_api import history
         with _INSPECTION:

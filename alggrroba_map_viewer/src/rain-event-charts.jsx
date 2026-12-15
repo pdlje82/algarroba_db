@@ -1,5 +1,6 @@
 import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import { number } from "./eco.js";
+import { eventDifference } from "./rain-event-stats.js";
 import { LayerHint } from "./layer-hint.jsx";
 import "./rain-event-charts.css";
 
@@ -41,29 +42,44 @@ function yearAxis(rows, width, left) {
   return {right, step, x, pick, labels};
 }
 
-function EventTrack({rows, track, hint, bottom, index, select, jump, windowYears}) {
+function differenceText(a, b, unit, digits) {
+  const delta = eventDifference(a, b);
+  if (delta === null) return "—";
+  const value = Math.abs(delta) < .5 * 10 ** -digits ? "0" : (delta>0 ? "+" : "") + number(delta,digits);
+  return value + " " + (unit === "%" ? "percentage points" : unit);
+}
+
+function EventTrack({rows, track, hint, bottom, index, select, jump, windowYears, second, other}) {
   const {ref,width,height} = usePlot();
   const {key,label,unit,digits,mean,fitted} = track;
   const left = 43;
   const {right,step,x,pick,labels} = yearAxis(rows,width,left);
-  const values = rows.map(r => r[key]);
-  const all = [...values, ...(mean || []), ...(fitted || [])].filter(finite);
+  const groups = [{values:rows.map(r => r.partial ? null : r[key]), mean, fitted}];
+  if (second) groups.push({values:second.map(r => r.partial ? null : r[key]), mean:other.mean, fitted:other.fitted});
+  const all = groups.flatMap(g=>[...g.values, ...(g.mean || []), ...(g.fitted || [])]).filter(finite);
   const low = Math.min(0,...all);
   const high = Math.max(unit === "%" ? 100 : .1, ...all);
   const base = height - (bottom ? 22 : 8);
   const y = v => base - (v - low) / (high - low) * (base - 9);
-  const bar = Math.min(34,step * .76);
-  const path = series => series.map((v,i) => !finite(v) ? "" :
-    (finite(series[i-1]) ? "L" : "M") + x(i) + "," + y(v)).join("");
+  const bar = Math.min(34,step * (second ? .38 : .76));
+  const path = (series,offset) => series.map((v,i) => !finite(v) ? "" :
+    (finite(series[i-1]) ? "L" : "M") + (x(i)+offset) + "," + y(v)).join("");
   const ticks = low < 0 ? [low,0,high] : [0,high/2,high];
   const format = v => finite(v) ? valueText(v,digits) + " " + unit : "—";
 
   return <div className={"event-track" + (bottom ? " event-bottom" : "")}>
     <div className="event-reading">
       <LayerHint as="strong" className="event-measure" hint={hint} indicator={false}>{label}</LayerHint>
-      <span>{rows[index].year} · <b>{rows[index].partial ? "Incomplete" : format(values[index])}</b></span>
-      {mean && <span className="event-mean">{windowYears}-yr mean · {format(mean[index])}</span>}
-      {fitted && <span className="event-fit">Trend · {format(fitted[index])}</span>}
+      {second ? <>
+        <span>{rows[index].year}</span>
+        <span className="event-group-a">A · {format(groups[0].values[index])}</span>
+        <span className="event-group-b">B · {format(groups[1].values[index])}</span>
+        <span>B − A · <b>{differenceText(groups[0].values[index],groups[1].values[index],unit,digits)}</b></span>
+      </> : <>
+        <span>{rows[index].year} · <b>{rows[index].partial ? "Incomplete" : format(groups[0].values[index])}</b></span>
+        {mean && <span className="event-mean">{windowYears}-yr mean · {format(mean[index])}</span>}
+        {fitted && <span className="event-fit">Trend · {format(fitted[index])}</span>}
+      </>}
     </div>
     <svg ref={ref} aria-hidden="true" onPointerMove={event => select(pick(event))}
       onClick={event => {const i = pick(event); select(i); jump(rows[i].date);}}>
@@ -72,17 +88,27 @@ function EventTrack({rows, track, hint, bottom, index, select, jump, windowYears
         {(v !== 0 || !low || Math.min(y(low)-y(0), y(0)-y(high)) > 13) &&
           <text x={left-6} y={y(v)+4} textAnchor="end">{number(v,high < 2 ? 2 : 1)}</text>}
       </g>)}
-      <g fill="var(--event-color)">
-        {values.map((v,i) => finite(v) ?
-          <rect key={i} x={x(i)-bar/2} y={y(v)} width={bar} height={Math.max(1,y(0)-y(v))}
-            rx={Math.min(1.5,bar/4)} opacity={index === i ? 1 : .68}/> :
-          <path key={i} d={"M"+(x(i)-2)+","+(y(0)-1)+"l4,-5"} stroke="#94a8a2"/>)}
-      </g>
-      {mean && <path className="event-smooth" d={path(mean)}/>}
-      {fitted && <path className="event-trend" d={path(fitted)}/>}
+      {groups.map(({values},i) => {
+        const offset = second ? (i ? .55 : -.55)*bar : 0;
+        const slash = Math.min(2,bar*.45);
+        return <g key={i} fill={second ? "currentColor" : "var(--event-color)"}
+          className={second ? (i ? "event-group-b" : "event-group-a") : undefined}>
+          {values.map((v,j) => finite(v) ?
+            <rect key={j} x={x(j)+offset-bar/2} y={y(v)} width={bar} height={Math.max(1,y(0)-y(v))}
+              rx={Math.min(1.5,bar/4)} opacity={index === j ? 1 : second ? .52 : .68}/> :
+            <path key={j} d={"M"+(x(j)+offset-slash)+","+(y(0)-1)+"l"+(2*slash)+",-5"} stroke="#94a8a2"/>)}
+        </g>;
+      })}
+      {groups.map(({values,mean,fitted},i) => {
+        const offset = second ? (i ? .55 : -.55)*bar : 0;
+        return <g key={i} className={second ? (i ? "event-group-b" : "event-group-a") : undefined}>
+          {mean && <path className="event-smooth" d={path(mean,offset)}/>}
+          {fitted && <path className="event-trend" d={path(fitted,offset)}/>}
+          {finite(values[index]) && <circle cx={x(index)+offset} cy={y(values[index])} r={Math.min(3.5,bar/2+1)}
+            fill={second ? "currentColor" : "var(--event-color)"} stroke="#0e1e1a"/>}
+        </g>;
+      })}
       <line x1={x(index)} x2={x(index)} y1={5} y2={base+2} stroke="#e2fff7" opacity=".8"/>
-      {finite(values[index]) && <circle cx={x(index)} cy={y(values[index])} r={3.5}
-        fill="var(--event-color)" stroke="#0e1e1a"/>}
       {bottom && labels(height - 5)}
     </svg>
   </div>;
@@ -104,7 +130,7 @@ function heatReading(row, bin, volume) {
     : spells + " · " + amount + " · " + share + " of rain";
 }
 
-function EventHeatmap({rows, volume, index, bin, select, jump}) {
+function EventHeatmap({rows, volume, index, bin, select, jump, sharedMax, name, className}) {
   const {ref,width,height} = usePlot();
   const hatch = useId();
   const left = 69;
@@ -114,13 +140,14 @@ function EventHeatmap({rows, volume, index, bin, select, jump}) {
   const pickBin = event => bins.length - 1 - clamp(Math.floor(
     (event.clientY - event.currentTarget.getBoundingClientRect().top) / h), bins.length - 1);
   const cells = rows.map(row => bins.map((_,b) => binValue(row,b,volume)));
-  const max = volume ? 100 : Math.max(1,...cells.flat().filter(finite));
+  const max = volume ? 100 : sharedMax ?? Math.max(1,...cells.flat().filter(finite));
   const fill = v => !finite(v) ? "url(#"+hatch+")" : !v ? "#293d3a" :
     v < max/2 ? "color-mix(in srgb, #4bc5c8 "+(200*v/max)+"%, #235080)"
               : "color-mix(in srgb, #ffe197 "+(200*v/max-100)+"%, #4bc5c8)";
   const row = rows[index];
   return <div className="event-heatmap">
     <div className="event-reading">
+      {name && <span className={className}>{name}</span>}
       <strong>{row.year} · {bins[bin]} mm</strong>
       <span>{heatReading(row,bin,volume)}</span>
       <span className="event-scale">0 <i/> {valueText(max)} {volume ? "% of all rain" : "spells"}</span>
@@ -144,11 +171,11 @@ function EventHeatmap({rows, volume, index, bin, select, jump}) {
         stroke="#fff" strokeWidth={Math.min(2,step/3)} fill="none"/>
       {labels(height-5)}
     </svg>
-    <small>Rows group wet spells by total rain in mm · Grey means zero · Hatching means unavailable</small>
+    {!name && <small>Rows group wet spells by total rain in mm · Grey means zero · Hatching means unavailable</small>}
   </div>;
 }
 
-export function EventCharts({rows,tracks,hints,mode,windowYears,jump,currentYear}) {
+export function EventCharts({rows,tracks,hints,mode,windowYears,jump,currentYear,second,other,labels}) {
   const heat = mode !== "charts";
   const volume = mode === "volume";
   const [cursor, setCursor] = useState(null);
@@ -172,19 +199,29 @@ export function EventCharts({rows,tracks,hints,mode,windowYears,jump,currentYear
       return select(index,clamp(bin + (forward ? 1 : -1),bins.length - 1));
     select(key === "Home" ? 0 : key === "End" ? last : clamp(index + (forward ? 1 : -1),last),bin);
   }
-  const reading = item.partial ? "Incomplete" : heat ?
-    bins[bin]+" mm, "+heatReading(item,bin,volume) :
-    tracks.map(t => t.label+" "+(finite(item[t.key]) ? valueText(item[t.key],t.digits)+" "+t.unit : "unavailable") +
+  const describe = (row,series) => row.partial ? "Incomplete" : heat ?
+    bins[bin]+" mm, "+heatReading(row,bin,volume) :
+    series.map(t => t.label+" "+(finite(row[t.key]) ? valueText(row[t.key],t.digits)+" "+t.unit : "unavailable") +
       (finite(t.mean?.[index]) ? ", "+windowYears+"-year mean "+valueText(t.mean[index],t.digits)+" "+t.unit : "")
     ).join(", ");
-  return <div className="rain-event-plots" role="slider" tabIndex={0}
+  const reading = second ? labels.north+", "+describe(item,tracks)+", "+labels.south+", "+describe(second[index],other)
+    : describe(item,tracks);
+  const sharedMax = second && heat && !volume ? Math.max(1,...[...rows,...second].flatMap(r => r.binCount ?? []).filter(finite)) : null;
+  return <div className={"rain-event-plots"+(second ? " event-overlay" : "")} role="slider" tabIndex={0}
     aria-label={heat ? "Rainfall distribution. Left and right change year, up and down change depth class. Enter opens the map."
       : "Rainfall events by year. Left and right change year. Enter opens the map."}
     aria-valuemin={rows[0].year} aria-valuemax={rows[last].year}
     aria-valuenow={item.year} aria-valuetext={item.year+", "+reading}
     onPointerLeave={() => setCursor(null)} onBlur={() => setCursor(null)} onKeyDown={keyDown}>
-    {heat ? <EventHeatmap {...{rows,volume,index,bin,select,jump}}/> :
+    {heat ? <>
+      <EventHeatmap {...{rows,volume,index,bin,select,jump,sharedMax}} name={second && "A"} className="event-group-a"/>
+      {second && <>
+        <EventHeatmap {...{volume,index,bin,select,jump,sharedMax}} rows={second} name="B" className="event-group-b"/>
+        <small>B − A · {differenceText(binValue(item,bin,volume),binValue(second[index],bin,volume),
+          volume ? "%" : "spells",volume ? 1 : 2)} · Shared scale · Grey means zero · Hatching means unavailable</small>
+      </>}
+    </> :
       tracks.map((track,i) => <EventTrack key={i} hint={hints[track.key]} bottom={i===tracks.length-1}
-        {...{rows,track,index,select,jump,windowYears}}/>)}
+        {...{rows,track,index,select,jump,windowYears,second}} other={other?.[i]}/>)}
   </div>;
 }

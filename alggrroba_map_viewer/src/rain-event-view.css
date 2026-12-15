@@ -2,6 +2,9 @@
   --dock-height: 430px;
   flex-basis: min(var(--dock-height), 61dvh);
 }
+.eco-dock:has(.rain-event-view .event-overlay) {
+  --dock-height: 505px;
+}
 .eco-workspace .eco-dock .history-tools > .event-shortcut {
   color: #b6e3ff;
   background: #193644;
@@ -39,6 +42,24 @@
   background: #214766; color: #e0f6ff; border-color: #5896bb;
 }
 .event-definition { display: block; padding-block: 1px; }
+.eco-workspace .rain-event-view .event-tools .event-exposure { max-width: min(185px, 100%); }
+.event-group-key {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
+  margin-top: 5px; font-size: 11.5px; overflow-wrap: anywhere;
+}
+.event-group-key > span { font-weight: 600; }
+.event-group-key > span::before {
+  content: ""; display: inline-block; vertical-align: 1px; margin-right: 5px;
+  width: 7px; height: 7px; border-radius: 2px; background: currentColor;
+}
+.event-group-data { overflow-wrap: anywhere; }
+.event-group-data .layer-hint { display: inline-flex; align-items: center; gap: 5px; }
+.eco-workspace .event-group-data .layer-hint .layer-hint-info { position: static; min-height: 18px; padding: 0; }
+.eco-workspace .event-groups thead .event-group-a { color: #87ceff; }
+.eco-workspace .event-groups thead .event-group-b { color: #ffc180; }
+.event-trends :is(.event-group-a,.event-group-b) b { color: inherit; }
+.event-groups td { white-space: nowrap; }
+.event-groups th:first-child { overflow-wrap: anywhere; }
 .rain-event-view .event-measure { text-decoration: underline dotted; text-underline-offset: 3px; }
 .rain-event-view .event-measure:hover { text-decoration-style: solid; }
 .event-comparison th.event-measure { padding-right: 20px; text-decoration: none; }
