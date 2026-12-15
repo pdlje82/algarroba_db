@@ -3,6 +3,7 @@ import { api, number } from "./eco.js";
 import { dryYears } from "./dry-spells.js";
 import { rollingMean, periodRows, senTrend, trendRange, rainfallFit } from "./history-statistics.js";
 import { cycles, monthLabel } from "./rain-choices.js";
+import { EVENTS } from "./rain-event-stats.js";
 import "./history-view.css";
 
 export const DRY = "Longest dry spell";
@@ -95,7 +96,7 @@ function TrendYears({range:{years, from, to}, onChange}) {
   </div>;
 }
 
-export function HistoryControls({view:v, select}) {
+export function HistoryControls({view:v, select, events}) {
   if (!v.enabled) return null;
   return <div className="history-tools">
     <select value={v.cycle} aria-label="Chart period" onChange={event => v.setPeriod(event.target.value)}>
@@ -115,6 +116,7 @@ export function HistoryControls({view:v, select}) {
       <input type="checkbox" checked={v.trend} onChange={event => v.setTrend(event.target.checked)} />
       <i className="history-dash" />Trend</label>
     {v.range?.years.length >= 10 && <TrendYears range={v.range} onChange={v.setWindowYears} />}
+    {events && (v.rain || v.dry) && <button type="button" className="event-shortcut" onClick={() => select(EVENTS)}>Rainfall events</button>}
     {(v.rain || v.dry) && <button type="button" onClick={() => select(v.dry ? "Rainfall" : DRY)}>
       {v.dry ? "Rainfall" : "Dry spells"}</button>}
   </div>;

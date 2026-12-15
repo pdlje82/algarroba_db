@@ -15,17 +15,21 @@ MIN_TREND = 10
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
-def validate_rain(value):
+def validate_months(months):
     """Months follow one annual cycle. A period belongs to its final month’s year."""
-    if not isinstance(value, dict) or set(value) - {"months", "periodA", "periodB", "trend"}:
-        raise ValueError("Choose rainfall months and two comparison periods.")
-    months = value.get("months")
     if (not isinstance(months, list) or not 1 <= len(months) <= 12
             or any(type(m) is not int or not 1 <= m <= 12 for m in months)):
         raise ValueError("Choose one or more calendar months.")
     offsets = [(m - months[0]) % 12 for m in months]
     if offsets != sorted(set(offsets)):
         raise ValueError("Choose distinct months in chronological order within one year.")
+    return months
+
+
+def validate_rain(value):
+    if not isinstance(value, dict) or set(value) - {"months", "periodA", "periodB", "trend"}:
+        raise ValueError("Choose rainfall months and two comparison periods.")
+    months = validate_months(value.get("months"))
 
     def years(name):
         pair = value.get(name)

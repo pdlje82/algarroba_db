@@ -197,6 +197,57 @@ each exposure its own series and trend.
   the unburned and expected series shown for context. A fire or change in
   observation coverage can affect a long-term estimate.
 
+### Rainfall events
+
+Select **Open analysis → Overview** and choose **Rainfall events** from the
+chart menu. You can also use the **Rainfall events** button on the Rainfall
+or Dry spells chart. The viewer reads the saved [CSIC PTI-grid daily
+rainfall](https://sarai-data.igme.es/rejilla-pti) archive. If it is missing,
+prepare **Daily and monthly rainfall** in Regional data first. No additional
+imagery or rain product is required.
+
+The two charts initially show how often it rained in June through August
+and how many millimetres fell per wet spell. Hover over a year to read both
+charts together. Select a year to open the last month of that season on the
+rain map. The arrow keys and Enter also work. Choose calendar years, water
+years, seasons or custom months. December through February belongs to the
+year in which February falls. Only complete periods enter the comparisons.
+
+**Event rules** starts with consecutive days of at least 1 mm, following
+the daily wet-spell approach described by [Reiser and Kutiel, section
+2](https://adgeo.copernicus.org/articles/12/101/2007/adgeo-12-101-2007.pdf#page=2).
+With two dry days required to split a spell, for example, 3 mm on Monday,
+zero on Tuesday and 4 mm on Wednesday count as one 7 mm spell. Only wet
+days contribute to depth. The minimum spell total applies after grouping.
+Season boundaries and skipped months always split spells. Daily observations
+cannot separate storms within a day or measure peak rain intensity.
+
+The viewer counts spells separately in each native rain cell before
+weighting by the selected area. A result of 1.5 spells describes the
+average across locations. Nearby slopes can share one rainfall estimate.
+The longest dry run and wet-day count use the daily threshold alone.
+Time between spells uses only intervals with a qualifying spell at each
+end. A season with no qualifying spells has zero events and undefined mean
+depth. Missing days invalidate the season. Check the coverage above the
+comparison for land outside the supported grid.
+
+Switch to **Heatmap · frequency** to compare spell counts by depth, or
+**Heatmap · rain share** to see how much each size class contributes to
+all rainfall. Filtered showers can leave the total below 100%. The default
+heavy-spell threshold is 20 mm. Grey shows zero and hatching marks an
+undefined share or missing data. Use the up and down arrows to change class.
+
+The gold line shows a trailing mean of 5, 10 or 30 complete years. Period
+comparisons and moving averages pool rainfall per spell, days per interval
+and heavy rainfall as a share of all rain. The dashed trend uses the median
+of pairwise slopes of yearly values, with at least ten defined years. The
+95% interval assumes independent years. **Compare periods** offers climate
+normals, recent years, two halves and custom ranges where available. Expand
+the wettest-year check to see how much one unusually wet season affects
+the later period. **CSV** exports the annual or seasonal measurements,
+thresholds, coverage and all six depth classes, including both exposures
+when comparing slopes.
+
 ### Longest dry spell
 
 Select **Rainfall → Dry spells** or choose **Longest dry spell** from the

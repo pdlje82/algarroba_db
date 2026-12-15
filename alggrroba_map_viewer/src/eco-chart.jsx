@@ -3,6 +3,8 @@ import { restricted } from "./landscape.js";
 import { api, historyCsv, monthlyId, number } from "./eco.js";
 import { Icon } from "./eco-sidebar.jsx";
 import { dryCsv } from "./dry-spells.js";
+import { EVENTS } from "./rain-event-stats.js";
+import { RainEventView } from "./rain-event-view.jsx";
 import { historyDomain } from "./history-statistics.js";
 import { DRY, HistoryControls, shortDate, TrendSummary, useHistoryView } from "./history-view.jsx";
 
@@ -245,8 +247,10 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
   const location = input && JSON.stringify({
     ...input, ...(filtered && {terrain:terrainFilter}), ...(terrainCompare && {compare:true}),
   });
-  const query = !usePrepared && location;
-  const data = usePrepared ? study : query && result?.query === query ? result.data : null;
+  const canCount = panel === "overview" && !!region?.rainfall?.ready;
+  const events = canCount && metric === EVENTS;
+  const query = !events && !usePrepared && location;
+  const data = usePrepared ? study : location && result?.query === location ? result.data : null;
   const rows = data?.series ?? [];
   const comparison = data?.comparison;
   const year = (currentDate || manifest.end).slice(0, 4);
@@ -255,7 +259,10 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
   const options = useMemo(() => Object.keys(metrics).filter(name => name === "Gap sensitivity"
     ? !comparison && has(rows, "includingEstimates")
     : metrics[name].some(key => has(rows, key))), [comparison, rows]);
-  const active = options.includes(metric) ? metric : options[0];
+  const active = events || options.includes(metric) ? metric : options[0];
+  // The regional vegetation history can take a while. Daily rain has its own query.
+  const menu = canCount && !options.length ? ["Greenness", "Rainfall", DRY] : options;
+  const choice = active || (menu.includes(metric) ? metric : "");
   const availableKeys = useMemo(() => metrics[active]?.filter(key => has(rows, key)).map(key =>
     key === "ndvi" && active === "Greenness" && isFire && has(rows, "matchedNDVI") ? "matchedNDVI" : key),
     [active, rows, isFire]);
@@ -299,16 +306,14 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
   }, [query, token, retry, !!regional]);
 
   function jump(date) {
-    const target = active === "Rainfall" || active === DRY ? "eco-rain" : monthlyId;
+    const target = events || active === "Rainfall" || active === DRY ? "eco-rain" : monthlyId;
     if (date && manifest.layers.some(l => l.id === target)) chooseLayer(target, date.slice(0, 7) + (target === monthlyId ? "-15" : "-01"));
   }
 
-  return <section className="eco-inspector" ref={pane}>
-    <div>
-      <div className="eco-line">
+  const selectors = <>
         <select aria-label="Analyze location" value={selection} onChange={event => {
           const id = event.target.value;
-          if (id.startsWith("fire:")) selectEvent(id.slice(5));
+          if (id.startsWith("fire:")) selectEvent(id.slice(5), events ? EVENTS : undefined);
           else setSelection(id);
         }}>
           <option value="">Choose a saved location or area…</option>
@@ -323,9 +328,19 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
         </select>
         {geometry && <button aria-label="Locate analysis area" title="Locate analysis area"
           onClick={() => player?.locateFeature({ geometry })}><Icon name="locate" /></button>}
-        {active && <select aria-label="Chart metric" value={active} onChange={event => setMetric(event.target.value)}>
-          {options.map(name => <option key={name}>{name}</option>)}
+        {(active || canCount) && <select aria-label="Chart metric" value={choice} onChange={event => setMetric(event.target.value)}>
+          {!choice && <option value="" disabled>Choose analysis…</option>}
+          {menu.map(name => <option key={name}>{name}</option>)}
+          {canCount && <option>{EVENTS}</option>}
         </select>}
+  </>;
+  if (events) return <RainEventView {...{selectors, selection, location, token, jump, currentDate}}
+    revision={region.rainfall.revision} />;
+
+  return <section className="eco-inspector" ref={pane}>
+    <div>
+      <div className="eco-line">
+        {selectors}
         {rows.length > 0 && <button onClick={downloadHistory} disabled={exportSpells && !view.rows.length}
           aria-label={exportSpells ? "Download dry spells as CSV" : "Download history as CSV"}
           title={exportSpells ? "Save the annual dry spells, dates, threshold and coverage." :
@@ -334,7 +349,10 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
       {error ? <p className="eco-caution" role="alert">{error} <button onClick={() => setRetry(retry + 1)}>Retry</button></p>
         : !selection || (!input && !isFire) ? <p className="eco-empty">Choose the entire study area, a saved marker, a region or a fire. Use Inspect on the map for a temporary reading.</p>
         : isFire && !study && !regional ? <p>Fire history is unavailable. <button onClick={() => prepare("dynamics")}>Prepare histories</button></p>
-        : !data ? <p role="status">Reading observations{terrainCompare ? " for both slopes" : ""}… A new regional selection can take a minute.</p>
+        : !data ? <div className="history-tools">
+          <span role="status">Reading observations{terrainCompare ? " for both slopes" : ""}… A new regional selection can take a minute.</span>
+          {canCount && <button className="event-shortcut" type="button" onClick={()=>setMetric(EVENTS)}>Rainfall events</button>}
+        </div>
         : data.cells === 0 ? <p>No cells match these terrain filters. Widen the ranges or reset the filters.</p>
         : panel === "indicators" ? <>
           {isFire && !yearData ? <p>Choose Overview for fire history. Area indicators are available for saved markers and regions.</p>
@@ -345,7 +363,7 @@ export function Inspector({ panel, notes, fire, selection, setSelection, selectE
                   "N "+number(annual(comparison.north)?.[id],3)+" · S "+number(annual(comparison.south)?.[id],3) : number(value, 3)}</b></button>;
             })}</div> : <p>No annual observations in {year}. Try a completed year with broader coverage.</p>}
         </> : availableKeys?.length ? <>
-          <HistoryControls view={view} select={setMetric} />
+          <HistoryControls view={view} select={setMetric} events={canCount} />
           {view.error ? <p role="alert" className="eco-caution">{view.error} <button onClick={view.retry}>Retry</button></p>
             : view.loading ? <p role="status">Reading saved daily rainfall…</p> : <>
               <Chart key={active + view.cycle} view={view} comparing={comparison && field}

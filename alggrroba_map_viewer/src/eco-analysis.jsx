@@ -267,7 +267,17 @@ export function AnalysisDock(props) {
   const { panel, showPanel, preparation } = props;
   const { status, loadMaps } = useContext(MapImports);
   const token = status?.token;
-  const [height, setHeight] = useState(278);
+  const [height, setHeight] = useState(null);
+  const grabber = useRef(null);
+  useEffect(() => {
+    const handle = grabber.current;
+    if (!handle) return;
+    const observer = new ResizeObserver(() => {
+      handle.setAttribute("aria-valuenow", handle.parentElement.offsetHeight);
+    });
+    observer.observe(handle.parentElement);
+    return () => observer.disconnect();
+  }, [!!panel]);
   const [version, setVersion] = useState(0);
   const last = useRef(preparation);
   const resize = next => setHeight(Math.max(160, Math.min(window.innerHeight * .61, next)));
@@ -276,13 +286,13 @@ export function AnalysisDock(props) {
     last.current = preparation;
   }, [preparation]);
   if (!panel) return null;
-  return <section className="eco-dock" aria-label="Analysis" style={{ "--dock-height": height + "px" }}>
+  return <section className="eco-dock" aria-label="Analysis" style={height ? { "--dock-height": height + "px" } : undefined}>
     <div className="eco-grabber" tabIndex={0} role="separator" aria-label="Resize analysis" aria-orientation="horizontal"
-      aria-valuenow={height} aria-valuemin={160} aria-valuemax={window.innerHeight * .61}
+      ref={grabber} aria-valuemin={160} aria-valuemax={Math.ceil(window.innerHeight * .61)}
       onKeyDown={event => {
         if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
         event.preventDefault();
-        resize(height + (event.key === "ArrowDown" ? -24 : 24));
+        resize(event.currentTarget.parentElement.getBoundingClientRect().height + (event.key === "ArrowDown" ? -24 : 24));
       }}
       onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
       onPointerMove={event => {

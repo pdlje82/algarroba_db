@@ -14,7 +14,7 @@ const shareId = "eco-rain-share";
 const summaries = [trendId, confidenceId, changeId, relativeId, shareId];
 const keyOf = months => Object.keys(cycles).find(key => cycles[key][1].join() === months.join());
 
-function Years({ title, years, value, change }) {
+export function Years({ title, years, value, change }) {
   return <div className="rain-years">
     <strong>{title}</strong>
     {[0, 1].map(i => <select key={i} aria-label={title + (i ? " last year" : " first year")} value={value[i] ?? ""}

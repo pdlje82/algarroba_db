@@ -1,0 +1,40 @@
+.rain-event-plots {
+  --track-height: clamp(68px, calc((var(--dock-height, 278px) - 242px) / 2), 190px);
+  --event-color: #70d7f0;
+  color: #cde2dc;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  margin-top: 6px;
+}
+.rain-event-plots:focus-visible { outline: 1px solid var(--aqua, #6ae1c2); outline-offset: 2px; }
+.rain-event-plots .event-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.rain-event-plots .event-reading strong { font-size: 12px; color: var(--event-color); }
+.rain-event-plots .event-reading b { color: #effcf8; }
+.rain-event-plots .event-mean { color: #ffd18c; margin-left: auto; }
+.rain-event-plots .event-fit { color: #e6f4f3; }
+.rain-event-plots .event-mean::before,
+.rain-event-plots .event-fit::before {
+  content: ""; display: inline-block; vertical-align: middle; width: 17px; margin-right: 5px;
+  border-top: 2px solid currentColor;
+}
+.rain-event-plots .event-fit::before { border-top-style: dashed; }
+.rain-event-plots .event-bottom { --event-color: #65dec0; margin-top: 6px; }
+.rain-event-plots svg {
+  display: block; width: 100%; height: var(--track-height); overflow: visible;
+  cursor: crosshair; user-select: none; touch-action: pan-y;
+}
+.rain-event-plots .event-bottom svg { height: calc(var(--track-height) + 14px); }
+.rain-event-plots svg text { fill: #b6d0c8; font-size: 11px; }
+.rain-event-plots .event-grid { stroke: #3a554e; stroke-dasharray: 3 3; }
+.rain-event-plots :is(.event-smooth,.event-trend) {
+  fill: none; stroke: #ffd18c; stroke-width: 2px; stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #0a1616);
+}
+.rain-event-plots .event-trend { stroke: #e6f4f3; stroke-dasharray: 6 4; stroke-width: 1.65px; }
+.rain-event-plots .event-heatmap svg { height: calc(2 * var(--track-height) + 14px); margin-top: 6px; }
+.rain-event-plots .event-heatmap .event-bin { fill: var(--event-color); font-weight: 650; }
+.rain-event-plots .event-scale { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+.rain-event-plots .event-scale i {
+  display: inline-block; width: 78px; height: 8px; border-radius: 2px;
+  background: linear-gradient(to right, #293d3a 5%, #235080 5%, #4bc5c8 52%, #ffe197);
+}

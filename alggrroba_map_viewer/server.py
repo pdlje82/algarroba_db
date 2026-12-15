@@ -502,7 +502,7 @@ class Handler(BaseHTTPRequestHandler):
         series_source = SERIES_ENDPOINTS.get(self.path)
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
         analysis = self.path in {"/api/eco/" + a for a in (
-            "preview", "start", "label", "inspect", "daily-rain", "pixels", "surface",
+            "preview", "start", "label", "inspect", "daily-rain", "rain-events", "pixels", "surface",
             "regional-plan", "regional-start", "regional-history")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True

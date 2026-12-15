@@ -151,6 +151,7 @@
 .eco-workspace.has-analysis .viewer { gap: 7px; overflow-y: auto; }
 .eco-workspace.has-analysis .maps { min-height: 215px; }
 .eco-dock {
+  --dock-height: 278px;
   background: #192723; border: 1px solid #354d44; border-radius: 13px; overflow: hidden;
   flex: 0 0 clamp(175px, var(--dock-height), max(180px, calc(100dvh - 602px)));
   display: flex; flex-direction: column; font-size: 12px; line-height: 1.4;
