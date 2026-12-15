@@ -260,7 +260,13 @@ groups** in the dialog.
   height restrictions. Both ends of a range are included. Change either
   range to fit the question. The groups share aspect and slope limits.
 - **Locations** compares municipalities, saved probes, regions and wildfire
-  perimeters within the active selection. A probe samples a single location.
+  perimeters within the active selection. Pick **Probe** on both sides to
+  compare two pins. A probe samples the rainfall cell at one point.
+  An **ROI** is a drawn region of interest. A **Municipality** includes the
+  full municipal territory, which can extend far beyond the village.
+  Both use area-weighted rainfall over the selected land. The coloured
+  badges show the original areas in hectares or square kilometres.
+  **Terrain and coverage** shows how many cells contribute after filtering.
   Choose **Custom** for independent locations, directions and ranges.
   A wildfire here represents its mapped perimeter. Use **Fire recovery**
   separately for matched unburned controls.
@@ -1141,6 +1147,8 @@ checks chart exports, layer comparison, recovery charts, samples, saved
 experiments and preparation previews without starting a download job.
 With municipal rainfall available, `node tests/chart-navigation.mjs` checks
 axis zoom, panning, linked charts and date picking in an isolated viewer.
+Run `node tests/location-labels.mjs` to check same-named probes, regions
+and municipalities in the location pickers and rainfall charts.
 With regional rainfall prepared, run `node tests/layer-descriptions.mjs`
 to check the hover and pin controls and all installed layer descriptions
 in a read-only viewer.

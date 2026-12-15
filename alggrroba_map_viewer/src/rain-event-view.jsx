@@ -224,7 +224,7 @@ function Method({rules, group, filtered, both}) {
 }
 
 export function RainEventView({selectors, selection, location, token, revision, currentDate, jump,
-  groupLabels, groupDescriptions, comparisonTools}) {
+  groupLabels, groupDescriptions, comparisonTools, place}) {
   const [rules,setRules] = useState(defaultRules);
   const hints = useMemo(()=>measureHints(rules),[rules]);
   const [editing,setEditing] = useState("");
@@ -285,6 +285,7 @@ export function RainEventView({selectors, selection, location, token, revision, 
           <label><input type="checkbox" checked={trend} onChange={e=>setTrend(e.target.checked)}/> Trend</label>
         </>}
         {data?.series.north && <select aria-label={groupLabels ? "Group for rainfall events" : "Slope for rainfall events"}
+          title={labels[exposure]}
           value={exposure} onChange={e=>setExposure(e.target.value)} className="event-exposure">
           <option value="both">Both groups</option>
           <option value="north">{labels.north}</option><option value="south">{labels.south}</option>
@@ -299,10 +300,12 @@ export function RainEventView({selectors, selection, location, token, revision, 
         error ? <p className="eco-caution" role="alert">{error} <button type="button" onClick={retry}>Retry</button></p> :
         !data ? <AnalysisProgress progress={progress} label="Counting local wet spells from saved daily maps" cancel={cancel}/> :
         !rows.length ? <p>No complete periods for this selection. Check the slope and months.</p> : <>
-          {both && <div className="event-group-key">
-            <span className="event-group-a">{labels.north}</span><span className="event-group-b">{labels.south}</span>
-            {mode==="charts" && !!smooth && <small>Solid · {smooth}-year mean</small>}
-            {mode==="charts" && trend && <small>Dashed · trend</small>}
+          {(place?.kind || both || groupLabels) && <div className="event-group-key">
+            {place?.kind && <b title={place.label}>{place.short}</b>}
+            {data.series.north && (both || exposure==="north") && <span className="event-group-a">{labels.north}</span>}
+            {data.series.south && (both || exposure==="south") && <span className="event-group-b">{labels.south}</span>}
+            {both && mode==="charts" && !!smooth && <small>Solid · {smooth}-year mean</small>}
+            {both && mode==="charts" && trend && <small>Dashed · trend</small>}
           </div>}
           <EventCharts rows={rows} tracks={tracks} hints={hints} mode={mode} windowYears={smooth} jump={jump} currentYear={currentYear}
             second={paired?.right} other={other} labels={labels}/>

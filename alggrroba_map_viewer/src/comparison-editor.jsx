@@ -2,17 +2,19 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { bearings, allTerrain, north, south } from "./landscape.js";
 import { presetConfig, resolveComparison, presets, sideColors, directionLabel } from "./comparison.js";
+import { LocationBadge, LocationOptions } from "./location-options.jsx";
 import "./comparison.css";
 
 function AreaChoice({areas,value,change,label}) {
-  return <label>{label}<select aria-label={label} value={value} onChange={e=>change(e.target.value)}>
+  const selected = areas.find(a=>a.id===value);
+  const fires = areas.filter(a=>a.group==="Wildfires");
+  return <label><span className="location-choice">{label}<LocationBadge place={selected}/></span>
+    <select aria-label={label} value={value} title={selected?.label} onChange={e=>change(e.target.value)}>
     <option value="region">Active study area</option>
-    {["Municipalities","Probes & regions","Wildfires"].map(name=>{
-      const choices=areas.filter(a=>a.group===name);
-      return choices.length ? <optgroup key={name} label={name}>
-        {choices.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
-      </optgroup> : null;
-    })}
+    <LocationOptions areas={areas}/>
+    {fires.length>0 && <optgroup label="Wildfires">
+      {fires.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+    </optgroup>}
   </select></label>;
 }
 
@@ -113,8 +115,12 @@ export function ComparisonEditor({initial,areas,selection,filter,save,close}) {
 
 export function GroupSummary({config,resolved,edit,finish}) {
   return <div className="cmp-strip">
-    {Object.entries(resolved.descriptions || {}).map(([k,desc],i)=>
-      <span key={k} title={desc} style={{color:sideColors[i]}}>{resolved.pair?(i?"B · ":"A · "):""}{desc}</span>)}
+    {Object.entries(resolved.locations || {}).map(([key,place],i)=>
+      <div className="cmp-location" key={key} title={resolved.descriptions[key]} style={{color:sideColors[i]}}>
+        <b>{resolved.pair?(i?"B · ":"A · "):""}{place.name}</b>
+        <LocationBadge place={place}/>
+        {resolved.filters[key] && <span>{resolved.filters[key]}</span>}
+      </div>)}
     {config.match && <strong>Matched · 100 m</strong>}
     <button type="button" onClick={edit}>Edit groups</button>
     <button type="button" onClick={finish}>End comparison</button>

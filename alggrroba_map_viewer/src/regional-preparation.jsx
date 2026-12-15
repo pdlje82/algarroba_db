@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api, number, size } from "./eco.js";
+import { municipalityLocation } from "./location-labels.js";
 
 const choices = {
   monthly: "Monthly NDVI · since 2008",
@@ -184,7 +185,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
       {local ? <label>Area<select aria-label="Preparation municipalities" value={area} onChange={e => setScope(e.target.value)}>
         {!one && pilot && <option value="pilot">Pilot · Almería + Tabernas</option>}
         {!one && <option value="active">All active · {region.ids.length}</option>}
-        {region.municipalities.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+        {region.municipalities.map(m => <option key={m.id} value={m.id}>{municipalityLocation(m).label}</option>)}
       </select></label> : <p>{event && ["comparison","structure"].includes(job) ? event.properties.start + " · " + event.properties.name :
         "One shared product for all approved municipalities, including inactive ones."}</p>}
       {detail && <>{[["From", first, setFirst], ["Through", through, setThrough]].map(([label, day, update]) =>

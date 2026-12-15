@@ -1,6 +1,7 @@
 import { allTerrain, bearings, north, south } from "./landscape.js";
 import { periodRows } from "./history-statistics.js";
 import { cycles } from "./rain-choices.js";
+import { municipalityLocation, noteLocation } from "./location-labels.js";
 
 export const bandDefaults = [400,900,1300,1700,2000,2700];
 export const sides = ["north","south"]; // Keys shared with the existing paired chart contract.
@@ -21,11 +22,12 @@ export function bandEdges(step, text) {
 }
 
 export function areasFor(region, notes, fires) {
-  if (!region) return [];
+  const saved = notes.map(n=>({id:"note:"+n.id,...noteLocation(n),geometry:n.geometry}));
+  if (!region) return saved;
   return [
     {id:"region",name:"Active study area",municipalities:region.ids},
-    ...region.municipalities.map(m=>({id:"municipality:"+m.id, name:m.name, group:"Municipalities", municipalities:[m.id]})),
-    ...notes.map(n=>({id:"note:"+n.id,name:n.properties.name,group:"Probes & regions",geometry:n.geometry})),
+    ...region.municipalities.map(m=>({id:"municipality:"+m.id, ...municipalityLocation(m), municipalities:[m.id]})),
+    ...saved,
     ...fires.filter(f=>f.geometry).map(f=>({id:"fire:"+f.id,group:"Wildfires", geometry:f.geometry,
       name:[f.properties.start || f.properties.visibleFrom,f.properties.name].filter(Boolean).join(" · ")})),
   ];
@@ -61,7 +63,7 @@ export function resolveComparison(config, areas) {
   const {mode,match,profile,step,boundaries} = config;
   const bands = profile ? bandEdges(step,boundaries) : undefined;
   if (profile && !bands) return {error:"Enter up to 39 ascending whole metres between 1 and 3,999. Separate them with commas."};
-  const groups = [], labels = {}, descriptions = {};
+  const groups = [], labels = {}, descriptions = {}, locations = {}, filters = {};
   const pair = mode!=="profile";
   for (const [i,group] of config.groups.slice(0,pair?2:1).entries()) {
     const key = sides[i], id = i ? "B" : "A";
@@ -78,10 +80,14 @@ export function resolveComparison(config, areas) {
     if (place.geometry?.type==="Point" && (profile || match || mode==="slopes" || mode==="elevation"))
       return {error:"A point represents only one terrain cell. Choose an area or use Locations to compare probes."};
     const altitude=t.minElevation+"–"+t.maxElevation+" m", aspect=directionLabel(t.directions);
-    const title = mode==="places" || !pair ? place.name : mode==="elevation" ? altitude
-      : mode==="slopes" ? aspect : "Custom "+id;
+    const title = mode==="elevation" ? altitude : mode==="slopes" ? aspect
+      : mode==="custom" ? "Custom "+id+" · "+(place.short ?? place.name) : place.short ?? place.name;
     labels[key] = (pair ? id+" · " : "") + title;
-    descriptions[key] = [place.name,aspect,altitude,t.minSlope+"–"+t.maxSlope+"°"].join(" · ");
+    const slope = t.minSlope+"–"+t.maxSlope+"°";
+    locations[key] = place;
+    filters[key] = [aspect!=="All aspects" && aspect, (t.minElevation || t.maxElevation!==4000) && altitude,
+      (t.minSlope || t.maxSlope!==90) && slope].filter(Boolean).join(" · ");
+    descriptions[key] = [place.label ?? place.name,aspect,altitude,slope].join(" · ");
     groups.push({municipalities:place.municipalities ?? areas[0].municipalities,
       ...(place.geometry && {geometry:place.geometry}),terrain:t});
   }
@@ -89,7 +95,7 @@ export function resolveComparison(config, areas) {
     return {error:"The two groups are identical. Change a location or terrain filter."};
   if ((match || profile) && pair && Math.max(...groups.map(g=>g.terrain.minElevation))>Math.min(...groups.map(g=>g.terrain.maxElevation)))
     return {error:"Paired profiles and matching require overlapping elevations. Widen the ranges or compare histories without matching."};
-  return {request:{groups,matchElevation:!!(match && pair),...(profile && {bands})}, labels, descriptions, pair};
+  return {request:{groups,matchElevation:!!(match && pair),...(profile && {bands})}, labels, descriptions, locations, filters, pair};
 }
 
 // Use the same complete-month rules as the history chart. Only years with

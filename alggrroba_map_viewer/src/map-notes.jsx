@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./probe-notes.css";
+import { noteLocation } from "./location-labels.js";
 
 const endpoint = "/api/map-notes";
 const emptyFeatures = [];
@@ -196,7 +197,7 @@ export function MapNotesMenu({ notes, begin, locate, analyze }) {
                 coordinates[1].toFixed(5) + "°, " + coordinates[0].toFixed(5) + "°" : (coordinates[0].length - 1) + " corners";
               return <li className="map-note-entry" key={note.id}>
                 <strong>{name}</strong>
-                <span>{detail}</span>
+                <span><span>{detail}</span>{type === "Polygon" && " · " + noteLocation(note).size}</span>
                 {type === "Point" && notes.probeBatch && <div className="probe-note-options">
                   {[["showSymbol", "Symbol"], ["showValue", "Measurement"]].map(([key, label]) =>
                     <label key={key}>

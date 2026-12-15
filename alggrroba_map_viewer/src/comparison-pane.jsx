@@ -18,9 +18,11 @@ function Evidence({data,resolved,subtitle}) {
       <b style={{color:sideColors[i]}}>{resolved.labels[key]}</b>
       {g.cells ? <>
         <span>{number(g.terrain.elevation,0)} m mean elevation · {number(g.terrain.slope,1)}° mean slope</span>
-        <span>{number(g.cells,0)} terrain cells{resolved.request.matchElevation &&
+        <span>{number(g.cells,0)} terrain {g.cells===1 ? "cell" : "cells"}{resolved.request.matchElevation &&
           " equivalent · "+number(g.matchedShare,1)+"% retained"}</span>
-        {g.rainCells!=null ? <span>{number(g.rainCells,0)} rain cells · {number(g.rainCoverage,1)}% area covered</span>
+        {g.rainCells!=null ? <span>{number(g.rainCells,0)} rain {g.rainCells===1 ? "cell" : "cells"} · {resolved.locations[key].kind==="Probe"
+          ? (g.rainCells ? "Value at probe" : "No rainfall coverage")
+          : "Area average · "+number(g.rainCoverage,1)+"% area covered"}</span>
           : <span>{number(g.series.filter(s=>s.ndvi!=null).length,0)} months with observations</span>}
       </> : <span>{g.rawCells ? "No shared elevation" : "No selected terrain"}</span>}
     </div>)}

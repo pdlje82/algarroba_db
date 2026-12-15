@@ -3,6 +3,7 @@ import { MapImports } from "./map-imports.jsx";
 import { api, defaults, jobs, modelWeights, number, readPreferences, size, storePreferences } from "./eco.js";
 import { Inspector } from "./eco-chart.jsx";
 import { RegionalPreparation } from "./regional-preparation.jsx";
+import { noteLocation } from "./location-labels.js";
 
 const panels = { overview: "Overview", indicators: "Indicators", model: "Tree model", review: "Review samples", prepare: "Preparation" };
 const experimentKey = "algarroba.tree-models.v1";
@@ -233,7 +234,8 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
         <select disabled={!selected.includes("structure")} value={area} onChange={event => setArea(event.target.value)} aria-label="Preparation area">
           <option value="">{selected.includes("structure") ? "Both pilot sites" : "Applies to height surveys"}</option>
           {places.map(item => <option key={item.id} value={item.id}>
-            {item.properties.start && item.properties.start + " · "}{item.properties.name}</option>)}
+            {notes.includes(item) ? noteLocation(item).label :
+              [item.properties.start, item.properties.name].filter(Boolean).join(" · ")}</option>)}
         </select>
       </label>
     </fieldset>

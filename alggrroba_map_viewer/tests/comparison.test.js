@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { allTerrain, north, south } from "../src/landscape.js";
+import { noteLocation, municipalityLocation } from "../src/location-labels.js";
 import {
   areasFor, bandEdges, directionLabel, presetConfig, resolveComparison,
   pairedMonths, profilePeriods, summariseBands, elevationGradient, csvText,
@@ -13,6 +14,37 @@ const areas=areasFor(region,[{id:"p",geometry:point,properties:{name:"Field"}}],
   [{id:"f",geometry:polygon,properties:{start:"2019-07-13",name:"Fire"}}]);
 const start=(mode,area="region",filter=allTerrain)=>presetConfig(mode,area,filter,areas);
 const resolve=draft=>resolveComparison(draft,areas);
+
+test("Locations distinguish the same name on a pin, drawn region and municipality without changing the query",()=>{
+  const properties = {name:"Hillside"};
+  const roi = {type:"Polygon",coordinates:[[[-2.8,37],[-2.796,37],[-2.796,37.003],[-2.8,37.003],[-2.8,37]]]};
+  const saved = [{id:"p",geometry:point,properties},{id:"r",geometry:roi,properties}];
+  const study = {ids:["m","n"],municipalities:[{id:"m",name:"Hillside",area:33.47}]};
+  const places = areasFor(study,saved,[]);
+  assert.equal(places.find(a=>a.id==="municipality:m").label,"Hillside · Municipality · 33.47 km²");
+  assert.equal(places.find(a=>a.id==="note:p").label,"Hillside · Probe");
+  assert.equal(places.find(a=>a.id==="note:r").label,"Hillside · ROI · 11.8 ha");
+  const draft = presetConfig("places","note:r",allTerrain,places);
+  const first = resolveComparison(draft,places);
+  assert.deepEqual(first.labels,{north:"A · Hillside · ROI",south:"B · Hillside · Municipality"});
+  assert.match(first.descriptions.north,/ROI · 11.8 ha/);
+  assert.deepEqual(first.request.groups[1],{municipalities:["m"],terrain:allTerrain});
+  draft.groups[1].area="note:p";
+  const second = resolveComparison(draft,places);
+  assert.equal(second.labels.south,"B · Hillside · Probe");
+  assert.deepEqual(second.request.groups.map(g=>g.geometry),[roi,point]);
+  assert.equal(properties.name,"Hillside");
+  assert.deepEqual(areasFor(null,saved,[]).map(a=>a.kind),["Probe","ROI"]);
+});
+
+test("ROI sizes subtract holes, handle small regions and never invent a missing area",()=>{
+  const square = n=>[[0,0],[n,0],[n,n],[0,n],[0,0]];
+  const item = coordinates=>noteLocation({properties:{name:"Garden"},geometry:{type:"Polygon",coordinates}});
+  const hole = [[.0002,.0002],[.0002,.0007],[.0007,.0007],[.0007,.0002],[.0002,.0002]];
+  assert.equal(item([square(.001),hole]).size,"0.93 ha");
+  assert.equal(item([square(.00001)]).size,"<0.01 ha");
+  assert.equal(municipalityLocation({name:"East"}).label,"East · Municipality");
+});
 
 test("North and south share the original range and municipality, without changing map filters",()=>{
   const filter={...allTerrain,minElevation:400,maxElevation:899,minSlope:15};

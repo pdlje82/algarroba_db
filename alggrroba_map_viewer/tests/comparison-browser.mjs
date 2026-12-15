@@ -162,7 +162,7 @@ try {
   await capture("rain-profile");
   await button("End comparison").click();
   await button("Elevation profile").click();
-  await field("Study location").selectOption({label:"Alhama de Almería"});
+  await field("Study location").selectOption("municipality:34010404011");
   await dialog.getByRole("combobox",{name:/Elevation intervals/}).selectOption("500");
   await dialog.getByRole("button",{name:"Build profile"}).click();
   await loaded(profile.first());
@@ -205,7 +205,7 @@ try {
 
   await button("Compare groups").click();
   await dialog.getByRole("button",{name:"Elevation",exact:true}).click();
-  await field("Study location").selectOption({label:"Alhama de Almería"});
+  await field("Study location").selectOption("municipality:34010404011");
   assert.equal(await field("A min elevation").inputValue(),"400");
   assert.equal(await field("B max elevation").inputValue(),"1299");
   await dialog.screenshot({path:"test-results/comparison-editor.png"});
@@ -220,15 +220,15 @@ try {
   assert.match(periods,/1961-08,/);
   await button("Edit groups").click();
   await dialog.getByRole("button",{name:"Locations"}).click();
-  await field("Location A").selectOption({label:"Terrace"});
-  await field("Location B").selectOption({label:"Ridge"});
+  await field("Location A").selectOption("note:Terrace");
+  await field("Location B").selectOption("note:Ridge");
   await dialog.getByRole("button",{name:"Compare groups"}).click();
   await loaded(history.filter({hasText:"A · Terrace"}));
   assert.match(await history.innerText(),/B · Ridge/);
   assert.deepEqual(requests.at(-1).groups.map(g=>g.geometry.type),["Point","Point"]);
   await button("Edit groups").click();
   await dialog.getByRole("button",{name:"Custom",exact:true}).click();
-  await field("Location A").selectOption({label:"Alhama de Almería"});
+  await field("Location A").selectOption("municipality:34010404011");
   await field("Location B").selectOption(municipality);
   await field("Link elevation and slope limits").check();
   await field("A max elevation").fill("950");

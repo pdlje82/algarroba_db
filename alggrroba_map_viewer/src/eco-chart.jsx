@@ -7,6 +7,7 @@ import { AnalysisProgress } from "./analysis-progress.jsx";
 import { useObservations } from "./use-observations.js";
 import { areasFor, presetConfig, resolveComparison } from "./comparison.js";
 import { ComparisonEditor } from "./comparison-editor.jsx";
+import { LocationOptions } from "./location-options.jsx";
 import { ComparisonPane } from "./comparison-pane.jsx";
 import { Icon } from "./eco-sidebar.jsx";
 import { dryCsv } from "./dry-spells.js";
@@ -67,7 +68,7 @@ function Chart(props) {
   return <HistoryPlot {...props}/>;
 }
 
-function HistoryPlot({ view, day, ignition, jump, comparing, groupLabels }) {
+function HistoryPlot({ view, day, ignition, jump, comparing, groupLabels, place }) {
   const { rows, keys, lines, dry, monthly, cycle, rain } = view;
   const labels = comparing ? {
     north: [groupLabels?.north ?? "North-facing", dry ? "days" : measures[comparing][1], "#87ceff"],
@@ -145,6 +146,7 @@ function HistoryPlot({ view, day, ignition, jump, comparing, groupLabels }) {
   const current = keys.map(key => labels[key][0]+" "+number(item[key],digits)+" "+unit);
   return <div className={"eco-chart"+(view.enabled ? " history-plot" : "")}>
     <div className="eco-line history-readout">
+      {place?.kind && <span className="history-location" title={place.label}>{place.short}</span>}
       <strong>{period}</strong>
       {item.partial && <span className="history-partial">Partial through {shortDate(item.through)}</span>}
       {keys.map((key,i) => {
@@ -297,11 +299,11 @@ export function Inspector(props) {
       save={save} close={()=>setEditing(null)}/>}
     {resolved ? <ComparisonPane {...props} Chart={Chart} metric={metric} setMetric={setMetric}
       config={config} resolved={resolved} edit={()=>setEditing(config)} finish={()=>setConfig(null)}/>
-      : <HistoryInspector {...props} metric={metric} setMetric={setMetric} tools={tools}/>}
+      : <HistoryInspector {...props} areas={areas} metric={metric} setMetric={setMetric} tools={tools}/>}
   </>;
 }
 
-function HistoryInspector({ panel, notes, fire, selection, setSelection, selectEvent, player,
+function HistoryInspector({ panel, notes, areas, fire, selection, setSelection, selectEvent, player,
   manifest, currentDate, chooseLayer, token, prepare, terrainFilter, terrainCompare, metric, setMetric, tools }) {
   const isFire = selection.startsWith("fire:");
   const eventId = isFire ? selection.slice(5) : null;
@@ -376,8 +378,9 @@ function HistoryInspector({ panel, notes, fire, selection, setSelection, selectE
     if (date && manifest.layers.some(l => l.id === target)) chooseLayer(target, date.slice(0, 7) + (target === monthlyId ? "-15" : "-01"));
   }
 
+  const place = areas.find(a=>a.id===selection);
   const selectors = <>
-        <select aria-label="Analyze location" value={selection} onChange={event => {
+        <select aria-label="Analyze location" title={place?.label} value={selection} onChange={event => {
           const id = event.target.value;
           if (id.startsWith("fire:")) selectEvent(id.slice(5), [EVENTS,DRY,"Rainfall"].includes(metric) ? metric : undefined);
           else setSelection(id);
@@ -385,10 +388,7 @@ function HistoryInspector({ panel, notes, fire, selection, setSelection, selectE
           <option value="">Choose a saved location or area…</option>
           <option value="region">Entire study area</option>
           {region && <option value="legacy">Original analysis footprint</option>}
-          {region && <optgroup label="Active municipalities">{region.municipalities.map(m =>
-            <option key={m.id} value={"municipality:" + m.id}>{m.name}</option>)}</optgroup>}
-          {notes.length > 0 && <optgroup label="Probes &amp; Regions">{notes.map(item =>
-            <option key={item.id} value={"note:" + item.id}>{item.properties.name}</option>)}</optgroup>}
+          <LocationOptions areas={areas}/>
           <optgroup label="Wildfire perimeters">{fire.features.slice().reverse().map(({ id, properties }) =>
             <option key={id} value={"fire:" + id}>{properties.start || properties.visibleFrom} · {properties.name}</option>)}</optgroup>
         </select>
@@ -400,7 +400,7 @@ function HistoryInspector({ panel, notes, fire, selection, setSelection, selectE
           {canCount && <option>{EVENTS}</option>}
         </select>}
   </>;
-  if (events) return <RainEventView {...{selectors, selection, location, token, jump, currentDate}} comparisonTools={tools}
+  if (events) return <RainEventView {...{selectors, selection, location, token, jump, currentDate, place}} comparisonTools={tools}
     revision={region.rainfall.revision} />;
 
   return <section className="eco-inspector" ref={pane}>
@@ -434,7 +434,7 @@ function HistoryInspector({ panel, notes, fire, selection, setSelection, selectE
           {view.error ? <p role="alert" className="eco-caution">{view.error} <button onClick={view.retry}>Retry</button></p>
             : view.loading ? <AnalysisProgress progress={view.progress} label="Reading saved daily rainfall" cancel={view.cancel}/> : <>
               <Chart key={active + view.cycle} view={view} comparing={directDaily && terrainCompare ? "rain" : comparison && field}
-                day={currentDate} ignition={study?.start} jump={jump} />
+                day={currentDate} ignition={study?.start} jump={jump} place={place} />
               <small>{active === "Recovery" ? "Dashed line at 90%. The fire month is excluded. " : ""}
                 {view.dry ? "Daily area mean · Select a bar for the start month. Dashed bars are partial and excluded from trends."
                   : !view.monthly ? "Only complete periods are included. Select a year to open its final month."
@@ -446,7 +446,7 @@ function HistoryInspector({ panel, notes, fire, selection, setSelection, selectE
     </div>
     {data && <div>
       {regional && !directDaily && <>
-        <strong>Selected area · {number(data.rainCoverage, 1)}% rainfall coverage</strong>
+        <strong>{place?.label ?? "Selected area"} · {number(data.rainCoverage, 1)}% rainfall coverage</strong>
         {(filtered || terrainCompare) && <p>Nearby slopes can share the same 2.5 km rainfall estimate.</p>}
         {!!data.rainMissing?.length && <p className="eco-caution">Rainfall missing for {data.rainMissing.length} municipalities.</p>}
         {!!data.missing?.length && <p className="eco-caution">Combined NDVI pending · {data.missing.length} municipalities still need maps.</p>}

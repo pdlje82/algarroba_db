@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { area } from "@turf/area";
+import { noteLocation } from "./location-labels.js";
 import { intersect } from "@turf/intersect";
 import { niceDate } from "./timeline.js";
 import { terms, hintTerms } from "./terms.jsx";
@@ -139,7 +140,7 @@ function RoiOverlap({ feature, rois }) {
     <label>Saved region of interest
       <select value={chosen?.id ?? ""} onChange={(event) => setRoi(event.target.value)}>
         <option value="">Choose an ROI</option>
-        {rois.map((item) => <option value={item.id} key={item.id}>{item.properties.name}</option>)}
+        {rois.map((item) => <option value={item.id} key={item.id}>{noteLocation(item).label}</option>)}
       </select>
     </label>
     {overlap && <p>{hectares(overlap.hectares)} overlap · {figure.format(overlap.percent)}% of the selected ROI</p>}
