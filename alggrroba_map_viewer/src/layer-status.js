@@ -337,6 +337,15 @@ export function osmStatus(terrain, error) {
 }
 
 export function layerStatus(item, manifest, status) {
+  if (item.regionalBase) {
+    const history = historyFor(item, null);
+    const days = item.weatherDays;
+    if (days) Object.assign(history, {from:days.first, through:days.last, frameCount:days.days});
+    const badge = item.partialArea ? mark("Partial area","muted") : mark("Mainland","ready");
+    return {ready:true, badge, history, sourceSummary:item.source, inputs:[
+      outcome({name:item.title,provider:item.source},mark("Local archive","ready"),mark("Saved","ready"),badge),
+    ]};
+  }
   if (item.fog) {
     const {ready, busy, error} = item.fog.status;
     return {ready, sourceSummary:item.source, history:{}, inputs:[],

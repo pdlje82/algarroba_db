@@ -36,6 +36,9 @@ DISPLAY_ONLY = {"relief", "hillshade", "aerial", "al20-pnoa-current",
 
 def _archive(root, area, asset):
     if area == "andarax":
+        if asset.startswith("base-"):
+            from regional_base import source_for
+            return source_for(root, asset)
         from eco_api import asset_archive
         if name := asset_archive(asset):
             return root / name
@@ -240,6 +243,14 @@ def _point(root, body, read_cell=None):
             or any(type(v) not in (int, float) for v in (lon, lat))
             or not -5 < lon < -1 or not 35 < lat < 39):
         raise ValueError("Choose a map frame and a point in the study region.")
+    if asset.startswith("base-"):
+        from regional_base import location, product_for
+        ids = location(root, body)
+        if not ids:
+            return {"available": False, "asset": asset}
+        if product_for(asset) in ("pti","era5"):
+            from regional_base_weather import pixel
+            return pixel(root, body, list(ids))
     path = _archive(root, area, asset)
     if not path.is_file() or path.resolve().parent != root:
         raise ValueError("The selected archive is unavailable.")
@@ -259,7 +270,7 @@ def _point(root, body, read_cell=None):
     elif mode not in ("ndvi", "difference", "observed", "evidence", "filled"):
         raise ValueError("Unknown observation view.")
     compact = body.get("compact") is True
-    args = (str(file), file.stat().st_mtime_ns, key, mode, lon, lat, compact)
+    args = (str(file), file.stat().st_mtime_ns, key, mode, lon, lat, compact or asset.startswith("base-"))
     if weather:
         result = _weather(file, key, weather, lon, lat, single=read_cell is not None)
     else:

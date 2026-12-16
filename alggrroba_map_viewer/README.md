@@ -27,6 +27,34 @@ clears the interval.
 returns to your year selection. The two modes work independently, and
 switching layers resets the interval.
 
+## Shared mainland maps
+
+Open **Open analysis → Shared maps**, choose a product and prepare it, or
+expand **Prepare all missing products** to queue the remaining products.
+Keep the viewer server open. One product runs at a time. If one fails,
+the next can still run. Pick the failed product again to resume. After
+publication choose **Load mainland maps** or **Reload archive**.
+
+The shared products cover the 72 approved mainland municipalities. Your
+study selection clips the display and probes. A downloaded analysis file
+includes all prepared municipalities. Expand **Coverage by municipality**
+in the layer details to inspect gaps. Watercourses count intersecting
+segments. A channel can be dry. Weather reports distinguish dates with
+some readings from dates with readings in every contributing grid cell.
+
+The four 20 m terrain maps reuse local 5 m heights. Flat ground has no
+aspect. Regional soils use the original ED50 / UTM zone 30N assumption
+for the provincial surveys. The six REDIAM land-cover surveys keep their
+individual dates. Orchard context comes from the 2007 survey. Both 10 m
+aerial mosaics combine reusable saved coverage with missing IGN imagery.
+
+Weather archives keep the native daily grids and generate maps on demand.
+The Monday and Thursday playback windows sum rain and retain the lowest
+minimum or highest maximum temperature. A missing day invalidates that
+cell for the window. Automatic comparisons require matching weather periods.
+Choose **Daily weather** to inspect a single day. Maps with missing cells
+stay blank there. The Rágol weather station remains a separate point record.
+
 ## Fog potential
 
 Open **Water, moisture & local climate → Fog potential → All fog types**.

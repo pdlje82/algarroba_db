@@ -112,6 +112,8 @@ export function regionalManifest(manifest, archiveId) {
   const added = municipalities.reduce((n, m) => n + m.area - m.overlap, 0);
   const outside = municipalities.every(m => !m.overlap);
   const layers = rainfallLayers(region, manifest.layers).map(l => {
+      if (l.regionalBase) return {...l, partialArea: municipalities.some(m => m.proposed === false),
+        coverage:l.weatherDays ? [[l.weatherDays.first,l.weatherDays.last]] : l.coverage};
       // The offline mosaic spans the approved mainland independently of
       // the original Andarax boundary and the selected observation dates.
       if (l.regionalReference) return { ...l, partialArea: municipalities.some(m => m.proposed === false) };

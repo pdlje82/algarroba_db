@@ -89,6 +89,10 @@ export function upcomingFrames(series, position, loop, limit, skipSparseMonths =
 // Year choices follow the layer, including sparse historical surveys and the
 // Landsat years before the main satellite archive. A month filter must not hide them.
 export function layerYears(layer) {
+  if (layer.weatherDays) {
+    const first = Number(layer.weatherDays.first.slice(0,4)), last = Number(layer.weatherDays.last.slice(0,4));
+    return Array.from({length:last-first+1},(_,i)=>String(first+i));
+  }
   return [...new Set(layer.frames.map(({ captured }) => captured?.slice(0, 4)).filter(Boolean))].sort();
 }
 
@@ -96,6 +100,29 @@ export function timeline(layer, manifest, { cadence = "slots", filter = "all", f
   const selected = years.length ? new Set(years) : null;
   const inRange = (date) => !date || ((!from || date >= from) && (!through || date <= through)
     && (!selected || selected.has(date.slice(0, 4))));
+  if (layer.weatherDays) {
+    const {first,last,prefix,missing} = layer.weatherDays;
+    const absent = new Set(missing);
+    const build = (start,date,interval,days) => ({
+      asset:prefix + start + "-" + days, minZoom:5,maxZoom:10, captured:date, label:date, start, days, interval,
+      regionalRevision:layer.frames[0]?.regionalRevision,
+    });
+    if (cadence === "daily" || filter !== "all") {
+      const entries = [];
+      for (let t=toTime(first),end=toTime(last);t<=end;t+=DAY) {
+        const date = iso(t);
+        if (inRange(date) && seasonalMatch(date,filter) && !absent.has(date))
+          entries.push(captureEntry(build(date,date,"daily",1)));
+      }
+      return entries;
+    }
+    return slots(first,last).filter(s=>inRange(s.date)).map(slot=>{
+      const days = 1 + (toTime(slot.date)-toTime(slot.start))/DAY;
+      const gap = Array.from({length:days},(_,i)=>iso(toTime(slot.start)+DAY*i)).some(d=>absent.has(d));
+      const frame = gap ? null : build(slot.start,slot.date,"slot",days);
+      return {...slot, frame, status:gap ? "weather-gap":"observed"};
+    });
+  }
   const observed = layer.frames.slice().sort((a, b) => a.captured.localeCompare(b.captured));
   if (layer.kind === "static" || layer.kind === "station") {
     return observed.map(captureEntry);

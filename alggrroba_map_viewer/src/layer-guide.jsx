@@ -426,6 +426,8 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
   const guide = guideFor(item, manifest, "andarax");
   const observations = item.regionalMoisture ?? item.regionalNdvi;
   const inViewer = viewerState(item, reference, active, status);
+  const mainlandProduct = Object.entries(manifest.regional?.baseProducts || {})
+    .find(([,spec])=>spec.layers.includes(item.id))?.[0];
   const frame = active ? activeFrame : item.frames?.at(-1);
   const kind = reference ? "Reference overlay" : item.id === "wildfires" ? "Event overlay" :
     calculation ? "Calculated map" : item.regional && item.id.startsWith("eco-rain") ? "Regional rainfall" :
@@ -483,7 +485,24 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
         <p>{metric === "Rainfall" ? "Compare rainfall across locations or slopes." :
           "Compare monthly greenness for the selected location or area."}</p>
       </>}
-      {!calculation && item.id !== "osm" &&
+      {mainlandProduct && <><h3>Shared mainland maps</h3>
+        <p>{item.regionalBase ? "The map follows the selected municipalities. Downloads cover the approved mainland." :
+          "The current map covers the original area. Prepare this product for all approved municipalities."}</p>
+        {item.weatherDays && <p>{item.weatherDays.days.toLocaleString()} daily maps · {item.weatherDays.daysWithGaps.toLocaleString()} days with missing cells.</p>}
+        {item.regionalBase && Number.isFinite(frame?.coverage) && item.id !== "watercourses" && <p>{coveragePercent(frame.coverage)} of mainland cells mapped{item.id === "aspect" && ". Flat terrain has no aspect"}.</p>}
+        {item.regionalBase && (frame?.municipalCoverage || item.weatherDays?.municipalities) && <details>
+          <summary>Coverage by municipality</summary>
+          {manifest.regional.municipalities.map(town=>{
+            const row = (item.weatherDays?.municipalities || frame.municipalCoverage)[town.id];
+            const text = !row ? "Outside this survey" :
+              row.features != null ? row.features.toLocaleString()+" mapped segments" :
+              item.weatherDays ? row.days.toLocaleString()+" days with readings · "+row.completeDays.toLocaleString()+" with all cells" :
+              row.cells ? coveragePercent(100*row.valid/row.cells)+" mapped" : "No grid cells";
+            return <p key={town.id}>{town.name} · {text}</p>;
+          })}
+        </details>}
+        <button type="button" className="eco-primary" onClick={()=>regionalPreparation(null,"base-"+mainlandProduct)}>Review shared maps</button></>}
+      {!mainlandProduct && !calculation && item.id !== "osm" &&
         <PreparationActions {...{item, status, prepareEco, imports}} dismiss={onClose}/>}
       {imports?.status?.ndviSeries?.[status.jobId]?.state !== "running" && <LayerUpdate update={status.update} />}
       <FieldLinks {...{item, inspectLayer, manifest}}/>

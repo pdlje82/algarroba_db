@@ -199,6 +199,9 @@ def attach(root, manifest):
     if (root / "regional" / "structure").exists():
         from regional_structure import attach as structural_layers
         structural_layers(root, manifest)
+    if ids:
+        from regional_base import attach as base_layers
+        base_layers(root, manifest)
     if mosaics:
         # Structural overlays can change the final revision. Bind moisture
         # probes to exactly the release used by the displayed tile mosaic.

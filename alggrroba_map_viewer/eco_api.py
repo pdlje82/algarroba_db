@@ -543,7 +543,7 @@ def worker(root, mode, body):
                    timeout={"prepare": None, "tree-canopy": None, "regional": None, "regional-history": 900, "terrain-analysis": 900,
                             "rain-events": 600, "inspect": 600}.get(mode, 180),
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if mode == "fog-prepare":
+    if mode in ("fog-prepare", "regional-base"):
         options["timeout"] = None
     if mode == "regional-dynamics":
         options["timeout"] = 6 * 3600

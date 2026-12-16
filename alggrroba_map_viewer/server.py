@@ -234,6 +234,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         filename = archive_id + ".sqlite"
         if archive_id == "andarax":
+            if asset.startswith("base-"):
+                import regional_base
+                try:
+                    tile = regional_base.tile(self.server.archives, asset, zoom, x, y, revision)
+                except ValueError as error:
+                    self.json(404, {"error": str(error)})
+                    return
+                mime, image = tile or ("image/png", TRANSPARENT)
+                self.respond(200, image, mime, CACHE_TILES if revision.startswith("mb-") else "no-store")
+                return
             if asset.startswith("fog-"):
                 import fog
                 try:
@@ -377,6 +387,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == STUDY_AREA_ENDPOINT:
             self.json(200, {**read_preview(self.server.archives), "token": self.server.import_token})
             return
+        if path == "/api/eco/base-status":
+            import regional_base
+            self.json(200, regional_base.status(self.server.archives))
+            return
         if path == "/api/eco/fog-status":
             import fog
             self.json(200, fog.status(self.server.archives))
@@ -439,6 +453,15 @@ class Handler(BaseHTTPRequestHandler):
                         self.json(404, {"error": "The NDVI validation report is unavailable."})
                         return
                     if len(tail) in (2, 3) and tail[0] == "values" and all(TOKEN.fullmatch(token) for token in tail[1:]):
+                        if archive_id == "andarax" and len(tail) == 3 and tail[2].startswith("base-"):
+                            from regional_base import source_for, product_for
+                            if product_for(tail[2]):
+                                path = source_for(self.server.archives, tail[2])
+                                if path.is_file():
+                                    self.values(path, tail[1], None if product_for(tail[2]) in ("pti","era5") else tail[2])
+                                    return
+                            self.json(404, {"error": "Regional map unavailable."})
+                            return
                         if archive_id == "andarax" and tail[1].startswith("regional-tree-"):
                             from regional_structure import asset_archive
                             filename = asset_archive(tail[1])
@@ -522,6 +545,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def analysis(self, action, body):
         root = self.server.archives
+        if action == "base-start":
+            import regional_base
+            return regional_base.start(root, body)
         if action in ("fog-start", "fog-profile", "fog-ecology"):
             import fog
             return fog.start(root) if action == "fog-start" else fog.profile(root, body, action == "fog-ecology")
@@ -546,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
         analysis = self.path in {"/api/eco/" + a for a in (
             "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
-            "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology",
+            "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "base-start",
             "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True

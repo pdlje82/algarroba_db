@@ -6,12 +6,13 @@ import { CalculatedLayerEditor } from "./calculated-layer-editor.jsx";
 import { Height2014Status, HistoricalSourceStatus, TreeSourceStatus } from "./tree-source-status.jsx";
 import { Inspector } from "./eco-chart.jsx";
 import { RegionalPreparation } from "./regional-preparation.jsx";
+import { MainlandProducts } from "./regional-base.jsx";
 import { noteLocation } from "./location-labels.js";
 
 import { FogProfile } from "./fog-profile.jsx";
 
 const panels = { overview: "Overview", fog: "Fog profile", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
-  review: "Review samples", prepare: "Preparation", regional: "Regional data" };
+  review: "Review samples", prepare: "Preparation", regional: "Regional data", mainland:"Shared maps" };
 
 const coverTypes = { tree: "Natural tree", orchard: "Cultivated tree", shrub: "Shrub", herb: "Herbaceous",
   bare: "Bare or sparse", mixed: "Mixed", uncertain: "Uncertain" };
@@ -368,6 +369,7 @@ export function AnalysisDock(props) {
     if (id === "fires") return props.fire.available;
     if (!props.ecology) return false;
     if (id === "regional") return props.manifest.regional;
+    if (id === "mainland") return !!props.manifest.regional?.baseProducts;
     if (id === "model") return definition;
     if (id === "review") return definition?.review;
     return true;
@@ -406,6 +408,7 @@ export function AnalysisDock(props) {
       {fires ? props.children : panel === "fog" && props.fogProfile ? <FogProfile {...props.fogProfile} token={token}/>
         : panel === "model" && definition ? <CalculatedLayerEditor key={definition.id} {...props} token={token} definition={definition} session={draft}
         sourceStatus={<TreeSourceStatus token={token} historical={definition === historicalTreeEvidence} />} /> : panel === "review" ? <Review {...props} token={token} />
+        : panel === "mainland" ? <MainlandProducts key={version} {...props} token={token} loadMaps={loadMaps}/>
         : panel === "regional" ? <RegionalPreparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : panel === "prepare" ? <Preparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : <Inspector {...props} token={token} />}

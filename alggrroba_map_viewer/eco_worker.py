@@ -102,6 +102,9 @@ def prepare(root, request):
 
 
 def execute(root, mode, body):
+    if mode == "regional-base":
+        from regional_base import execute as mainland
+        return mainland(root, body["product"])
     if mode == "fog-prepare":
         from fog_prepare import prepare as prepare_fog
         return prepare_fog(root)

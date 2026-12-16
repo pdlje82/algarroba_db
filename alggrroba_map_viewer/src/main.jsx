@@ -232,7 +232,7 @@ function MapScale({ stops }) {
 
 function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyView, historyOverlap }) {
   const values = !layer?.outside && (entry?.frame?.values || layer?.values);
-  const asset = entry?.frame?.asset;
+  const asset = entry?.frame?.asset ?? (layer?.weatherDays && layer.frames[0].asset);
   const download = layer && "/api/archives/" + archiveId + "/values/" + layer.id + (asset ? "/" + asset : "");
   const historical = entry?.frame?.interval === "month";
   const monthly = layer?.ndviSeries?.cadence === "monthly";
@@ -284,6 +284,47 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
         target="_blank" rel="noreferrer">{hintTerms(reference.source)} ↗</a></p>)}
     </section>
   );
+}
+
+// Mount at most one year's daily options even for decades of climate records.
+function WeatherReference({choices, reference, automatic, syncWeather, pinned, setPinned}) {
+  const [pickedYear, setYear] = useState("");
+  const byYear = useMemo(() => {
+    const groups = new Map();
+    for (const frame of choices) {
+      const year = frame.captured.slice(0,4);
+      if (!groups.has(year)) groups.set(year,[]);
+      groups.get(year).push(frame);
+    }
+    return groups;
+  }, [choices]);
+  const year = byYear.has(pickedYear) ? pickedYear :
+    reference?.captured.slice(0,4) || byYear.keys().next().value;
+  const frames = byYear.get(year) || [];
+  return <>
+    <label>Reference year
+      <select value={year || ""} disabled={!frames.length} onChange={event=>{
+        const next = event.target.value;
+        const dates = byYear.get(next);
+        const sameDay = dates.find(f=>f.captured.slice(5) === reference?.captured.slice(5));
+        setYear(next);
+        setPinned(frameChoice(sameDay || dates[0]));
+      }}>
+        {[...byYear.keys()].map(y=><option key={y}>{y}</option>)}
+      </select>
+    </label>
+    <label>Reference date
+      <select value={reference && (!automatic || pinned) ? frameChoice(reference) : ""}
+        disabled={!frames.length} onChange={event=>{
+          setYear("");
+          setPinned(event.target.value || null);
+        }}>
+        {automatic && <option value="">{syncWeather ? "Match the same period" : "Nearest available date"}</option>}
+        {frames.map(f=><option key={frameChoice(f)} value={frameChoice(f)}>{referenceLabel(f)}</option>)}
+      </select>
+    </label>
+    {!reference && <div className="capture-note">No weather data for this period.</div>}
+  </>;
 }
 
 function frameChoice(frame) {
@@ -534,6 +575,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const skippedMonths = useMemo(() => skipSparseMonths
     ? series.filter(({ frame }) => isSparseLandsatFrame(frame)).length : 0, [series, skipSparseMonths]);
   const dateChoices = useMemo(() => {
+    if (layer?.weatherDays) return series.flatMap(e=>e.frame ? [e.frame] : []);
     const visible = seasonalComparison ? series.map((entry) => entry.frame) : (layer?.frames ?? []).map(displayedFrame);
     if (layer?.fog) return visible;
     const choices = new Map(visible.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
@@ -541,18 +583,28 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [layer, seasonalComparison, series, displayedFrame]);
   const position = still && wanted !== null ? wanted : presented?.series === series ? presented.index : -1;
   const entry = series[position];
-  const leftChoices = comparisonLayer?.frames ?? dateChoices;
+  const syncWeather = comparisonLayer?.kind === "weather" && layer?.kind === "weather";
+  const leftChoices = useMemo(() => comparisonLayer?.weatherDays || syncWeather
+    ? timeline(comparisonLayer, manifest, syncWeather ? {cadence,filter} : {cadence:"daily"})
+      .flatMap(e=>e.frame ? [e.frame] : [])
+    : comparisonLayer?.frames ?? dateChoices,[comparisonLayer,manifest,dateChoices,syncWeather,cadence,filter]);
+  const weatherMatches = useMemo(() => syncWeather
+    ? new Map(leftChoices.map(f => [f.captured, f])) : null,[syncWeather,leftChoices]);
   const referenceFrame = useMemo(() => {
     if (fireFrames) return fireFrames.before;
     const manual = pinned && leftChoices.find(item => frameChoice(item) === pinned);
     if (manual) return manual;
+    if (weatherMatches) {
+      const match = weatherMatches.get(entry?.date);
+      return entry?.frame && match && (match.days || 1) === (entry.frame.days || 1) ? match : null;
+    }
     if (comparisonLayer?.fog && layer?.fog && entry?.frame) return leftChoices[position] || leftChoices[0];
     if (comparisonLayer && entry?.date) {
       const match = comparisonLayer.kind === "event" && !comparisonLayer.id.startsWith("eco-rain") && leftChoices.find(f => f.captured?.slice(0, 4) === entry.date.slice(0, 4));
       return match || leftChoices[closestDate(leftChoices, entry.date)] || leftChoices[0];
     }
     return leftChoices[0];
-  }, [fireFrames, leftChoices, pinned, comparisonLayer, entry, layer, position]);
+  }, [fireFrames, leftChoices, pinned, comparisonLayer, entry, layer, position, weatherMatches]);
   const scrubberPosition = Math.max(0, wanted ?? position);
   const scrubberMax = Math.max(0, series.length - 1);
   const previous = nextPlayableIndex(series, position, -1);
@@ -981,6 +1033,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   };
 
   function regionalPreparation(id, regionalJob) {
+    if (regionalJob?.startsWith("base-")) {
+      setPreparation({product:regionalJob.slice(5)});
+      showPanel("mainland");
+      return;
+    }
     setPreparation({ fire: id, regionalJob });
     showPanel("regional");
   }
@@ -1212,12 +1269,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                       {analysisLayers.filter(l => l.id !== layerId).map(l => <option value={l.id} key={l.id}>{l.title}</option>)}
                     </select>
                   </label>}
-                  <label>Reference date
+                  {(comparisonLayer || layer)?.weatherDays ? <WeatherReference
+                    key={[layerId,compareLayerId,cadence,filter].join("-")}
+                    choices={leftChoices} reference={referenceFrame} automatic={!!comparisonLayer}
+                    syncWeather={syncWeather} pinned={pinned} setPinned={setPinned}/> : <label>Reference date
                     <select value={comparisonLayer ? pinned ?? "" : (referenceFrame ? frameChoice(referenceFrame) : "")} aria-label="Reference date" onChange={(event) => setPinned(event.target.value || null)}>
                       {comparisonLayer && <option value="">Nearest available date</option>}
                       {leftChoices.map((frame) => <option value={frameChoice(frame)} key={frameChoice(frame)}>{referenceLabel(frame)}</option>)}
                     </select>
-                  </label>
+                  </label>}
                   {pinnedVisible && <div className="capture-note">Showing {referenceLabel(pinnedVisible)}</div>}
                 </>}
                 {imageryNote}

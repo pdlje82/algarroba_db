@@ -180,8 +180,12 @@ def _my(lat):
 
 @lru_cache(maxsize=3)
 def _world(version):
+    return world_polygons(_polygons(version))
+
+
+def world_polygons(shapes):
     result = {}
-    for code, polygons in _polygons(version).items():
+    for code, polygons in shapes.items():
         result[code] = []
         for polygon in polygons:
             rings = [[(_mx(lon), _my(lat)) for lon, lat in ring] for ring in polygon]
@@ -192,8 +196,11 @@ def _world(version):
 
 @lru_cache(maxsize=192)
 def _mask(version, codes, z, x, y):
+    return world_mask(_world(version), codes, z, x, y)
+
+
+def world_mask(world, codes, z, x, y):
     from PIL import Image, ImageDraw, ImageChops
-    world = _world(version)
     span = 2 ** z
     mask = Image.new("L", (256, 256), 0)
     draw = ImageDraw.Draw(mask)

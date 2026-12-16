@@ -64,7 +64,15 @@ def _folder_bytes(folder):
 
 
 def usage(root):
-    return _folder_bytes(root / FOLDER)
+    total = _folder_bytes(root / FOLDER)
+    # Shared map tiles, incremental releases and exports live alongside Andarax.
+    for path in root.glob("andarax.regional-*.*"):
+        try:
+            if path.is_file():
+                total += path.stat().st_size
+        except FileNotFoundError:
+            continue  # Finalised by the other worker.
+    return total + sum(_folder_bytes(p) for p in (root / "values").glob("andarax.regional-*") if p.is_dir())
 
 
 def _saved_monthly_bytes(root, ids):

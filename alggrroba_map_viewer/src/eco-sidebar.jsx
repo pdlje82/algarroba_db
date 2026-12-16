@@ -49,7 +49,8 @@ function RegionStatus({ manifest, fire, selected, activeFrame, items, terrain, c
       <strong>{manifest.regional.ids.length} active · {fire.features.length} {fire.features.length === 1 ? "fire" : "fires"}</strong>
       {tree ? <TreeCoverage info={tree} chooseLayer={chooseLayer}/> : items.get(selected)?.dynamicsScope ?
         <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={activeFrame}/> :
-        <small>{items.get(selected)?.fog ? "Fog potential · selected mainland municipalities" :
+        <small>{items.get(selected)?.regionalBase ? "Shared map · selected mainland municipalities" :
+        items.get(selected)?.fog ? "Fog potential · selected mainland municipalities" :
         items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
         activeFrame?.regionalCoverage ? "Added areas · " + observationFrameText(activeFrame) :
         items.get(selected)?.outside ? "Prepared regional dates only" :
@@ -67,8 +68,9 @@ function RegionStatus({ manifest, fire, selected, activeFrame, items, terrain, c
             m.regionalMonths ? m.regionalMonths + " mo · partial" : m.overlap ? "Partial area" : "Pending"}</small>
         </div>)}</div>
       </details>}
-      <button type="button" onClick={() => regionalPreparation(null, moisture?.job)}>
-        <Icon name="prepare" /> {moisture ? "Prepare regional moisture" : "Prepare missing data"}
+      <button type="button" onClick={() => regionalPreparation(null, items.get(selected)?.regionalBase
+        ? "base-" + items.get(selected).regionalBase : moisture?.job)}>
+        <Icon name="prepare" /> {items.get(selected)?.regionalBase ? "Review shared maps" : moisture ? "Prepare regional moisture" : "Prepare missing data"}
       </button>
     </div>;
 }
