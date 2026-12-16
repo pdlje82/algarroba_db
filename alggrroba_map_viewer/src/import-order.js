@@ -31,6 +31,16 @@ export function orderedSeries(series = {}, layerGroups = []) {
   return ["hls", "monthly"].filter((source) => series[source]).sort((a, b) => rank(a) - rank(b));
 }
 
+// A weather archive can be current even when the provider publishes months
+// behind. Track the provider check separately from the last observation.
+export function weatherStatus(status, product) {
+  if (!["pti-weather", "era5-land-weather"].includes(product.id)) return null;
+  const ends = product.layers.map(key => status.layerOutputs?.[key]?.through);
+  const through = ends.length && ends.every(Boolean) ? ends.sort()[0] : null;
+  const checked = status.weatherChecks?.[product.id] ?? null;
+  return { through, checked, needsCheck: Boolean(through && status.weatherChecks && checked !== status.through) };
+}
+
 // Batch captures are dates common to every requested satellite product.
 // Only show a breakdown when the available counts reconcile for NDVI alone.
 export function ndviDates(status) {

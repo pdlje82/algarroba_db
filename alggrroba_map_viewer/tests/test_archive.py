@@ -2,6 +2,7 @@ import contextlib
 from datetime import date
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import threading
@@ -279,6 +280,67 @@ class ArchiveTests(unittest.TestCase):
                 "pti-rain": {"frames": 1, "start": "2017-01-03", "through": "2017-01-05"},
                 "elevation": {"frames": 1},
             })
+
+    def test_weather_freshness_is_per_package_and_independent_of_saved_observation_dates(self):
+        with tempfile.TemporaryDirectory() as directory, patch("satellite_import.subprocess.run"), \
+                patch("satellite_import.launch_worker") as launch:
+            root = Path(directory).resolve()
+            today, tomorrow = date(2017, 1, 2), date(2017, 1, 3)
+            base = self.manifest("map")
+            for provider in ("pti", "era5-land"):
+                for field in ("rain", "tmin", "tmax"):
+                    base["layers"].append({"id": f"{provider}-{field}", "frames": [
+                        {"asset": "map", "captured": "2017-01-01"}]})
+            base["layers"].append({"id": "ndvi", "coverage": [["2017-01-01", "2017-01-03"]],
+                                   "frames": [{"asset": "map", "captured": "2017-01-02"}]})
+            with ArchiveWriter(root / "al20.sqlite") as writer:
+                with writer.write_asset("map", {}, allow_empty=True):
+                    pass
+                writer.publish(base)
+
+            # A pre-existing archive with all three outputs can still need a check.
+            start_import(root, ["pti-weather"], through=today)
+            launch.assert_called_once()
+            launch.reset_mock()
+            self.assertEqual(run_import(root, "first", today, ["pti-weather"]), 0)
+            mixed = ["ndvi", "pti-weather"]
+            status = start_import(root, mixed, through=today)
+            launch.assert_not_called()
+            self.assertEqual(status["state"], "complete")
+            self.assertEqual(status["weatherChecks"], {"pti-weather": "2017-01-02"})
+            self.assertEqual(status["layerOutputs"]["pti-rain"]["through"], "2017-01-01")
+            self.assertNotEqual(import_status(root, ["era5-land-weather"], through=today)["state"], "complete")
+            self.assertEqual(run_import(root, "second", today, ["era5-land-weather"]), 0)
+            checks = import_status(root, mixed, through=today)["weatherChecks"]
+            self.assertEqual(checks, {"pti-weather": "2017-01-02", "era5-land-weather": "2017-01-02"})
+            # Even with all satellite windows covered, a new day permits a provider refresh.
+            start_import(root, mixed, through=tomorrow)
+            launch.assert_called_once_with(root, root / "al20-satellite-job.json", str(tomorrow), tuple(mixed), "al20")
+
+    def test_failed_weather_refresh_preserves_the_previous_check_and_allows_retry(self):
+        with tempfile.TemporaryDirectory() as directory, patch("satellite_import.subprocess.run") as command:
+            root = Path(directory)
+            weather = ["pti-weather"]
+            through = date(2017, 1, 3)
+            base = self.manifest("map")
+            base["layers"].extend({"id": "pti-" + field, "frames": [{"asset": "map", "captured": "2017-01-01"}]}
+                                  for field in ("rain", "tmin", "tmax"))
+            with ArchiveWriter(root / "al20.sqlite") as writer:
+                with writer.write_asset("map", {}, allow_empty=True):
+                    pass
+                writer.publish(base)
+            self.assertEqual(run_import(root, "ok", date(2017, 1, 2), weather), 0)
+            write_record(root / "al20-satellite-job.json", {
+                "through": str(through), "products": weather, "result": "al20-satellite-failed.result.json",
+            })
+            command.side_effect = subprocess.CalledProcessError(1, ["prepare"])
+            self.assertEqual(run_import(root, "failed", through, weather), 1)
+            status = import_status(root, through=through)
+            self.assertEqual(status["weatherChecks"], {"pti-weather": "2017-01-02"})
+            self.assertEqual(status["state"], "failed")
+            with patch("satellite_import.launch_worker") as launch:
+                start_import(root, weather, through=through)
+                launch.assert_called_once()
 
     def test_interrupted_frame_keeps_published_archive_and_resumes(self):
         with tempfile.TemporaryDirectory() as directory:

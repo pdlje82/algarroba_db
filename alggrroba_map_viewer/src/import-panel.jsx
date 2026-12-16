@@ -1,6 +1,6 @@
 import React, { useContext, useLayoutEffect, useRef } from "react";
 import { MapImports } from "./map-imports.jsx";
-import { ndviDates, orderedProducts, orderedSeries } from "./import-order.js";
+import { ndviDates, orderedProducts, orderedSeries, weatherStatus } from "./import-order.js";
 import { ImportGuide } from "./import-guide.jsx";
 import { knownSources } from "./layer-status.js";
 import { otherBuild, seriesDetail, seriesLabels, seriesState, startLabel, wildfireBackgrounds } from "./ndvi-workflow.js";
@@ -67,13 +67,12 @@ function JobProgress({ job, label }) {
 
 function ImportProducts({ groups, chosen, disabled, update, running, currentProduct }) {
   return <div className="import-products">
-    <h3>Layers to import <span>{chosen.length} selected</span></h3>
-    {running && <p className="import-range">Selection applies to the next import.</p>}
+    <h3>{running ? "Next batch" : "Layers to import"} <span>{chosen.length} selected</span></h3>
     <div className="import-product-list">
       {groups.map((group) => <fieldset disabled={disabled} key={group.label}>
         <legend>{terms(group.label)}</legend>
         {group.items.map(({ id, label }) => <label key={id} aria-current={id === currentProduct ? "true" : undefined}>
-          <input type="checkbox" checked={chosen.includes(id)} onChange={() => update(id)} /><span>{hintTerms(label)}</span>
+          <input type="checkbox" checked={chosen.includes(id)} onChange={event => update(id, event.target.checked)} /><span>{hintTerms(label)}</span>
         </label>)}
       </fieldset>)}
     </div>
@@ -318,6 +317,8 @@ function RunProgress({ productId }) {
   const failed = status.state === "failed";
   const activity = status.activity;
   const windowProgress = Boolean(status.totalWindows);
+  const weatherPending = !windowProgress && status.productGroups?.some(group =>
+    group.items.some(item => status.products.includes(item.id) && weatherStatus(status, item)?.needsCheck));
   const total = (windowProgress ? status.totalWindows : status.totalReferences) ?? 0;
   const done = (windowProgress ? status.checkedWindows : status.readyReferences) ?? 0;
   const ratio = total ? done / total : 0;
@@ -325,10 +326,12 @@ function RunProgress({ productId }) {
   return <>
     {windowProgress && !productId && <p className="import-range">Twice-weekly Copernicus Sentinel-2 via Element 84 Earth Search</p>}
     <div className="import-progress-label">
-      <span>{count.format(done)} of {count.format(total)} {windowProgress ? "Sentinel-2 windows checked" : "map products ready"}</span>
-      <strong>{progress}</strong>
+      <span>{count.format(done)} of {count.format(total)} {windowProgress ? "Sentinel-2 windows checked" : "map products saved"}</span>
+      {!weatherPending && <strong>{progress}</strong>}
     </div>
-    <progress aria-label={windowProgress ? "Twice-weekly import progress" : "Selected layers progress"} value={done} max={total || 1} />
+    {weatherPending ? <p className="import-range">{status.state === "running" ? "Checking for newer weather data…" :
+      "Saved weather data is available. The latest provider check is pending."}</p> :
+      <progress aria-label={windowProgress ? "Twice-weekly import progress" : "Selected layers progress"} value={done} max={total || 1} />}
     {windowProgress && <p className="import-range">{niceDate(status.start)} – {niceDate(status.through)}</p>}
     {!review && (failed || status.failure) && <ImportNotice title="Import failed">
       {status.failure || "Resume the import to retry unfinished downloads."}
@@ -360,7 +363,7 @@ function RunProgress({ productId }) {
 }
 
 function BatchImport({ groups, loadedRevision }) {
-  const { status, pendingJob, connectionError, errors, chosen, updateProduct, loadMaps, startJob, target } = useContext(MapImports);
+  const { status, pendingJob, connectionError, errors, chosen, selectionState, updateProduct, loadMaps, startJob, target } = useContext(MapImports);
   const products = groups.flatMap((group) => group.items);
   const pending = pendingJob === "selected";
   const running = status.state === "running";
@@ -375,9 +378,13 @@ function BatchImport({ groups, loadedRevision }) {
   const active = products.filter(({ id }) => status.products.includes(id));
   return <>
     <ImportCard title="Batch selection" job="selected" error={errors.selected}>
-      <p className="import-range">Choose several products to import together. This selection is saved automatically. Single-layer imports leave it unchanged.</p>
+      {running ? <p className="import-range"><strong>Downloading now</strong> · {terms(active.map(item => item.label).join(", "))}.
+        {" "}Changing your next batch leaves this download running.</p>
+        : <p className="import-range">Choose products to import together. Single-layer imports leave this selection unchanged.</p>}
       <ImportProducts groups={groups} chosen={chosen} update={updateProduct} running={running}
         disabled={busy || starting || !!connectionError} currentProduct={target.productId} />
+      <p role="status" className="import-range"><strong>{selectionState === "saving" ? "Saving…" :
+        selectionState === "unsaved" ? "Unsaved" : "Saved selection"}</strong> · {terms(next.map(item => item.label).join(", ") || "No layers selected")}</p>
       <div className="import-actions">
         <button className="import-start" onClick={() => startJob("selected")}
           disabled={!chosen.length || !!connectionError || !!pendingJob || running || busy || starting || complete || review}>{label}</button>
@@ -408,13 +415,16 @@ function ProductCard({ product, layer, loadedRevision }) {
   const active = ["starting", "running"].includes(status.state);
   const held = ["busy", "review"].includes(status.state);
   const requested = requestedProducts.includes(id);
+  const weather = weatherStatus(status, product);
   const starting = pendingJob === "selected" && requested;
   const done = inRun && status.state === "complete";
   const state = starting ? "starting" : held ? status.state : shared && active ? "shared"
+    : weather?.needsCheck && status.state === "paused" ? "saved"
     : inRun && !shared ? status.state : saved ? "saved" : output ? "partial" : "missing";
   const dates = ndvi && ndviDates(status);
   const action = starting ? "Starting…" : inRun && active ? "Import running" : done ? "Up to date"
-    : inRun && status.state === "failed" ? "Retry import" : inRun && status.state === "paused" ? "Resume import"
+    : inRun && status.state === "failed" ? "Retry import" : weather?.needsCheck ? "Check for updates"
+    : inRun && status.state === "paused" ? "Resume import"
     : saved ? "Check for updates" : ndvi ? "Import NDVI" : "Import layer";
 
   return <ImportCard title={label} job={id} state={state} compact={!ndvi} error={requested && errors.selected}>
@@ -433,7 +443,11 @@ function ProductCard({ product, layer, loadedRevision }) {
         <p className="import-range">Extra dates · {states[status.extraNdvi.state]}</p>}
     </>}
     {expanded && <>
-      {!ndvi && layers.length > 1 && <p className="import-range">One package for rainfall, minimum and maximum temperature. {outputs.length} of {layers.length} layers saved.</p>}
+      {!ndvi && layers.length > 1 && <>
+        <p className="import-range">One package for rainfall, minimum and maximum temperature. {outputs.length} of {layers.length} layers saved.</p>
+        {weather?.through && <p className="import-range">Data through <strong>{niceDate(weather.through)}</strong>
+          {weather.checked && <> · Last checked {niceDate(weather.checked)}</>}</p>}
+      </>}
       {!ndvi && layers.length === 1 && output && <p className="import-range">{count.format(output.frames)} maps saved{output.through && " through " + niceDate(output.through)}</p>}
       {inRun && !shared && <RunProgress productId={id} />}
       {shared && <p className="import-range">Shared import · {states[status.state]}. Batch import shows progress for all {status.products.length} products.</p>}

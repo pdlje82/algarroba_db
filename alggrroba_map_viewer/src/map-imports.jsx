@@ -26,7 +26,7 @@ export function MapImportProvider({ area, loadMaps, children }) {
   const [errors, setErrors] = useState({});
   const [selection, setSelection] = useState(null);
   const [target, setTarget] = useState(null);
-  const saves = useRef(Promise.resolve());
+  const saves = useRef({ promise: Promise.resolve() });
   const starting = useRef(false);
   const polling = useRef(null);
 
@@ -36,9 +36,17 @@ export function MapImportProvider({ area, loadMaps, children }) {
     polling.current = controller;
     let timer;
     async function poll() {
+      // Only a poll that started after our last save can reflect a newer
+      // selection from another viewer. Never overwrite an unsaved draft.
+      const lastSave = saves.current;
+      const canSync = lastSave.saved;
       try {
         const next = await requestImport(area, { signal: controller.signal });
         if (!controller.signal.aborted) {
+          if (canSync && lastSave === saves.current) {
+            saves.current = { promise: lastSave.promise };
+            setSelection(null);
+          }
           setStatus(next);
           setConnectionError("");
         }
@@ -54,19 +62,32 @@ export function MapImportProvider({ area, loadMaps, children }) {
     };
   }, [area, pendingJob]);
 
-  const chosen = selection ?? status?.preferredProducts ?? [];
+  const chosen = selection?.products ?? status?.preferredProducts ?? [];
 
   function selectionRequest(products) {
     return { method: "POST", headers: { "X-Map-Import-Token": status.token, "Content-Type": "application/json" },
       body: JSON.stringify({ products }) };
   }
 
-  function updateProduct(id) {
-    const updated = chosen.includes(id) ? chosen.filter((key) => key !== id) : [...chosen, id];
-    setSelection(updated);
+  function updateProduct(id, checked) {
+    const previous = saves.current;
+    const current = previous.products ?? chosen;
+    if (current.includes(id) === checked) return;
+    const products = checked ? [...current, id] : current.filter((key) => key !== id);
+    const edit = { products };
+    saves.current = edit;
+    setSelection({ products, state: "saving" });
     setErrors((previous) => ({ ...previous, selected: null }));
-    saves.current = saves.current.then(() => requestImport(area, selectionRequest(updated), "/selection"))
-      .catch((error) => setErrors((previous) => ({ ...previous, selected: error.message })));
+    edit.promise = previous.promise.then(() => requestImport(area, selectionRequest(products), "/selection"))
+      .then(() => {
+        edit.saved = true;
+        if (saves.current === edit) setSelection({ products, state: "saved" });
+      })
+      .catch((error) => {
+        if (saves.current !== edit) return;
+        setSelection({ products, state: "unsaved" });
+        setErrors((previous) => ({ ...previous, selected: "Could not save your next batch. " + error.message }));
+      });
   }
 
   // Starting a job from a layer uses the same worker as the import panel.
@@ -80,7 +101,7 @@ export function MapImportProvider({ area, loadMaps, children }) {
     try {
       if (job === "selected") {
         setRequestedProducts(products);
-        await saves.current;
+        await saves.current.promise;
         setStatus(await requestImport(area, selectionRequest(products)));
       } else {
         const isSeries = Boolean(status.ndviSeries?.[job]);
@@ -103,6 +124,7 @@ export function MapImportProvider({ area, loadMaps, children }) {
 
   return <MapImports.Provider value={{
     area, status, connectionError, pendingJob, requestedProducts, errors, startJob, chosen, updateProduct, loadMaps,
+    selectionState: selection?.state,
     target, openStatus: (job, productId) => setTarget({ job, productId }), closeStatus: () => setTarget(null),
   }}>{children}</MapImports.Provider>;
 }

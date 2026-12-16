@@ -17,7 +17,10 @@ from uuid import uuid4
 from archive import PreparationBusy, preparation_active, preparation_lock, read_manifest, read_record, readonly, write_record
 from download_failure import describe_download_failure
 from earthdata import TOKEN_REQUIRED, earthdata_token
-from import_products import CATALOG, SATELLITE as LAYER_IDS, preparation_options, published_layers, satellite_checkpoint_keys, selected_products
+from import_products import (
+    CATALOG, SATELLITE as LAYER_IDS, WEATHER, preparation_options, published_layers, satellite_checkpoint_keys,
+    selected_products,
+)
 from ndvi_extras import (
     ARCHIVE as EXTRA_ARCHIVE, COMMAND as EXTRA_COMMAND, LANDSAT_FILES, LANDSAT_PROGRESS,
     PROGRESS_NAME, REPORT_DIR, with_extra_observations,
@@ -59,6 +62,10 @@ def products_for(area, products=None, *, allow_empty=False):
 
 def preferences_path(root, area):
     return root / ("map-import-products.json" if area == "al20" else "andarax-import-products.json")
+
+
+def weather_checks_path(root, area):
+    return root / f"{area}-weather-checks.json"
 
 
 def save_product_preferences(root, products, *, area="al20"):
@@ -395,6 +402,10 @@ def import_status(root, products=None, *, area="al20", through=None):
     counts = window_counts(target, manifest, through, satellite)
     layer_ids = {layer["id"] for layer in manifest.get("layers", ())}
     ready_references = sum(published_layers(key) <= layer_ids for key in reference)
+    # Weather releases lag the calendar. A saved layer tells us which data we
+    # have, not whether we have asked the provider for a newer release today.
+    weather_checks = read_record(weather_checks_path(root, area))
+    weather_current = all(weather_checks.get(key) == str(through) for key in reference if key in WEATHER)
     log = tail(child_path(root, job.get("log"), ".log"))
     errors = tail(child_path(root, job.get("errors"), ".log"))
     transfer = live_transfer(child_path(root, job.get("transfer"), ".transfer.json")) if running else None
@@ -412,7 +423,7 @@ def import_status(root, products=None, *, area="al20", through=None):
         state = "review"
     elif area == "andarax" and not target.is_file() and not (root / "andarax-draft.sqlite").is_file():
         state = "review"
-    elif ready_references == len(reference) and (counts["publishedWindows"] == counts["totalWindows"] or (
+    elif weather_current and ready_references == len(reference) and (counts["publishedWindows"] == counts["totalWindows"] or (
             result.get("exitCode") == 0 and chosen == previous_products and job.get("through") == str(through)
             and counts["checkedWindows"] == counts["totalWindows"])):
         state = "complete"
@@ -431,7 +442,8 @@ def import_status(root, products=None, *, area="al20", through=None):
             "lastAttemptAt": last_attempt_at(job),
             "revision": manifest.get("revision"), "activity": (transfer or activity(log)) if running else None,
             "transfer": transfer, "recentLog": recent_log, "products": chosen, "productGroups": CATALOG, "reusedCaptures": reused,
-            "preferredProducts": preferences, "readyReferences": ready_references, "totalReferences": len(reference), **counts}
+            "preferredProducts": preferences, "weatherChecks": weather_checks,
+            "readyReferences": ready_references, "totalReferences": len(reference), **counts}
     if area == "andarax":
         manifest = with_extra_observations(root, manifest)
         status["revision"] = manifest.get("revision")
@@ -586,6 +598,11 @@ def run_import(root, run, through, products=None, *, area="al20", extra_ndvi=Fal
                 if satellite:
                     options.extend(["--start", str(START), "--prioritize-years", "--publish-every", "4", "--continue-on-source-error"])
         subprocess.run([*launcher, *options], cwd=ROOT, env=env, check=True)
+        checked = {key: str(through) for key in products if key in WEATHER}
+        if checked and not (wildfires or series_source or extra_ndvi):
+            # Keep checks across other imports without changing the saved batch.
+            path = weather_checks_path(root, area)
+            write_record(path, {**read_record(path), **checked})
         if extra_ndvi and read_record(root / REPORT_DIR / PROGRESS_NAME).get("phase") == "needs-retry":
             print("Retrying satellite dates with incomplete source transfers.", flush=True)
             subprocess.run([*launcher, *options], cwd=ROOT, env=env, check=True)

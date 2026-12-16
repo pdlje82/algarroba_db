@@ -1,7 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ndviDates, orderedProducts, orderedSeries } from "../src/import-order.js";
+import { ndviDates, orderedProducts, orderedSeries, weatherStatus } from "../src/import-order.js";
 import { seriesDetail } from "../src/ndvi-workflow.js";
+
+test("weather card separates saved coverage, incomplete products and provider checks", () => {
+  const product = { id: "pti-weather", layers: ["rain", "min", "max"] };
+  const status = { through: "2026-12-16", weatherChecks: {}, layerOutputs: {
+    rain: { through: "2026-09-30" }, min: { through: "2026-08-31" },
+  }};
+  assert.equal(weatherStatus(status, product).through, null);
+  status.layerOutputs.max = status.layerOutputs.rain;
+  assert.deepEqual(weatherStatus(status, product), { through: "2026-08-31", checked: null, needsCheck: true });
+  status.weatherChecks[product.id] = status.through;
+  assert.equal(weatherStatus(status, product).needsCheck, false);
+  status.through = "2026-12-17";
+  assert.equal(weatherStatus(status, product).needsCheck, true);
+  assert.equal(weatherStatus(status, { ...product, id: "rgb" }), null);
+});
 
 test("the original NDVI total is independent of batch progress and supplemental screening", () => {
   const status = {
