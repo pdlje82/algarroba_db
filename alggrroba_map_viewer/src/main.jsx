@@ -242,7 +242,7 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
         <p>{terms(layer.note)}</p>
         {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />}
         {layer.ndviSeries && !layer.outside && <>
-          {layer.archiveScope && <strong>Original archive only</strong>}
+          {layer.archiveScope && <strong>Pixel statistics · original Andarax area only</strong>}
           <NdviQuality quality={entry?.frame?.ndviQuality} />
           {historical && entry.frame.sourceDates && <p>{entry.frame.sourceDates.length} clear acquisition dates in this month
             {entry.frame.sourceDates.length > 0 ? " · " + entry.frame.sourceDates.map(niceDate).join(", ") : "."}</p>}
@@ -251,7 +251,7 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
           {(!historical || layer.ndviSeries.cadence === "monthly") && <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>{hintTerms("Download NDVI validation report")}</a></p>}
         </>}
         {layer.kind === "station" && <Station layer={layer} go={go} />}
-        {values && <p className="retained"><a href={download} download>{layer.dynamicsScope ? "Download original area only" : "Download analysis data"}</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
+        {values && <p className="retained"><a href={download} download>{layer.dynamicsScope || layer.regionalNdvi ? "Download original area only" : "Download analysis data"}</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
         {monthly ? <p>
           <a href="https://planetarycomputer.microsoft.com/dataset/landsat-c2-l2" target="_blank" rel="noreferrer">{hintTerms("USGS Landsat")} ↗</a>
           {" · "}

@@ -5,6 +5,7 @@ import { coveragePercent } from "./timeline.js";
 import { treeCoverage } from "./calculated-layers.js";
 import { TreeCoverage } from "./tree-coverage.jsx";
 import { DynamicsInventory, DynamicsProgress } from "./dynamics-coverage.jsx";
+import { ndviFrameText } from "./regional-ndvi.js";
 
 const paths = {
   explore: "M4 19V5l5 2 6-2 5 2v13l-5-2-6 2-5-1ZM9 7v13m6-15v13",
@@ -47,7 +48,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const available = useMemo(() => filterCatalogue(groups, query, topic, availability), [groups, query, topic, availability]);
   const overlayGroups = useMemo(() => groups.filter(([name]) => name === "Reference maps"), [groups]);
   const observations = useMemo(() => [["Observations", details.map(id => items.get(id)).filter(Boolean)]], [items]);
-  const layerProps = { ...props, openGuide, wildfires: null, editCalculation: id => {
+  const layerProps = { ...props, openGuide, wildfires: null, regionalPreparation, editCalculation: id => {
     setCatalogue(false);
     showPanel("model", id);
   }, prepareEco: id => items.get(id)?.dynamicsScope ?
@@ -75,6 +76,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       {tree ? <TreeCoverage info={tree} chooseLayer={chooseLayer}/> : items.get(selected)?.dynamicsScope ?
         <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={props.activeFrame}/> :
         <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
+        props.activeFrame?.regionalCoverage ? "Added areas · " + ndviFrameText(props.activeFrame) :
         items.get(selected)?.outside ? "Prepared regional dates only" :
         props.activeFrame?.historySources ? props.activeFrame.year + " · " + coveragePercent(props.activeFrame.coverage) + " of mainland scored" :
         props.activeFrame?.regionalTree ? "Tree model · saved mainland inputs" :

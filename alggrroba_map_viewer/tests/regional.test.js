@@ -1,12 +1,52 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { regionalManifest, rainfallLayers, selectedNotes } from "../src/regional.js";
-import { timeline } from "../src/timeline.js";
+import { frameDescription, timeline } from "../src/timeline.js";
+import { ndviBadge, ndviScope } from "../src/regional-ndvi.js";
 
 const rect = (x,y) => [[[x,y],[x+1,y],[x+1,y+.5],[x,y+.5],[x,y]]];
 const town = (x, ...other) => ({ id: String(x), geometry: { type: "MultiPolygon",
   coordinates: [rect(x,37), ...other] }, area: 10, overlap: 1 });
 const spec = (first, count) => ({first, count, palette: [[1, "#123456"]]});
+
+const monthly = (day, coverage) => ({captured:day, regionalTile:day,
+  regionalCoverage:{total:1, checked:1, withData:1, provisional:0, retained:0, ...coverage}});
+
+test("regional checks exclude the original footprint and distinguish blank months from provisional data", () => {
+  const municipalities = [town(-3), {...town(-2), overlap:10}];
+  const layer = {id:"ndvi-monthly-fused", kind:"satellite", frames:[
+    monthly("2010-01-16", {withData:0}), monthly("2010-02-15", {provisional:1}),
+  ]};
+  const manifest = regionalManifest({layers:[layer], regional:{municipalities, ndviMonths:2}});
+  const display = manifest.layers[0];
+  assert.equal(display.partialArea, true);
+  assert.equal(ndviBadge(display.regionalNdvi).label, "Provisional");
+  assert.equal(display.regionalNdvi.checked, 2);
+  assert.match(manifest.subtitle, /1 date with data/);
+  assert.match(frameDescription({frame:display.frames[0]}, display), /1\/1 area checked · 0 with data/);
+  assert.match(frameDescription({frame:display.frames[1]}, display), /1 provisional/);
+  layer.frames[1].regionalCoverage.provisional = 0;
+  const updated = regionalManifest({layers:[layer], regional:{municipalities}}).layers[0];
+  assert.equal(updated.partialArea, false);
+  assert.equal(ndviBadge(updated.regionalNdvi).label, "All dates checked");
+  assert.equal(updated.regionalNdvi.available, 1);
+});
+
+test("detailed coverage counts the original timeline before disjoint dates are filtered", () => {
+  const municipalities = [{...town(-3), overlap:0}];
+  const detail = {id:"ndvi", kind:"satellite", frames:[
+    monthly("2020-03-01", {}), {captured:"2020-04-02", regionalCoverage:{total:1, checked:0, withData:0}},
+  ]};
+  const display = regionalManifest({layers:[detail], regional:{municipalities}}).layers[0];
+  assert.equal(display.frames.length, 1);
+  assert.equal(display.regionalNdvi.dates, 2);
+  assert.equal(display.regionalNdvi.job, "sentinel-2");
+  assert.equal(ndviBadge(display.regionalNdvi).label, "Partial area");
+  const hls = {id:"ndvi-3day-hls", frames:[monthly("2020-03-02", {retained:1})]};
+  assert.equal(ndviBadge(ndviScope(hls, municipalities)).label, "Previous maps kept");
+  assert.equal(ndviScope(detail, [...municipalities, {...town(-4), proposed:false}]).complete, false);
+  assert.equal(ndviScope({...detail, frames:[{regionalTile:"legacy"}]}, municipalities), null);
+});
 
 test("a disjoint area shows only its prepared dates and masks saved notes without changing them", () => {
   const municipality = {...town(-3), overlap:0};

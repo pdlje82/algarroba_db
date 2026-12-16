@@ -80,6 +80,16 @@ archive's timeline. Start with a short interval to check actual disk use.
 **Use this interval and area** recalls the previous detailed request.
 **Download sources** shows provider activity while it runs.
 
+On the three greenness layers, **areas checked** counts municipalities that
+need more land beyond the original Andarax maps. A date counts as checked
+for a municipality once all its additional blocks have been processed.
+**With data** counts municipalities with at least one usable pixel on the
+added land, including supported estimates. A cloudy date can be checked
+and still have no usable pixels. Provisional monthly results can change
+after validation. Open the layer details for totals across the whole timeline.
+**Review regional preparation** opens the regional controls. The separate
+**Open import status** button covers the original archive.
+
 During monthly preparation, the viewer retries failed Landsat reads up to
 three attempts per crop, keeping the bands it has already read. If a batch
 still lacks source imagery, other dates and municipalities continue. The

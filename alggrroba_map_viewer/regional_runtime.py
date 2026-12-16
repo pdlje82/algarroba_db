@@ -1,4 +1,5 @@
 """Read-only selection views over the original archive and independent regional products."""
+from bisect import bisect_left, bisect_right
 from collections import defaultdict, OrderedDict
 from threading import Lock
 from contextlib import closing
@@ -61,6 +62,68 @@ def _mesh(root):
     return worker(root, "regional-display", {})
 
 
+def _ndvi_index(blocks, layer, extensions, product):
+    """Index the published blocks once for both the tile mosaic and the original timeline."""
+    monthly = product == "monthly"
+    counts = {}
+    for frame in (layer or {}).get("frames", ()):
+        if extensions:
+            day = frame["captured"][:7] if monthly else frame["captured"]
+            frame["regionalCoverage"] = counts.setdefault(day, dict(
+                total=len(extensions), checked=0, withData=0, provisional=0, retained=0))
+        else:
+            frame.pop("regionalCoverage", None)
+    timeline = sorted(counts)
+    municipalities = defaultdict(list)
+    for block in blocks:
+        municipalities[block["id"]].append(block)
+
+    table = defaultdict(list)
+    months = {}
+    for code, parts in municipalities.items():
+        # A municipality can have several mainland blocks and a separate island.
+        # A single block can contribute pixels, but all blocks must be checked.
+        checked = None
+        usable, provisional, retained = set(), set(), set()
+        for part in parts:
+            manifest = part["manifest"]
+            published = manifest["layers"][0]
+            dates = set()
+            for frame in published["frames"]:
+                day = frame["captured"][:7] if monthly else frame["captured"]
+                table[day].append((part["path"], frame if monthly else frame["asset"]))
+                dates.add(day)
+                if product == "sentinel-2":
+                    if (frame.get("coverage") or 0) > 0:
+                        usable.add(day)
+                else:
+                    quality = frame.get("ndviQuality") or {}
+                    if (quality.get("observed") or 0) + (quality.get("estimated") or 0) > 0:
+                        usable.add(day)
+            if monthly:
+                # Interim mosaics can contain isolated months separated by large gaps.
+                if manifest.get("monthlyRelease") is False or not part.get("complete", manifest.get("monthlyRelease")):
+                    provisional.update(dates)
+            else:
+                # A detailed import can check an entire interval without finding
+                # a usable scene on every date. Only count actual timeline dates.
+                for first, last in manifest.get("coverage") or published.get("coverage") or ():
+                    dates.update(timeline[bisect_left(timeline, first):bisect_right(timeline, last)])
+                retained.update(manifest.get("retainedDates") or ())
+            checked = dates if checked is None else checked.intersection(dates)
+        if any(len(parts) != part.get("blockCount", len(parts)) for part in parts):
+            checked.clear()
+        if monthly:
+            months[code] = len(checked), bool(checked) and not provisional
+        if code in extensions:
+            for field, dates in (("checked", checked), ("withData", usable),
+                                 ("provisional", provisional), ("retained", retained)):
+                for day in dates:
+                    if day in counts:
+                        counts[day][field] += 1
+    return table, months
+
+
 def attach(root, manifest):
     """Call only AFTER original products have been attached to their own footprint."""
     display = read_record(root / "regional" / "display.json")
@@ -86,26 +149,20 @@ def attach(root, manifest):
     versions = sorted(str(block["manifest"]["revision"]) for block in blocks + details)
     revision = sha256(json.dumps([manifest["revision"], key, versions, rainfall.get("revision"),
                                   fires.get("revision")]).encode()).hexdigest()[:24]
+    extensions = {code for code in ids if ITEMS[code]["proposed"] and ITEMS[code]["area"] > ITEMS[code]["overlap"]}
+    monthly = next((l for l in manifest["layers"] if l["id"] == MONTHLY_LAYER), None)
+    table, months = _ndvi_index(blocks, monthly, extensions, "monthly")
     municipalities = []
     for item in display["items"]:
         if item["id"] not in ids:
             continue
-        parts = [b for b in blocks if b["id"] == item["id"]]
-        dates = set()
-        if parts and len(parts) == parts[0]["blockCount"]:
-            dates = set.intersection(*[{f["captured"][:7] for f in b["manifest"]["layers"][0]["frames"]} for b in parts])
-        municipalities.append(dict(item, regionalMonths=len(dates),
-                                   complete=bool(dates) and all(b["complete"] for b in parts)))
+        count, complete = months.get(item["id"], (0, False))
+        municipalities.append(dict(item, regionalMonths=count, complete=complete))
     meta = dict(key=key, ids=ids, pilot=PILOT, terrain=bool(current(root)),
                 municipalities=municipalities,
                 rainfall=rainfall, liveRain=True, fires=fires, dynamics=dynamics)
     mosaics = {}
-    monthly = next((l for l in manifest["layers"] if l["id"] == MONTHLY_LAYER), None)
     if monthly and blocks:
-        table = defaultdict(list)
-        for block in blocks:
-            for frame in block["manifest"]["layers"][0]["frames"]:
-                table[frame["captured"][:7]].append((block["path"], frame))
         for frame in monthly["frames"]:
             date = frame["captured"][:7]
             if date in table:
@@ -122,13 +179,11 @@ def attach(root, manifest):
         meta["ndviMonths"] = len(table)
     from ndvi_extras import ARCHIVE, PREFIX
     for product, view, layer_id in [("hls", "hls", "ndvi-3day-hls"), ("sentinel-2", "sentinel", "ndvi")]:
-        table = defaultdict(list)
-        for block in details:
-            if block["source"] == product:
-                for part in block["manifest"]["layers"][0]["frames"]:
-                    table[part["captured"]].append((block["path"], part["asset"]))
         layer = next((l for l in manifest["layers"] if l["id"] == layer_id), None)
-        for frame in layer.get("frames", []) if layer else []:
+        if not layer:
+            continue
+        table, _ = _ndvi_index((b for b in details if b["source"] == product), layer, extensions, product)
+        for frame in layer.get("frames", []):
             if frame["captured"] in table:
                 day = frame["captured"]
                 asset = f"rg-{key}-{view}-{day}"

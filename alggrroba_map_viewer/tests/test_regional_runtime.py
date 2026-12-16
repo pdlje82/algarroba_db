@@ -248,6 +248,7 @@ class RegionTest(unittest.TestCase):
         with patch.object(runtime, "products", return_value=[extra]):
             runtime.attach(self.root, manifest)
         self.assertEqual([m["regionalMonths"] for m in manifest["regional"]["municipalities"]], [1, 0])
+        self.assertEqual(first["regionalCoverage"], dict(total=2, checked=1, withData=0, provisional=1, retained=0))
         self.assertNotIn("regionalTile", later)
         result = runtime.tile(self.root, manifest["revision"], first["regionalTile"], 7, 0, 0)
         self.assertEqual(Image.open(BytesIO(result)).getchannel("A").getextrema(), (255,255))
@@ -262,3 +263,98 @@ class RegionTest(unittest.TestCase):
         self.assertEqual(len(runtime.mosaic_entries(*args)), 2)
         self.assertEqual(len(runtime.mosaic_entries(*args, (7, 0, 0))), 1)
         self.assertEqual(len(runtime.mosaic_entries(*args, (7, 63, 50))), 2)
+
+    def attach_ndvi(self, ids, days, monthly=(), details=()):
+        write_record(self.root / "regional/display.json", {"items": [{"id": i} for i in ids]})
+        write_record(self.root / STUDY_AREA, {"selection": ids})
+        layers = {name: [{"captured": day, "asset": name + day} for day in days]
+                  for name in (runtime.MONTHLY_LAYER, "ndvi-3day-hls", "ndvi", "rgb")}
+        manifest = {"layers": [{"id": name, "frames": frames} for name, frames in layers.items()],
+                    "revision": "base", "wildfires": {}}
+        with patch.object(runtime, "products", return_value=list(monthly)), \
+                patch("regional_detail.products", return_value=list(details)):
+            runtime.attach(self.root, manifest)
+        return manifest, layers
+
+    def block(self, code, name, frames, *, count=1, complete=True, source="monthly", **metadata):
+        return {"id": code, "key": name, "source": source, "blockCount": count, "complete": complete,
+                "path": self.root / (name + ".sqlite"),
+                "manifest": {"revision": name, "layers": [{"frames": frames}], **metadata}}
+
+    def test_ndvi_coverage_includes_dates_without_maps_and_only_approved_extensions(self):
+        days = ["2022-05-01", "2022-06-01"]
+        manifest, layers = self.attach_ndvi(runtime.APPROVED, days)
+        for name in (runtime.MONTHLY_LAYER, "ndvi-3day-hls", "ndvi"):
+            for frame in layers[name]:
+                self.assertEqual(frame["regionalCoverage"],
+                                 dict(total=61, checked=0, withData=0, provisional=0, retained=0))
+                self.assertNotIn("regionalTile", frame)
+        self.assertNotIn("regionalCoverage", layers["rgb"][0])
+        self.assertNotIn("ndviMonths", manifest["regional"])
+        original = next(i for i in runtime.APPROVED if runtime.ITEMS[i]["area"] <= runtime.ITEMS[i]["overlap"])
+        preview = next(i for i in runtime.ITEMS if i not in runtime.APPROVED)
+        _, layers = self.attach_ndvi([original, preview], days)
+        for frames in layers.values():
+            self.assertNotIn("regionalCoverage", frames[0])
+        _, layers = self.attach_ndvi([original, preview, *runtime.PILOT], days)
+        self.assertEqual(layers["ndvi"][0]["regionalCoverage"]["total"], 2)
+
+    def test_monthly_coverage_requires_every_block_and_materialized_month(self):
+        first, second = runtime.PILOT
+        days = [f"2022-{i:02}-15" for i in range(1, 7)]
+
+        def frame(month, observed=0, estimated=0):
+            return {"captured": f"2022-{month:02}-01", "asset": "month" + str(month),
+                    "ndviQuality": {"observed": observed, "estimated": estimated}}
+
+        full = [["2022-01-01", "2022-06-30"]]
+        blocks = [
+            self.block(first, "one", [frame(1, 3), frame(2, 0, 5), frame(4)], count=2, coverage=full),
+            self.block(first, "two", [frame(1, 2), frame(4), frame(7, 1)], count=2,
+                       complete=False, monthlyRelease=True, coverage=full),
+            self.block(second, "three", [frame(1, 0, 2), frame(3)], count=2,
+                       complete=False, monthlyRelease=False, coverage=full),
+        ]
+        manifest, layers = self.attach_ndvi(runtime.PILOT, days, monthly=blocks)
+        self.assertEqual(manifest["regional"]["ndviMonths"], 5)
+        self.assertEqual([m["regionalMonths"] for m in manifest["regional"]["municipalities"]], [2, 0])
+        self.assertEqual([row["captured"] for row in layers[runtime.MONTHLY_LAYER]], days)
+        audit = [row["regionalCoverage"] for row in layers[runtime.MONTHLY_LAYER]]
+        self.assertEqual(audit[0], dict(total=2, checked=1, withData=2, provisional=2, retained=0))
+        self.assertEqual(audit[1], dict(total=2, checked=0, withData=1, provisional=0, retained=0))
+        self.assertEqual(audit[2], dict(total=2, checked=0, withData=0, provisional=1, retained=0))
+        self.assertEqual(audit[3], dict(total=2, checked=1, withData=0, provisional=1, retained=0))
+        self.assertEqual(audit[4], dict(total=2, checked=0, withData=0, provisional=0, retained=0))
+        self.assertNotIn("regionalTile", layers[runtime.MONTHLY_LAYER][4])
+
+    def test_detail_coverage_counts_blank_intervals_and_retained_dates_per_municipality(self):
+        first, second = runtime.PILOT
+        days = ["2021-08-01", "2021-08-04", "2021-08-07", "2021-08-10"]
+        good = {"captured": days[0], "asset": "observed", "ndviQuality": {"observed": 3}}
+        estimate = {"captured": days[2], "asset": "estimate", "ndviQuality": {"estimated": 1}}
+        blank = {"captured": days[2], "asset": "empty", "ndviQuality": {"missing": 8}}
+        blocks = [
+            self.block(first, "h1", [good, estimate], count=2, source="hls",
+                       coverage=[[days[0], days[2]]], retainedDates=days[:1]),
+            self.block(first, "h2", [good], count=2, source="hls",
+                       coverage=[[days[0], days[1]]], retainedDates=days[:1]),
+            self.block(second, "h3", [blank], source="hls"),
+            self.block(first, "s1", [{"captured": days[0], "asset": "s1", "coverage": 0.1}],
+                       source="sentinel-2", retainedDates=days[:1]),
+            self.block(second, "s2", [{"captured": days[0], "asset": "s2", "coverage": 0}],
+                       source="sentinel-2", coverage=[[days[1], days[2]]]),
+        ]
+        blocks[3]["manifest"]["layers"][0]["coverage"] = [[days[0], days[1]]]
+        manifest, layers = self.attach_ndvi(runtime.PILOT, days, details=blocks)
+        hls = layers["ndvi-3day-hls"]
+        native = layers["ndvi"]
+        self.assertEqual(hls[0]["regionalCoverage"], dict(total=2, checked=1, withData=1, provisional=0, retained=1))
+        self.assertEqual(hls[1]["regionalCoverage"], dict(total=2, checked=1, withData=0, provisional=0, retained=0))
+        self.assertNotIn("regionalTile", hls[1])
+        self.assertEqual(hls[2]["regionalCoverage"], dict(total=2, checked=1, withData=1, provisional=0, retained=0))
+        self.assertEqual(native[0]["regionalCoverage"], dict(total=2, checked=2, withData=1, provisional=0, retained=1))
+        self.assertEqual(native[1]["regionalCoverage"], dict(total=2, checked=2, withData=0, provisional=0, retained=0))
+        self.assertNotIn("regionalTile", native[1])
+        self.assertEqual(native[3]["regionalCoverage"], dict(total=2, checked=0, withData=0, provisional=0, retained=0))
+        for frames in (hls, native):
+            self.assertEqual(len(runtime.mosaic_entries(self.root, manifest["revision"], frames[0]["regionalTile"])), 3)

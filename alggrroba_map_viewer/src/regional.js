@@ -1,6 +1,7 @@
 import { intersection, union } from "polyclip-ts";
 import { cycles } from "./rain-choices.js";
 import { scopeDynamicsLayer } from "./regional-dynamics.js";
+import { ndviScope } from "./regional-ndvi.js";
 
 const iso = day => day.toISOString().slice(0, 10);
 const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -95,11 +96,6 @@ export function regionalManifest(manifest) {
   const area = municipalities.reduce((n, m) => n + m.area, 0);
   const added = municipalities.reduce((n, m) => n + m.area - m.overlap, 0);
   const outside = municipalities.every(m => !m.overlap);
-  const extra = added > .001 ? " · Monthly NDVI outside the archive · " + (region.ndviMonths || 0) +
-    " dates with additional data" : "";
-  const subtitle = municipalities.length + (municipalities.length === 1 ? " municipality" : " municipalities") +
-    " · " + area.toLocaleString("en-GB", { maximumFractionDigits: 1 }) + " km²" +
-    (region.rainfall?.ready ? " · Rain through " + region.rainfall.end : "") + extra;
   const layers = rainfallLayers(region, manifest.layers).map(l => {
       if (l.regionalTree) {
         const approved = municipalities.some(m => m.proposed !== false);
@@ -115,12 +111,20 @@ export function regionalManifest(manifest) {
       if (l.regionalDynamics) return scopeDynamicsLayer(l, region);
       if (l.regional) return l;
       const mixed = ["ndvi-monthly-fused", "ndvi-3day-hls", "ndvi"].includes(l.id);
+      const regionalNdvi = mixed ? ndviScope(l, municipalities) : null;
       const frames = outside && (mixed || l.id.startsWith("eco-")) ? l.frames.filter(f => f.regionalTile) : l.frames;
       return { ...l, frames, kind: frames?.length || !l.frames?.length ? l.kind : undefined,
         ...(outside && mixed && {archiveStatus: undefined, coverage: frames.map(f => [f.periodStart || f.captured, f.periodEnd || f.captured])}),
-        outside, archiveScope: true, partialArea: added > .001, note: (mixed ? "Additional blocks appear only on prepared dates. " : "") +
+        outside, archiveScope: true, regionalNdvi, partialArea: added > .001 && !regionalNdvi?.complete,
+        note: (mixed ? "Added areas show only the observations available for this date. " : "") +
         "Original archive statistics and raster exports cover the Andarax footprint. " + (l.note || "") };
     });
+  const scope = layers.find(l => l.id === "ndvi-monthly-fused")?.regionalNdvi;
+  const extra = added > .001 ? " · Monthly NDVI outside the archive · " +
+    (scope ? scope.available + (scope.available === 1 ? " date" : " dates") + " with data" : (region.ndviMonths || 0) + " dates prepared") : "";
+  const subtitle = municipalities.length + (municipalities.length === 1 ? " municipality" : " municipalities") +
+    " · " + area.toLocaleString("en-GB", { maximumFractionDigits: 1 }) + " km²" +
+    (region.rainfall?.ready ? " · Rain through " + region.rainfall.end : "") + extra;
   const fallback = outside && !layers.find(l => l.id === manifest.defaultLayer)?.frames?.length;
   return { ...manifest, bounds, subtitle, boundary: { type: "MultiPolygon", coordinates: outline },
     bookmarks: [...(manifest.bookmarks || []), ...(island ? [{ label: "Isla de Alborán", position: island, zoom: 13 }] : [])],

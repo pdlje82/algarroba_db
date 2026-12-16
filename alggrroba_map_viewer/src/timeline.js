@@ -1,4 +1,5 @@
 import { dynamicsFrameText } from "./regional-dynamics.js";
+import { ndviFrameText } from "./regional-ndvi.js";
 
 const DAY = 86_400_000;
 const toTime = (date) => Date.parse(date + "T00:00:00Z");
@@ -166,7 +167,7 @@ export function frameDescription(entry, layer) {
   if (layer.dynamicsScope) return dynamicsFrameText(layer, frame);
   if (layer.archiveScope && layer.kind === "satellite") {
     return [frame.periodStart && niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd),
-      layer.outside ? "Regional observations" : frame.regionalTile ? "Original archive + prepared regional blocks" : "Original archive only"].filter(Boolean).join(" · ");
+      ndviFrameText(frame) || (layer.outside ? "Regional observations" : frame.regionalTile ? "Original archive + prepared regional blocks" : "Original archive only")].filter(Boolean).join(" · ");
   }
   if (layer.ndviSeries) {
     const dates = niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
