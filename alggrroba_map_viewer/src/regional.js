@@ -80,7 +80,23 @@ export function selectedNotes(collection, boundary) {
   }) };
 }
 
-export function regionalManifest(manifest) {
+// Older Andarax servers can still advertise the coarse map alongside MTN25.
+// Remove it before building either the visible catalogue or the raster sources.
+function andaraxReferences(manifest) {
+  const retired = id => id === "topography" || id === "topography-wide";
+  const keep = layer => !retired(layer.id);
+  const layers = manifest.layers.filter(keep);
+  const detailed = layers.find(layer => layer.id === "mtn25" && layer.frames?.length);
+  return {
+    ...manifest, layers,
+    layerCatalog: manifest.layerCatalog?.filter(keep),
+    base: detailed?.id ?? (retired(manifest.base) ? null : manifest.base),
+    defaultLayer: retired(manifest.defaultLayer) ? detailed?.id : manifest.defaultLayer,
+  };
+}
+
+export function regionalManifest(manifest, archiveId) {
+  if (archiveId === "andarax") manifest = andaraxReferences(manifest);
   const region = manifest.regional;
   if (!region?.municipalities?.length) return manifest;
   const municipalities = region.municipalities.map(m => ({ ...m, geometry: mainlandGeometry(m.geometry) }));
@@ -96,6 +112,9 @@ export function regionalManifest(manifest) {
   const added = municipalities.reduce((n, m) => n + m.area - m.overlap, 0);
   const outside = municipalities.every(m => !m.overlap);
   const layers = rainfallLayers(region, manifest.layers).map(l => {
+      // The offline mosaic spans the approved mainland independently of
+      // the original Andarax boundary and the selected observation dates.
+      if (l.regionalReference) return { ...l, partialArea: municipalities.some(m => m.proposed === false) };
       if (l.regionalTree) {
         const approved = municipalities.some(m => m.proposed !== false);
         const frames = l.frames.filter(f => f.regionalTree ? approved : !outside);

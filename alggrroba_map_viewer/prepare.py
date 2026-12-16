@@ -52,7 +52,7 @@ def main():
     alhama.add_argument("--resume", action="store_true")
     commands.add_parser("andarax-draft", help="Prepare the topographic boundary preview for the Alpujarra and Andarax valley")
     commands.add_parser("andarax-boundary", help="Add approved local areas and reuse saved Andarax maps")
-    commands.add_parser(MTN25_COMMAND, help="Prepare the IGN 1:25,000 reference map for Andarax")
+    commands.add_parser(MTN25_COMMAND, help="Prepare offline IGN 1:25,000 topography for all approved mainland municipalities")
     terrain = commands.add_parser("terrain-3d", help="Prepare Andarax terrain and offline surroundings")
     terrain.add_argument("--refresh-osm", action="store_true", help="Refresh the saved OpenStreetMap extract")
     terrain.add_argument("--repair", action="store_true", help="Rebuild the terrain tiles from saved heights")

@@ -111,8 +111,31 @@ function FireFacts({ manifest, wildfires }) {
   </section>;
 }
 
+function TopographyFacts({ item, municipalities = [] }) {
+  const preview = municipalities.filter(m => m.proposed === false).length;
+  return <section className="field-block">
+    <h3>Offline topography</h3>
+    <dl className="field-facts">
+      <div><dt>Source</dt><dd>{terms(item.source || "IGN / CNIG · MTN25")}</dd></div>
+      <div><dt>Map scale</dt><dd>1:25,000</dd></div>
+      <div><dt>Coverage</dt><dd>{item.regionalReference
+        ? item.municipalities + " approved municipalities · mainland"
+        : "Original Andarax extract"}</dd></div>
+      {item.regionalReference && municipalities.length > 0 && <div><dt>Selected</dt>
+        <dd>{municipalities.length - preview} of {municipalities.length} in the approved area</dd></div>}
+    </dl>
+    {item.regionalReference && preview > 0 && <p className="field-note warning">
+      Preview-only municipalities are outside the approved coverage.
+    </p>}
+    {!item.regionalReference && item.partialArea && <p className="field-note warning">
+      The saved extract does not cover the full selection.
+    </p>}
+  </section>;
+}
+
 export function FieldFacts({ item, manifest, calculation, frame, active, wildfires }) {
   const region = manifest.regional;
+  if (item.id === "mtn25") return <TopographyFacts item={item} municipalities={region?.municipalities}/>;
   if (calculation) return <TreeFacts {...{ item, manifest, frame, active }} definition={calculation}/>;
   if (item.id === "wildfires") return <FireFacts {...{ manifest, wildfires }}/>;
   if (item.regional && item.id.startsWith("eco-rain") && region?.rainfall?.ready)
@@ -150,7 +173,7 @@ const links = {
   "eco-recovery": ["eco-controls", monthlyId], "eco-discrepancy": ["eco-recovery", "eco-canopy"],
   "eco-rain-daily": ["eco-rain", "eco-rain-annual"], "eco-rain-trend": ["eco-rain-relative", "eco-rain-confidence"],
   "eco-rain-relative": ["eco-rain-trend"], "eco-rain-confidence": ["eco-rain-trend"],
-  "osm": ["ign-imagery"], "ign-imagery": ["osm"], "topography": ["mtn25"], "mtn25": ["topography"],
+  "osm": ["mtn25", "ign-imagery"], "ign-imagery": ["mtn25", "osm"], "mtn25": ["osm", "ign-imagery"],
 };
 
 export function FieldLinks({ item, inspectLayer, manifest }) {

@@ -4,7 +4,7 @@ import { knownSources } from "./layer-status.js";
 // choices. This index orders them without copying or rewriting the layers.
 export const fields = [
   ["refs", "", "Reference maps", [
-    ["refs", "Reference maps", ["topography", "topography-wide", "mtn25", "ign-imagery", "osm"]],
+    ["refs", "Reference maps", ["mtn25", "ign-imagery", "osm"]],
   ]],
   ["land", "01", "Landscape, terrain & soils", [
     ["terrain", "Terrain", ["elevation", "hillshade", "relief", "slope", "aspect"]],
@@ -89,6 +89,7 @@ export function migrateLibrary(lists, items) {
 }
 
 const aliases = {
+  mtn25: "offline topographic map 25000 Mapa Topográfico Nacional",
   "ign-imagery": "IGN CNIG Sentinel-2 PNOA satellite RGB online aerial",
   osm: "OpenStreetMap roads paths settlements villages waterways",
   elevation: "DEM MDT altitude",

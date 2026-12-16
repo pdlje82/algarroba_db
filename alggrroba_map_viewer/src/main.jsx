@@ -410,8 +410,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   });
   const [rasterSettings, setRasterSettings] = useState(() => {
     const initiallyVisible = references.find((item) => item.id === preferred)?.id ?? (layerId ? null : manifest.base);
-    return Object.fromEntries(references.map(({ id }) =>
-      [id, session.rasters?.[id] ?? { enabled: id === initiallyVisible, opacity: layerId && id !== imageryReference.id ? 35 : 100 }]));
+    return Object.fromEntries(references.map(({ id }) => {
+      const previous = ecology && id === "mtn25" ? session.rasters?.topography : null;
+      return [id, session.rasters?.[id] ?? previous ??
+        { enabled: id === initiallyVisible, opacity: layerId && id !== imageryReference.id ? 35 : 100 }];
+    }));
   });
   const imagery = rasterSettings[imageryReference.id];
   const imageryEnabled = Boolean(imagery?.enabled && imagery.opacity > 0);
@@ -1358,7 +1361,7 @@ function App() {
     const controller = new AbortController();
     setError("");
     getJSON("/api/archives/" + archiveId, controller.signal).then((manifest) =>
-      setLoaded({ id: archiveId, manifest: regionalManifest(manifest), reload }))
+      setLoaded({ id: archiveId, manifest: regionalManifest(manifest, archiveId), reload }))
       .catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
   }, [archiveId, reload]);

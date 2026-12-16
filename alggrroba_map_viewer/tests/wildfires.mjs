@@ -154,7 +154,7 @@ export async function verifyWildfires(browser, origin, folder) {
     await overlay.click();
     await selectedMarker.waitFor();
     await revealField(page, "refs");
-    await page.locator(".field-library").getByRole("switch", { name: "Topographic map", exact: true }).check();
+    await page.locator(".field-library").getByRole("switch", { name: "IGN topography · 1:25,000", exact: true }).check();
     await details.getByRole("button", { name: "Zoom to perimeter" }).click();
     await details.getByRole("combobox", { name: "Saved region of interest" }).selectOption("qa-fire-roi");
     await details.getByText(/ha overlap/).waitFor();

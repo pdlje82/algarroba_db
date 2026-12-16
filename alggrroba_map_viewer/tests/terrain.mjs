@@ -243,7 +243,7 @@ try {
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await revealField(page, "refs");
-  const topo = page.locator(".field-library").getByRole("switch", { name: "Topographic map", exact: true });
+  const topo = page.locator(".field-library").getByRole("switch", { name: "IGN topography · 1:25,000", exact: true });
   const beforeOverlay = await page.evaluate(() => window.landscape());
   await topo.check();
   await page.mouse.move(900, 260);
@@ -316,12 +316,19 @@ try {
   await page.getByText(/Returned to 2D/).first().waitFor();
   assert.equal(await button("2D").getAttribute("aria-pressed"), "true");
   await button("Terrain").click();
-  await button("Repair terrain tiles").waitFor();
+  const offline = page.getByRole("region", { name: "Offline terrain" });
+  await offline.getByRole("alert").filter({ hasText: /Returned to 2D/ }).waitFor();
+  // Only legacy terrain tiles can be repaired from the original IGN blocks.
+  if (!manifest.regional && !status.dem.regional) await button("Repair terrain tiles").waitFor();
+  else {
+    assert.equal(await button("Repair terrain tiles").count(), 0);
+    if (!status.dem.regional) await button("Prepare regional terrain").waitFor();
+  }
   console.log(`Verified 3D navigation and date alignment with ${demTiles} local terrain responses and ${osmTiles} nonempty OSM responses.`);
   // Release the terrain page before Edge cleans up its temporary files on
   // Windows, then use a fresh profile for the restart and drag tests.
   await page.close();
-  await browser.close();
+  await Promise.race([browser.close(), sleep(6000, null, {ref:false})]);
   browser = await chromium.launch({ channel: "msedge", headless: true });
   await verifyCameraPositions(browser, origin, python);
 } finally {

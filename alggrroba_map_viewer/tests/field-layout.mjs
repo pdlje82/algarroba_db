@@ -33,6 +33,23 @@ try {
   await page.goto(home + "/?area=andarax");
   const button = name => page.getByRole("button", { name, exact: true });
   const search = page.getByRole("searchbox", { name: "Search layers" });
+  const refs = button("Reference maps");
+  if (await refs.getAttribute("aria-expanded") !== "true") await refs.click();
+  const library = page.locator(".field-library");
+  const title = "IGN topography · 1:25,000";
+  const topo = library.getByRole("switch", { name: title, exact: true });
+  assert.equal(await library.getByRole("switch", { name: "Topographic map", exact: true }).count(), 0);
+  const archive = await (await page.request.get(home + "/api/archives/andarax")).json();
+  const saved = archive.layers.find(item => item.id === "mtn25");
+  if (saved) {
+    await topo.check();
+    const coverage = saved.regionalReference ? saved.municipalities + " approved municipalities · mainland" : "Original Andarax extract";
+    await page.locator(".field-inspector").getByText(coverage, { exact: true }).waitFor();
+    const opacity = page.getByRole("slider", {name: title + " opacity"});
+    await opacity.press("End");
+    assert.equal(await opacity.inputValue(), "100");
+    await topo.uncheck();
+  }
   await search.fill("NDMI");
   await page.locator('[data-layer-id="ndmi"] .layer-button').click();
   await button("Clear filters").click();

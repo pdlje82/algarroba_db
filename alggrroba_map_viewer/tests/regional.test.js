@@ -4,6 +4,7 @@ import { regionalManifest, rainfallLayers, selectedNotes } from "../src/regional
 import { frameDescription, timeline } from "../src/timeline.js";
 import { ndviBadge, ndviScope } from "../src/regional-ndvi.js";
 import { mainlandGeometry } from "../src/mainland.js";
+import { fieldCatalogue } from "../src/field-library.js";
 
 const rect = (x,y) => [[[x,y],[x+1,y],[x+1,y+.5],[x,y+.5],[x,y]]];
 const town = (x, ...other) => ({ id: String(x), geometry: { type: "MultiPolygon",
@@ -12,6 +13,44 @@ const spec = (first, count) => ({first, count, palette: [[1, "#123456"]]});
 
 const monthly = (day, coverage) => ({captured:day, regionalTile:day,
   regionalCoverage:{total:1, checked:1, withData:1, provisional:0, retained:0, ...coverage}});
+
+test("Andarax retires coarse topography from old manifests without changing other archives", () => {
+  const topography = { id:"topography", group:"Reference maps", frames:[{asset:"coarse"}] };
+  const detailed = { ...topography, id:"mtn25", frames:[{asset:"detail"}] };
+  const legacy = { base:"topography", defaultLayer:"topography", layers:[topography, detailed],
+    layerCatalog:[{id:"topography"}, {id:"topography-wide"}, {id:"ndvi"}] };
+  const view = regionalManifest(legacy, "andarax");
+  assert.equal(view.base, "mtn25");
+  assert.equal(view.defaultLayer, "mtn25");
+  assert.deepEqual(view.layers, [detailed]);
+  assert.deepEqual(view.layerCatalog, [{id:"ndvi"}]);
+  assert.deepEqual(fieldCatalogue([...view.layerCatalog, ...view.layers])[0].groups[0].items, [detailed]);
+  for (const id of ["alhama", "al20", "andarax-draft"]) assert.equal(regionalManifest(legacy, id), legacy);
+  assert.equal(legacy.layers.length, 2);
+  assert.equal(legacy.layerCatalog.length, 3);
+  const pending = regionalManifest({ ...legacy, layers:[topography] }, "andarax");
+  assert.equal(pending.base, null);
+  assert.deepEqual(pending.layers, []);
+});
+
+test("regional MTN25 remains available beyond Andarax without claiming coverage of preview areas", () => {
+  const detailed = { id:"mtn25", group:"Reference maps", frames:[{asset:"andarax-mtn25-ext", minZoom:7, maxZoom:15}],
+    kind:"static", regionalReference:true, municipalities:72, resolution:"4 m" };
+  const ndvi = {id:"ndvi", frames:[{captured:"2020-04-04", regionalTile:"regional-ndvi"}]};
+  const view = (layer, municipalities) => regionalManifest({
+    base:"mtn25", defaultLayer:"ndvi", layers:[layer, ndvi], regional:{municipalities},
+  }, "andarax");
+  const outside = { ...town(-3), overlap:0, proposed:true };
+  const selection = view(detailed, [outside]);
+  const reference = selection.layers[0];
+  assert.equal(selection.defaultLayer, "ndvi");
+  assert.equal(reference.frames, detailed.frames);
+  assert.equal(reference.partialArea, false);
+  assert.ok(!reference.regional && !reference.archiveScope && !reference.outside);
+  assert.equal(view(detailed, [outside, { ...town(-2), proposed:false }]).layers[0].partialArea, true);
+  const local = view({ ...detailed, regionalReference:false }, [outside]).layers[0];
+  assert.ok(local.archiveScope && local.outside && local.partialArea);
+});
 
 test("regional checks exclude the original footprint and distinguish blank months from provisional data", () => {
   const municipalities = [town(-3), {...town(-2), overlap:10}];

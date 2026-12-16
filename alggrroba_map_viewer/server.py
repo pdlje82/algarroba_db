@@ -32,7 +32,7 @@ from osm_settings import read_osm_settings, store_osm_settings
 from study_area import read_preview, store_preview
 from terrain import (ACTIONS as TERRAIN_ACTIONS, ENDPOINT as TERRAIN_ENDPOINT, TILE_PATH as TERRAIN_TILE,
                      control as terrain_control, terrain_status, terrain_tile)
-from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, ready_reference
+from mtn25 import ARCHIVE as MTN25_ARCHIVE, PREFIX as MTN25_PREFIX, attach_reference
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, PREFIX as EXTRA_PREFIX, REPORT_DIR, with_extra_observations
 from ndvi_series import (
     REPORTS as SERIES_REPORTS, SOURCES as SERIES_SOURCES, START as SERIES_START, TITLES as SERIES_TITLES,
@@ -158,10 +158,7 @@ def add_andarax_products(root, manifest):
     if selected:
         manifest["defaultLayer"] = selected
     manifest["ndviSeriesRevisions"] = revisions
-    reference = ready_reference(root, manifest["bounds"])
-    if reference:
-        manifest["layers"].extend(reference["layers"])
-        manifest["revision"] += "-" + reference["revision"]
+    reference = attach_reference(root, manifest)
     analysis_revision = eco_api.attach(root, manifest)
     if fire_revision or reference or analysis_revision:
         manifest["revision"] = sha256((manifest["revision"] + analysis_revision).encode()).hexdigest()[:24]

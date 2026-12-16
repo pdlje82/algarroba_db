@@ -1,8 +1,6 @@
 """An offline, 1:25,000-scale IGN reference for the approved study area."""
 
-from hashlib import sha256
-
-from archive import ArchiveWriter, read_manifest
+from archive import read_manifest
 
 COMMAND = "andarax-mtn25"
 ARCHIVE = "andarax.mtn25.sqlite"
@@ -23,34 +21,29 @@ def ready_reference(root, bounds):
     return None
 
 
-def build_reference(root, target):
-    import json
-    from osgeo import ogr
-    from alhama import GROUP_BASE, layer
-    from geodata import ANALYSIS_CRS, geometry_bounds, lonlat_bounds, transform_geometry
-    from regional import region_topography
+def attach_reference(root, manifest):
+    """Retire the coarse backdrop only in the public Andarax view.
 
-    base = read_manifest(root / "andarax.sqlite")
-    if ready_reference(root, base["bounds"]):
-        print(f"The offline {TITLE} map already covers the study area.", flush=True)
-        return
-    boundary = ogr.CreateGeometryFromJson(json.dumps(base["boundary"]))
-    west, south, east, north = geometry_bounds(transform_geometry(boundary, 4326, ANALYSIS_CRS))
-    margin = 1800
-    extent = (west - margin, south - margin, east + margin, north + margin)
-    bounds = lonlat_bounds(extent)
-    revision = sha256(repr(extent).encode()).hexdigest()[:16]
-    asset = PREFIX + revision
-    print("Preparing the IGN 1:25,000 reference at 4 m per pixel.", flush=True)
-    with ArchiveWriter(target, resume=True) as writer:
-        prepared = region_topography(writer, {"utm": extent, "bounds": bounds}, asset=asset,
-                                     context=True, cell=4, max_zoom=15)
-        reference = layer(LAYER, TITLE, GROUP_BASE, "static", [prepared], "IGN / CNIG · MTN25", SOURCE,
-                          note="Mapa Topográfico Nacional at 1:25,000, saved locally for this study area.",
-                          resolution="4 m", referenceMap=True)
-        writer.publish({
-            **{key: base[key] for key in ("boundary", "start", "end")},
-            "title": TITLE, "bounds": bounds, "base": LAYER, "defaultLayer": LAYER,
-            "coverage": [], "revision": revision, "layers": [reference],
-        })
-    print(f"Published {TITLE} in {target.name}.", flush=True)
+    Its asset remains an internal part of the original observation database.
+    Updating that archive can never put the retired map back in the viewer.
+    """
+    retired = {"topography", "topography-wide"}
+    for key in ("layers", "layerCatalog"):
+        if key in manifest:
+            manifest[key] = [item for item in manifest[key] if item["id"] not in retired | {LAYER}]
+    reference = ready_reference(root, manifest["bounds"])
+    if reference:
+        manifest["layers"].extend(reference["layers"])
+        manifest["revision"] += "-" + reference["revision"]
+    replacement = LAYER if reference else next((item["id"] for item in manifest["layers"] if item.get("frames")), None)
+    if reference or manifest.get("base") in retired:
+        manifest["base"] = replacement
+    if manifest.get("defaultLayer") in retired:
+        manifest["defaultLayer"] = replacement
+    return reference
+
+
+def build_reference(root, target):
+    # QGIS dependencies are only needed by the command, never the web server.
+    from mtn25_region import build
+    build(root, target, read_manifest(root / "andarax.sqlite"))

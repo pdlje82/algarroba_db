@@ -230,7 +230,7 @@ switches toggle independent overlays, and chart icons open studies.
 
 | Field | Where to look |
 | --- | --- |
-| Reference maps | Topography, IGN 1:25,000, online imagery and OpenStreetMap. Inspect a reference to adjust opacity and map details. |
+| Reference maps | IGN 1:25,000, online imagery and OpenStreetMap. Inspect a reference to adjust opacity and map details. |
 | 01 · Landscape, terrain & soils | Terrain, soils, land use and dated imagery. |
 | 02 · Water, moisture & local climate | Rainfall totals, trends and change, vegetation moisture (NDMI), drainage and weather archives. |
 | 03 · Vegetation & ecosystem condition | Monthly NDVI, three-day HLS and 10 m observations under **Greenness**. Also vegetation dynamics, tree evidence, canopy and planting history. |
@@ -1543,9 +1543,16 @@ viewer processing, intended use and comparison with related layers.
 
 Switch on each needed map under **Reference maps** to overlay it on the
 selected data layer. Open its details to adjust its own opacity. **IGN
-topography · 1:25,000** is an additional offline reference for Andarax.
-Prepare it on another local installation with
-`Prepare Maps.cmd andarax-mtn25`.
+topography · 1:25,000** is the single offline topographic reference for
+Alpujarra–Andarax. It covers the mainland of all 72 approved municipalities
+regardless of the current selection. The details panel identifies older
+installations that still have the original Andarax extract.
+
+To prepare or upgrade the map, run `Prepare Maps.cmd andarax-mtn25`.
+The command saves 4 m source sections, reuses them after an interrupted
+download and checks coverage at each zoom before replacing the local map.
+It releases temporary sections after publication. The older coarse background
+remains internal to the observation archive and no longer appears in the viewer.
 [IGN / CNIG Mapa Topográfico Nacional](https://centrodedescargas.cnig.es/CentroDescargas/mtn25-raster)
 
 The **IGN topography · 1:25,000** opacity slider controls the full map.

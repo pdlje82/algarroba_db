@@ -33,11 +33,11 @@ const guides = {
     "The local topographic map gives a closer view of Alhama. The elevation layer supplies numeric heights.",
   ),
   mtn25: description(
-    "IGN / CNIG Mapa Topográfico Nacional at 1:25,000.",
-    "IGN renders the national topographic data with paths, place names, contours and shaded terrain.",
-    "The viewer stores the full map as local 4 m tiles. Opacity adjusts the whole reference map.",
-    "Zoom in to trace local paths, ravines and contour lines around places such as Serbalillo and Terque.",
-    "The standard topographic map provides a regional overview. OpenStreetMap lets you select individual features over satellite imagery.",
+    "Spain’s IGN / CNIG Mapa Topográfico Nacional at 1:25,000 (MTN25).",
+    "IGN renders contours, paths, waterways and place names together as a raster map.",
+    "The viewer reads the saved 4 m map offline and clips it to the study outline. The opacity slider affects all map features together.",
+    "Zoom in to follow paths, ravines and contour lines over the selected map in 2D or 3D.",
+    "OpenStreetMap lets you switch individual features on and off. Online imagery shows satellite and aerial photographs.",
   ),
   "ign-imagery": description(
     "Spain’s IGN / CNIG supplies the current Sentinel-2 and PNOA Máxima Actualidad mosaic.",

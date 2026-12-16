@@ -11,7 +11,7 @@ test("the library keeps one home and the original object for each archive layer"
   const built = Object.freeze({ id: "ndmi", frames: [{ asset: "frame" }] });
   const input = Object.freeze([...items(["ndmi", "ndvi", "ndvi-3day-hls", "ndvi-monthly-fused",
     "rgb", "al20-ams-series-b", "al20-pnoa-current", "land-cover", "eco-orchards", "aspect",
-    "osm", "mtn25", "ign-imagery", "topography", "eco-hatch", "watercourses",
+    "osm", "mtn25", "ign-imagery", "eco-hatch", "watercourses",
     "gador-projects", "gador-plantations", "gador-restoration", "wildfires",
     "eco-discrepancy", "eco-controls", "eco-recovery"]), built]);
   const fields = fieldCatalogue(input);
@@ -19,7 +19,7 @@ test("the library keeps one home and the original object for each archive layer"
     ["refs", ""], ["land", "01"], ["water", "02"], ["veg", "03"], ["risk", "05"],
   ]);
   assert.deepEqual(groupIds(fields), {
-    "Reference maps": ["topography", "mtn25", "ign-imagery", "osm"],
+    "Reference maps": ["mtn25", "ign-imagery", "osm"],
     Terrain: ["aspect"],
     "Soils & land use": ["land-cover", "eco-orchards"],
     Imagery: ["al20-pnoa-current", "al20-ams-series-b", "rgb"],
@@ -78,6 +78,7 @@ test("search includes providers, aliases, geography and scale without scanning f
   assert.ok(matchesLayer(moisture, "vegetation moisture"));
   assert.ok(matchesLayer(moisture, "drainage water", "Water", "Moisture & drainage"));
   assert.ok(matchesLayer({ id: "gador-projects" }, "sierra de gador"));
+  assert.ok(matchesLayer({ id: "mtn25" }, "topographic map offline"));
   assert.ok(matchesLayer({ id: "custom", metadata: { provider: "Rágol" }, aliases: ["foo"] }, "ragol foo"));
   assert.ok(matchesLayer({ id: "wildfires", sources: [{ name: "Incendios" }] }, "incendios"));
   assert.ok(matchesLayer(moisture, "  "));

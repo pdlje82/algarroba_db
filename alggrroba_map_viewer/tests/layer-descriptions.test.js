@@ -29,6 +29,14 @@ test("ERA5-Land layers identify the actual archive and explain the final and pro
   }
 });
 
+test("MTN25 explains the offline overlay without pointing to the retired Andarax map", () => {
+  const guide = guideFor({ id: "mtn25", regionalReference: true }, {}, "andarax");
+  assert.match(guide.source, /IGN.*CNIG.*1:25,000.*MTN25/);
+  assert.match(guide.processing, /4 m.*offline.*opacity/);
+  assert.match(guide.compare, /OpenStreetMap/);
+  assert.doesNotMatch(guide.compare, /standard topographic/i);
+});
+
 test("the field library, fire overlay and regional studies have specific guides", () => {
   const ids = new Set([
     ...fields.flatMap(([, , , groups]) => groups.flatMap(([, , items]) => items))
