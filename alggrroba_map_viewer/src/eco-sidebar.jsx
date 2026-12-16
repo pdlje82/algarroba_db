@@ -49,7 +49,8 @@ function RegionStatus({ manifest, fire, selected, activeFrame, items, terrain, c
       <strong>{manifest.regional.ids.length} active · {fire.features.length} {fire.features.length === 1 ? "fire" : "fires"}</strong>
       {tree ? <TreeCoverage info={tree} chooseLayer={chooseLayer}/> : items.get(selected)?.dynamicsScope ?
         <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={activeFrame}/> :
-        <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
+        <small>{items.get(selected)?.fog ? "Fog potential · selected mainland municipalities" :
+        items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
         activeFrame?.regionalCoverage ? "Added areas · " + observationFrameText(activeFrame) :
         items.get(selected)?.outside ? "Prepared regional dates only" :
         activeFrame?.historySources ? activeFrame.year + " · " + coveragePercent(activeFrame.coverage) + " of mainland scored" :
@@ -375,6 +376,7 @@ export function FieldLibrary(props) {
           activeFrame={selected === current.id ? activeFrame : null} active={visible(current)}
           reference={references[current.id]} updateReference={updateReference} terrain={terrain}
           manifest={manifest} imports={imports} prepareEco={prepareEco} wildfires={fire}
+          fogPrepare={props.fogPrepare} fogProfile={() => { openItem(current); showPanel("fog"); }}
           regionalPreparation={regionalPreparation} editCalculation={id => showPanel("model", id)} analyze={analyze}>
           {current.id === "wildfires" && <FireStudy fire={fire} day={fireDay}
             eventId={eventId} selectEvent={selectEvent} zoom={zoom} compareFire={compareFire}

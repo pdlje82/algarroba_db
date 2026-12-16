@@ -8,7 +8,9 @@ import { Inspector } from "./eco-chart.jsx";
 import { RegionalPreparation } from "./regional-preparation.jsx";
 import { noteLocation } from "./location-labels.js";
 
-const panels = { overview: "Overview", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
+import { FogProfile } from "./fog-profile.jsx";
+
+const panels = { overview: "Overview", fog: "Fog profile", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
   review: "Review samples", prepare: "Preparation", regional: "Regional data" };
 
 const coverTypes = { tree: "Natural tree", orchard: "Cultivated tree", shrub: "Shrub", herb: "Herbaceous",
@@ -362,6 +364,7 @@ export function AnalysisDock(props) {
   }, [preparation]);
   if (!panel) return null;
   function available(id) {
+    if (id === "fog") return !!props.fogProfile;
     if (id === "fires") return props.fire.available;
     if (!props.ecology) return false;
     if (id === "regional") return props.manifest.regional;
@@ -400,7 +403,8 @@ export function AnalysisDock(props) {
       <button type="button" aria-label={"Close " + title.toLowerCase()} onClick={() => showPanel("")}>×</button>
     </div>
     <div className="eco-content" key={panel === "indicators" ? "overview" : panel}>
-      {fires ? props.children : panel === "model" && definition ? <CalculatedLayerEditor key={definition.id} {...props} token={token} definition={definition} session={draft}
+      {fires ? props.children : panel === "fog" && props.fogProfile ? <FogProfile {...props.fogProfile} token={token}/>
+        : panel === "model" && definition ? <CalculatedLayerEditor key={definition.id} {...props} token={token} definition={definition} session={draft}
         sourceStatus={<TreeSourceStatus token={token} historical={definition === historicalTreeEvidence} />} /> : panel === "review" ? <Review {...props} token={token} />
         : panel === "regional" ? <RegionalPreparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : panel === "prepare" ? <Preparation key={version} {...props} token={token} loadMaps={loadMaps} />

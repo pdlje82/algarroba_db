@@ -1,5 +1,6 @@
 import { rainGuide } from "./rain-guides.js";
 import { vegetationGuide } from "./vegetation-guides.js";
+import { fogTypes } from "./fog.js";
 
 export function gridLabel(resolution) {
   return typeof resolution === "number" ? resolution + " m" : resolution;
@@ -187,6 +188,12 @@ const weatherVariables = {
 };
 
 export function guideFor(layer, manifest = {}, archiveId) {
+  if (layer.id?.startsWith("fog-") && fogTypes[layer.id.slice(4)]) return description(
+    "Copernicus ERA5 hourly weather via Open-Meteo and saved IGN MDT05 terrain.",
+    "The atmospheric reanalysis combines observations and a weather model. Terrain is averaged over roughly 490 m.",
+    "The viewer tests hourly conditions for night cooling, moving moist air or upslope flow. Overlapping hours count once in the combined map.",
+    fogTypes[layer.id.slice(4)][1],
+    "Compare the daily and annual cycles, then use Fog profile to check two sites. The screen estimates potential and needs local observations to confirm fog.");
   const settings = layer.regional ? manifest.regional?.rainfall?.difference : manifest.eco?.rain;
   const analysis = rainGuide(layer, settings) || vegetationGuide(layer);
   if (analysis) return analysis;

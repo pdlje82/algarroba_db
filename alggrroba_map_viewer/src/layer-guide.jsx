@@ -412,9 +412,17 @@ function InspectorSources({ item, status, inViewer, guide, activeFrame }) {
   </section>;
 }
 
-export function FieldInspector({item, status, activeFrame, active, reference, updateReference, terrain, manifest, imports, eventId,
+import { FogGuide } from "./fog-tools.jsx";
+
+export function FieldInspector({item, status, activeFrame, active, reference, updateReference, terrain, manifest, imports, eventId, fogPrepare, fogProfile,
   prepareEco, regionalPreparation, editCalculation, field, onClose, starred, onStar, inspectLayer, children, analyze, wildfires, pinned, togglePin, moveHandle}) {
   const calculation = calculationFor(item.id);
+  if (item.fog) return <div className="field-detail" key={item.id}>
+    <InspectorHeading {...{field, active, onClose, starred, onStar, pinned, togglePin, moveHandle}} title={item.title}
+      primary={status.ready && <button className="field-action" type="button" onClick={fogProfile}>Fog profile</button>}
+      actions={children} kind="Fog potential · 2021–2025" status={status.badge}>{item.description}</InspectorHeading>
+    <FogGuide item={item} prepare={fogPrepare}/>
+  </div>;
   const guide = guideFor(item, manifest, "andarax");
   const observations = item.regionalMoisture ?? item.regionalNdvi;
   const inViewer = viewerState(item, reference, active, status);

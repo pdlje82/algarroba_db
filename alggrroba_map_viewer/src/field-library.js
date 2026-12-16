@@ -17,6 +17,7 @@ export const fields = [
       "eco-rain-winter", "eco-rain-spring", "eco-rain-summer", "eco-rain-autumn", "eco-rain-custom"]],
     ["rain-change", "Rainfall change", ["eco-rain-anomaly", "eco-rain-trend", "eco-rain-relative",
       "eco-rain-difference", "eco-rain-share", "eco-rain-confidence"]],
+    ["fog", "Fog potential", ["fog-all", "fog-radiation", "fog-advection", "fog-orographic"]],
     ["moisture", "Moisture & drainage", ["ndmi", "watercourses", "runoff"]],
     ["weather", "Weather archives", ["pti-rain", "pti-tmin", "pti-tmax",
       "era5-land-rain", "era5-land-tmin", "era5-land-tmax", "ragol"]],
@@ -72,7 +73,7 @@ export function fieldCatalogue(items, eventId) {
 }
 
 const favourites = new Set([
-  "osm", "ign-imagery", "elevation", "aspect", "eco-rain-annual", "eco-rain", "eco-rain-trend", "ndmi",
+  "osm", "ign-imagery", "elevation", "aspect", "eco-rain-annual", "eco-rain", "eco-rain-trend", "ndmi", "fog-all",
   "ndvi-monthly-fused", "eco-annual", "eco-summer", "ndvi-3day-hls", "eco-score", "eco-support",
   "eco-history-score", "eco-canopy", "gador-plantations", "wildfires", "eco-recovery", "gador-restoration",
 ]);

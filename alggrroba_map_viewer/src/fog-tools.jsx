@@ -1,0 +1,164 @@
+import React, { useContext, useEffect, useState } from "react";
+import maplibregl from "maplibre-gl";
+import { MapImports } from "./map-imports.jsx";
+import { api } from "./eco.js";
+import { fogTypes, quantities, monthNames, staticFog, hourly, initialFog, fogRange } from "./fog.js";
+import "./fog-tools.css";
+
+export function useFog(manifest) {
+  const {status} = useContext(MapImports);
+  const [data, set] = useState(manifest.fog);
+  const [settings, update] = useState(initialFog);
+  useEffect(() => {
+    if (!data?.busy) return;
+    let cancelled = false;
+    const timer = setTimeout(() => api("fog-status").then(value => {
+      if (!cancelled) set(value);
+    }).catch(error => { if (!cancelled) set({...data, busy:false, error:error.message}); }), 1800);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [data]);
+  async function prepare() {
+    set({...data, busy:true, error:"", message:"Checking the saved weather"});
+    try { set(await api("fog-start", {}, status?.token)); }
+    catch (error) { set({...data, busy:false, error:error.message}); }
+  }
+  return {data, settings, update, prepare};
+}
+
+export function FogLocations({player, points}) {
+  useEffect(() => {
+    if (!player) return;
+    const markers = points.map((point,i) => {
+      if (!point) return null;
+      const element = document.createElement("span");
+      element.className = "fog-location";
+      element.textContent = i ? "B" : "A";
+      element.dataset.slot = i;
+      return new maplibregl.Marker({element, anchor:"bottom"}).setLngLat([point.lon,point.lat]).addTo(player.map);
+    });
+    return () => markers.forEach(marker => marker?.remove());
+  }, [player, points]);
+  return null;
+}
+
+export function FogGuide({item, prepare}) {
+  const {status, type, quantity} = item.fog;
+  return <div className="field-stack fog-guide">
+    {!status.ready && <section className="field-block">
+      <h3>Prepare all four fog maps</h3>
+      <p>Reuse regional terrain and download five complete years of hourly weather. All four maps share one local copy.</p>
+      {status.busy ? <><p role="status">{status.message}</p><progress value={status.total ? status.done : undefined} max={status.total || 1}/></> :
+        <button type="button" onClick={prepare}>{status.error ? "Retry fog preparation" : "Prepare fog maps"}</button>}
+      {status.error && <p role="alert">{status.error}</p>}
+    </section>}
+    <section className="field-block">
+      <h3>How to read this map</h3>
+      <p>{quantities[quantity][1]}</p>
+      {!["duration","frequency"].includes(quantity) && <p>This map is shared by all three mechanisms. The type you choose controls the location profile.</p>}
+      {item.legend.length > 0 && <div className="fog-key">{item.legend.map(({text,color}) =>
+        <span key={text}><i style={{background:color}}/>{text}{item.unit}{["frequency","duration","speed","spread"].includes(quantity) && text === item.legend.at(-1).text && "+"}</span>)}</div>}
+      <p>These are experimental indicators of favourable weather. Only observations can confirm that fog formed or how much water vegetation received.</p>
+    </section>
+    <section className="field-block">
+      <h3>Try it on the map</h3>
+      <p>{{
+        all:"Play the annual cycle. Find a bright area, then switch between the three types to see what drives it.",
+        radiation:"Select Daily cycle and compare dawn with midday. Switch to Cold-air pooling to look for sheltered hollows.",
+        advection:"Find a coastal patch. Compare the wind direction and dew-point gap at the same hour.",
+        orographic:"Choose a ridge. Compare its two slopes with Fog profile, then lower the simulated cloud base to see which trees could reach cloud."
+      }[type]}</p>
+      <p>Use the hand to click a site or select a saved probe. Place a second point to compare both histories.</p>
+    </section>
+    <details className="field-block"><summary>How the model works</summary>
+      <p>The dew point is the temperature where cooling air reaches saturation. These screening rules are starting assumptions for exploration. They have not been calibrated against local visibility.</p>
+      <p><b>Night cooling.</b> Solar radiation ≤10 W/m², total cloud ≤50%, wind ≤3 m/s. The allowed dew-point gap rises from 1 to 2.5 °C in terrain that collects cold air.</p>
+      <p><b>Moving air.</b> Wind 2–10 m/s, low cloud ≥30%, cooling since the previous hour and a dew-point gap up to 1–2 °C depending on openness. This approximates air crossing a colder surface. The first hour lacks a previous reading.</p>
+      <p><b>Rising air.</b> Low cloud ≥20%, upslope wind times the sine of the slope ≥0.2 m/s. The allowed gap starts at 1.5 °C, rises by 1 °C per kilometre of elevation and stops at 3 °C.</p>
+      <p>Nearby higher ground reduces openness. The model looks out about 2 km in eight directions. A rise of 35 m in 100 m fully shelters that direction. Terrain beyond the study edge is unavailable.</p>
+      <p><a target="_blank" rel="noreferrer" href="https://www.weather.gov/media/zhu/ZHU_Training_Page/fog_stuff/fog_guide/fog.pdf">National Weather Service guide to fog formation ↗</a></p>
+    </details>
+    <details className="field-block"><summary>Sources &amp; limits</summary>
+      <p>2021–2025 · UTC. ERA5 reconstructs hourly weather from observations and a weather model. Each location uses the nearest of 18 grid points, about 22–28 km apart. Air and cloud maps can have straight edges where the weather point changes.</p>
+      <p>IGN MDT05 elevations averaged into roughly 490 m cells add local relief. Narrow ravines can disappear. The model cannot resolve individual trees or measure water deposition.</p>
+      <p>Hourly sunlight is the preceding hour’s mean shortwave radiation. Relative humidity is estimated from temperature and dew point. Tied wind directions stay blank.</p>
+      <p>Weather data by <a target="_blank" rel="noreferrer" href={item.sourceUrl}>Open-Meteo ↗</a> · <a target="_blank" rel="noreferrer" href="https://doi.org/10.24381/cds.adbb2d47">Copernicus ERA5 ↗</a> · <a target="_blank" rel="noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Algarroba calculates the displayed indicators.</p>
+    </details>
+  </div>;
+}
+
+const perspectives = {annual:"Annual cycle",daily:"Daily cycle",history:"Historical dates"};
+const aggregation = {annual:{month:"Monthly",season:"Seasonal",year:"Annual",custom:"Custom period"},
+  history:{hour:"Hourly",day:"Daily",month:"Monthly",year:"Annual"}};
+const groups = [["Fog characteristics",["frequency","duration","dominant"]],["Atmosphere",["humidity","spread","speed","direction","cloud"]],["Terrain",["cold","exposure","lift","immersion"]]];
+export function FogTools({layer, settings:s, update, chooseLayer, profile}) {
+  const {type,quantity:q} = layer.fog;
+  const [learn, setLearn] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const fixed = staticFog(s);
+  function change(values) {
+    const next = {...s,...values};
+    if (hourly(next) && next.quantity === "duration") next.quantity = "frequency";
+    if (s.annual === "custom" && s.perspective === "annual" && (next.annual !== "custom" || next.perspective !== "annual")) {
+      next.first = s.first.slice(0,4)+"-01-01";
+      next.last = s.last.slice(0,4)+"-12-31";
+    }
+    update(next);
+  }
+  const custom = s.perspective === "annual" && s.annual === "custom";
+  const single = s.perspective === "history" && s.history === "hour";
+  const help = fixed ? "" : {
+    annual:"Compare months or seasons pooled across the selected years. Winter groups December, January and February. Custom period combines all hours between two dates.",
+    daily:"Press Play to go through 24 hours, averaged across matching days. Times are UTC. Add one hour in mainland Spain in winter, two in summer.",
+    history:"Reconstruct individual dates. Hourly steps cover the chosen UTC day. Daily, monthly and yearly steps cover your selected years.",
+  }[s.perspective];
+  const setDate = k => event => {
+    const v = event.target.value;
+    if (v && event.target.validity.valid) change({[k]:v});
+  };
+  return <section className="rain-tools fog-tools" data-expanded={expanded} aria-label="Fog potential" onKeyDown={e => { if(e.key==="Escape") { setLearn(false); setExpanded(false); } }}>
+    <div className="fog-short">
+      <button aria-expanded={expanded} type="button" onClick={()=>setExpanded(!expanded)}>
+        {expanded ? "Close settings" : quantities[q][0] + (fixed ? "" : " · " + perspectives[s.perspective]) + " ▾"}</button>
+      <button type="button" onClick={profile}>Fog profile</button>
+    </div>
+    <div className="rain-row">
+      <select aria-label="Fog mechanism" value={type} onChange={e => chooseLayer("fog-"+e.target.value)}>
+        {Object.entries(fogTypes).map(([v,[text]]) => <option value={v} key={v}>{text}</option>)}
+      </select>
+      <select aria-label="Fog quantity" title={quantities[q][1]} value={q} onChange={e=>change({quantity:e.target.value})}>
+        {groups.map(([group,keys]) => <optgroup label={group} key={group}>{keys.map(v =>
+          <option value={v} key={v} disabled={v === "duration" && hourly(s)}>{quantities[v][0]}</option>)}</optgroup>)}
+      </select>
+      {!fixed && <>
+        <select aria-label="Fog perspective" title={help} value={s.perspective} onChange={e => change({perspective:e.target.value})}>
+          {Object.entries(perspectives).map(([v,text]) => <option value={v} key={v}>{text}</option>)}
+        </select>
+        {s.perspective === "daily" ? <select aria-label="Daily cycle month" value={s.month} onChange={e=>change({month:+e.target.value})}>
+          <option value="0">All months</option>{monthNames.map((name,i)=><option value={i+1} key={name}>{name}</option>)}
+        </select> : <select aria-label="Fog time step" value={s[s.perspective]} onChange={e=>change({[s.perspective]:e.target.value})}>
+          {Object.entries(aggregation[s.perspective]).map(([v,text])=><option key={v} value={v}>{text}</option>)}
+        </select>}
+        {single ? <input aria-label="Historical UTC day" type="date" min={s.first} max={s.last} value={[s.first,s.day,s.last].sort()[1]} onChange={setDate("day")}/> :
+          <span className="fog-years">{["first","last"].map((key,i) => <React.Fragment key={key}>{!!i && "–"}
+            {custom ? <input type="date" aria-label={i ? "End date" : "Start date"} value={s[key]} min={i?s.first:initialFog.first}
+              max={i?initialFog.last:s.last} onChange={setDate(key)}/> :
+              <select aria-label={i?"Last fog year":"First fog year"} value={s[key].slice(0,4)} onChange={e=>change({[key]:e.target.value+(i?"-12-31":"-01-01")})}>
+                {[2021,2022,2023,2024,2025].map(y=><option key={y} disabled={i? y<+s.first.slice(0,4) : y>+s.last.slice(0,4)}>{y}</option>)}
+              </select>}
+          </React.Fragment>)}</span>}
+      </>}
+      {q === "immersion" && ["base","top"].map((key,i)=><label key={key}>{i?"Top":"Base"} {s[key]} m
+        <input aria-label={"Cloud "+key} type="range" min={i?s.base+50:0} max={i?5000:s.top-50} step="50"
+          value={s[key]} onChange={e=>change({[key]:+e.target.value})}/></label>)}
+      <button type="button" aria-expanded={learn} onClick={()=>setLearn(!learn)}>Guide</button>
+      <button type="button" onClick={profile}>Fog profile</button>
+    </div>
+    {learn && <div className="fog-tips">
+      <button aria-label="Close fog guide" onClick={()=>setLearn(false)}>×</button>
+      <b>{fogTypes[type][0]} · {fixed?"Terrain scenario":fogRange(s)}</b>
+      <p>{fogTypes[type][1]}</p><p>{quantities[q][1]}</p>{help && <p>{help}</p>}
+      <p>Frequency, duration and the profile follow the selected mechanism. The remaining maps explain conditions shared by all three types.</p>
+      <p>Use the hand to click any mainland location. Compare slopes in Fog profile. A favourable hour is a model estimate and needs field observations to confirm fog.</p>
+    </div>}
+  </section>;
+}

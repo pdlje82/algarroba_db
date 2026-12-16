@@ -222,6 +222,9 @@ def block(root, body):
 def _point(root, body, read_cell=None):
     """Validate a pointer request and return a reusable native grid, or a single cell."""
     asset = body["asset"]
+    if asset.startswith("fog-"):
+        from fog import pixel
+        return pixel(root, body)
     if asset.startswith("rg-"):
         if "-rain" in asset:
             from regional_runtime import rain_pixel

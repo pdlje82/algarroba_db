@@ -234,6 +234,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         filename = archive_id + ".sqlite"
         if archive_id == "andarax":
+            if asset.startswith("fog-"):
+                import fog
+                try:
+                    image = fog.tile(self.server.archives, asset, zoom, x, y)
+                except (ValueError, OSError, ImportError) as error:
+                    self.json(404, {"error": str(error)})
+                    return
+                self.respond(200, image or TRANSPARENT, "image/png", CACHE_TILES)
+                return
             if asset.startswith("rg-"):
                 try:
                     image = regional_runtime.tile(self.server.archives, revision, asset, zoom, x, y)
@@ -368,6 +377,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == STUDY_AREA_ENDPOINT:
             self.json(200, {**read_preview(self.server.archives), "token": self.server.import_token})
             return
+        if path == "/api/eco/fog-status":
+            import fog
+            self.json(200, fog.status(self.server.archives))
+            return
         if path == "/api/eco/regional-status":
             self.json(200, regional_jobs.activity(self.server.archives))
             return
@@ -397,6 +410,9 @@ class Handler(BaseHTTPRequestHandler):
                         manifest = read_manifest(archive_path)
                         if archive_id == "andarax":
                             manifest = add_andarax_products(self.server.archives, manifest)
+                            if manifest.get("regional", {}).get("ids"):
+                                import fog
+                                manifest["fog"] = fog.status(self.server.archives)
                         self.json(200, manifest)
                         return
                     if archive_id == "andarax" and tail == ["wildfires"]:
@@ -506,6 +522,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def analysis(self, action, body):
         root = self.server.archives
+        if action in ("fog-start", "fog-profile", "fog-ecology"):
+            import fog
+            return fog.start(root) if action == "fog-start" else fog.profile(root, body, action == "fog-ecology")
         if action in ("tree-preview", "history-preview"):
             from eco_tree_preview import preview
             return preview(root, body, historical=action == "history-preview")
@@ -527,7 +546,7 @@ class Handler(BaseHTTPRequestHandler):
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
         analysis = self.path in {"/api/eco/" + a for a in (
             "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
-            "daily-rain", "rain-events", "pixels", "surface",
+            "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology",
             "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True

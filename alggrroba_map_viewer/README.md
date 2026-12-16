@@ -27,6 +27,45 @@ clears the interval.
 returns to your year selection. The two modes work independently, and
 switching layers resets the interval.
 
+## Fog potential
+
+Open **Water, moisture & local climate → Fog potential → All fog types**.
+Choose **Guide** for a short exercise. Follow a valley through a daily cycle
+and compare it with a nearby ridge in **Fog profile**. With the hand tool,
+click for A, choose **Place B**, then click again. Saved probes work too.
+The hourly clock uses UTC. Annual and daily cycles pool matching dates.
+Historical dates reconstruct a specific period. Profiles always cover the
+date range printed above the charts, regardless of the current animation frame.
+
+**Years & ecology** compares summer upslope hours with rainfall and vegetation
+at the same sites. The app reads saved PTI-grid rain, monthly greenness and
+clear vegetation moisture from the original maps and municipal extensions.
+June, July and August must each have data for the corresponding indicator.
+An association can suggest where to check cloud interception in the field.
+Irrigation, elevation and soil differences can also explain green vegetation.
+
+For a fresh setup, install NumPy and Pillow in the viewer environment
+(`..\.venv\Scripts\python.exe -m pip install numpy pillow` on Windows).
+Prepare mainland terrain, then choose **Prepare fog maps** in any fog layer.
+The preparation worker uses the existing QGIS installation. It reuses saved
+terrain and complete weather cells if interrupted. The non-commercial
+[Open-Meteo historical API](https://open-meteo.com/en/docs/historical-weather-api)
+provides [Copernicus ERA5](https://doi.org/10.24381/cds.adbb2d47) weather
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The viewer stores terrain and hourly inputs under `regional/fog`, calculates
+maps on demand and keeps a bounded in-memory cache. Run `node tests/fog-browser.mjs`
+against a prepared full study area to check the workflow without writing maps.
+
+The [National Weather Service fog guide](https://www.weather.gov/media/zhu/ZHU_Training_Page/fog_stuff/fog_guide/fog.pdf)
+describes the physical mechanisms. The thresholds in **How the model works**
+are experimental choices for this viewer. No local visibility data have been
+used to calibrate them. Weather estimates come from 18 coarse grid points
+for 2021–2025. Straight boundaries can follow the weather grid even on a
+490 m terrain display. The first combined and advection hour lacks a previous
+temperature. Overlap goes to rising air first, then moving air, then night
+cooling. A cloud immersion scenario simply tests an elevation band.
+Neither atmospheric forecasts nor measured fog-water yields are provided.
+
 If the browser cannot start WebGL, **Map preview** shows the selected
 layer's saved tiles in a north-up still. Use the date slider, year buttons
 or step arrows. Imports and calculations remain available. **Retry

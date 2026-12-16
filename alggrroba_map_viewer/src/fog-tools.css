@@ -1,0 +1,49 @@
+.fog-tools .rain-row { gap:5px; }
+.fog-short { display:none; }
+.fog-location {
+  width:24px; height:24px; border-radius:50% 50% 50% 0; border:2px solid #082532;
+  background:#81d1ff; color:#122129; text-align:center; font:bold 13px/20px system-ui;
+  pointer-events:none; box-shadow:0 0 0 1px #fffd,0 1px 5px #000b;
+}
+.fog-location[data-slot="1"] { background:#ffc080; }
+.eco-dock[data-tool="fog"] { --dock-height:clamp(265px,42dvh,434px); }
+@media (max-width:740px), (max-height:550px) {
+  .fog-tools .fog-short { display:flex; align-items:center; justify-content:space-between; }
+  .fog-tools[data-expanded=false] .rain-row, .fog-tools .rain-row button:last-child { display:none; }
+  .fog-tools .rain-row { margin-top:5px; }
+}
+@media (min-width:741px) and (max-width:1460px) {
+  .fog-tools .rain-row { gap:4px; }
+  .fog-tools .rain-row :is(select,button) { font-size:11px; padding-inline:4px; }
+  .fog-tools .rain-row select { field-sizing:content; max-width:142px; }
+}
+.fog-tools .rain-row select { max-width:min(100%, 155px); min-width:0; text-overflow:ellipsis; }
+.fog-tools .rain-row button:last-child, .fog-guide button {
+  background:#154540; color:#b5fbeb; border-color:#397e74;
+}
+.fog-tools :is(label,.fog-years), .fog-key span {
+  display:inline-flex; align-items:center; gap:4px;
+}
+.fog-tools input { min-width:0; max-width:124px; font:inherit; }
+.fog-tools input[type=date] { background:#122027; color:#e7f8ff; border:1px solid var(--rain-stroke); border-radius:6px; padding:3px; }
+.fog-tools input[type=range] { width:95px; }
+.fog-key { display:flex; flex-wrap:wrap; gap:4px 10px; font-variant-numeric:tabular-nums; }
+.fog-key i { width:11px; height:11px; border-radius:3px; border:1px solid #ffffff36; }
+.fog-guide p { line-height:1.48; margin:4px 0 8px; }
+.fog-guide summary { cursor:pointer; font-weight:600; color:#b9e8f4; }
+.fog-guide progress { width:100%; }
+.fog-guide [role=alert] { color:#ffb59b; }
+.fog-tips {
+  position:absolute; z-index:26; inset:auto 0 auto auto; top:calc(100% + 4px);
+  width:min(390px,100%); background:#10232dfc; color:#d5ecfa;
+  padding:12px 15px; border:1px solid #426576; border-radius:12px; line-height:1.48;
+  box-shadow:0 12px 40px #0006; max-height:min(350px,48vh); overflow:auto;
+}
+.fog-tips button { float:right; }
+.fog-tips b { color:#8bf4dd; }
+.fog-tips p:last-child { margin-bottom:0; }
+@media (max-width:640px) {
+  .fog-tools { padding:4px 6px; }
+  .fog-tools .rain-row select { max-width:48%; }
+  .fog-tools .rain-row { gap:4px; }
+}

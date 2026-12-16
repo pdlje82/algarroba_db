@@ -102,6 +102,12 @@ def prepare(root, request):
 
 
 def execute(root, mode, body):
+    if mode == "fog-prepare":
+        from fog_prepare import prepare as prepare_fog
+        return prepare_fog(root)
+    if mode == "fog-ecology":
+        from fog_prepare import ecology
+        return ecology(root, body)
     if mode == "regional-dynamics":
         from regional_dynamics import prepare as vegetation
         return vegetation(root, body["ids"])

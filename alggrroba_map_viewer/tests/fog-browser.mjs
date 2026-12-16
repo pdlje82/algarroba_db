@@ -1,0 +1,98 @@
+// Layer shortcuts are local browser preferences. Use the approved region without changing the saved selection.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
+import { chromium } from "playwright";
+
+const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? "../.venv/Scripts/python.exe" : "python");
+const readOnly = [
+  "import server, regional_runtime",
+  "regional_runtime.active = lambda root: regional_runtime.APPROVED",
+  "post = server.Handler.do_POST; server.Handler.do_POST = lambda self: post(self) if self.path in ('/api/eco/fog-profile','/api/eco/fog-ecology','/api/eco/pixels') else self.send_error(405)",
+  "import threading",
+  "app = server.open_server(0, server.data_directory().resolve(), server.ROOT / 'dist', False)",
+  "get = server.Handler.do_GET",
+  "server.Handler.do_GET = lambda self: (self.json(200,{}), app.shutdown()) if self.path == '/stop-test' else get(self)",
+  "print(f'http://127.0.0.1:{app.server_port}', flush=True)",
+  "timer = threading.Timer(160, app.shutdown)", "timer.daemon = True", "timer.start()",
+  "app.serve_forever()",
+].join("; ");
+const server = spawn(python, ["-B", "-c", readOnly, "--port", "0"], {
+  stdio: ["pipe", "pipe", "inherit"], windowsHide: true,
+});
+let browser,home;
+try {
+  const ready = await Promise.race([once(server.stdout, "data"), sleep(10000, null, { ref: false })]);
+  home = String(ready).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  assert.ok(home, "Test server did not start");
+  browser = await chromium.launch({ channel: "msedge", headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+  const errors = [];
+  page.on("pageerror", e => {errors.push(e.message); console.error(e.message,e.stack)});
+  await page.route("**/*", route => {
+    const url = route.request().url();
+    if (/^(blob:|data:)/.test(url)) return route.continue();
+    if (url.startsWith(home + "/") && (route.request().method() === "GET" || ["/api/eco/fog-profile","/api/eco/fog-ecology","/api/eco/pixels"].includes(new URL(url).pathname))) return route.continue();
+    return route.abort();
+  });
+  const sidebar = page.locator(".sidebar");
+  const row = id => sidebar.locator('.field-row[data-layer-id="' + id + '"]');
+  const search = sidebar.getByRole("searchbox", { name: "Search layers" });
+  page.setDefaultTimeout(30000);
+  await page.goto(home + "/?area=andarax");
+  await search.fill("fog");
+  const tile = page.waitForResponse(r => r.url().includes("/fog-") && r.status() === 200);
+  await row("fog-all").locator(".layer-button").click();
+  await tile;
+  await page.getByTestId("display-date").filter({hasText:"January"}).waitFor();
+  const pick = (name, value) => page.getByLabel(name,{exact:true}).selectOption(value);
+  await pick("Fog perspective","daily");
+  await pick("Daily cycle month","7");
+  await page.getByText("00:00 UTC · July",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Play",exact:true}).click();
+  await page.waitForFunction(() => /^[0-2][1-9]:00 UTC/.test(document.querySelector('[data-testid="display-date"]')?.innerText));
+  const map = page.locator(".maps");
+  const clickSite = async () => {
+    const box = await map.boundingBox();
+    const response = page.waitForResponse(r=>r.url().endsWith("/fog-profile"));
+    await page.mouse.click(box.x+box.width*.48,box.y+box.height*.49);
+    assert.ok((await (await response).json()).validHours > 43000);
+  };
+  await clickSite();
+  const dock = page.locator(".eco-dock");
+  await dock.getByRole("button",{name:"Place B"}).click();
+  await clickSite();
+  await page.locator(".fog-location").nth(1).waitFor();
+  for (const name of ["Hours","Month × hour","Wind rose"]) {
+    await dock.getByRole("button",{name,exact:true}).click();
+    await dock.locator("svg[role=img],svg[tabindex]").first().waitFor();
+  }
+  const summer = page.waitForResponse(r=>r.url().endsWith("/fog-ecology"));
+  await dock.getByRole("button",{name:"Years & ecology"}).click();
+  assert.equal((await (await summer).json()).years.length,5);
+  for(const [width,height] of [[1366,768],[1080,1920],[390,844]]) {
+    await page.setViewportSize({width,height});
+    await sleep(350);
+    assert.ok((await map.boundingBox()).height > 100);
+    assert.equal(await page.evaluate(()=>document.body.scrollWidth <= innerWidth), true);
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await pick("Fog perspective","history");
+  await pick("Fog time step","hour");
+  await pick("Fog quantity","immersion");
+  await page.getByLabel("Cloud base",{exact:true}).fill("1200");
+  await page.getByText("1200–1500 m",{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
+  console.log("Passed fog playback, two-site profiles, charts, ecology, screen sizes and cloud simulation.");
+} catch (error) {
+  console.error(error);
+  process.exitCode = 1;
+} finally {
+  const closed = once(server, "exit");
+  if (home) await fetch(home + "/stop-test");
+  await Promise.race([browser?.close(), sleep(4000)]);
+  if (server.exitCode == null) await Promise.race([closed,sleep(4000)]);
+}
+// Edge may leave background handles open in Node on Windows.
+process.exit(process.exitCode ?? 0);
