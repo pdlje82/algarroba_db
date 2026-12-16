@@ -54,6 +54,65 @@ class RegionTest(unittest.TestCase):
         with patch.object(jobs, "usage", return_value=jobs.LIMIT - pilot["working"]):
             self.assertIn("100 GB", jobs.plan(self.root, self.pilot)["blocked"])
 
+    def test_larger_allowance_needs_confirmation_and_keeps_drive_reserve(self):
+        body = dict(self.pilot, limitGB=200, confirmed=["monthly"])
+        with patch.object(jobs, "usage", return_value=jobs.LIMIT):
+            self.assertIsNone(jobs.plan(self.root, body)["blocked"])
+            self.assertFalse((self.root / jobs.ALLOWANCE).exists())
+            with self.assertRaisesRegex(ValueError, "confirm"):
+                jobs.start(self.root, body)
+            body["confirmLimitGB"] = 200
+            with preparation_lock(self.root / jobs.LOCK):
+                self.assertRaises(PreparationBusy, jobs.start, self.root, body)
+            self.assertFalse((self.root / jobs.ALLOWANCE).exists())
+            with patch("regional_jobs.threading.Thread"):
+                self.addCleanup(jobs._running.discard, self.root)
+                jobs.start(self.root, body)
+            self.assertEqual(jobs.space(self.root)["limit"], 200 * jobs.GB)
+            self.usage.return_value.free = jobs.RESERVE
+            self.assertIn("50 GB", jobs.plan(self.root, body)["blocked"])
+            for invalid in [True, 0, "200", 9999999]:
+                self.assertRaises(ValueError, jobs.plan, self.root, dict(body, limitGB=invalid))
+
+    def test_detail_scope_includes_requested_dates_for_resuming(self):
+        body = dict(self.pilot, jobs=["hls"], first="2020-05-01", through="2020-05-31")
+        self.assertEqual(jobs._scope(jobs.plan(self.root, body)), {
+            "ids": sorted(runtime.PILOT), "job": "hls", "first": body["first"], "through": body["through"]})
+
+    def test_detail_preflight_uses_actual_dates_and_only_credits_complete_coverage(self):
+        (self.root / "andarax.sqlite").touch()
+        body = dict(self.pilot, jobs=["sentinel-2"], first="2020-05-01", through="2020-05-31")
+        frames = [{"captured": f"2020-05-{day:02d}"} for day in range(1, 11)]
+        block = {"source": "sentinel-2", "id": runtime.PILOT[0], "blockCount": 2,
+                 "manifest": {"layers": [{"frames": frames}]}}
+        with patch("regional_detail.selection", return_value=({}, frames)), patch("regional_detail.products") as saved:
+            saved.return_value = []
+            initial = jobs.plan(self.root, body)
+            self.assertIn("10 dates", initial["steps"][0])
+            self.assertLess(initial["retained"], initial["transfer"])
+            saved.return_value = [block]
+            self.assertEqual(jobs.plan(self.root, body)["retained"], initial["retained"])
+            saved.return_value = [block, block]
+            refresh = jobs.plan(self.root, body)
+            self.assertLess(refresh["retained"], initial["retained"])
+            self.assertEqual(refresh["working"], initial["working"])
+            self.assertGreater(refresh["retained"], 0)
+
+    def test_details_track_providers_and_report_retained_observations(self):
+        body = dict(self.pilot, jobs=["sentinel-2"], first="2020-05-01", through="2020-05-31")
+        def simulate(root, ids, job, first, through, report):
+            import provider_status
+            self.assertTrue(provider_status.enabled())
+            report(stage="Keeping prior observations", retainedFrames=2)
+            report(stage="Keeping prior observations", retainedFrames=1)
+            report(stage="Rendering")
+        with patch("regional_boundaries.prepare"), patch("regional_detail.build", side_effect=simulate):
+            result = jobs.execute(self.root, jobs.plan(self.root, body))
+        self.assertEqual(result["state"], "partial")
+        self.assertEqual(result["retainedFrames"], 3)
+        self.assertEqual(result["through"], body["through"])
+        self.assertEqual(result["job"], "sentinel-2")
+
     def test_preflight_guards_and_interruption(self):
         self.assertRaises(ValueError, jobs.start, self.root, self.pilot)
         with preparation_lock(self.root / jobs.LOCK):
@@ -163,3 +222,13 @@ class RegionTest(unittest.TestCase):
         result = runtime.tile(self.root, manifest["revision"], first["regionalTile"], 7, 0, 0)
         self.assertEqual(Image.open(BytesIO(result)).getchannel("A").getextrema(), (255,255))
         self.assertRaises(ValueError, runtime.tile, self.root, "old", first["regionalTile"], 7, 0, 0)
+
+        # A zoomed tile can exclude distant municipalities. A numerical
+        # query without tile coordinates still sees the same complete list.
+        extra["manifest"].update(bounds=[-3.0, 36.0, -2.0, 37.0], revision="2")
+        with patch.object(runtime, "products", return_value=[extra]):
+            runtime.attach(self.root, manifest)
+        args = self.root, manifest["revision"], first["regionalTile"]
+        self.assertEqual(len(runtime.mosaic_entries(*args)), 2)
+        self.assertEqual(len(runtime.mosaic_entries(*args, (7, 0, 0))), 1)
+        self.assertEqual(len(runtime.mosaic_entries(*args, (7, 63, 50))), 2)

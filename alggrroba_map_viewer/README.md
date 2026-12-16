@@ -59,11 +59,20 @@ the approved data catalogue. Selecting areas does not start a download or delete
 Open **Monthly NDVI by municipality** for the saved coverage of each place.
 **Prepare missing data** opens regional jobs. Choose the Almería and Tabernas
 pilot, one municipality or all active municipalities for monthly NDVI. Review
-the estimates before **Confirm and prepare**. The regional folder has a separate
-100 GB allowance including working space and the drive must retain 50 GB free.
+the estimates before **Confirm and prepare**. The regional folder starts with a
+100 GB allowance including working space. To change it, choose **Regional
+storage allowance** and review the estimate. **Save allowance and prepare**
+saves the new limit for this archive and starts the job. The drive must retain
+50 GB free regardless of the allowance. Changing it never removes files.
 **Load saved maps** reads the latest published results. To resume an interrupted
 job, choose the same area and product. Regional files live under `regional/`
 beside the original databases. Selection changes leave both sets intact.
+
+For detailed Sentinel-2 and three-day HLS maps, select **All active**, then
+choose an interval of up to 366 days. The viewer follows the original
+archive's timeline. Start with a short interval to check actual disk use.
+**Use this interval and area** recalls the previous detailed request.
+**Download sources** shows provider activity while it runs.
 
 During monthly preparation, the viewer retries failed Landsat reads up to
 three attempts per crop, keeping the bands it has already read. If a batch

@@ -28,6 +28,7 @@ try {
   page.setDefaultTimeout(15000);
   page.on("pageerror", e => errors.push(e.message));
   let outage = true;
+  let confirmed = null;
   const row = { image: 0, catalogue: 0, active: 0, cooldown: {}, errors: 0, fallbacks: 0, bytesReceived: 0 };
   const status = {
     state: "running", job: "monthly", ids, stage: "Finding HLS acquisitions", total: 1, done: 0,
@@ -47,7 +48,17 @@ try {
     if (/^(blob:|data:)/.test(url)) return route.continue();
     if (url === home + "/api/eco/regional-status") return outage
       ? route.fulfill({ status: 503, json: { error: "Busy" } }) : route.fulfill({ json: status });
-    if (url === home + "/api/eco/regional-plan") return route.fulfill({ json: { steps: [], blocked: "Unavailable" } });
+    if (url === home + "/api/eco/regional-plan") {
+      const request = route.request().postDataJSON();
+      const limit = (request.limitGB ?? 100) * 1e9;
+      return route.fulfill({ json: { steps: ["Survey interval"], jobs: request.jobs, limit,
+        used: 95e9, free: 320e9, reserve: 50e9, transfer: 25e9, retained: 9e9, working: 3e9,
+        storedLimitGB: 100, limitsGB: [100, 150, 200], blocked: limit < 107e9 ? "Regional limit reached" : null } });
+    }
+    if (url === home + "/api/eco/regional-start") {
+      confirmed = route.request().postDataJSON();
+      return route.fulfill({ json: status });
+    }
     if (url.startsWith(home + "/") && route.request().method() === "GET") return route.continue();
     return route.abort();
   });
@@ -73,6 +84,24 @@ try {
   status.providers[0].cooldown = {};
   await panel.getByText(/Paused catalogue requests/).waitFor({ state: "hidden" });
   assert.match(await panel.innerText(), /HTTP 429/);
+  Object.assign(status, { job: "sentinel-2", first: "2019-01-15", through: "2019-01-22",
+    pendingCount: 0, pending: [], batchProgress: null, stage: "Reading original Sentinel-2 imagery" });
+  await page.getByText("Reading original Sentinel-2 imagery", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Regional product").inputValue(), "sentinel-2");
+  assert.equal(await page.getByLabel("Preparation municipalities").inputValue(), "active");
+  assert.deepEqual(await page.locator('.eco-preparation input[type="date"]').evaluateAll(
+    inputs => inputs.map(input => input.value)), [status.first, status.through]);
+  status.state = "paused";
+  await page.getByText("Regional limit reached").waitFor();
+  assert.ok(await page.getByRole("button", { name: "Confirm and resume" }).isDisabled());
+  await page.getByLabel("Regional storage allowance").selectOption("150");
+  const save = page.getByRole("button", { name: "Save allowance and prepare" });
+  await save.waitFor();
+  assert.equal(confirmed, null);
+  await save.click();
+  await page.getByText("Regional limit reached").waitFor();
+  assert.deepEqual(confirmed, { ids, jobs: ["sentinel-2"], first: status.first, through: status.through,
+    confirmed: ["sentinel-2"], limitGB: 150, confirmLimitGB: 150 });
   assert.deepEqual(errors, []);
   console.log("Regional provider status recovered, showed reuse, cooldown and alternate reads, and refreshed in place.");
 } finally {

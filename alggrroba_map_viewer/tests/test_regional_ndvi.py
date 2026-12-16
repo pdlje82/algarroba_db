@@ -217,6 +217,45 @@ class RegionalNdviTests(unittest.TestCase):
             self.assertEqual(frames[1]["ndviQuality"]["missing"], 5000)
             self.assertEqual(products(self.root, [CODE]), [])
 
+    def test_detail_hls_recheck_preserves_observations_and_their_audit(self):
+        import regional_detail
+
+        first, last = "2021-08-01", "2021-08-03"
+        window = {"periodStart": first, "captured": "2021-08-02", "periodEnd": last}
+        study = [(CODE, self.work, self.base, self.grid, PROFILE)]
+        good = [(date.fromisoformat(first), {"raster": self.observation()["path"], "clearPixels": 5000})]
+        # A partial inventory still gives full coverage through interpolation,
+        # but none of the observations in the window made it into the refresh.
+        weaker = [(date(2021, 7, 31), good[0][1]), (date(2021, 8, 4), good[0][1])]
+        with patch("regional_ndvi_worker.study_blocks", return_value=study), \
+                patch("regional_detail.selection", return_value=({"id": "ndvi-3day-hls"}, [window])), \
+                patch("ndvi_observations.prepare_observations", side_effect=[good, weaker, weaker, good]):
+            for attempt in range(4):
+                item, = regional_detail.build(self.root, [CODE], "hls", first, last, self.progress)
+                frame, = item["manifest"]["layers"][0]["frames"]
+                self.assertEqual(frame["ndviQuality"]["observed"], 5000)
+                self.assertTrue((self.work / frame["values"]["path"]).is_file())
+                self.assertEqual(item["manifest"]["retainedDates"], [window["captured"]] if attempt in (1, 2) else [])
+        self.assertEqual(len(list((self.work / REPORTS).glob("detail-hls-*.json"))), 2)
+
+    def test_detail_hls_public_interval_can_use_saved_december_bracket(self):
+        import regional_detail
+
+        first, last = "2020-01-01", "2020-01-03"
+        window = {"periodStart": first, "captured": "2020-01-02", "periodEnd": last}
+        study = [(CODE, self.work, self.base, self.grid, PROFILE)]
+        row = self.observation()
+        later = [(date(2020, 1, 4), {"raster": row["path"], "clearPixels": 5000})]
+        with patch("regional_ndvi_worker.study_blocks", return_value=study), \
+                patch("regional_detail.selection", return_value=({"id": "ndvi-3day-hls"}, [window])), \
+                patch("ndvi_monthly_sources._cached_hls", return_value={"2019-12-31": row}), \
+                patch("ndvi_observations.prepare_observations", return_value=later) as read:
+            item, = regional_detail.build(self.root, [CODE], "hls", first, last, self.progress)
+            self.assertEqual(read.call_args.args[4], date(2020, 1, 1))
+            self.assertIsNone(read.call_args.args[-1])
+            frame, = item["manifest"]["layers"][0]["frames"]
+            self.assertEqual(frame["ndviQuality"]["estimated"], 5000)
+
     def test_pixel_inspection_is_scoped_to_selected_town_date_and_view(self):
         import eco_pixels
         import regional_pixels
@@ -268,3 +307,28 @@ class RegionalNdviTests(unittest.TestCase):
             with gdal.Open(str(self.work / frame["values"]["path"])) as data:
                 band = data.ReadAsArray()
                 self.assertTrue(np.allclose(band[band != NODATA], .5))
+
+    def test_detail_sentinel_missing_cloudy_or_partial_listing_keeps_saved_frame(self):
+        import regional_detail
+
+        day = "2021-08-03"
+        study = [(CODE, self.work, self.base, self.grid, PROFILE)]
+        scene = {"id": "full", "collection": "sentinel-2-l2a", "properties": {"datetime": day + "T10:00:00Z"}}
+        listings = [{day: [dict(scene, id=name)]} if name else {}
+                    for name in ("full", None, "cloudy", "partial", "new")]
+
+        def band(item, name, grid, receive):
+            data = np.full_like(grid["mask"], {"scl": 4., "red": .2, "nir": .6}[name], dtype=np.float32)
+            if name == "scl" and item["id"] in ("cloudy", "partial"):
+                data[:len(data) if item["id"] == "cloudy" else len(data)//2] = 9
+            return data
+
+        with patch("regional_ndvi_worker.study_blocks", return_value=study), \
+                patch("regional_detail.selection", return_value=({"id": "ndvi"}, [{"captured": day}])), \
+                patch("regional.candidates", side_effect=listings), patch("regional.read_asset", side_effect=band):
+            for attempt in range(len(listings)):
+                item, = regional_detail.build(self.root, [CODE], "sentinel-2", day, day, self.progress)
+                frame, = item["manifest"]["layers"][0]["frames"]
+                self.assertEqual(frame["sourceIds"], ["new" if attempt == 4 else "full"])
+                self.assertEqual(item["manifest"]["retainedDates"], [day] if 0 < attempt < 4 else [])
+        self.assertEqual(sum(call.kwargs.get("retainedFrames", 0) for call in self.progress.call_args_list), 3)

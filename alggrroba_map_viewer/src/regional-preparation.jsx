@@ -17,8 +17,8 @@ function sameArea(ids, selected) {
   return ids.length === selected.length && ids.every(id => selected.includes(id));
 }
 
-function monthlyScope(region, status) {
-  if (status?.job !== "monthly" || !status.ids?.length) return null;
+function savedScope(region, status) {
+  if (!status?.ids?.length) return null;
   if (sameArea(status.ids, region.ids)) return "active";
   if (!status.ids.every(id => region.ids.includes(id))) return null;
   if (sameArea(status.ids, region.pilot)) return "pilot";
@@ -113,6 +113,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
   const [scope, setScope] = useState(null);
   const [first, setFirst] = useState("2020-01-01");
   const [through, setThrough] = useState("2020-01-31");
+  const [limitGB, setLimitGB] = useState(null);
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState(null);
   const [pollError, setPollError] = useState("");
@@ -123,15 +124,24 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
   const detail = job === "hls" || job === "sentinel-2";
   const one = job === "structure" && !event;
   const local = detail || job === "monthly" || one;
-  const previous = monthlyScope(region, status);
+  const previous = status?.job === "monthly" ? savedScope(region, status) : null;
   const selected = scope ?? (job === "monthly" ? previous : null) ?? (pilot ? "pilot" : "active");
   const area = one && ["active","pilot"].includes(selected) ? region.ids[0] : selected;
   const ids = !local || area === "active" ? region.ids : area === "pilot" ? region.pilot : [area];
-  const resume = job === "monthly" && previous && sameArea(status.ids, ids) &&
-    ["partial", "paused", "failed"].includes(status.state);
+  const lastDetail = ["hls", "sentinel-2"].includes(status?.job) && savedScope(region, status);
+  const resume = status?.job === job && (previous || lastDetail && first === status.first && through === status.through)
+    && sameArea(status.ids, ids) && ["partial", "paused", "failed"].includes(status.state);
   const key = JSON.stringify({ ids, jobs: [job], ...(event && ["comparison","structure"].includes(job) && {fire:event.id}),
+    ...(limitGB != null && {limitGB}),
     ...(detail && {first, through}) });
   const plan = result?.key === key ? result.plan : null;
+  const changesLimit = plan?.limitsGB && limitGB != null && limitGB !== plan.storedLimitGB;
+  function restoreDetail(last) {
+    setJob(last.job);
+    setScope(savedScope(region, last));
+    setFirst(last.first);
+    setThrough(last.through);
+  }
   useEffect(() => {
     if (!token || busy) return;
     const controller = new AbortController();
@@ -143,7 +153,9 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         setStatus(next);
         if (next.state === "running" && next.job === "monthly") {
           setJob("monthly");
-          setScope(monthlyScope(region, next));
+          setScope(savedScope(region, next));
+        } else if (next.state === "running" && ["hls", "sentinel-2"].includes(next.job)) {
+          restoreDetail(next);
         }
         if (next.state === "running") timer = setTimeout(poll, 1800);
       }).catch(() => {
@@ -171,7 +183,9 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
     setBusy(true);
     setError("");
     try {
-      setStatus(await api("regional-start", { ...JSON.parse(key), confirmed: plan.jobs }, token));
+      setStatus(await api("regional-start", { ...JSON.parse(key), confirmed: plan.jobs,
+        ...(changesLimit && {confirmLimitGB: limitGB}) }, token));
+      setLimitGB(null);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -209,14 +223,18 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
             {Math.floor((status.seconds || 0)/3600)} h {Math.floor((status.seconds || 0)/60)%60} min elapsed</small></>}
         {!running && <button onClick={() => loadMaps([])}>Load saved maps</button>}
       </div>}
-      {status?.job === "monthly" && <DownloadSources status={status} />}
+      {(status?.job === "monthly" || lastDetail) && <DownloadSources status={status} />}
+      {lastDetail && !running && <p>Last interval · {choices[status.job]} · {status.first} – {status.through}
+        {" "}<button type="button" onClick={() => restoreDetail(status)}>Use this interval and area</button></p>}
       {running && status?.job === "monthly" && !status.providers && <p>This run started before provider switching was available.
         The next run will reuse completed downloads.</p>}
       {!running && plan && <>
         {plan.steps.map(step => <p key={step}>{step}</p>)}
         {plan.blocked && <p className="eco-caution">{plan.blocked}</p>}
+        {changesLimit && <p className="eco-caution">Confirming also saves a {limitGB} GB allowance for all regional maps.
+          Existing files stay on disk.</p>}
         <button className="eco-primary" onClick={start} disabled={!status || busy || !!plan.blocked || !!error || !!pollError}>
-          {resume ? "Confirm and resume" : "Confirm and prepare"}</button>
+          {changesLimit ? "Save allowance and prepare" : resume ? "Confirm and resume" : "Confirm and prepare"}</button>
       </>}
       {!plan && !running && !error && <p>Checking saved maps and disk space…</p>}
     </div>
@@ -225,6 +243,13 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         restore={!running && !resume && previous && (() => { setJob("monthly"); setScope(previous); })} />}
       {plan && !running && <><strong>Estimated additional storage</strong>
         <p>Estimated download {size(plan.transfer)} · Keep {size(plan.retained)} · Working space {size(plan.working)}</p>
+        {detail && <small>Transfer includes source bands before reuse. Disk estimates use the number of dates,
+          grid size and saved maps. Check a short interval first. Actual sizes vary with cloud cover and compression.</small>}
+        {plan.limitsGB && <label>Regional storage allowance
+          <select value={limitGB ?? plan.storedLimitGB} disabled={busy}
+            onChange={event => setLimitGB(Number(event.target.value))}>
+            {plan.limitsGB.map(value => <option key={value} value={value}>{value} GB{value === plan.storedLimitGB ? " · current" : ""}</option>)}
+          </select></label>}
         <p>Regional files use {size(plan.used)} of {size(plan.limit)}. The drive has {size(plan.free)} free. At least {size(plan.reserve)} must remain free.</p></>}
       {!status?.pendingCount && <small>Downloads reuse saved files. Changing your selection keeps existing results. If interrupted, choose the same product and area to resume.</small>}
     </div>

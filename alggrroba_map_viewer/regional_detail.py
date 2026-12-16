@@ -53,7 +53,7 @@ def selection(root, source, first, through):
 
 def _hls(writer, base, grid, windows, report):
     from earthdata import TOKEN_REQUIRED, earthdata_token
-    from ndvi_observations import prepare_observations
+    from ndvi_observations import prepare_observations, signature
     from ndvi_reconstruction import validate
     from ndvi_regular import calibrate, render_series
 
@@ -68,17 +68,40 @@ def _hls(writer, base, grid, windows, report):
     if left < MIRROR_START and not auth:
         raise ValueError(TOKEN_REQUIRED)
     dates = prepare_observations(work, base, "hls", grid, left, right, report, auth)
+    if start >= MIRROR_START and start - timedelta(days=MAX_SPAN) < MIRROR_START:
+        # The public catalogue starts in 2020. A completed monthly import
+        # can already have the preceding December's verified NASA crops.
+        from ndvi_monthly_sources import _cached_hls
+        prior = _cached_hls(work, base, grid, start - timedelta(days=MAX_SPAN), MIRROR_START - timedelta(days=1))
+        dates = [(date.fromisoformat(day), {**row, "raster": row["path"], "hlsProvider": "saved"})
+                 for day, row in sorted(prior.items())] + dates
     dated = [(d, meta["raster"]) for d, meta in dates if meta.get("raster")]
     errors, validation = calibrate(work, dated, base, grid) if dated else validate([], [])
     (work / REPORTS).mkdir(parents=True, exist_ok=True)
-    write_record(work / REPORTS / f"detail-hls-{start}-{end}.json", {
+    audit = {
         "start": str(start), "end": str(end), "source": "NASA Earthdata" if auth else "public HLS mirror",
         "sourceDates": [{"date": str(d), **meta} for d, meta in dates], "validation": validation,
-    })
+    }
     frames = render_series(writer, dated, dates, grid, base, layer_id("hls"), errors, start, end, report)
     if [row["captured"] for row in frames] != [row["captured"] for row in windows]:
         raise ValueError("The original HLS timeline has changed. Refresh its dates before extending this interval.")
+    # A weaker repeat may leave some older frames in place. Keep their source
+    # and validation reports, without duplicating identical attempts.
+    write_record(work / REPORTS / f"detail-hls-{start}-{end}-{signature(audit)}.json", audit)
     return frames
+
+
+def _keep_previous(old, new):
+    """A missing listing or a partial refresh must not erase published evidence."""
+    if new is None:
+        return True
+    before, after = old.get("ndviQuality"), new.get("ndviQuality")
+    if before and after:
+        # Do not silently replace measured pixels with interpolated ones,
+        # even when both HLS maps have the same total coverage.
+        return after["observed"] < before["observed"] or after["missing"] > before["missing"]
+    return (new.get("coverage", 0) < old.get("coverage", 0)
+            or set(new.get("sourceIds", [])) < set(old.get("sourceIds", [])))
 
 
 def _sentinel(writer, base, grid, windows, report):
@@ -113,7 +136,8 @@ def _sentinel(writer, base, grid, windows, report):
                 frames.append(result)
             else:
                 result = {"sourceIds": [item["id"] for item in items], "coverage": 0}
-            writer.checkpoint("ndvi", checkpoint, result)
+            if not (saved and saved.get("asset") and _keep_previous(saved, result)):
+                writer.checkpoint("ndvi", checkpoint, result)
     return frames
 
 
@@ -140,9 +164,11 @@ def build(root, ids, source, first, through, progress):
             with ArchiveWriter(target, append=target.is_file(), resume=not target.is_file()) as writer:
                 prepare = _hls if source == "hls" else _sentinel
                 frames = prepare(writer, base, grid, selected, report)
-                for frame in selected:
-                    rows.pop(frame["captured"], None)
-                rows.update({r["captured"]: r for r in frames})
+                refreshed = {f["captured"]: f for f in frames}
+                requested = {f["captured"] for f in selected}
+                retained = {day for day in requested & rows.keys() if _keep_previous(rows[day], refreshed.get(day))}
+                rows.update({day: row for day, row in refreshed.items() if day not in retained})
+                warnings = (set(previous.get("retainedDates", [])) - requested) | retained
                 layer_entry = {k: v for k, v in layer.items() if k not in ("frames", "ndviSeries", "coverage")}
                 layer_entry.update(frames=[rows[day] for day in sorted(rows)], coverage=covered)
                 revision = uuid4().hex[:16]
@@ -155,6 +181,9 @@ def build(root, ids, source, first, through, progress):
                     "revision": revision, "regionalKey": base["revision"], "layers": [layer_entry],
                     "base": layer["id"], "defaultLayer": layer["id"], "coverage": covered,
                     "start": covered[0][0], "end": covered[-1][1],
-                    "preparedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "retainedDates": sorted(warnings), "preparedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 })
+            if retained:
+                report(stage="Kept saved maps after an incomplete refresh", retainedFrames=len(retained),
+                       detail=f"{len(retained)} dates · {min(retained)} – {max(retained)}")
     return products(root, ids)

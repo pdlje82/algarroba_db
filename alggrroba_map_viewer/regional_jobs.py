@@ -13,6 +13,9 @@ from regional_runtime import ITEMS, APPROVED, active, checked, products, rain_st
 LIMIT = 100_000_000_000
 RESERVE = 50_000_000_000
 FOLDER = Path("regional")
+ALLOWANCE = FOLDER / "storage.json"
+GB = 1_000_000_000
+LIMITS = (100, 150, 200, 250, 300, 350, 400, 450, 500, 750, 1000, 1500, 2000, 3000, 4000)
 STATUS = FOLDER / "preparation.json"
 LOCK = FOLDER / "job"
 _guard = threading.Lock()
@@ -54,15 +57,58 @@ def _saved_monthly_bytes(root, ids):
     return saved
 
 
-def space(root, peak=0):
+def space(root, peak=0, *, allowance=None):
     used = usage(root)
     free = shutil.disk_usage(root).free
-    blocked = None
-    if used + peak > LIMIT:
-        blocked = "This job would exceed the 100 GB regional limit including working files. Select fewer municipalities."
-    elif free - peak < RESERVE:
-        blocked = "This job would leave less than 50 GB free on the archive drive."
-    return dict(used=used, free=free, limit=LIMIT, reserve=RESERVE, blocked=blocked)
+    stored = read_record(root / ALLOWANCE).get("limitGB")
+    if type(stored) is not int or stored not in LIMITS:
+        stored = LIMIT // GB
+    if allowance is None:
+        allowance = stored
+    if type(allowance) is not int or allowance not in LIMITS:
+        raise ValueError("Choose a listed regional storage allowance.")
+    limit = allowance * GB
+    problems = []
+    if free - peak < RESERVE:
+        problems.append("This job would leave less than 50 GB free on the archive drive.")
+    if used + peak > limit:
+        problems.append(f"This job would exceed the {allowance} GB regional limit including working files. "
+                        "Choose a larger allowance, a shorter interval or fewer municipalities.")
+    return dict(used=used, free=free, limit=limit, reserve=RESERVE, blocked=" ".join(problems) or None,
+                storedLimitGB=stored, limitsGB=LIMITS)
+
+
+def _detail_cost(root, ids, product, first, through, area):
+    """Estimate output from actual timeline dates. Transfer also includes source bands."""
+    from regional_detail import products as detailed, selection
+    days = (through - first).days + 1
+    transfer = max(50, round(area * days * (.025 if product == "hls" else .18)))
+    if not (root / "andarax.sqlite").is_file():
+        return transfer, transfer, f"{days} days"
+    _, frames = selection(root, product, first, through)
+    dates = {frame["captured"] for frame in frames}
+    # One square km holds 10,000 native or about 1,111 HLS pixels. Allow
+    # 60 kB per native date for floats, tiles and metadata, or 16 kB per
+    # HLS window including support bands and daily crops. These are planning
+    # estimates. The worker checks real disk use throughout the download.
+    per_date = .016 if product == "hls" else .060
+    blocks = {}
+    for item in detailed(root, ids):
+        if item["source"] == product:
+            blocks.setdefault(item["id"], []).append(item)
+    km_dates = area * len(dates)
+    saved = 0
+    for code, parts in blocks.items():
+        if len(parts) != parts[0]["blockCount"]:
+            continue
+        # A date counts only if every block has already published it. Keep
+        # room for replacements even on a full refresh.
+        common = dates.intersection(*({f["captured"] for f in p["manifest"]["layers"][0]["frames"]}
+                                      for p in parts))
+        saved += len(common)
+        km_dates -= .75 * max(0, ITEMS[code]["area"] - ITEMS[code]["overlap"]) * len(common)
+    suffix = " · includes previously prepared dates" if saved else ""
+    return transfer, max(50, round(km_dates * per_date)), f"{len(dates)} dates{suffix}"
 
 
 def plan(root, body):
@@ -119,9 +165,9 @@ def plan(root, body):
         parameters.update(first=first.isoformat(), through=through.isoformat())
         extra = sum(max(0, ITEMS[i]["area"] - ITEMS[i]["overlap"]) for i in ids)
         if extra > 0:
-            volume = max(50, round(extra * days * (.025 if product == "hls" else .18)))
+            volume, retained, interval = _detail_cost(root, ids, product, first, through, extra)
             steps.append((product, ("NASA HLS · three days" if product == "hls" else "Sentinel-2 · 10 m") +
-                          f" · {days} days", volume, volume, 3000))
+                          f" · {interval}", volume, retained, 3000))
     if "rain" in jobs:
         # Up to 66 annual mainland and island subsets (~2.2 MB/year) plus
         # the indexed archive. Already downloaded subsets are read locally.
@@ -138,7 +184,7 @@ def plan(root, body):
     if "monthly" in jobs and pending:
         retained -= min(round(area * 13) * 10**6, _saved_monthly_bytes(root, pending))
     working = max((s[4] for s in steps), default=0) * 10**6
-    info = space(root, retained + working)
+    info = space(root, retained + working, allowance=body.get("limitGB"))
     if not steps:
         info["blocked"] = "The selected territory is already covered by the original or prepared maps."
     return dict(**info, **parameters, ids=ids, pending=pending, jobs=[s[0] for s in steps], steps=[s[1] for s in steps],
@@ -161,6 +207,8 @@ def status(root):
 
 
 def _scope(request):
+    if len(request["jobs"]) == 1 and request["jobs"][0] in ("hls", "sentinel-2"):
+        return dict(job=request["jobs"][0], ids=request["ids"], first=request["first"], through=request["through"])
     return {"job": "monthly", "ids": request["ids"]} if "monthly" in request["jobs"] else {}
 
 
@@ -171,6 +219,10 @@ def start(root, body):
         raise ValueError(request["blocked"])
     if body.get("confirmed") != request["jobs"]:
         raise ValueError("The plan changed. Review the current estimate.")
+    limit = request["limit"] // GB
+    changed = limit != request["storedLimitGB"]
+    if changed and body.get("confirmLimitGB") != limit:
+        raise ValueError("Review and confirm the new regional storage allowance.")
     def launch():
         try:
             worker(root, "regional", request)
@@ -185,6 +237,8 @@ def start(root, body):
         if root in _running or preparation_active(root / LOCK):
             raise PreparationBusy("Another regional job is running.")
         (root / FOLDER).mkdir(parents=True, exist_ok=True)
+        if changed:
+            write_record(root / ALLOWANCE, {"limitGB": limit})
         write_record(root / STATUS, dict(state="running", stage="Checking regional inputs",
                                          detail=request["steps"][0], **_scope(request)))
         _running.add(root)
@@ -232,6 +286,8 @@ def execute(root, request):
             # Ordinary image and map progress updates must not erase pending work.
             summary.update({key: event[key] for key in ("pendingCount", "pending", "recoveredCount", "batchProgress")
                             if key in event})
+            if event.get("retainedFrames"):
+                summary["retainedFrames"] = summary.get("retainedFrames", 0) + event.pop("retainedFrames")
             current.clear()
             current.update(event)
             if now - written_at >= .45 or event.get("stage") != last_stage or "pendingCount" in event:
@@ -261,17 +317,13 @@ def execute(root, request):
             elif job == "osm":
                 import regional_osm
                 regional_osm.build(root, report, refresh=request["refreshOsm"])
-            elif job in ("hls", "sentinel-2"):
-                import regional_detail
-                regional_detail.build(root, request["ids"], job, request["first"], request["through"], report)
             elif job == "structure":
                 import regional_structure
                 regional_structure.build(root, request["ids"], request["fire"], report)
             elif job == "comparison":
                 import regional_fire_comparison
                 regional_fire_comparison.build(root, request["fire"], report)
-            elif job == "monthly":
-                import regional_ndvi
+            elif job in ("monthly", "hls", "sentinel-2"):
                 from earthdata import earthdata_token
                 from landsat_look import usgs_configured
                 summary["providerAccess"] = dict(nasa=bool(earthdata_token()), usgs=bool(usgs_configured()))
@@ -280,7 +332,12 @@ def execute(root, request):
                     sampler = threading.Thread(target=heartbeat, args=(finished,), daemon=True)
                     sampler.start()
                     try:
-                        regional_ndvi.build(root, request["pending"], report)
+                        if job == "monthly":
+                            import regional_ndvi
+                            regional_ndvi.build(root, request["pending"], report)
+                        else:
+                            import regional_detail
+                            regional_detail.build(root, request["ids"], job, request["first"], request["through"], report)
                     finally:
                         finished.set()
                         sampler.join()
@@ -290,6 +347,10 @@ def execute(root, request):
         if summary.get("pendingCount"):
             final.update(state="partial", stage="Monthly NDVI · some images still missing",
                          detail="Load the available maps now or resume to retry the remaining dates.")
+        elif summary.get("retainedFrames"):
+            final.update(state="partial", stage="Detailed maps · previous observations kept",
+                         detail=f'{summary["retainedFrames"]} local frames had better data in the archive. '
+                                "Load saved maps now or repeat this interval to check again.")
         elif summary.get("recoveredCount"):
             final.update(detail="All pending images were recovered. Load saved maps to see the new data.")
         write_record(path, final)

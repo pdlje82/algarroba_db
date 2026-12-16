@@ -144,8 +144,10 @@ def attach(root, manifest):
         from regional_structure import attach as structural_layers
         structural_layers(root, manifest)
     if mosaics:
+        bounds = {block["path"]: tuple(block["manifest"]["bounds"]) for block in blocks + details
+                  if block["manifest"].get("bounds")}
         with _lock:
-            _mosaics[root, manifest["revision"]] = mosaics
+            _mosaics[root, manifest["revision"]] = (mosaics, bounds)
             _mosaics.move_to_end((root, manifest["revision"]))
             while len(_mosaics) > 8:
                 _mosaics.popitem(last=False)
@@ -169,9 +171,9 @@ def remember_vegetation(root, revision, mosaics, bounds):
 def mosaic_entries(root, revision, asset, coords=None):
     """Probes and tiles must use the exact same published source assets."""
     with _lock:
-        release = _vegetation.get((root, revision))
-        if not release:
-            return _mosaics.get((root, revision), {}).get(asset)
+        release = _vegetation.get((root, revision)) or _mosaics.get((root, revision))
+    if not release:
+        return None
     mosaics, bounds = release
     entries = mosaics.get(asset)
     if entries is None or coords is None:
