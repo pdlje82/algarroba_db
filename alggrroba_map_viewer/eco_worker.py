@@ -19,7 +19,7 @@ def prepare(root, request):
 
     def progress(**fields):
         nonlocal last_check
-        if time.monotonic() - last_check > 5:
+        if options["jobs"] != ["fireComparisons"] and time.monotonic() - last_check > 5:
             last_check = time.monotonic()
             if usage(root) >= LIMIT:
                 raise ValueError("Reached the 50 GB analysis allowance. Preparation paused.")
@@ -28,6 +28,11 @@ def prepare(root, request):
     with preparation_lock(directory / "building"):
         area = options.get("area")
         for job in options["jobs"]:
+            if job == "fireComparisons":
+                from regional_fire_batch import run
+                result = run(root, progress)
+                write_record(status, result)
+                return result
             progress(stage="Preparing " + job, done=0, total=1)
             if job == "height2014":
                 from regional_tree_survey import download

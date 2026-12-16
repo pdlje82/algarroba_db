@@ -202,7 +202,7 @@ def geometry(shape):
 
 def selection(root, payload):
     jobs = payload.get("jobs")
-    if jobs == ["height2014"] and set(payload) == {"jobs"}:
+    if jobs in (["height2014"], ["fireComparisons"]) and set(payload) == {"jobs"}:
         # A standalone acquisition. Never accept a client-supplied extent or
         # silently apply model changes while retrieving a survey.
         return {"jobs": jobs}
@@ -258,6 +258,9 @@ NO_COMMON_YEAR = ("No year contains every selected tree indicator. Deselect a mi
 
 def preview(root, payload):
     request = selection(root, payload)
+    if request["jobs"] == ["fireComparisons"]:
+        from regional_fire_batch import preview as fire_plan
+        return fire_plan(root)
     used = usage(root)
     if request["jobs"] == ["height2014"]:
         from regional_survey_status import status as first_survey
@@ -355,6 +358,7 @@ def preview(root, payload):
 
 def status(root):
     from historical_tree import available_years, revision
+    from regional_fire_batch import inventory as fire_inventory
 
     info = read_record(root / DATA / "status.json")
     if info.get("state") == "running" and not active(root):
@@ -380,7 +384,7 @@ def status(root):
         sources.append(dict(id=key, name=NAMES[key], state=state,
                             detail=detail or "Prepare this product to see it on the map."))
     return {"state": "idle", "done": 0, "total": 0, **info, "usedBytes": usage(root), "limitBytes": LIMIT,
-            "sources": sources, "treeSources": tree_region(root),
+            "sources": sources, "treeSources": tree_region(root), "fireBatch": fire_inventory(root)[0],
             "historyYears": available_years(root), "historySources": history_sources(root)}
 
 

@@ -107,7 +107,7 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   // The historical model has an independent archive. Only its editor can
   // request this job, and its weights must never reach the 10 m model.
   const historical = selected.includes(historicalTreeEvidence.job);
-  const [heightOnly, setHeightOnly] = useState(false);
+  const [separateJob, setSeparateJob] = useState(null);
   const [includeCopernicus, setIncludeCopernicus] = useState(false);
   const model = historical ? historicalTreeEvidence : treeEvidence;
   const [area, setArea] = useState("");
@@ -122,10 +122,14 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const feature = places.find(item => String(item.id) === area);
   const running = ["running", "starting", "busy"].includes(status?.state);
   const height2014 = status?.treeSources?.height2014;
+  const fireBatch = manifest.regional && status?.fireBatch?.total > 0 ? status.fireBatch : null;
+  const heightOnly = separateJob === "height2014";
+  const firesOnly = !!fireBatch && separateJob === "fireComparisons";
   const sameProduct = Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical &&
-    Boolean(status?.jobs?.includes("height2014")) === heightOnly;
-  // The optional survey is a separate download. Keep the current map plan and draft intact.
-  const body = heightOnly ? {jobs: ["height2014"]} : { jobs: selected,
+    Boolean(status?.jobs?.includes("height2014")) === heightOnly &&
+    Boolean(status?.jobs?.includes("fireComparisons")) === firesOnly;
+  // These jobs run on their own. Keep the regular selections and model draft intact.
+  const body = heightOnly || firesOnly ? { jobs: [separateJob] } : { jobs: selected,
     ...(historical && includeCopernicus && {includeCopernicus: true}),
     ...(selected.includes("structure") && feature && { area: { type: "Feature", id: feature.id, geometry: feature.geometry, properties: { name: feature.properties.name } } }),
     ...(selected.includes(model.job) && (preparation?.jobs?.includes(model.job) && preparation.weights
@@ -133,6 +137,12 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
       : model.published(manifest))) };
   const key = JSON.stringify(body);
   const preview = checked?.key === key ? checked : null;
+
+  useEffect(() => {
+    if (!historical && running && fireBatch && status.jobs?.includes("fireComparisons")) {
+      setSeparateJob("fireComparisons");
+    }
+  }, [historical, running, fireBatch, status]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -183,15 +193,27 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
     </fieldset> : <fieldset disabled={running || busy}>
       <legend>What to prepare</legend>
       {manifest.regional && (height2014 || heightOnly) && <>
-        <label><input type="checkbox" checked={heightOnly} onChange={event => setHeightOnly(event.target.checked)} />
+        <label><input type="checkbox" checked={heightOnly}
+          onChange={event => setSeparateJob(event.target.checked ? "height2014" : null)} />
           Download 2014–15 mainland heights only</label>
         <small><Height2014Status source={height2014} /></small>
       </>}
-      {heightOnly ? <>
+      {fireBatch && <>
+        <label><input type="checkbox" checked={firesOnly}
+          onChange={event => setSeparateJob(event.target.checked ? "fireComparisons" : null)} />
+          Wildfire comparisons only · all approved municipalities</label>
+        <small>{number(fireBatch.ready)} of {number(fireBatch.total)} ready · {number(fireBatch.remaining)} remaining</small>
+      </>}
+      {firesOnly ? <>
+        <p>Prepare before and after maps for every dated fire perimeter across all approved municipalities,
+          including inactive ones. Fires mapped only as points are excluded.</p>
+        <p>{number(fireBatch.reused)} original comparisons already cover the full fire perimeter.
+          Saved matches are reused. Clouds or missing observations can prevent a comparison.</p>
+      </> : heightOnly ? <>
         <p>Optional IGN airborne laser survey for the 2014 map. This saves the input and keeps the current maps unchanged.</p>
         <p>After downloading, recalculate Tree evidence · 10 m and choose Load results. Only cells with a usable height can be scored in 2014.</p>
         {height2014?.state === "complete" && <button type="button" onClick={() => {
-          setHeightOnly(false);
+          setSeparateJob(null);
           setSelected([treeEvidence.job]);
         }}>Review 10 m recalculation</button>}
       </> : <>
@@ -216,12 +238,14 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
     </fieldset>}
     <div>
       {error && <p className="eco-caution" role="alert">{error} <button onClick={() => setAttempt(i => i + 1)}>Retry</button></p>}
-      {running || (sameProduct && ["failed", "complete"].includes(status?.state)) ? <div className="eco-progress" data-state={status.state}>
+      {running || (sameProduct && ["failed", "partial", "complete"].includes(status?.state)) ? <div className="eco-progress" data-state={status.state}>
         {!sameProduct && <small>Another preparation is running</small>}
         <strong>{status.stage || status.state}</strong>
         <p>{status.detail}</p>
+        {firesOnly && sameProduct && status.total > 0 && <p role="status">{number(status.done ?? 0)} of {number(status.total)} checked</p>}
         {running && <progress aria-label="Analysis preparation" max={status.total || 1} value={status.total ? status.done : undefined} />}
-        {!heightOnly && !running && status.state === "complete" && <button className="eco-primary" onClick={() => loadMaps(historical ? [model.id] : [])}>Load results</button>}
+        {!heightOnly && !running && ["partial", "complete"].includes(status.state) &&
+          <button className="eco-primary" onClick={() => loadMaps(historical ? [model.id] : [])}>Load results</button>}
       </div> : null}
       {!running && (!body.jobs.length ? <p>Select at least one product.</p> : !preview && !error ? <p>Checking dependencies and storage…</p>
         : preview && <>
@@ -236,13 +260,20 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
           {preview.blocked && <p className="eco-caution">{preview.blocked}</p>}
           <button type="button" className="eco-primary" onClick={start}
             disabled={busy || !token || !!preview.blocked || !status}>
-            {heightOnly ? "Confirm height download" : "Confirm and prepare"}</button>
+            {firesOnly ? "Confirm fire comparisons" : heightOnly ? "Confirm height download" : "Confirm and prepare"}</button>
         </>)}
     </div>
     <div>
-      <strong>Additional storage · {size(preview?.usedBytes ?? status?.usedBytes)} of {size(preview?.limitBytes ?? status?.limitBytes)}</strong>
+      {firesOnly ? (preview && <strong>Regional storage · {size(preview.usedBytes)} of {size(preview.limitBytes)}</strong>)
+        : <strong>Additional storage · {size(preview?.usedBytes ?? status?.usedBytes)} of {size(preview?.limitBytes ?? status?.limitBytes)}</strong>}
       {preview && <p>Planning allowances · Download {size(preview.downloadBytes)} · Working space {size(preview.workingBytes)} · Retained {size(preview.retainedBytes)}. Cached inputs can reduce these amounts.</p>}
-      {heightOnly ? <p>{height2014?.detail}</p> : status?.sources?.filter(source => !historical || source.id === model.job).map((source, i) =>
+      {firesOnly ? <>
+        {sameProduct && status?.fireIssues?.length > 0 && <details className="eco-caution">
+          <summary>Missing comparisons and errors · {number(status.fireIssues.length)}</summary>
+          {status.fireIssues.map(({name, detail}, index) => <p key={index}><b>{name}</b> · {detail}</p>)}
+        </details>}
+        <p>After loading results, open Browse fires and select a fire to see its available comparisons.</p>
+      </> : heightOnly ? <p>{height2014?.detail}</p> : status?.sources?.filter(source => !historical || source.id === model.job).map((source, i) =>
         <p key={i}><b>{source.name}</b> · {source.state} {source.detail}</p>)}
       <small>Existing observations and results are reused where possible. Original NDVI updates remain in Map import.</small>
     </div>

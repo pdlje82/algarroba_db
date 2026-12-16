@@ -307,7 +307,8 @@ def execute(root, request):
             elif job == "catalogue":
                 import regional_fire_catalog
                 report(stage="Refreshing regional wildfire perimeters")
-                regional_fire_catalog.build(root, progress=report)
+                with preparation_lock(root / regional_fire_catalog.REGIONAL_FIRES):
+                    regional_fire_catalog.build(root, progress=report)
             elif job == "periods":
                 import regional_rain_build
                 regional_rain_build.update_periods(root, request["rain"], report)
@@ -322,7 +323,8 @@ def execute(root, request):
                 regional_structure.build(root, request["ids"], request["fire"], report)
             elif job == "comparison":
                 import regional_fire_comparison
-                regional_fire_comparison.build(root, request["fire"], report)
+                with preparation_lock(root / regional_fire_comparison.REGIONAL_FIRES):
+                    regional_fire_comparison.build(root, request["fire"], report)
             elif job in ("monthly", "hls", "sentinel-2"):
                 from earthdata import earthdata_token
                 from landsat_look import usgs_configured

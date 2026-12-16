@@ -1198,6 +1198,24 @@ node tests/gador-browser.mjs
 
 ### Wildfires and the Landsat history
 
+Use **Map import → By layer → Update wildfire history** to update the
+original Andarax records, then **Prepare missing data → Wildfire catalogue**
+for the approved municipalities. Let any regional monthly build finish
+before refreshing the regional catalogue.
+
+To check all dated perimeters in the current regional catalogue, open
+**Prepare analysis → Wildfire comparisons only · all approved municipalities**
+and choose **Confirm fire comparisons**. This uses all approved municipalities,
+including inactive ones. It can run alongside monthly NDVI. Each comparison
+is saved separately. An original comparison counts only if it matches the
+regional perimeter and event revision. The viewer can reuse original Landsat
+bands from the municipal archive on the same aligned grid.
+
+Choose **Load results → Browse fires** to inspect the available dates.
+**Missing comparisons and errors** explains which events lack usable pairs
+or need a retry. Running the same batch again skips completed comparisons.
+Reported points without a mapped perimeter are excluded.
+
 In Andarax, **Wildfires** is enabled by default under **Map layers** when the
 catalogue is available. Clear the checkbox to hide the overlay. The recorded
 footprint is highlighted in gold when the playhead overlaps the reported fire

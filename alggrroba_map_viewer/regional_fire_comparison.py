@@ -3,20 +3,97 @@ from datetime import date
 from functools import lru_cache
 import json
 from pathlib import Path
+import sqlite3
+from zipfile import BadZipFile
+from zlib import error as CompressionError
 
 import numpy as np
 from osgeo import ogr
 
 from archive import preparation_lock, read_manifest, read_record
-from geodata import geometry_bounds
+from geodata import ANALYSIS_CRS, geometry_bounds
 from landsat_history import (BANDS, VERSION as CROP_VERSION, andarax_grid, archive_writer,
                              catalog, scene_ndvi, surface_ndvi)
 from ndvi_extras import with_extra_observations
 from ndvi_fill import observations
+from ndvi_monthly import METHOD as MONTHLY_METHOD
 from ndvi_observations import from_saved, signature
+from ndvi_reconstruction import valid
+from ndvi_series import MONTHLY_LAYER, archive_name
 from regional_fire_data import EVENTS, REGIONAL_FIRES, event_key
+from regional_ndvi import BLOCK, CODE, FOLDER
 from wildfire_comparisons import Observations, build_maps, choose_pair, recovery_dates
 from wildfire_data import COMPARISON_LAYER, DIRECTORY
+
+
+def _window(bounds, clip):
+    """Only slice whole, coincident 30 m pixels. Never round a shift away."""
+    west, south, east, north = bounds
+    left, bottom, right, top = clip
+    if not (west <= left < right <= east and south <= bottom < top <= north):
+        return None
+    if any(v % 30 for v in (*bounds, *clip)):
+        return None
+    shape = (int((north - south) / 30), int((east - west) / 30))
+    rows = slice(int((north - top) / 30), int((north - bottom) / 30))
+    cols = slice(int((left - west) / 30), int((right - west) / 30))
+    return shape, (rows, cols)
+
+
+@lru_cache(maxsize=256)
+def _monthly_grid(path, revision, stamp):
+    """Keep only the verified grid and folder across fires in a batch."""
+    entry = read_manifest(path)
+    if entry.get("regionalKey") != revision or entry["base"] != MONTHLY_LAYER:
+        return None
+    spec = entry["layers"][0]["frames"][0]["values"]
+    height, width = spec["shape"]
+    x, dx, rx, y, ry, dy = spec["transform"]
+    if spec["crs"] != str(ANALYSIS_CRS) or (dx, rx, ry, dy) != (30, 0, 0, -30):
+        return None
+    bounds = (x, y - 30 * height, x + 30 * width, y)
+    # This is the grid identity written by regional_ndvi_worker.blocks.
+    if signature([MONTHLY_METHOD, entry["boundary"], list(map(int, bounds))]) != revision:
+        return None
+    return path.parent / DIRECTORY / "landsat" / signature(entry["boundary"]), bounds
+
+
+def _municipal_crops(root, clip):
+    """Locate monthly raw-band folders once per fire, without opening computed rasters."""
+    for index in sorted((root / FOLDER).glob("*/blocks.json")):
+        if not CODE.fullmatch(index.parent.name):
+            continue
+        try:
+            blocks = read_record(index)["blocks"]
+        except (OSError, KeyError, ValueError, TypeError):
+            continue
+        if not isinstance(blocks, dict):
+            continue
+        for key, revision in blocks.items():
+            if not BLOCK.fullmatch(key):
+                continue
+            path = index.parent / key / archive_name("monthly")
+            try:
+                grid = _monthly_grid(path, revision, path.stat().st_mtime_ns)
+                if grid and (window := _window(grid[1], clip)):
+                    yield grid[0], window
+            except (OSError, sqlite3.Error, IndexError, KeyError, ValueError, TypeError, OverflowError):
+                # A missing or unreadable monthly release cannot certify the raw grid.
+                continue
+
+
+def _saved_bands(path, window):
+    shape, slices = window
+    try:
+        if not path.is_file():
+            return None
+        with np.load(path, allow_pickle=False) as archive:
+            data = [archive[name] for name in BANDS]
+        if any(band.shape != shape or band.dtype != np.uint16 for band in data):
+            return None
+        return [band[slices] for band in data]
+    except (OSError, KeyError, TypeError, ValueError, EOFError, BadZipFile, CompressionError):
+        return None
 
 
 class FireObservations(Observations):
@@ -40,6 +117,7 @@ class FireObservations(Observations):
             self.saved = observations(with_extra_observations(root, original))
             self.saved_by_asset = {item["asset"]: item for item in self.saved}
         self.cached_catalog = lru_cache(maxsize=10)(self.year_catalog)
+        self.municipal_crops = lru_cache(maxsize=1)(lambda bounds: tuple(_municipal_crops(root, bounds)))
         self.folder = work / "landsat" / signature(area["boundary"])
         self.folder.mkdir(parents=True, exist_ok=True)
         self.count = 0
@@ -52,24 +130,24 @@ class FireObservations(Observations):
         return catalog(self.work, self.area, first, last)
 
     def saved_landsat(self, scene, clip):
-        if not self.original_grid:
+        bounds = tuple(clip["bounds"])
+        if (bounds[2] - bounds[0], bounds[3] - bounds[1]) != (30 * clip["width"], 30 * clip["height"]):
             return None
         key = signature([CROP_VERSION, scene["id"], scene["assets"]])
-        original = self.root / DIRECTORY / "landsat" / signature(self.original["boundary"]) / f"{key}.npz"
-        if not original.is_file():
-            return None
-        west, _, _, north = self.original_grid["bounds"]
-        x = round((clip["bounds"][0] - west) / 30)
-        y = round((north - clip["bounds"][3]) / 30)
-        if x < 0 or y < 0 or x + clip["width"] > self.original_grid["width"] or y + clip["height"] > self.original_grid["height"]:
-            return None
-        with np.load(original) as bands:
-            data = [bands[b][y:y + clip["height"], x:x + clip["width"]] for b in BANDS]
-        # Older Landsat crops retain rectangular source bands even outside
-        # the cutline, unless the original QA pass skipped all reflectance.
-        if not self.inside and np.all(data[2] == 65535):
-            return None
-        return surface_ndvi(data, clip["mask"])
+        if self.original_grid and (window := _window(self.original_grid["bounds"], bounds)):
+            original = self.root / DIRECTORY / "landsat" / signature(self.original["boundary"])
+            data = _saved_bands(original / f"{key}.npz", window)
+            if data is not None and (self.inside or not np.all(data[2] == 65535)):
+                return surface_ndvi(data, clip["mask"])
+        for folder, window in self.municipal_crops(bounds):
+            data = _saved_bands(folder / f"{key}.npz", window)
+            # QA may have skipped every reflectance band for the municipal
+            # mask. It cannot then tell us what happened outside that mask.
+            if data is not None:
+                values = surface_ndvi(data, clip["mask"])
+                if valid(values).any():
+                    return values
+        return None
 
     def read(self, scene, clip):
         self.count += 1
