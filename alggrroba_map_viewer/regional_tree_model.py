@@ -15,7 +15,7 @@ from osgeo import gdal
 from PIL import Image
 
 from alhama import layer
-from eco_structure import COVER, HEIGHT, SU
+from eco_structure import COVER, HEIGHT, IGN, SU
 from eco_structure_crops import TREE_IDS
 from eco_trees import SCORE, SUPPORT, URL, combine
 from geodata import (ANALYSIS_CRS, MIN_ZOOM, NODATA, crs, display_tiles, keep_values, lonlat_bounds,
@@ -23,6 +23,7 @@ from geodata import (ANALYSIS_CRS, MIN_ZOOM, NODATA, crs, display_tiles, keep_va
 from import_products import GROUP_VEGETATION
 from regional_dynamics import signature
 from regional_structure import SOURCE
+from regional_survey_status import MOSAIC
 from regional_tree_inputs import read_window, source_list
 from regional_tree_mask import read_mask
 
@@ -39,7 +40,10 @@ OUTPUTS = {
 
 def snapshot(root):
     """Freeze the set of locally saved inputs at the start of this calculation."""
-    return {year: source_list(root, year) for year in sorted(TREE_IDS)}
+    years = set(TREE_IDS)
+    if (root / MOSAIC).is_file():
+        years.add(2014)
+    return {year: source_list(root, year) for year in sorted(years)}
 
 
 def _raster(folder, key, bounds):
@@ -114,7 +118,10 @@ def _publish(writer, key, year, ds, bounds, coverage):
     flags = dict(year=year, captured=f"{year}-{day}", interval="year", label=str(year),
                  coverage=coverage[key], regionalTree=True, regionalTile=asset,
                  treeCoverage={k: v for k, v in coverage.items() if k not in ("score", "support", "hatch")})
-    if key == "height":
+    if key == "height" and year == 2014:
+        flags.update(captured="2014-12-31", survey="Dec 2014 – Jan 2015", periodStart="2014-12-01",
+                     periodEnd="2015-01-31", dataSource="IGN PNOA-LiDAR MDSnV · CC BY 4.0", sourceUrl=IGN)
+    elif key == "height":
         flags.update(survey="Jul – Oct 2020", periodStart="2020-07-01", periodEnd="2020-10-31",
                      dataSource="Guerra-Hernández et al. · PNOA-LiDAR", sourceUrl=SOURCE)
     if key == "canopy":
@@ -139,8 +146,8 @@ def _layer(key, frames, score_note):
                    "Annual modelled crown cover. Orchards, scrub and sparse trees can be confused. "
                    "The source can encode water or unmodelled locations as zero."),
         "height": ("PNOA-LiDAR", SOURCE,
-                   "The 2020 survey uses a pit-free canopy surface. The 2014/15 survey covers selected "
-                   "Andarax locations and uses a different estimator. Changes can reflect processing."),
+                   "The 2014/15 survey keeps the highest positive return per 10 m cell. Blank cells lack "
+                   "confirmed heights. The 2020 survey uses a pit-free canopy surface. Changes can reflect processing."),
         "score": ("Algarroba · same-year tree evidence", URL, score_note),
         "support": ("Algarroba · same-year tree evidence", URL,
                     "The available weight is reduced when inputs disagree. This measures evidence support."),

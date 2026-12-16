@@ -3,7 +3,7 @@ import { MapImports } from "./map-imports.jsx";
 import { api, jobs, modelWeights, number, size } from "./eco.js";
 import { calculationFor, historicalTreeEvidence, treeEvidence } from "./calculated-layers.js";
 import { CalculatedLayerEditor } from "./calculated-layer-editor.jsx";
-import { HistoricalSourceStatus, TreeSourceStatus } from "./tree-source-status.jsx";
+import { Height2014Status, HistoricalSourceStatus, TreeSourceStatus } from "./tree-source-status.jsx";
 import { Inspector } from "./eco-chart.jsx";
 import { RegionalPreparation } from "./regional-preparation.jsx";
 import { noteLocation } from "./location-labels.js";
@@ -107,10 +107,11 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   // The historical model has an independent archive. Only its editor can
   // request this job, and its weights must never reach the 10 m model.
   const historical = selected.includes(historicalTreeEvidence.job);
+  const [heightOnly, setHeightOnly] = useState(false);
   const [includeCopernicus, setIncludeCopernicus] = useState(false);
   const model = historical ? historicalTreeEvidence : treeEvidence;
   const [area, setArea] = useState("");
-  const [preview, setPreview] = useState(null);
+  const [checked, setPreview] = useState(null);
   const [status, setStatus] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -120,14 +121,18 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
     item.geometry.type !== "Point" && (!manifest.regional || manifest.eco?.fires?.[item.id]))];
   const feature = places.find(item => String(item.id) === area);
   const running = ["running", "starting", "busy"].includes(status?.state);
-  const sameProduct = Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical;
-  const body = { jobs: selected,
+  const height2014 = status?.treeSources?.height2014;
+  const sameProduct = Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical &&
+    Boolean(status?.jobs?.includes("height2014")) === heightOnly;
+  // The optional survey is a separate download. Keep the current map plan and draft intact.
+  const body = heightOnly ? {jobs: ["height2014"]} : { jobs: selected,
     ...(historical && includeCopernicus && {includeCopernicus: true}),
     ...(selected.includes("structure") && feature && { area: { type: "Feature", id: feature.id, geometry: feature.geometry, properties: { name: feature.properties.name } } }),
     ...(selected.includes(model.job) && (preparation?.jobs?.includes(model.job) && preparation.weights
       ? {weights: preparation.weights, requireAll: preparation.requireAll}
       : model.published(manifest))) };
   const key = JSON.stringify(body);
+  const preview = checked?.key === key ? checked : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -144,7 +149,7 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   useEffect(() => {
     setPreview(null);
     setError("");
-    if (!selected.length || running || busy || !token) return;
+    if (!body.jobs.length || running || busy || !token) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       api("preview", JSON.parse(key), token, controller.signal).then(data => {
@@ -177,23 +182,37 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
       <HistoricalSourceStatus status={status} />
     </fieldset> : <fieldset disabled={running || busy}>
       <legend>What to prepare</legend>
-      {manifest.regional && <p className="eco-caution">{preview?.treeRegional
-        ? "Tree evidence includes saved mainland inputs. Other products here cover the original Andarax study."
-        : "Original Andarax study. Open Regional data for additional areas."}</p>}
-      {manifest.regional?.dynamics && <small>Vegetation maps for added areas update automatically from regional monthly NDVI.</small>}
-      {Object.entries(jobs).map(([id, name]) => <label key={id}>
-        <input type="checkbox" checked={selected.includes(id)} onChange={event =>
-          setSelected(event.target.checked ? [...selected, id] : selected.filter(item => item !== id))} />{name}
-      </label>)}
-      <label>Detail area
-        <select disabled={!selected.includes("structure")} value={area} onChange={event => setArea(event.target.value)} aria-label="Preparation area">
-          <option value="">{selected.includes("structure") ? "Both pilot sites" : "Applies to height surveys"}</option>
-          {places.map(item => <option key={item.id} value={item.id}>
-            {notes.includes(item) ? noteLocation(item).label :
-              [item.properties.start, item.properties.name].filter(Boolean).join(" · ")}</option>)}
-        </select>
-      </label>
-      {manifest.eco?.history && <small>To recalculate historical scores, open the 30 m layer in Vegetation and choose Edit model.</small>}
+      {manifest.regional && (height2014 || heightOnly) && <>
+        <label><input type="checkbox" checked={heightOnly} onChange={event => setHeightOnly(event.target.checked)} />
+          Download 2014–15 mainland heights only</label>
+        <small><Height2014Status source={height2014} /></small>
+      </>}
+      {heightOnly ? <>
+        <p>Optional IGN airborne laser survey for the 2014 map. This saves the input and keeps the current maps unchanged.</p>
+        <p>After downloading, recalculate Tree evidence · 10 m and choose Load results. Only cells with a usable height can be scored in 2014.</p>
+        {height2014?.state === "complete" && <button type="button" onClick={() => {
+          setHeightOnly(false);
+          setSelected([treeEvidence.job]);
+        }}>Review 10 m recalculation</button>}
+      </> : <>
+        {manifest.regional && <p className="eco-caution">{preview?.treeRegional
+          ? "Tree evidence includes saved mainland inputs. Other products here cover the original Andarax study."
+          : "Original Andarax study. Open Regional data for additional areas."}</p>}
+        {manifest.regional?.dynamics && <small>Vegetation maps for added areas update automatically from regional monthly NDVI.</small>}
+        {Object.entries(jobs).map(([id, name]) => <label key={id}>
+          <input type="checkbox" checked={selected.includes(id)} onChange={event =>
+            setSelected(event.target.checked ? [...selected, id] : selected.filter(item => item !== id))} />{name}
+        </label>)}
+        <label>Detail area
+          <select disabled={!selected.includes("structure")} value={area} onChange={event => setArea(event.target.value)} aria-label="Preparation area">
+            <option value="">{selected.includes("structure") ? "Both pilot sites" : "Applies to height surveys"}</option>
+            {places.map(item => <option key={item.id} value={item.id}>
+              {notes.includes(item) ? noteLocation(item).label :
+                [item.properties.start, item.properties.name].filter(Boolean).join(" · ")}</option>)}
+          </select>
+        </label>
+        {manifest.eco?.history && <small>To recalculate historical scores, open the 30 m layer in Vegetation and choose Edit model.</small>}
+      </>}
     </fieldset>}
     <div>
       {error && <p className="eco-caution" role="alert">{error} <button onClick={() => setAttempt(i => i + 1)}>Retry</button></p>}
@@ -202,9 +221,9 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
         <strong>{status.stage || status.state}</strong>
         <p>{status.detail}</p>
         {running && <progress aria-label="Analysis preparation" max={status.total || 1} value={status.total ? status.done : undefined} />}
-        {!running && status.state === "complete" && <button className="eco-primary" onClick={() => loadMaps(historical ? [model.id] : [])}>Load results</button>}
+        {!heightOnly && !running && status.state === "complete" && <button className="eco-primary" onClick={() => loadMaps(historical ? [model.id] : [])}>Load results</button>}
       </div> : null}
-      {!running && (!selected.length ? <p>Select at least one product.</p> : !preview && !error ? <p>Checking dependencies and storage…</p>
+      {!running && (!body.jobs.length ? <p>Select at least one product.</p> : !preview && !error ? <p>Checking dependencies and storage…</p>
         : preview && <>
           <strong>Preparation preview</strong>
           <ol>{preview.steps?.map((step, index) => <li key={index}>{step}</li>)}</ol>
@@ -212,15 +231,18 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
             model.inputs.find(input => input.key === k).title + " " + number(v, 1) + "%").join(" · ")}</p>}
           {body.weights && <p>{body.requireAll ? "All selected inputs required at each pixel" : "Rescale over available inputs"}
             {preview.treeYears?.length > 0 && " · Matching years "+preview.treeYears.join(", ")}</p>}
+          {!historical && body.weights && (!body.weights.height || (body.requireAll && body.weights.canopy > 0)) &&
+            <p className="eco-caution">These settings exclude 2014. Enable vegetation height and allow missing tree cover in Edit model.</p>}
           {preview.blocked && <p className="eco-caution">{preview.blocked}</p>}
           <button type="button" className="eco-primary" onClick={start}
-            disabled={busy || !token || !!preview.blocked || preview.key !== key || !status}>Confirm and prepare</button>
+            disabled={busy || !token || !!preview.blocked || !status}>
+            {heightOnly ? "Confirm height download" : "Confirm and prepare"}</button>
         </>)}
     </div>
     <div>
       <strong>Additional storage · {size(preview?.usedBytes ?? status?.usedBytes)} of {size(preview?.limitBytes ?? status?.limitBytes)}</strong>
       {preview && <p>Planning allowances · Download {size(preview.downloadBytes)} · Working space {size(preview.workingBytes)} · Retained {size(preview.retainedBytes)}. Cached inputs can reduce these amounts.</p>}
-      {status?.sources?.filter(source => !historical || source.id === model.job).map((source, i) =>
+      {heightOnly ? <p>{height2014?.detail}</p> : status?.sources?.filter(source => !historical || source.id === model.job).map((source, i) =>
         <p key={i}><b>{source.name}</b> · {source.state} {source.detail}</p>)}
       <small>Existing observations and results are reused where possible. Original NDVI updates remain in Map import.</small>
     </div>

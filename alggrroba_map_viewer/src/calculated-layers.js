@@ -52,8 +52,8 @@ export function treeCoverage(manifest, id, year) {
   const historical = definition === historicalTreeEvidence;
   const map = frame(definition.id, year);
   const height = frame("eco-height", year);
-  const pilot = !historical && year === 2014 && !map?.regionalTree &&
-    height && !height.regionalTree && !frame("eco-canopy", year);
+  const earlyHeight = !historical && year === 2014 && !frame("eco-canopy", year);
+  const pilot = earlyHeight && !map?.regionalTree && height && !height.regionalTree;
   const links = [];
   function offer(model, y, resolution) {
     const target = frame(model.id, y);
@@ -62,16 +62,26 @@ export function treeCoverage(manifest, id, year) {
         coverage: coveragePercent(target.coverage) });
     }
   }
-  if (pilot || (historical && year !== 2020)) offer(treeEvidence, 2020, 10);
+  if (earlyHeight || (historical && year !== 2020)) offer(treeEvidence, 2020, 10);
   if (historical) offer(treeEvidence, year, 10);
   else offer(historicalTreeEvidence, year, 30);
   if (pilot) return {
     label: "2014 · 10 m pilot areas",
-    detail: "No 10 m tree cover in 2014. Laser height around pilot fires and selected sites covers " +
+    detail: "No 10 m canopy estimate for 2014. Laser height around pilot fires and selected sites covers " +
       (Number.isFinite(height.coverage) ? coveragePercent(height.coverage) + " of the original Andarax study" : "selected sites") +
       ". Reweighting cannot extend that footprint.",
-    links,
+    links, pilot: true, earlyHeight,
   };
+  if (earlyHeight && (map?.regionalTree || height?.regionalTree)) {
+    const heightCoverage = map?.treeCoverage?.height ?? height?.coverage;
+    return {
+      label: Number.isFinite(map?.coverage) ? "2014 · " + coveragePercent(map.coverage) + " of mainland scored" :
+        "2014 · No 10 m score saved",
+      detail: "2014–15 laser height" + (Number.isFinite(heightCoverage) ? " · " + coveragePercent(heightCoverage) + " of mainland" : "") +
+        ". No 10 m canopy estimate for 2014. Ambiguous zero heights stay blank.",
+      links, earlyHeight,
+    };
+  }
   if (!map?.regionalTree || !Number.isFinite(map.coverage)) return null;
   return {
     label: year + " · " + coveragePercent(map.coverage) + " of mainland scored",

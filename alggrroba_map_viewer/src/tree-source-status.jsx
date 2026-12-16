@@ -1,7 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./eco.js";
+import { coveragePercent } from "./timeline.js";
 import { terms } from "./terms.jsx";
 import "./tree-source-status.css";
+
+export function Height2014Status({source}) {
+  if (!source) return null;
+  const stage = source.state === "complete" ? "saved" : source.state === "idle" ? "not downloaded" : source.state;
+  return <span data-warning={["failed", "paused", "partial"].includes(source.state)}>
+    2014–15 mainland heights · {stage}{source.total > 0 && " · " + source.done + "/" + source.total + " tiles"}
+    {Number.isFinite(source.coverage) && " · " + coveragePercent(source.coverage) + " usable area"}
+  </span>;
+}
 
 export function HistoricalSourceStatus({status}) {
   if (!status) return null;
@@ -62,7 +72,7 @@ export function TreeSourceStatus({token, historical}) {
   if (unavailable) return <small className="eco-caution" role="status">Regional input status unavailable. Checking again shortly.</small>;
   if (historical) return <HistoricalSourceStatus status={sources} />;
   if (!sources?.canopy) return null;
-  const { canopy, heightDownloading, heightReady, heightTiles = 0 } = sources;
+  const { canopy, heightDownloading, heightReady, heightTiles = 0, height2014 } = sources;
   const years = [...(canopy.years || [])].sort();
   const active = ["running", "retrying"].includes(canopy.state);
   const problem = ["failed", "paused", "retrying"].includes(canopy.state);
@@ -76,10 +86,16 @@ export function TreeSourceStatus({token, historical}) {
       {active && <progress aria-label={"Canopy strips for " + canopy.year} max={canopy.total || 1}
         value={canopy.total ? canopy.done : undefined} />}
       <span>2020 heights · {height}</span>
+      <Height2014Status source={height2014} />
     </summary>
     <div>
       <b>Mainland inputs</b> · Completed canopy years {years.join(", ") || "none yet"}.
       {" "}2020 laser survey · {heightTiles.toLocaleString("en-GB")} height tiles saved.
+      {height2014 && <div>
+        {height2014.detail} {height2014.state === "complete"
+          ? "The 2014 score can use the saved mainland survey wherever a usable height exists."
+          : "Use Preparation to download the optional 2014–15 mainland survey. The local survey remains available."}
+      </div>}
       {canopy.detail && <div data-warning={problem}>{canopy.detail}</div>}
       {problem && !active && <button type="button" disabled={busy || !token} onClick={resume}>Resume canopy download</button>}
       {error && <div role="alert" data-warning="true">{error}</div>}

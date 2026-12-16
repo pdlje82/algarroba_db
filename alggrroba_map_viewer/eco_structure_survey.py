@@ -52,15 +52,16 @@ def study_mask(root, grid, areas=None):
     return result & grid["mask"]
 
 
-def _wcs_tile(path, x, y, size):
+def _wcs_tile(path, x, y, size, *, request=None):
     query = {"SERVICE": "WCS", "VERSION": "2.0.1", "REQUEST": "GetCoverage", "COVERAGEID": "mdsn_v025",
              "SUBSET": [f"x({x},{x+size})", f"y({y-size},{y})"], "FORMAT": "image/tiff",
              "SCALESIZE": f"x({size * 4 // 10}),y({size * 4 // 10})"}
-    raw = fetch(WCS, query, timeout=85)
+    raw = (request or fetch)(WCS, query, timeout=85)
     if not raw.startswith((b"II", b"MM")):
         raise ValueError("IGN did not supply a vegetation-height raster.")
     with _memory_tiff(raw) as image:
-        if (image.GetSpatialRef().GetAuthorityCode(None) not in ("3042", "25830")
+        if (image.RasterCount != 1 or image.GetSpatialRef() is None
+                or image.GetSpatialRef().GetAuthorityCode(None) not in ("3042", "25830")
                 or not np.allclose(raster_bounds(image), (x, y-size, x+size, y), rtol=0, atol=3)
                 or image.RasterXSize != size * 4 // 10 or image.RasterYSize != image.RasterXSize):
             raise ValueError("Unexpected MDSnV survey grid.")

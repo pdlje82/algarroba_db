@@ -14,6 +14,7 @@ from calculated_layers import HISTORY
 from historical_tree_sources import FOLDER
 from regional_dynamics import signature, read_status
 from regional_fire_data import REGIONAL_FIRES
+from regional_survey_status import MOSAIC
 
 METHOD = "historical-tree-v2"
 SHARED = FOLDER.parent / "shared"
@@ -72,6 +73,8 @@ def available_years(root, *, weights=None, require_all=False):
             have[int(folder.name)].add("canopy")
     if (root / SHARED / "height-2020.tif").is_file():
         have[2020].add("height")
+    if (root / MOSAIC).is_file():
+        have[2014].add("height")
     path = root / PRODUCTS["structure"]
     for year, key in _structure(path, (_stamp(path), _stamp(Path(str(path)+"-wal"))) if path.exists() else None):
         have[year].add(key)
@@ -84,6 +87,8 @@ def revision(root):
     """Use published vegetation revisions, never the active monthly job's heartbeat."""
     from eco_api import PRODUCTS
     watch = [root / OUTLINE, root / REGIONAL_FIRES, root / SHARED / "height-2020.tif"]
+    if (root / MOSAIC).is_file():
+        watch.append(root / MOSAIC)
     for job in ("structure", "dynamics"):
         path = root / PRODUCTS[job]
         watch.extend([path, Path(str(path) + "-wal")])

@@ -945,12 +945,39 @@ check the proposed years and storage, then **Confirm and prepare** and
 
 The download row in the editor tracks the 2020 laser survey and annual
 2017–2021 canopy strips for the 72 approved mainland municipalities. Expand
-it to resume an interrupted canopy transfer. The 2014/15 survey remains
-limited to the original study. Alborán is outside the height survey.
+it to resume an interrupted canopy transfer. Alborán is outside the height survey.
 New regional scores use saved canopy and height alongside available monthly
 NDVI indicators. Regional exports cover the approved mainland even if fewer
 municipalities are displayed. Check quality where NDVI is still arriving.
 Recalculate after new observations arrive to include them.
+
+**Extending the 2014 map.** The original 10 m laser survey covers the two
+pilot fires and any previously requested sites. Clearing **Require all
+selected inputs** redistributes weights. Every score still needs a selected
+height or canopy measurement for that year. The 2014 map has no 10 m
+canopy source. Use the links beside the coverage readout to see the 2014
+historical estimate at 30 m or the 2020 surveys at 10 m.
+
+1. Open **Prepare analysis**, select **Download 2014–15 mainland heights
+   only**, check the storage estimate and choose **Confirm height download**.
+   The viewer validates saved 3 km tiles before requesting missing ones.
+   If interrupted, repeat this step to reuse the tiles. The previous map
+   stays available while a new mosaic is being built.
+2. Choose **Review 10 m recalculation**. Enable vegetation height and allow
+   missing inputs if you want to include 2014. Confirm and load the results.
+   In **Vegetation**, choose **Tree evidence score** and select 2014.
+3. Open **Historical tree evidence · 30 m → Edit model → Recalculate map**,
+   review its independent settings, confirm and load the results to refresh
+   the historical product. Check **Evidence quality** alongside each score.
+
+The [IGN flight index](https://pnoa.ign.es/pnoa-lidar/primera-cobertura)
+dates the southeastern Andalucía survey to December 2014–January 2015.
+The viewer assigns it to 2014 and clips it to that flight boundary and the
+approved mainland. The download counter tracks source tiles. The coverage
+percentage counts cells with positive vegetation heights or a calculated
+score, as labelled. Even a complete download can leave blank cells.
+The 30 m historical model can fill some of these locations using independent
+same-year structural estimates. The 10 m model never copies these estimates.
 
 For a new archive, run `python-qgis-ltr.bat -B regional_tree_sources.py both`
 after preparing municipal boundaries. Use `height` or `canopy` in place of

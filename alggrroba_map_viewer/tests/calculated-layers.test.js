@@ -24,6 +24,21 @@ test("tree coverage distinguishes the local laser survey from published mainland
   assert.equal(treeCoverage({layers}, historical.id, 2014).links[0].id, model.id);
   assert.equal(treeCoverage({layers}, "eco-summer", 2014), null);
 });
+
+test("the 2014 mainland score tracks usable laser returns separately from downloaded survey coverage", () => {
+  const height = {year:2014, captured:"2014-12-01", coverage:57.21, regionalTree:true};
+  const layers = [{id:"eco-height", frames:[height]}, {id:model.id, frames:[]}];
+  assert.match(treeCoverage({layers}, model.id, 2014).label, /No 10 m score saved/);
+  layers[1].frames.push({...height, captured:"2014-12-31", coverage:52, treeCoverage:{height:57.21}});
+  const score = treeCoverage({layers}, "eco-support", 2014);
+  assert.match(score.label, /52% of mainland scored/);
+  assert.match(score.detail, /57.21% of mainland/);
+  assert.match(score.detail, /zero heights stay blank/);
+  assert.ok(!score.pilot);
+  assert.deepEqual(score.links, []);
+  assert.equal(jobs.height2014, undefined, "Map preparation never opts into the survey download");
+});
+
 const cells = {
   canopy:[37.7189826965332, 0, null], height:[10.928999900817871, null, null],
   summer:[.4418894052505493, null, .35], amplitude:[.23552662134170532, null, .12],

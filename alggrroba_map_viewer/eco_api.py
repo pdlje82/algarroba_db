@@ -52,6 +52,7 @@ def asset_archive(key):
 
 def tree_region(root):
     """Report source progress without importing GDAL or starting any downloads."""
+    from regional_survey_status import status as first_survey
     shared = root / "regional/structure/shared"
     if not (root / "regional/municipalities.geojson").is_file() or not shared.is_dir():
         return {}
@@ -63,6 +64,7 @@ def tree_region(root):
     tiles = {path.name for parent in (root, shared)
              for path in (parent / "sources/andarax/eco-structure/chm2020").glob("[0-9]*-[0-9]*.tif")}
     return {"heightDownloading": preparation_active(shared / "source-height"),
+            "height2014": first_survey(root),
             "heightReady": (shared / "height-2020.tif").is_file(), "heightTiles": len(tiles),
             "canopy": {k: canopy[k] for k in ("state", "year", "done", "total", "years", "detail", "updated")
                        if k in canopy}}
@@ -200,6 +202,10 @@ def geometry(shape):
 
 def selection(root, payload):
     jobs = payload.get("jobs")
+    if jobs == ["height2014"] and set(payload) == {"jobs"}:
+        # A standalone acquisition. Never accept a client-supplied extent or
+        # silently apply model changes while retrieving a survey.
+        return {"jobs": jobs}
     if not isinstance(jobs, list) or not jobs or any(not isinstance(j, str) or j not in PRODUCTS for j in jobs):
         raise ValueError("Select one or more analysis products.")
     selected = set(jobs)
@@ -253,6 +259,23 @@ NO_COMMON_YEAR = ("No year contains every selected tree indicator. Deselect a mi
 def preview(root, payload):
     request = selection(root, payload)
     used = usage(root)
+    if request["jobs"] == ["height2014"]:
+        from regional_survey_status import status as first_survey
+        survey = first_survey(root)
+        network = survey["estimatedBytes"]
+        working = 1_000_000_000
+        retained = network + (0 if survey["ready"] else 450_000_000)
+        plan = dict(steps=[
+            f"IGN first vegetation height survey · {survey['done']} of {survey['total']} source tiles saved.",
+            "Check saved tiles and download missing ones for the mainland flight area (Dec 2014 – Jan 2015).",
+            "Keep positive returns only. Recalculate both tree models after the survey finishes."],
+            downloadBytes=network, workingBytes=working, retainedBytes=retained, usedBytes=used,
+            limitBytes=LIMIT, treeRegional=True, treeSources={"height2014": survey})
+        if not (root / "andarax.sqlite").is_file() or not (root / "regional/municipalities.geojson").is_file():
+            plan["blocked"] = "Prepare the Andarax study and approved municipal boundaries first."
+        elif used + retained > LIMIT or shutil.disk_usage(root).free < working + retained + 2_000_000_000:
+            plan["blocked"] = "Free space for the IGN survey and its temporary files within the 50 GB analysis allowance."
+        return plan
     # Conservative allowances including replacement copies, in decimal MB.
     costs = {"dynamics": (0, 2200, 1200), "rain": (60, 200, 150),
              "structure": (17000, 24000, 15000), "trees": (0, 2300, 1800),
@@ -322,6 +345,8 @@ def preview(root, payload):
                     sources.setdefault("canopy", {})[year] = {}
             if regional["heightReady"] or regional["heightTiles"]:
                 sources.setdefault("height", {})[2020] = {}
+            if regional["height2014"]["ready"]:
+                sources.setdefault("height", {})[2014] = {}
         plan["treeYears"] = common_tree_years(sources, request["weights"])
         if not plan["treeYears"]:
             plan["blocked"] = NO_COMMON_YEAR
@@ -342,6 +367,10 @@ def status(root):
         state = "ready" if item else "missing"
         if key == "trees" and item and any(revisions[k] != v for k, v in item.get("inputs", {}).items()):
             state, detail = "outdated", "Source maps have changed. Rebuild tree evidence."
+        if key == "trees" and item and "2014" not in item.get("regionalTree", {}).get("years", {}):
+            from regional_survey_status import status as first_survey
+            if first_survey(root)["ready"]:
+                state, detail = "outdated", "Mainland 2014–15 heights are available. Recalculate tree evidence."
         if key == "history" and item and item.get("sourceRevision") != revision(root):
             state, detail = "outdated", "Saved inputs changed. Recalculate historical tree evidence to include them."
         if key == "dynamics" and item:

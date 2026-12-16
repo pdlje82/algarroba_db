@@ -76,12 +76,19 @@ try {
   await page.goto(home + "/?area=andarax");
   await edit();
   const manifest = await fetch(home + "/api/archives/andarax").then(r => r.json());
-  if (manifest.layers.find(l => l.id === historicalTreeEvidence.id)?.frames.some(f => f.year === 2014) &&
-      manifest.layers.find(l => l.id === "eco-score")?.frames.some(f => f.year === 2020 && f.regionalTree)) {
+  const tenMetre = manifest.layers.find(l => l.id === "eco-score")?.frames;
+  const firstSurvey = tenMetre?.find(f => f.year === 2014 || f.captured?.startsWith("2014"));
+  if (firstSurvey && manifest.layers.find(l => l.id === historicalTreeEvidence.id)?.frames.some(f => f.year === 2014) &&
+      tenMetre.some(f => f.year === 2020 && f.regionalTree)) {
     await control("Preview year").selectOption("2014");
     const sidebar = page.locator(".regional-coverage");
-    await sidebar.getByText("2014 · 10 m pilot areas").waitFor();
-    assert.match(await editor.locator(".tree-coverage").innerText(), /Reweighting cannot extend/);
+    if (firstSurvey.regionalTree) {
+      await sidebar.getByText(/2014 · .* of mainland scored/).waitFor();
+      assert.match(await editor.locator(".tree-coverage").innerText(), /zero heights stay blank/);
+    } else {
+      await sidebar.getByText("2014 · 10 m pilot areas").waitFor();
+      assert.match(await editor.locator(".tree-coverage").innerText(), /Reweighting cannot extend/);
+    }
     await button("View 2014 · 30 m", editor).click();
     await editor.getByText(historicalTreeEvidence.title, {exact:true}).waitFor();
     await sidebar.getByText(/2014 · .* of mainland scored/).waitFor();
@@ -135,6 +142,16 @@ try {
   assert.equal(plan.weights.height, 0);
   assert.equal(plan.requireAll, true);
   await button("Confirm and prepare", dock).waitFor();
+  if ((await fetch(home + "/api/eco/status").then(r => r.json())).treeSources?.height2014) {
+    const survey = dock.getByRole("checkbox", { name: "Download 2014–15 mainland heights only" });
+    assert.equal(await survey.isChecked(), false);
+    await survey.check();
+    await button("Confirm height download", dock).waitFor();
+    assert.deepEqual(plans.at(-1), {jobs:["height2014"]}, "Survey uses an isolated download plan");
+    await survey.uncheck();
+    await button("Confirm and prepare", dock).waitFor();
+    assert.deepEqual(plans.at(-1), plan, "Returning to the editor plan preserves its settings");
+  }
   await edit();
   await button("Delete", editor).click();
   assert.equal(await control("Model configuration").getByRole("option", { name: "No height" }).count(), 0);

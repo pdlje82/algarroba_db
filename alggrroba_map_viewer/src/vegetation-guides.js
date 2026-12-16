@@ -151,7 +151,7 @@ const canopy = guide(
 const height = guide(
   "IGN PNOA airborne laser surveys from December 2014–January 2015 and July–October 2020, where available.",
   "The older survey reports vegetation returns at 2.5 m. Guerra-Hernández et al. derived the 2020 canopy surface using a different method.",
-  "The viewer keeps the highest positive older return per 10 m cell and masks ambiguous zeros. It uses the 2020 surface at 10 m.",
+  "For 2014 the viewer keeps the highest positive return per 10 m cell and masks ambiguous zeros. Preparation offers a mainland survey beyond the pilot sites. Recalculate the 10 m tree map to use it. The 2020 surface is already at 10 m.",
   "Compare vegetation height in metres above ground. Differences between surveys can reflect changing methods as well as growth.",
   "Crown cover measures how much ground trees cover. Check the survey dates against the fire date before interpreting recovery.",
 );

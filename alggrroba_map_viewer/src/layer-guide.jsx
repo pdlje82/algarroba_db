@@ -268,9 +268,11 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
       {calculation === historicalTreeEvidence ?
         <HistoricalCoverage frame={activeFrame?.historySources ? activeFrame : item.frames?.at(-1)} active={!!activeFrame?.historySources} /> :
         item.regionalTree && <p className="layer-help-meta">
-        {activeFrame?.regionalTree ? "Coverage "+coveragePercent(activeFrame.coverage)+" of the approved mainland. Raster downloads include all approved mainland municipalities." :
-          activeFrame?.year === 2014 ? "2014 uses local laser heights around the two pilot fires and selected areas. No 10 m tree cover is available for that year." :
-          activeFrame ? "Original Andarax study only." : "Regional maps cover available mainland inputs. Earlier surveys cover the original study only."}
+        {activeFrame?.regionalTree ? "Coverage "+coveragePercent(activeFrame.coverage)+" of the approved mainland. " +
+          (activeFrame.year === 2014 ? "The 2014–15 survey keeps positive laser heights only. Zero heights are ambiguous." :
+            "Raster downloads include all approved mainland municipalities.") :
+          activeFrame?.year === 2014 ? "2014 uses laser heights around pilot fires and selected sites. Check the optional mainland survey in Preparation." :
+          activeFrame ? "Original Andarax study only." : "Survey coverage varies by year. Select a date to check its footprint."}
       </p>}
       {item.dynamicsScope && <DynamicsGuide layer={item} frame={activeFrame} />}
       <ProcessingGuide item={item} activeFrame={activeFrame} guide={guide} />

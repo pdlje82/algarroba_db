@@ -21,6 +21,7 @@ from regional_dynamics import read_status
 from regional_fire_data import regional_fire_status
 from regional_runtime import APPROVED, products
 from regional_structure import ROOT
+from regional_survey_status import MOSAIC
 from regional_tree_mask import footprint, read_mask
 from regional_vegetation import _published
 
@@ -80,7 +81,7 @@ def _original(root, editions):
 
 
 @lru_cache(maxsize=2)
-def _vegetation(root, revision, fire_revision, years=tuple(TREE_IDS)):
+def _vegetation(root, revision, fire_revision, years=(2014, *TREE_IDS)):
     """Reuse the display's validity checks for every monthly-derived block."""
     catalog = defaultdict(lambda: defaultdict(list))
     medians = {}
@@ -119,6 +120,8 @@ def _local_bounds(path):
 
 
 def _survey_files(root, year):
+    if year == 2014 and (root / MOSAIC).is_file():
+        yield "height", Patch(_local_bounds(root / MOSAIC), 10, (root / MOSAIC,))
     for path in sorted((root / FOLDER / "su").glob(f"{year}-*/cover.tif")):
         yield "canopy", Patch(_local_bounds(path), 10, (path,))
     for path in sorted((root / SHARED / "canopy" / str(year)).glob("*.tif")):
@@ -147,7 +150,8 @@ def source_list(root, year):
     inputs = defaultdict(list)
     for key, patch in years.get(year, {}).items():
         inputs[key].append(patch)
-    if year not in TREE_IDS or not (root / "regional/municipalities.geojson").is_file() or not (root / SHARED).is_dir():
+    regional = year in TREE_IDS or (year == 2014 and (root / MOSAIC).is_file())
+    if not regional or not (root / "regional/municipalities.geojson").is_file() or not (root / SHARED).is_dir():
         from ndvi_monthly import approved_grid
         grid = approved_grid({"boundary": boundary})
         return dict(scope="original", bounds=grid["bounds"], extent=extent, mask=grid["mask"], inputs=dict(inputs))

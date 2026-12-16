@@ -188,7 +188,10 @@ def build(root, ids, fire, progress):
                     publish("canopy", cover, year, str(year), "Su et al. (2025) · GEDI and Sentinel")
             if year in (2014, 2020):
                 if year == 2014:
-                    heights = _read(sorted((root / FOLDER / "mdsnv").glob("*.tif")), grid, "max")
+                    from regional_survey_status import MOSAIC
+                    saved = root / MOSAIC
+                    paths = [saved] if saved.is_file() else sorted((root / FOLDER / "mdsnv").glob("*.tif"))
+                    heights = _read(paths, grid, "max")
                     heights[(heights <= 0) | (heights > 80)] = np.nan
                     source = "IGN PNOA-LiDAR MDSnV · CC BY 4.0"
                     period = ("2014-12-01", "2015-01-31")

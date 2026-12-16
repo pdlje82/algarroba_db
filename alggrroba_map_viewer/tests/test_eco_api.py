@@ -163,6 +163,31 @@ class EcoTests(unittest.TestCase):
             read.assert_called_once_with("history-preview", str(self.root), body)
         self.worker.assert_not_called()
 
+    def test_first_height_survey_is_an_explicit_separate_job_and_uses_saved_windows(self):
+        from regional_survey_status import TILES
+        body = {"jobs": ["height2014"]}
+        self.assertIn("boundaries", self.request("preview", body)["blocked"])
+        for invalid in ({"jobs": ["trees", "height2014"]}, {"area": {}}, {"weights": api.DEFAULTS}):
+            self.request("preview", {**body, **invalid}, 400)
+        (self.root / "andarax.sqlite").touch()
+        (self.root / "regional").mkdir()
+        write_record(self.root / "regional/municipalities.geojson", {"features": []})
+        base = self.request("preview", body)
+        self.assertNotIn("blocked", base)
+        self.assertTrue(base["treeRegional"])
+        (self.root / TILES).mkdir(parents=True)
+        (self.root / TILES / "523590-4086810-300.tif").touch()
+        saved = self.request("preview", body)
+        self.assertLess(saved["downloadBytes"], base["downloadBytes"])
+        self.assertEqual(saved["treeSources"]["height2014"]["done"], 1)
+        self.worker.assert_not_called()
+        stub = SimpleNamespace(download=lambda *_: {"coverage": 64.5, "total": 12})
+        with patch.dict(sys.modules, {"regional_tree_survey": stub}):
+            result = eco_worker.prepare(self.root, body)
+        self.assertIn("64.5%", result["detail"])
+        self.assertEqual(result["state"], "complete")
+        self.assertFalse((self.root / api.PRODUCTS["trees"]).exists())
+
     def test_historical_tree_preparation_is_isolated_local_and_can_run_during_monthly_download(self):
         (self.root / "andarax.sqlite").touch()
         body = {"jobs": ["history"], "weights": {**api.DEFAULTS, "canopy": 0}, "requireAll": True}

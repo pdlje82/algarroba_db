@@ -267,7 +267,13 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
         onClick={() => prepare(layer.job,draft.weights,draft.requireAll)}>Recalculate map</button>
     </header>
     {coverage && <div className="calc-coverage"><span>Saved map</span>
-      <TreeCoverage info={coverage} chooseLayer={chooseLayer}/></div>}
+      <TreeCoverage info={coverage} chooseLayer={chooseLayer}/>
+      {coverage.earlyHeight && (!draft.weights.height || (draft.requireAll && draft.weights.canopy > 0)) ?
+        <small className="eco-caution">To score 2014, enable height and allow missing canopy.</small> :
+        coverage.pilot && <small>{preview?.scope === "regional"
+          ? "Preview uses mainland heights. Recalculate and load results to update the map."
+          : "Check the optional 2014–15 mainland survey in Preparation."}</small>}
+    </div>}
     {!compatible ? <p className="eco-caution" role="alert">This window is running an older server. Launch the viewer again to use the regional editor. Downloads can continue.</p> :
       error ? <p className="eco-caution" role="alert">{error} <button type="button" onClick={() => retry(n=>n+1)}>Retry</button></p> : null}
     <article className="calc-inputs">

@@ -73,6 +73,39 @@ class RegionalTreeTests(unittest.TestCase):
                 layers.append(dict(id="eco-" + key, frames=frames, title=key))
             writer.publish(dict(self.base, base=layers[0]["id"], layers=layers))
 
+    def test_first_survey_expands_2014_after_download_without_inventing_zeroes_or_canopy(self):
+        from regional_tree_inputs import source_list, sample_points
+        from regional_survey_status import MOSAIC
+        import historical_tree
+
+        self.assertEqual(source_list(self.root, 2014)["scope"], "original")
+        previous = historical_tree.revision(self.root)
+        first = np.full((60, 120), 3.5, np.float32)
+        first[:, :60] = NODATA
+        save_tif(self.root / MOSAIC, self.area, first, "Height", "m")
+        self.assertNotEqual(historical_tree.revision(self.root), previous)
+        self.assertIn(2014, historical_tree.available_years(self.root))
+        history = historical_tree._index(self.root, (2014,))[2014]["fine"]
+        sources = source_list(self.root, 2014)
+        self.assertEqual(sources["scope"], "regional")
+        self.assertNotIn("canopy", sources["inputs"])
+        for grid in (sources, history):
+            samples = sample_points(grid, np.array([[500055, 4100205], [500905, 4100205]]))
+            np.testing.assert_allclose(samples["height"], [np.nan, 3.5])
+        eco_trees.build(self.root, self.weights, Mock())
+        layers = read_manifest(self.target)["regionalTree"]["layers"]
+        rows = {item["id"]: f for item in layers for f in item["frames"] if f["year"] == 2014}
+        self.assertEqual(rows["eco-height"]["periodEnd"], "2015-01-31")
+        self.assertIn("IGN", rows["eco-height"]["dataSource"])
+        self.assertEqual(rows["eco-score"]["coverage"], 50)
+        self.assertEqual(rows["eco-score"]["treeCoverage"], {"height": 50})
+        with gdal.Open(str(self.root / rows["eco-score"]["values"]["path"])) as ds:
+            np.testing.assert_allclose(ds.ReadAsArray()[15, [4, 89]], [NODATA, 50])
+        eco_trees.build(self.root, self.weights, Mock(), require_all=True)
+        scores = next(item for item in read_manifest(self.target)["regionalTree"]["layers"]
+                      if item["id"] == "eco-score")
+        self.assertNotIn(2014, [f["year"] for f in scores["frames"]])
+
     def test_explicit_calculation_is_local_and_the_same_values_drive_map_probe_and_export(self):
         options = dict(jobs=["trees"], weights=self.weights, requireAll=True)
         with patch("eco_api.shutil.disk_usage") as disk:

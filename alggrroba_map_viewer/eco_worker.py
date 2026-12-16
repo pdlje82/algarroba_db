@@ -29,7 +29,16 @@ def prepare(root, request):
         area = options.get("area")
         for job in options["jobs"]:
             progress(stage="Preparing " + job, done=0, total=1)
-            if job == "dynamics":
+            if job == "height2014":
+                from regional_tree_survey import download
+                report = download(root, progress)
+                result = dict(state="complete", jobs=[job], stage="2014–15 mainland survey ready",
+                              done=report["total"], total=report["total"],
+                              detail=f"Positive heights cover {report['coverage']:.1f}% of the mainland. "
+                                     "Recalculate the 10 m and historical 30 m tree maps to use this survey.")
+                write_record(status, result)
+                return result
+            elif job == "dynamics":
                 from eco_dynamics import build
                 from wildfire_data import CATALOG
                 active = {f.get("id") for f in read_record(root / CATALOG).get("features", [])}

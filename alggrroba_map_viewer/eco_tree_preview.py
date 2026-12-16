@@ -75,6 +75,9 @@ def sample(root, body, projection, stamp):
     watch = [root / f for f in ("andarax.sqlite", PRODUCTS["structure"], PRODUCTS["dynamics"],
                                 REGIONAL_FIRES, "regional/municipalities.geojson")]
     watch.extend([root / SHARED / "canopy" / str(year), root / FOLDER / "su"])
+    if year == 2014:
+        from regional_survey_status import MOSAIC
+        watch.append(root / MOSAIC)
     if year == 2020:
         merged = root / SHARED / "height-2020.tif"
         watch.extend([merged] if merged.is_file() else
