@@ -59,6 +59,28 @@ try {
       await page.keyboard.press("Escape");
       await button("All layers").click();
       await sidebar.locator(".eco-catalogue").waitFor();
+      const search = sidebar.getByRole("searchbox", { name: "Search layers" });
+      const topic = sidebar.getByLabel("Layer topic");
+      const availability = sidebar.getByLabel("Layer availability");
+      await search.fill("rainfall");
+      await topic.selectOption({ label: "Water, moisture and climate" });
+      await availability.selectOption("ready");
+      for (const title of ["Annual rainfall", "Rainfall change"]) {
+        await button(title).click();
+        assert.equal(await button(title).getAttribute("aria-pressed"), "true");
+        assert.equal(await button("All layers").getAttribute("aria-pressed"), "true");
+        assert.equal(await search.inputValue(), "rainfall");
+        assert.equal(await topic.inputValue(), "Water, moisture and climate");
+        assert.equal(await availability.inputValue(), "ready");
+      }
+      await button("All layers").click();
+      assert.equal(await search.isVisible(), false);
+      assert.equal(await button("Rainfall change").getAttribute("aria-pressed"), "true");
+      await button("All layers").click();
+      assert.equal(await search.inputValue(), "rainfall");
+      await search.fill("");
+      await topic.selectOption("");
+      await availability.selectOption("");
     }
     const pins = sidebar.locator(".layer-detail-toggle");
     const count = await pins.count();

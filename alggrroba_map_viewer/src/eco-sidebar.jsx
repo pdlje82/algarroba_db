@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LayerList } from "./layer-guide.jsx";
-import { details, filterCatalogue, jobForLayer, pilots, tasks } from "./eco.js";
+import { filterCatalogue, jobForLayer, pilots, readPreferences, storePreferences, taskLayers, taskNames, tasks } from "./eco.js";
 import { coveragePercent } from "./timeline.js";
 import { treeCoverage } from "./calculated-layers.js";
 import { TreeCoverage } from "./tree-coverage.jsx";
 import { DynamicsInventory, DynamicsProgress } from "./dynamics-coverage.jsx";
 import { ndviFrameText } from "./regional-ndvi.js";
 
+const listsKey = "algarroba.layer-lists.v1";
 const paths = {
   explore: "M4 19V5l5 2 6-2 5 2v13l-5-2-6 2-5-1ZM9 7v13m6-15v13",
   trees: "M12 2 5 12h3l-5 6h18l-5-6h3L12 2Zm0 16v4",
@@ -29,29 +30,32 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("");
   const [availability, setAvailability] = useState("");
+  const [lists, setLists] = useState(() => readPreferences(listsKey));
+  const [saveError, setSaveError] = useState(false);
   const search = useRef(null);
   const openGuide = useRef(null);
   const { groups, selected, wildfires, chooseLayer, manifest, dynamicsStatus } = props;
   const tree = treeCoverage(manifest, selected, props.activeFrame?.year);
   const items = useMemo(() => new Map(groups.flatMap(([, layers]) => layers.map(item => [item.id, item]))), [groups]);
-  const inTask = useMemo(() => {
-    const rows = tasks[task].map(([group, ids]) => [group, ids.map(id => items.get(id))
-      .filter(item => item?.frames?.length || item?.dynamicsScope || item?.id === "eco-history-score")]);
-    if (task !== "explore") rows.unshift(["Regional vegetation", [...items.values()].filter(item =>
-      item.product === "structure" && item.regional && (task !== "fires" || !item.fire || item.fire === eventId))]);
-    if (!rows.some(([, layers]) => layers.some(item => item.id === selected)) &&
-        !(task === "explore" && details.includes(selected)) && items.has(selected)) {
-      rows.unshift(["Also showing", [items.get(selected)]]);
-    }
-    return rows.filter(([, layers]) => layers.length);
-  }, [task, items, selected, eventId]);
+  const { groups: inTask, observations, included, defaults } = useMemo(
+    () => taskLayers(task, items, eventId, lists[task]), [task, items, eventId, lists]);
+  const listName = taskNames[task];
+  function saveList(choices) {
+    const next = { ...lists, [task]: choices };
+    setLists(next);
+    setSaveError(!storePreferences(next, listsKey));
+  }
+  function includeLayer(id, checked) {
+    const choices = { ...lists[task] };
+    if (checked === defaults.has(id)) delete choices[id];
+    else choices[id] = checked;
+    saveList(choices);
+  }
   const available = useMemo(() => filterCatalogue(groups, query, topic, availability), [groups, query, topic, availability]);
   const overlayGroups = useMemo(() => groups.filter(([name]) => name === "Reference maps"), [groups]);
-  const observations = useMemo(() => [["Observations", details.map(id => items.get(id)).filter(Boolean)]], [items]);
-  const layerProps = { ...props, openGuide, wildfires: null, regionalPreparation, editCalculation: id => {
-    setCatalogue(false);
-    showPanel("model", id);
-  }, prepareEco: id => items.get(id)?.dynamicsScope ?
+  const layerProps = { ...props, openGuide, wildfires: null, regionalPreparation,
+    editCalculation: id => showPanel("model", id),
+    prepareEco: id => items.get(id)?.dynamicsScope ?
     regionalPreparation(null, "monthly") : items.get(id)?.regional
     ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id)) };
   const study = manifest.eco?.fires?.[eventId];
@@ -67,7 +71,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       <nav className="eco-tabs" aria-label="Map tasks" role="tablist">
         {Object.keys(tasks).map(key => <button key={key} type="button" role="tab" aria-selected={!catalogue && task === key}
           onClick={() => { setCatalogue(false); changeTask(key); }}>
-          <Icon name={key} />{{ explore: "Explore", trees: "Vegetation", fires: "Fire recovery" }[key]}
+          <Icon name={key} />{taskNames[key]}
         </button>)}
       </nav>
     </div>
@@ -101,7 +105,9 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       {symbols}
     </details>
     {catalogue ? <div className="eco-catalogue" onKeyDown={e => {
-      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".layer-status-card")) setCatalogue(false);
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".layer-status-card")) return;
+      if (e.target === search.current && query) return; // Let the search field clear first.
+      setCatalogue(false);
     }}>
       <div className="eco-line"><strong>All layers</strong><button type="button" onClick={() => setCatalogue(false)} aria-label="Close catalogue">×</button></div>
       <input type="search" aria-label="Search layers" placeholder="Search title, source, resolution…" ref={search}
@@ -115,8 +121,17 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
           <option value="">Any status</option><option value="ready">Ready</option><option value="missing">To prepare</option>
         </select>
       </div>
+      <div className="catalogue-list-settings">
+        <div className="eco-line">
+          <strong>{listName} · {included.size}</strong>
+          <button type="button" disabled={!Object.keys(lists[task] || {}).length}
+            onClick={() => saveList({})} title={"Restore the default " + listName + " list"}>Restore defaults</button>
+        </div>
+        <p>Check layers to keep them in {listName}. Click a name to show its map.</p>
+        {saveError && <p role="alert">This browser could not save your list. Changes apply for this session.</p>}
+      </div>
       {!available.length && <p>No matching layers. Try other filters.</p>}
-      <LayerList {...layerProps} groups={available} chooseLayer={id => { chooseLayer(id); setCatalogue(false); }} />
+      <LayerList {...layerProps} groups={available} shortcuts={{ listName, included, includeLayer }} />
     </div> : <>
       {task === "fires" && <section className="eco-fire-select">
         <label>Fire study
@@ -167,13 +182,14 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
         {selected === "eco-score" && <p className="eco-pending">Open the layer details and choose Edit model to explore the score or review samples.</p>}
         {selected?.startsWith("eco-history-") && <p className="eco-pending">Blank cells lack enough evidence. Check each year’s sources in the layer details before comparing fires.</p>}
       </>}
+      {!included.size && <p className="eco-pending">Open All layers to choose maps for {listName}.</p>}
       {task === "explore" ? <>
-        <LayerList {...layerProps} groups={inTask.filter(([g]) => g === "Landscape" || g === "Also showing")} />
-        <details className="eco-section eco-details" open={details.includes(selected)}>
-          <summary>Detailed observations <span>{observations[0][1].length}</span></summary>
-          <LayerList {...layerProps} groups={observations} />
-        </details>
-        <LayerList {...layerProps} groups={inTask.filter(([g]) => g !== "Landscape" && g !== "Also showing")} />
+        <LayerList {...layerProps} groups={inTask.filter(([g]) => g === "Landscape" || g === "My layers")} />
+        {observations.length > 0 && <details className="eco-section eco-details" open={observations.some(item => item.id === selected)}>
+          <summary>Detailed observations <span>{observations.length}</span></summary>
+          <LayerList {...layerProps} groups={[["Observations", observations]]} />
+        </details>}
+        <LayerList {...layerProps} groups={inTask.filter(([g]) => g !== "Landscape" && g !== "My layers")} />
       </> : <LayerList {...layerProps} groups={inTask} />}
       {!items.get(task === "trees" ? "eco-score" : "eco-annual")?.frames?.length && <div className="eco-pending">
         {task === "trees" ? "Prepare canopy and height data to build the tree assessment."

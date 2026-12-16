@@ -303,7 +303,7 @@ try {
       await row.check();
       await tile;
       await catalog.getByRole("button", { name: "Greenness · NDVI", exact: true }).click();
-      await page.getByRole("button", { name: "All layers", exact: true }).click();
+      assert.equal(await page.getByRole("button", { name: "All layers", exact: true }).getAttribute("aria-pressed"), "true");
       assert.equal(await row.isChecked(), true, "reference overlays stay enabled while changing the data layer");
       await page.getByRole("region", { name: "Legend and source" }).getByRole("link", { name: /MTN25/ }).waitFor();
     }

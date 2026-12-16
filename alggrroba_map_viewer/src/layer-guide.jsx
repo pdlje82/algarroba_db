@@ -342,7 +342,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
     </div>, document.body);
 }
 
-export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires, prepareEco, regionalPreparation, editCalculation, openGuide }) {
+export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires, prepareEco, regionalPreparation, editCalculation, openGuide, shortcuts }) {
   const controller = useContext(MapImports);
   const imports = controller.area === archiveId ? controller : null;
   const importStatus = imports?.connectionError ? null : imports?.status;
@@ -529,6 +529,11 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
             onBlur={(event) => {
               if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) closeLater();
             }}>
+            {shortcuts && <label className="catalogue-check" title={"Include in " + shortcuts.listName}>
+              <input type="checkbox" aria-label={"Include " + item.title + " in " + shortcuts.listName}
+                checked={shortcuts.included.has(item.id)}
+                onChange={event => shortcuts.includeLayer(item.id, event.target.checked)} />
+            </label>}
             <button type="button" className={"layer-button" + (isSelected ? " selected" : "")}
               role={reference ? "switch" : undefined} aria-checked={reference?.enabled}
               aria-pressed={!reference && item.kind ? isSelected : undefined} aria-disabled={!item.kind || undefined}

@@ -211,7 +211,18 @@ indicators. Hover over or pin **Tree evidence score** or **Evidence quality**,
 then select **Edit model**. **Review samples** is a tab in that editor.
 **Fire recovery** opens the selected
 incident and its history. **All layers** searches the complete catalogue
-by topic, name, source and availability. Hover over a layer or focus it with
+by topic, name, source and availability. Click a map name to view it
+without losing your search or filters. Click **All layers** again, use **×**
+or choose a task tab to leave the catalogue.
+
+Each task has its own layer list. For example, choose **Vegetation → All
+layers**, search for **NDMI** and check **Vegetation moisture · NDMI**.
+Close **All layers** to find it under **My layers**. Uncheck any entry to
+remove it from that task's list. The checkbox changes only the shortcut.
+It leaves the displayed map, downloads and saved files alone. This browser
+remembers the choices. **Restore defaults** resets just the current task.
+
+Hover over a layer or focus it with
 the keyboard to read what the map shows. Use the pin to keep the popup open.
 Expand **Processing and validation** for the source, processing steps,
 limitations and comparisons with related layers. The rainfall summaries
