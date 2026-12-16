@@ -70,39 +70,99 @@ def download_watercourses(data_dir, bounds, *, area="al20"):
     return file
 
 
-def download_land_cover(data_dir, bounds, *, area="al20"):
+def _saved_surveys(directory, area, bounds):
+    """Reuse complete REDIAM strips, including the orchard study's eastern extension."""
+    west, south, east, north = bounds
+    own = "subsets.json" if area == "al20" else f"subsets-{area}.json"
+    strips = []
+    for name in dict.fromkeys([own, "subsets.json", "subsets-andarax-context-east.json"]):
+        index = directory / name
+        if not index.is_file():
+            continue
+        cached = json.loads(index.read_text(encoding="utf-8"))
+        left, bottom, right, top = cached["bounds"]
+        if bottom > south or top < north or left >= east or right <= west:
+            continue
+        paths = [directory / part for part in cached["parts"]]
+        if not paths or any(p.resolve().parent != directory.resolve() or p.suffix != ".gpkg"
+                            or not p.is_file() for p in paths):
+            continue
+        if left <= west and right >= east:
+            return paths
+        strips.append((left, right, paths))
+    # Only a gap-free union spanning the entire requested height qualifies.
+    result = []
+    for left, right, paths in sorted(strips):
+        if left <= west < right:
+            result.extend(paths)
+            west = right
+            if west >= east:
+                return list(dict.fromkeys(result))
+    return []
+
+
+def download_land_cover(data_dir, bounds, *, area="al20", stage=print):
     directory = data_dir / "sources" / "reference" / "rediam-land-cover"
     directory.mkdir(parents=True, exist_ok=True)
     index = directory / ("subsets.json" if area == "al20" else f"subsets-{area}.json")
-    if index.is_file():
-        cached = json.loads(index.read_text(encoding="utf-8"))
-        paths = [directory / name for name in cached["parts"]]
-        if cached["bounds"] == list(bounds) and all(file.is_file() for file in paths):
-            return paths
+    saved = _saved_surveys(directory, area, bounds)
+    if saved:
+        stage(f"Reusing {len(saved)} saved REDIAM land-cover subsets")
+        return saved
     params = {
         "service": "WFS", "version": "1.1.0", "request": "GetFeature",
         "typeName": "mucva25_multitemporal", "srsName": "EPSG:25830",
     }
 
+    paths = []
+
+    def divide(box, level):
+        west, south, east, north = box
+        cx, cy = (west + east) / 2, (south + north) / 2
+        for quarter in ((west, south, cx, cy), (cx, south, east, cy),
+                        (west, cy, cx, north), (cx, cy, east, north)):
+            collect(quarter, level + 1)
+
+    def read(box, level, query, timeout):
+        nonlocal split_timeout
+        try:
+            return fetch(LAND_COVER, query, timeout=timeout)
+        except TimeoutError as error:
+            # fetch already retried three times. Limit the extra work during
+            # an outage and never fan out errors such as HTTP 429.
+            if split_timeout or level >= 6:
+                raise ValueError("REDIAM land-cover service did not respond. Resume to reuse saved subsets.") from error
+            split_timeout = True
+            stage("REDIAM is slow · trying four smaller land-cover requests")
+            divide(box, level)
+            return None
+
+    split_timeout = False
+
     def collect(box, level=0):
+        stage(f"Checking REDIAM land cover · subsets ready {len(paths)}")
         bbox = ",".join(f"{coordinate:.3f}" for coordinate in box) + ",EPSG:25830"
-        hits = ElementTree.fromstring(fetch(LAND_COVER, {**params, "bbox": bbox, "resultType": "hits"}, timeout=60))
+        payload = read(box, level, {**params, "bbox": bbox, "resultType": "hits"}, 60)
+        if payload is None:
+            return
+        hits = ElementTree.fromstring(payload)
         if "numberOfFeatures" not in hits.attrib:
             raise ValueError(f"REDIAM did not return a feature count for {bbox}.")
         count = int(hits.attrib["numberOfFeatures"])
         if count == 0:
-            return []
+            return
         if count >= 5000:
             if level >= 6:
                 raise ValueError(f"REDIAM still caps the feature count near {bbox} after dividing the request.")
-            west, south, east, north = box
-            cx, cy = (west + east) / 2, (south + north) / 2
-            quarters = ((west, south, cx, cy), (cx, south, east, cy), (west, cy, cx, north), (cx, cy, east, north))
-            return [path for quarter in quarters for path in collect(quarter, level + 1)]
+            divide(box, level)
+            return
         digest = sha256(bbox.encode()).hexdigest()[:14]
         output = directory / f"land-cover-{digest}.gpkg"
         if not output.is_file():
-            response = fetch(LAND_COVER, {**params, "bbox": bbox, "outputFormat": "GeoPackage"}, timeout=80)
+            stage(f"Reading REDIAM land cover · {count:,} features in this subset")
+            response = read(box, level, {**params, "bbox": bbox, "outputFormat": "GeoPackage"}, 80)
+            if response is None:
+                return
             if not response.startswith(b"SQLite format 3\x00"):
                 raise ValueError("REDIAM returned a response other than the requested GeoPackage.")
             pending = output.with_name(output.stem + "-pending.gpkg")
@@ -112,10 +172,10 @@ def download_land_cover(data_dir, bounds, *, area="al20"):
                 raise ValueError(f"REDIAM returned fewer features than reported for {bbox}.")
             dataset = None
             pending.replace(output)
-        print(f"REDIAM land-cover subset verified · {count:,} features", flush=True)
-        return [output]
+        stage(f"REDIAM land-cover subset verified · {count:,} features")
+        paths.append(output)
 
-    paths = collect(bounds)
+    collect(bounds)
     if not paths:
         raise ValueError("REDIAM returned no regional land-cover geometries.")
     pending = index.with_suffix(".tmp")
@@ -185,7 +245,7 @@ def clip_vectors(path, layer_name, sources, source_epsg, cutline, polygon, ident
             count += 1
     clipped.CommitTransaction()
     if count == 0:
-        raise ValueError(f"No {layer_name} features intersect the AL20 boundary.")
+        raise ValueError(f"No {layer_name} features intersect the study boundary.")
     target.FlushCache()
     return count
 
@@ -222,7 +282,7 @@ def clipped_values(writer, source_paths, layer_id, region):
     return target, {"path": relative.as_posix(), "table": layer_id, "crs": str(ANALYSIS_CRS), "featureCount": count}
 
 
-def pack_reference_vectors(writer, region, *, soils=False, watercourses=False, land_cover=False):
+def pack_reference_vectors(writer, region, *, soils=False, watercourses=False, land_cover=False, stage=print):
     from qgis.core import QgsApplication, QgsCategorizedSymbolRenderer, QgsFillSymbol, QgsLineSymbol
     from qgis.core import QgsRendererCategory, QgsSingleSymbolRenderer, QgsVectorLayer
 
@@ -234,13 +294,16 @@ def pack_reference_vectors(writer, region, *, soils=False, watercourses=False, l
     for layer_id, selected in (("soils", soils), ("watercourses", watercourses), ("land-cover", land_cover)):
         if not selected:
             continue
+        stage({"soils": "Checking MITECO soil data", "watercourses": "Checking IGN watercourses",
+               "land-cover": "Checking REDIAM land-cover surveys"}[layer_id])
         data_dir = writer.target.parent
         if layer_id == "soils":
             sources = [download_soils(data_dir)]
         elif layer_id == "watercourses":
             sources = [download_watercourses(data_dir, region["bounds"], area=writer.target.stem)]
         else:
-            sources = download_land_cover(data_dir, region["utm"], area=writer.target.stem)
+            sources = download_land_cover(data_dir, region["utm"], area=writer.target.stem, stage=stage)
+        stage(f"Clipping {layer_id} to the study area")
         path, values = clipped_values(writer, sources, layer_id, region)
         vector = QgsVectorLayer(str(path) + "|layername=" + layer_id, layer_id, "ogr")
         if not vector.isValid():
@@ -263,6 +326,7 @@ def pack_reference_vectors(writer, region, *, soils=False, watercourses=False, l
         elif layer_id == "land-cover":
             frames = []
             for year in LAND_YEARS:
+                stage(f"Rendering REDIAM land cover · {year}")
                 field = f"DES_UC{year % 100:02d}"
                 if vector.fields().indexOf(field) < 0:
                     raise ValueError(f"REDIAM source is missing the land-cover class for {year}.")
@@ -286,6 +350,7 @@ def pack_reference_vectors(writer, region, *, soils=False, watercourses=False, l
             legend = [{"text": "Mapped watercourse link", "color": "#427f9c"}]
             source_title, title, group, url = "IGN / CNIG · INSPIRE hydrography", "Mapped watercourses", GROUP_WATER, HYDRO_URL
             note = "National watercourse inventory. This layer shows mapped channels and connections within the study area."
+        stage(f"Rendering {title.lower()}")
         asset = encode_display_tiles(writer, f"al20-{layer_id}", frame(), region["bounds"], 14, qgis_painter(vector))
         output.append(layer(layer_id, title, group, "static", [asset], source_title, url,
                             note=note, legend=legend, values=values))

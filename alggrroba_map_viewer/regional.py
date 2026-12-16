@@ -487,26 +487,30 @@ def regional_manifest(reference_layers, frames, ranges, region, boundary, bounda
     }
 
 
-def prepare_reference_layers(args, writer, region, through):
+def prepare_reference_layers(args, writer, region, through, *, stage=log_message):
     layers = []
     if args.terrain or args.terrain_layer or args.aerial or args.aerial_layer:
         from reference_maps import pack_aerial, pack_terrain
         if args.terrain or args.terrain_layer:
-            layers.extend(pack_terrain(writer, region, fetch, None if args.terrain else args.terrain_layer))
+            layers.extend(pack_terrain(writer, region, fetch, None if args.terrain else args.terrain_layer, stage=stage))
         if args.aerial or args.aerial_layer:
-            layers.extend(pack_aerial(writer, region, fetch, None if args.aerial else args.aerial_layer))
+            layers.extend(pack_aerial(writer, region, fetch, None if args.aerial else args.aerial_layer, stage=stage))
     if args.soils or args.watercourses or args.land_cover:
         from regional_vectors import pack_reference_vectors
         layers.extend(pack_reference_vectors(writer, region, soils=args.soils,
-                                             watercourses=args.watercourses, land_cover=args.land_cover))
+                                             watercourses=args.watercourses, land_cover=args.land_cover, stage=stage))
     weather_inputs = list(args.weather)
     if args.weather_provider:
         from weather_sources import download_weather
-        weather_inputs.extend(download_weather(args.data_dir, provider, through, area=writer.target.stem)
-                              for provider in dict.fromkeys(args.weather_provider))
+        for provider in dict.fromkeys(args.weather_provider):
+            stage(f"Checking {provider} rainfall and temperature coverage")
+            weather_inputs.append(download_weather(args.data_dir, provider, through, area=writer.target.stem, stage=stage))
     if weather_inputs:
         from weather import weather_layers
+        stage("Rendering rainfall and temperature maps")
         layers.extend(weather_layers(writer, weather_inputs, region, through))
+    if layers:
+        stage(f"Checking {len(layers)} reference layers before publication")
     return layers
 
 
@@ -612,7 +616,7 @@ def build_region(args):
         topo = region_topography(writer, region)
         layers = [layer("topography", "Topographic map", GROUP_BASE, "static", [topo], "IGN / CNIG", IGN_TOPO,
                         note="Regional topographic reference clipped to the AL20 municipalities.")]
-        layers.extend(prepare_reference_layers(args, writer, region, through))
+        layers.extend(prepare_reference_layers(args, writer, region, through, stage=progress.stage))
         if previous:
             current_ids = {entry["id"] for entry in layers}
             layers.extend(entry for entry in previous["layers"] if entry["id"] not in current_ids and entry["kind"] != "satellite")

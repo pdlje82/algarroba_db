@@ -342,6 +342,9 @@ function RunProgress({ productId }) {
       <span>{count.format(status.captures)}{status.latestCapture && " · Latest " + niceDate(status.latestCapture)}</span>
     </p>}
     {activity && <p className="import-range">{terms(activity.label)}</p>}
+    {activity && !windowProgress && total > 1 && <p className="import-range">
+      The count shows published products. New reference maps appear together when this batch finishes.
+    </p>}
     {(activity?.from || activity?.capture || status.transfer || windowProgress && area === "andarax" && status.products.includes("ndvi")) &&
       <details className="import-details import-transfer-details">
         <summary>Transfer details</summary>

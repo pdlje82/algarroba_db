@@ -117,7 +117,7 @@ def write_daily_rows(writer, dates, latitude, longitude, values):
                 ]])
 
 
-def download_weather(data_directory, provider, requested_end=None, *, area="al20"):
+def download_weather(data_directory, provider, requested_end=None, *, area="al20", stage=print):
     info = WEATHER_SOURCES[provider]
     bounds = read_manifest(data_directory / f"{area}.sqlite")["bounds"]
     west, south, east, north = bounds
@@ -145,6 +145,7 @@ def download_weather(data_directory, provider, requested_end=None, *, area="al20
         writer = csv.writer(file)
         writer.writerow(COLUMNS)
         for year in range(first.year, end.year + 1):
+            stage(f"Reading {provider} daily rainfall and temperature · {year} ({year-first.year+1} of {end.year-first.year+1} years)")
             start = date(year, 1, 1)
             stop = min(end, date(year, 12, 31))
             downloads = [executor.submit(ncss_file, field, raw, padded, start, stop) for field in info["variables"]]

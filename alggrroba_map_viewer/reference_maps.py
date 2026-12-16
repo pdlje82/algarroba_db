@@ -40,7 +40,7 @@ def geotiff_from_response(contents, extent, width, height):
         gdal.Unlink("/vsimem/al20-reference.tif")
 
 
-def pack_terrain(writer, region, fetch, selected=None):
+def pack_terrain(writer, region, fetch, selected=None, *, stage=print):
     specifications = (
         ("elevation", "Elevation", "", DEM, "m"),
         ("hillshade", "Shaded relief", "hillshade", RELIEF, ""),
@@ -54,9 +54,10 @@ def pack_terrain(writer, region, fetch, selected=None):
     width = round((extent[2] - extent[0]) / 20)
     height = round((extent[3] - extent[1]) / 20)
     if not all(existing.values()):
-        print("Downloading the regional IGN terrain grid", flush=True)
         values = np.full((height, width), NODATA, dtype=np.float32)
-        for row, col, w, h, bounds in blocks(extent, 20, 800):
+        windows = list(blocks(extent, 20, 800))
+        for i, (row, col, w, h, bounds) in enumerate(windows, 1):
+            stage(f"IGN elevation · reading tile {i} of {len(windows)}")
             west, south, east, north = bounds
             query = {
                 "SERVICE": "WCS", "VERSION": "2.0.1", "REQUEST": "GetCoverage", "COVERAGEID": "Elevacion25830_5",
@@ -69,6 +70,7 @@ def pack_terrain(writer, region, fetch, selected=None):
         for key, title, process, palette, unit in specifications:
             if existing[key]:
                 continue
+            stage(f"Rendering {title.lower()} from IGN elevation")
             if process:
                 derivative = gdal.DEMProcessing("", source, process, format="MEM", computeEdges=True)
                 cells = derivative.ReadAsArray().astype(np.float32)
@@ -89,7 +91,7 @@ def pack_terrain(writer, region, fetch, selected=None):
     ]
 
 
-def pack_aerial(writer, region, fetch, selected=None):
+def pack_aerial(writer, region, fetch, selected=None, *, stage=print):
     extent = normalized_bounds(region["utm"], 10)
     width = round((extent[2] - extent[0]) / 10)
     height = round((extent[3] - extent[1]) / 10)
@@ -103,9 +105,10 @@ def pack_aerial(writer, region, fetch, selected=None):
             continue
         existing = writer.asset(key)
         if not existing:
-            print(f"Downloading {title.lower()} for the study area", flush=True)
             pixels = np.zeros((4, height, width), dtype=np.uint8)
-            for row, col, w, h, bounds in blocks(extent, 10, 1600):
+            windows = list(blocks(extent, 10, 1600))
+            for i, (row, col, w, h, bounds) in enumerate(windows, 1):
+                stage(f"{title} · reading IGN tile {i} of {len(windows)}")
                 query = {
                     "SERVICE": "WMS", "VERSION": "1.1.1", "REQUEST": "GetMap", "LAYERS": source_layer,
                     "STYLES": "", "SRS": "EPSG:25830", "BBOX": ",".join(map(str, bounds)),
@@ -115,6 +118,7 @@ def pack_aerial(writer, region, fetch, selected=None):
                     if image.size != (w, h):
                         raise ValueError(f"{title} returned an unexpected map size.")
                     pixels[:, row:row+h, col:col+w] = np.asarray(image.convert("RGBA")).transpose(2, 0, 1)
+            stage(f"Rendering {title.lower()}")
             pixels[3] *= mask
             dataset = make_raster(extent, pixels, nodata=None)
             dataset.GetRasterBand(4).SetColorInterpretation(gdal.GCI_AlphaBand)

@@ -248,13 +248,15 @@ def build_andarax(args, target):
             }
             writer.publish(manifest, verify=verify)
             reused = sum(bool(item.get("reusedPixels")) for item in frames["ndvi"].values())
-            if satellite:
+            if args.basemap_only and additions:
+                log_message("Published reference maps · " + ", ".join(item["title"] for item in additions))
+            elif satellite:
                 captures = ", ".join(f"{key} {len(entries):,}" for key, entries in frames.items() if entries)
                 log_message(f"Published satellite captures ({captures}; {reused:,} with reused NDVI pixels).")
             else:
                 log_message(f"Published {len(layers)} map layers.")
 
-        additions = prepare_reference_layers(args, writer, region, args.through)
+        additions = prepare_reference_layers(args, writer, region, args.through, stage=progress.stage)
         reference_layers.update((layer["id"], layer) for layer in additions)
         if args.basemap_only:
             publish(verify=True)
