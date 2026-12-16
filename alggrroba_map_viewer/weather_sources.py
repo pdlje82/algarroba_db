@@ -118,6 +118,20 @@ def write_daily_rows(writer, dates, latitude, longitude, values):
 
 
 def download_weather(data_directory, provider, requested_end=None, *, area="al20", stage=print):
+    if area == "andarax" and provider == "era5-land":
+        import orbit_weather
+        through = requested_end or date.today()
+        if through > orbit_weather.BASE_END and orbit_weather.READER.is_file():
+            if not (data_directory / orbit_weather.BASE).is_file():
+                _download_csic(data_directory, provider, orbit_weather.BASE_END, area=area, stage=stage)
+            return orbit_weather.prepare(data_directory, through,
+                lambda **info: stage(info["stage"] + " · " + info["detail"]))
+        if through > orbit_weather.BASE_END and (data_directory / orbit_weather.STAGED).exists():
+            raise ValueError("Restore the optional EODC reader before updating ERA5-Land. Existing maps kept.")
+    return _download_csic(data_directory, provider, requested_end, area=area, stage=stage)
+
+
+def _download_csic(data_directory, provider, requested_end, *, area, stage):
     info = WEATHER_SOURCES[provider]
     bounds = read_manifest(data_directory / f"{area}.sqlite")["bounds"]
     west, south, east, north = bounds

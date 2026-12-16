@@ -202,6 +202,18 @@ export function guideFor(layer, manifest = {}, archiveId) {
   if (weather) {
     const [source, preprocessing, otherGrid] = weatherSources[weather[1]];
     const [processing, use, comparison] = weatherVariables[weather[2]];
+    if (weather[1] === "era5-land" && layer.sourceUrl?.startsWith("https://eodc.eu/")) {
+      const release = layer.values?.sourceRelease;
+      const day = layer.values?.dayDefinition || layer.note || "Hours after the consolidated period may be provisional.";
+      return description(release || "Copernicus ERA5-Land via EODC Orbit",
+        preprocessing + " " + day,
+        "The viewer calculates daily values from hourly data for all years from 2017. Older CSIC files are kept separately for cross-checks. " + processing,
+        use, otherGrid + " " + comparison);
+    }
+    if (weather[1] === "era5-land" && layer.sourceUrl?.startsWith("https://thredds.climate.ifca.es/")) {
+      return description(layer.values?.sourceRelease || "Copernicus ERA5-Land via CSIC PTI-Clima",
+        preprocessing + " The public CSIC daily series ends in 2021.", processing, use, otherGrid + " " + comparison);
+    }
     return description(source, preprocessing, processing, use, otherGrid + " " + comparison);
   }
   return description(layer.source, null, null,

@@ -1,0 +1,4 @@
+# Isolated optional reader for Copernicus ERA5-Land via EODC (Python 3.12+).
+icechunk==2.4.2
+zarr==3.4.2
+numpy==2.5.5

@@ -16,7 +16,7 @@ from tree_cover_catalog import TREE_IDS, additional_canopy
 
 LIMIT = 50_000_000_000
 DATA = Path("sources/andarax/eco")
-REGIONAL_TASKS = {"historyInputs", "regionalRain", "landsatRepair", "fireComparisons"}
+REGIONAL_TASKS = {"historyInputs", "regionalRain", "landsatRepair", "fireComparisons", "era5Inputs"}
 DEFAULTS = TREE.spec["defaults"]
 PRODUCTS = {"dynamics": "andarax.eco.sqlite", "rain": "andarax.eco-rain.sqlite",
             "structure": "andarax.eco-structure.sqlite", "trees": "andarax.eco-trees.sqlite",
@@ -295,6 +295,9 @@ NO_COMMON_YEAR = ("No year contains every selected tree indicator. Deselect a mi
 
 def preview(root, payload):
     request = selection(root, payload)
+    if request["jobs"] == ["era5Inputs"]:
+        from orbit_weather import preview as weather_plan
+        return weather_plan(root)
     if request["jobs"] == ["historyInputs"]:
         from regional_history_refresh import preview as history_plan
         return history_plan(root)

@@ -7,6 +7,7 @@ const SENTINEL = { name: "Copernicus Sentinel-2", provider: "Element 84 Earth Se
 const LANDSAT = { name: "USGS Landsat Collection 2", provider: "Microsoft Planetary Computer" };
 const HLS = { name: "NASA HLS v2.0" };
 const EARTHDATA = "NASA Earthdata (LP DAAC)";
+const ORBIT = "EODC Orbit";
 const MIRROR = "Microsoft Planetary Computer";
 const IGN = "Spain IGN / CNIG";
 const REDIAM = "Andalusian environmental data network (REDIAM)";
@@ -62,6 +63,7 @@ export function knownSources(item) {
   if (item.id === "eco-rain" || item.id.startsWith("eco-rain-")) return { name: "CSIC PTI-grid", provider: "AEMET observations" };
   if (/^pti-(rain|tmin|tmax)$/.test(item.id)) return { name: "CSIC PTI-grid", provider: "CSIC PTI-grid" };
   if (/^era5-land-(rain|tmin|tmax)$/.test(item.id)) {
+    if (item.sourceUrl?.startsWith("https://eodc.eu/")) return { name: "Copernicus ERA5-Land", provider: ORBIT };
     const cds = item.sourceUrl?.includes("cds.climate.copernicus.eu");
     return { name: "ERA5-Land", provider: cds ? "Copernicus Climate Data Store" : "CSIC PTI-Clima public catalogue" };
   }
@@ -301,7 +303,7 @@ function sourceRows(item, manifest, job, output, importStatus) {
   }
   const source = knownSources(item);
   let access = mark("Access not recorded");
-  if (source === SENTINEL || source.provider === IGN || source.provider === REDIAM || source.name === "CSIC PTI-grid"
+  if (source === SENTINEL || source.provider === IGN || source.provider === REDIAM || source.provider === ORBIT || source.name === "CSIC PTI-grid"
       || source.provider === "CSIC PTI-Clima public catalogue" || source.provider === "MITECO · LUCDEME") {
     access = publicAccess();
   } else if (source.provider === "Copernicus Climate Data Store") {

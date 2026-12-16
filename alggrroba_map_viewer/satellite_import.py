@@ -405,6 +405,11 @@ def import_status(root, products=None, *, area="al20", through=None):
     # Weather releases lag the calendar. A saved layer tells us which data we
     # have, not whether we have asked the provider for a newer release today.
     weather_checks = read_record(weather_checks_path(root, area))
+    if area == "andarax":
+        from orbit_weather import READER, status as staged_weather
+        current_era5 = staged_weather(root, manifest.get("layers", []))
+        if current_era5 and current_era5["needsPublication"]:
+            weather_checks.pop("era5-land-weather", None)
     weather_current = all(weather_checks.get(key) == str(through) for key in reference if key in WEATHER)
     log = tail(child_path(root, job.get("log"), ".log"))
     errors = tail(child_path(root, job.get("errors"), ".log"))
@@ -445,6 +450,7 @@ def import_status(root, products=None, *, area="al20", through=None):
             "preferredProducts": preferences, "weatherChecks": weather_checks,
             "readyReferences": ready_references, "totalReferences": len(reference), **counts}
     if area == "andarax":
+        status.update(era5Reader=READER.is_file(), era5Inputs=current_era5)
         manifest = with_extra_observations(root, manifest)
         status["revision"] = manifest.get("revision")
         status["extraNdvi"] = extra_status(root)

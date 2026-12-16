@@ -5,6 +5,30 @@ import { layerStatus, wildfireSources } from "../src/layer-status.js";
 import { rainfallLayers } from "../src/regional.js";
 import { tasks, details } from "../src/eco.js";
 
+test("ERA5-Land layers identify the actual archive and explain the final and provisional periods", () => {
+  for (const id of ["era5-land-rain", "era5-land-tmin", "era5-land-tmax"]) {
+    const item = { id, kind: "weather", sourceUrl: "https://eodc.eu/product/", values: {
+      sourceRelease: "Copernicus ERA5-Land · EODC Orbit hourly data from 2017 through 2026-12-11",
+      dayDefinition: "Final through 2026-09-30. Later days are preliminary.",
+    } };
+    const guide = guideFor(item);
+    assert.equal(guide.source, item.values.sourceRelease);
+    assert.match(guide.preprocessing, /2026-09-30.*preliminary/);
+    assert.match(guide.processing, /hourly data.*2017.*CSIC.*cross-checks/);
+    assert.doesNotMatch(guide.source, /CSIC|2022/);
+    const input = layerStatus(item, { layers: [item] }, {}).inputs[0];
+    assert.equal(input.provider, "EODC Orbit");
+    assert.equal(input.access.label, "Public catalogue");
+    for (const [sourceUrl, provider] of [["https://cds.climate.copernicus.eu/", "Copernicus Climate Data Store"],
+      ["https://thredds.climate.ifca.es/catalog/", "CSIC PTI-Clima public catalogue"]]) {
+      const old = { id, sourceUrl };
+      assert.equal(layerStatus(old, { layers: [old] }, {}).inputs[0].provider, provider);
+      assert.doesNotMatch(guideFor(old).source, /EODC/);
+      if (provider.startsWith("CSIC")) assert.match(guideFor(old).preprocessing, /CSIC.*2021/);
+    }
+  }
+});
+
 test("the catalogue, task lists, fire overlay and regional studies have specific guides", () => {
   const ids = new Set([
     ...Object.values(tasks).flatMap(groups => groups.flatMap(([, items]) => items)), ...details,

@@ -131,7 +131,7 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const historyInputsOnly = !!canCheckHistory && separateJob === "historyInputs";
   const standalone = heightOnly || firesOnly || regionalRainOnly || historyInputsOnly;
   const sameProduct = standalone ? status?.jobs?.includes(separateJob) :
-    !status?.jobs?.some(id => ["landsatRepair", "regionalRain", "height2014", "fireComparisons", "historyInputs"].includes(id)) &&
+    !status?.jobs?.some(id => ["landsatRepair", "regionalRain", "height2014", "fireComparisons", "historyInputs", "era5Inputs"].includes(id)) &&
     Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical;
   // These jobs run on their own. Keep the regular selections and model draft intact.
   const body = standalone ? { jobs: [separateJob] } : { jobs: selected,

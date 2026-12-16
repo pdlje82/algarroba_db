@@ -658,6 +658,32 @@ includes terrain, aerial imagery, soils, watercourses and six land-cover surveys
 
 ## Weather inputs
 
+For the original Andarax archive, open **Map import → By layer → ERA5-Land
+rainfall and temperature**. Use **Preview weather download → Confirm weather
+download** to save the daily inputs while an imagery import runs. After that
+import finishes, **Check for updates → Load maps** publishes the three weather
+layers together. On a new archive, **Import layer** also fetches the baseline.
+The regional PTI-grid rainfall series has its own update in **Prepare analysis**.
+
+The optional [EODC Orbit reader](https://eodc.eu/35-years-of-hourly-weather-over-land-one-datacube-era5-land-data-now-in-eodc-orbit/)
+uses public Copernicus ERA5-Land data without a CDS account. Install it once
+from the viewer directory with Python 3.12 or later and reopen the viewer.
+
+```powershell
+python -m venv .venv/orbit
+& .venv/orbit/Scripts/python.exe -m pip install -r requirements-orbit.txt
+```
+
+The viewer derives all days from January 2017 on the same 0.1° grid. Daily
+temperature extremes use the 24 hourly samples from 00 to 23 UTC. Rainfall
+sums 24 one-hour amounts ending from 01 UTC to the next midnight. Blank
+coastal cells stay blank. The first download checks the original rainfall
+grid and compares 2021 temperatures with fully covered PTI-grid cells when
+available. The older CSIC daily temperatures differed spatially from PTI-grid,
+so those files are kept separately for comparison. Each refresh checks the
+last month of final data and recomputes provisional days. A correction can
+require republication even if the latest day is unchanged.
+
 `Prepare Maps.cmd weather-sources` downloads the public CSIC PTI-grid and
 ERA5-Land subsets directly at their native grid spacings. The command prints
 the paths of two manifests for the `--weather` arguments and uses each

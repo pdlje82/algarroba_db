@@ -1,6 +1,7 @@
-import React, { useContext, useLayoutEffect, useRef } from "react";
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
-import { ndviDates, orderedProducts, orderedSeries, weatherStatus } from "./import-order.js";
+import { api } from "./eco.js";
+import { era5InputAction, era5InputStatus, ndviDates, orderedProducts, orderedSeries, weatherStatus } from "./import-order.js";
 import { ImportGuide } from "./import-guide.jsx";
 import { knownSources } from "./layer-status.js";
 import { otherBuild, seriesDetail, seriesLabels, seriesState, startLabel, wildfireBackgrounds } from "./ndvi-workflow.js";
@@ -401,11 +402,102 @@ function BatchImport({ groups, loadedRevision }) {
   </>;
 }
 
+function Era5Inputs({ through, publishAction, onBusy }) {
+  const { status, connectionError } = useContext(MapImports);
+  const [eco, setEco] = useState(null);
+  const [plan, setPlan] = useState(null);
+  const [request, setRequest] = useState("");
+  const [error, setError] = useState("");
+  const [offline, setOffline] = useState("");
+  const { saved, ready, running, otherJob, failed, job } = era5InputStatus(status, through, eco);
+
+  // Only read local job state on expansion. A source check always needs a click.
+  useEffect(() => {
+    if (request) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer;
+    async function poll() {
+      try {
+        const next = await api("status", null, null, signal);
+        if (signal.aborted) return;
+        setEco(next);
+        setOffline("");
+      } catch (e) {
+        if (signal.aborted) return;
+        setOffline(e.message);
+      }
+      timer = setTimeout(poll, running ? 1800 : 5000);
+    }
+    poll();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [request, running]);
+
+  useEffect(() => {
+    onBusy(running || request === "start");
+    if (running || otherJob) setPlan(null);
+    return () => onBusy(false);
+  }, [running, otherJob, request, onBusy]);
+
+  const action = era5InputAction(plan, failed || error);
+  async function prepare() {
+    setRequest(action.path);
+    setError("");
+    try {
+      const result = await api(action.path, { jobs: ["era5Inputs"] }, status.token);
+      if (action.path === "start") setEco(result);
+      setPlan(action.path === "preview" ? result : null);
+    } catch (e) {
+      setPlan(null);
+      setError(e.message);
+    } finally {
+      setRequest("");
+    }
+  }
+
+  return <div>
+    <p className="import-range"><strong>Original Andarax only.</strong> {terms("The viewer rebuilds every day from 2017 using hourly ERA5-Land data from EODC Orbit. It keeps older CSIC files separately for cross-checks. Hours after the final date may be provisional.")}</p>
+    {saved && <p className="import-range" role="status">Inputs saved through <strong>{niceDate(saved.through)}</strong>
+      {" · Final through " + niceDate(saved.consolidated) + " · Checked " + niceDate(saved.checked)}</p>}
+    {running ? <JobProgress job={{ ...job, progressUnit: "steps" }} label="ERA5-Land input download" /> : <>
+      {otherJob && <p className="import-range" role="status">Another analysis is running. You can download weather inputs when it finishes.</p>}
+      {!plan && !error && failed && <ImportNotice title="Weather input download incomplete">{job.detail || job.stage}</ImportNotice>}
+      {!plan && !failed && job?.state === "complete" && !saved && <p className="import-range" role="status">{terms(job.detail)}</p>}
+      {plan && <>
+        {plan.steps?.map(step => <p key={step} className="import-range">{terms(step)}</p>)}
+        <p className="import-range">Estimated download {formatBytes(plan.downloadBytes)} · Keep {formatBytes(plan.retainedBytes)}</p>
+        {plan.blocked && <ImportNotice title="Weather download blocked" tone="warning">{plan.blocked}</ImportNotice>}
+      </>}
+      {error && <ImportNotice title="Weather request failed">{error}</ImportNotice>}
+      {!plan && ready && <p className="import-range" role="status">
+        {saved.through === through ? "Revised inputs are ready for the same dates. " : "New inputs are ready. "}
+        {["starting", "running", "busy"].includes(status.state) ? "After the current import, use " : "Use "}
+        <strong>{publishAction}</strong> below to publish the maps.
+      </p>}
+      {!plan && !ready && !failed && !error && <p className="import-range" role="status">
+        {saved && saved.checked === status.through && through === saved.through
+          ? "The maps include the latest saved inputs."
+          : "You can save daily inputs while a satellite import runs. This leaves the displayed maps unchanged."}
+      </p>}
+      <div className="import-actions">
+        <button type="button" onClick={prepare} disabled={!eco || otherJob || !!request || !!offline || !!connectionError || !status.token}>
+          {request === "preview" ? "Checking storage…" : request === "start" ? "Starting download…" : action.label}
+        </button>
+        {plan && <button type="button" disabled={!!request} onClick={() => setPlan(null)}>Cancel</button>}
+      </div>
+    </>}
+    {offline && <ImportNotice title="Weather status unavailable · retrying">{offline}</ImportNotice>}
+  </div>;
+}
+
 function ProductCard({ product, layer, loadedRevision }) {
-  const { status, pendingJob, requestedProducts, errors, startJob, openStatus, target, loadMaps, connectionError } = useContext(MapImports);
+  const { area, status, pendingJob, requestedProducts, errors, startJob, openStatus, target, loadMaps, connectionError } = useContext(MapImports);
   const { id, label, layers } = product;
   const ndvi = id === "ndvi";
   const expanded = ndvi || target.job === id;
+  const era5 = area === "andarax" && id === "era5-land-weather";
+  const orbit = era5 && status.era5Reader === true;
+  const [weatherBusy, setWeatherBusy] = useState(false);
   const { name, provider } = knownSources(layer ?? { id: layers[0] });
   const outputs = layers.map((key) => status.layerOutputs?.[key]).filter(Boolean);
   const output = outputs[0];
@@ -417,9 +509,9 @@ function ProductCard({ product, layer, loadedRevision }) {
   const requested = requestedProducts.includes(id);
   const weather = weatherStatus(status, product);
   const starting = pendingJob === "selected" && requested;
-  const done = inRun && status.state === "complete";
+  const done = inRun && status.state === "complete" && !weather?.needsCheck;
   const state = starting ? "starting" : held ? status.state : shared && active ? "shared"
-    : weather?.needsCheck && status.state === "paused" ? "saved"
+    : weather?.needsCheck && ["paused", "complete"].includes(status.state) ? "saved"
     : inRun && !shared ? status.state : saved ? "saved" : output ? "partial" : "missing";
   const dates = ndvi && ndviDates(status);
   const action = starting ? "Starting…" : inRun && active ? "Import running" : done ? "Up to date"
@@ -428,7 +520,8 @@ function ProductCard({ product, layer, loadedRevision }) {
     : saved ? "Check for updates" : ndvi ? "Import NDVI" : "Import layer";
 
   return <ImportCard title={label} job={id} state={state} compact={!ndvi} error={requested && errors.selected}>
-    <p className="import-range">{terms(name)}{ndvi && terms(" Level-2A")}{provider && provider !== name && terms(" · " + provider)}</p>
+    <p className="import-range">{orbit ? terms("Updates · Copernicus ERA5-Land via EODC Orbit · 2017 onward")
+      : <>{terms(name)}{ndvi && terms(" Level-2A")}{provider && provider !== name && terms(" · " + provider)}</>}</p>
     {ndvi && <>
       <div className="import-date-count">
         <strong>{count.format(dates.total)}</strong>
@@ -451,9 +544,11 @@ function ProductCard({ product, layer, loadedRevision }) {
       {!ndvi && layers.length === 1 && output && <p className="import-range">{count.format(output.frames)} maps saved{output.through && " through " + niceDate(output.through)}</p>}
       {inRun && !shared && <RunProgress productId={id} />}
       {shared && <p className="import-range">Shared import · {states[status.state]}. Batch import shows progress for all {status.products.length} products.</p>}
-      {!inRun && active && <p className="import-range">Another import is running. You can start this one when it finishes.</p>}
+      {!inRun && active && !orbit && <p className="import-range">Another import is running. You can start this one when it finishes.</p>}
+      {orbit && !(inRun && active) && <Era5Inputs through={weather.through} publishAction={action} onBusy={setWeatherBusy} />}
+      {era5 && !orbit && <p className="import-range">{terms("The CSIC public ERA5-Land series ends in 2021. To rebuild from hourly data starting in 2017, update the viewer and install the optional EODC weather reader.")}</p>}
       <div className="import-actions">
-        <button onClick={() => startJob("selected", [id])} disabled={held || active || done || !!pendingJob || !!connectionError || !status.token}>{hintTerms(action)}</button>
+        <button onClick={() => startJob("selected", [id])} disabled={held || active || done || weatherBusy || !!pendingJob || !!connectionError || !status.token}>{hintTerms(action)}</button>
         <button onClick={() => loadMaps(layers)} disabled={!output || !status.revision || loadedRevision === status.revision}>Load maps</button>
         <button className="import-batch-link" onClick={() => openStatus("selected", id)}>View in batch</button>
       </div>
