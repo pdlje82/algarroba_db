@@ -4,15 +4,17 @@ from collections import namedtuple
 from datetime import date
 from functools import lru_cache
 from http.client import HTTPException
-from time import monotonic
+from time import monotonic, sleep
 
 from archive import preparation_lock, read_manifest
-from download_failure import describe_download_failure
+from download_failure import DownloadFailed, describe_download_failure
+import provider_status as providers
 from regional_fire_data import EVENTS, REGIONAL_FIRES, _catalog, event_key
 from wildfire_data import COMPARISONS
 
 JOB = "fireComparisons"
 _WORKING = 2_000_000_000
+_MAX_WAIT = 600
 _Event = namedtuple("_Event", "id name start")
 
 
@@ -87,10 +89,38 @@ def _issue(error):
     return describe_download_failure(error, "Landsat") or "Image preparation failed. Retry this batch."
 
 
-def run(root, progress):
+def _build_with_retry(root, event, report):
     from regional_fire_comparison import build
+
+    # A failed range read may pause the provider for the entire process.
+    # Keep the current perimeter in place and reuse its completed crops.
+    remaining = _MAX_WAIT
+    for attempt in range(3):
+        try:
+            build(root, event.id, report)
+            return
+        except DownloadFailed as error:
+            delay = max((seconds for row in providers.snapshot()
+                         if row["id"] in ("microsoft", "usgs")
+                         for seconds in row["cooldown"].values()), default=0)
+            if delay:
+                if delay > remaining or attempt == 2:
+                    raise ProviderPause(delay) from None
+            elif attempt == 0 and not any(code in str(error) for code in ("HTTP 401", "HTTP 403", "HTTP 404")):
+                delay = 5
+            else:
+                raise
+            remaining -= delay
+            while delay:
+                report(stage="Waiting to retry Landsat imagery",
+                       detail=f"Retrying this fire in {delay} s. Saved scenes will be reused.")
+                step = min(delay, 10)
+                sleep(step)
+                delay -= step
+
+
+def run(root, progress):
     from regional_jobs import space
-    import provider_status as providers
 
     with preparation_lock(root / REGIONAL_FIRES), providers.tracking():
         counts, pending = inventory(root)
@@ -116,7 +146,12 @@ def run(root, progress):
 
             report(stage="Preparing regional fire comparison")
             try:
-                build(root, event.id, report)
+                _build_with_retry(root, event, report)
+            except ProviderPause as pause:
+                return dict(state="partial", jobs=[JOB], stage="Landsat requests paused",
+                            detail=f"Retry in at least {pause.args[0]} seconds. "
+                                   f"{total - index} fires still to check. Saved comparisons will be reused.",
+                            done=index, total=total, fireIssues=issues)
             except StorageLimit:
                 raise
             except (OSError, RuntimeError, HTTPException, ValueError) as error:
@@ -132,3 +167,7 @@ def run(root, progress):
 
 class StorageLimit(ValueError):
     """Local capacity must stop the batch instead of counting as a failed scene."""
+
+
+class ProviderPause(Exception):
+    """Leave unchecked perimeters pending if a provider needs a longer pause."""

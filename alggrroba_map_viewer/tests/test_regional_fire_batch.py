@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from archive import PreparationBusy, preparation_lock, read_record, write_record
+from download_failure import DownloadFailed
 from eco_api import preview, selection, DATA
 from eco_worker import prepare
 import regional_fire_batch as batch
@@ -77,6 +78,46 @@ class FireBatchTests(unittest.TestCase):
             self.assertIn("50 GB", preview(self.root, self.body)["blocked"])
             self.assertRaisesRegex(ValueError, "50 GB", batch.run, self.root, lambda **k: None)
             build.assert_not_called()
+
+    def test_provider_pause_retries_current_event_before_next(self):
+        visited, updates = [], []
+        def simulate(root, key, report):
+            visited.append(key)
+            if len(visited) == 1:
+                raise DownloadFailed("Could not read the red band.")
+            self.publish(key)
+        with patch("regional_fire_comparison.build", side_effect=simulate), \
+                patch("provider_status.snapshot", return_value=[dict(id="microsoft", cooldown=dict(image=121))]), \
+                patch.object(batch, "sleep") as wait:
+            result = batch.run(self.root, lambda **k: updates.append(k))
+        self.assertEqual(visited, ["clipped", "clipped", "later"])
+        self.assertEqual(sum(call.args[0] for call in wait.call_args_list), 121)
+        self.assertTrue(any("121 s" in update["detail"] and update["done"] == 2 for update in updates))
+        self.assertEqual(result["state"], "complete")
+        self.assertEqual(result["fireIssues"], [])
+
+    def test_persistent_or_excessive_cooldown_does_not_skip_other_fires(self):
+        for delay, tries in [(60, 3), (900, 1)]:
+            with self.subTest(delay=delay), \
+                    patch("regional_fire_comparison.build", side_effect=DownloadFailed("Wait")) as build, \
+                    patch("provider_status.snapshot", return_value=[dict(id="microsoft", cooldown=dict(image=delay))]), \
+                    patch.object(batch, "sleep") as wait:
+                result = prepare(self.root, self.body)
+                self.assertEqual([c.args[1] for c in build.call_args_list], ["clipped"] * tries)
+                self.assertEqual(sum(c.args[0] for c in wait.call_args_list), delay * (tries - 1))
+                self.assertEqual(result["state"], "partial")
+                self.assertEqual(result["done"], 2)
+                self.assertIn("2 fires still to check", result["detail"])
+                self.assertEqual(result["fireIssues"], [])
+
+    def test_no_cooldown_retries_transient_failure_once_and_skips_missing_file(self):
+        outcomes = [DownloadFailed("Interrupted"), DownloadFailed("Interrupted"), DownloadFailed("HTTP 404")]
+        with patch("regional_fire_comparison.build", side_effect=outcomes) as build, \
+                patch.object(batch, "sleep") as wait:
+            result = prepare(self.root, self.body)
+        self.assertEqual([c.args[1] for c in build.call_args_list], ["clipped", "clipped", "later"])
+        wait.assert_called_once_with(5)
+        self.assertEqual(len(result["fireIssues"]), 2)
 
     def test_do_not_publish_provider_secrets(self):
         with patch("regional_fire_comparison.build", side_effect=RuntimeError("HTTP 429 https://invalid?token=secret")):
