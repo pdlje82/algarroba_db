@@ -84,7 +84,11 @@ function DownloadSources({ status }) {
         {catalogueOnly && <p>Scene searches are public. For direct Landsat downloads, save your USGS username and an{" "}
           <a href="https://www.usgs.gov/media/files/m2m-application-token-documentation" target="_blank" rel="noreferrer">M2M application token</a>{" "}
           as <code>{'{"username":"…","token":"…"}'}</code> in <code>%LOCALAPPDATA%\Algarroba\usgs-m2m.json</code>.
-          The viewer checks this file when a Microsoft download fails.</p>}
+          This is optional. The viewer first tries the public Digital Earth Africa mirror.</p>}
+        {p.id === "deafrica" && <p>Backup for Landsat bands that Microsoft cannot supply.
+          The <a href="https://docs.digitalearthafrica.org/en/latest/platform_tools/direct_access.html"
+            target="_blank" rel="noreferrer">public archive</a> includes satellite scenes extending into southern Spain.
+          Only matching USGS files from the same processing date are accepted. No token is needed.</p>}
         {p.id === "nasa" && !access.nasa && <p>Save an Earthdata Login token in <code>%LOCALAPPDATA%\Algarroba\earthdata-token.txt</code> for NASA downloads.</p>}
       </details>;
     })}

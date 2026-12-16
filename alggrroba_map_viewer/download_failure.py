@@ -17,6 +17,10 @@ class DownloadFailed(RuntimeError):
     """A download failure with a message safe to display."""
 
 
+class InvalidSourceFile(DownloadFailed):
+    """The provider successfully served an object with the wrong contents."""
+
+
 def describe_download_failure(error, provider, *, earthdata=False):
     """Use known failure types and return fixed text without URLs or credentials."""
     if isinstance(error, DownloadFailed):

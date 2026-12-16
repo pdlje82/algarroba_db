@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 from time import sleep
 from urllib.error import HTTPError
+from urllib.request import build_opener, Request
 from uuid import uuid4
 
 import numpy as np
@@ -19,7 +20,7 @@ from osgeo import gdal, ogr
 
 from alhama import frame, layer
 from archive import ArchiveWriter, read_manifest, read_record, write_record
-from download_failure import DownloadFailed, describe_download_failure
+from download_failure import DownloadFailed, InvalidSourceFile, describe_download_failure
 from geodata import ANALYSIS_CRS, NDVI, NODATA, geometry_bounds, make_raster, pack_raster, ramp_legend, transform_geometry
 from import_products import GROUP_VEGETATION
 from landsat_gap_screen import PublicAssetSigner, clear_quality
@@ -123,6 +124,29 @@ def scene_band(href, grid, signer):
     return _remote_band(signed, grid, signer)
 
 
+def _stored_html(signed):
+    # Verify a bad Azure blob, not a transient service/login page. Only
+    # probe unrecognized files and never forward a signed URL on redirect.
+    if not signed.startswith(landsat_look._AZURE):
+        return False
+    try:
+        request = Request(signed, headers={"Range": "bytes=0-31"})
+        with build_opener(landsat_look._NoRedirect()).open(request, timeout=15) as result:
+            if (result.status != 206 or result.headers.get("x-ms-blob-type") != "BlockBlob"
+                    or not result.headers.get("Content-Range", "").startswith("bytes 0-31/")
+                    or result.headers.get("Content-Type", "").lower() != "image/tiff"):
+                return False
+            data = result.read(32)
+            providers.received("microsoft", len(data))
+            return data.lstrip().lower().startswith((b"<!doctype html", b"<html"))
+    except HTTPError as error:
+        if error.code == 429:
+            raise
+    except (OSError, HTTPException, ValueError) as error:
+        providers.check_storage(error)
+    return False
+
+
 def _remote_band(signed, grid, signer=None):
     address = "/vsicurl/" + signed
     options = {"GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR", "GDAL_HTTP_TIMEOUT": "35", "GDAL_HTTP_MAX_RETRY": "0"}
@@ -135,6 +159,8 @@ def _remote_band(signed, grid, signer=None):
         except (OSError, RuntimeError, ValueError) as error:
             # A failed range read can otherwise be cached across all attempts.
             gdal.VSICurlPartialClearCache(address)
+            if signer and "not recognized" in str(error).lower() and _stored_html(signed):
+                raise InvalidSourceFile("Microsoft stored a web page in place of this Landsat band.") from None
             reason = describe_download_failure(error, LANDSAT_PROVIDER) or ""
             if signer and ("HTTP 401" in reason or "HTTP 403" in reason):
                 signer.invalidate(signed)
@@ -166,12 +192,23 @@ def cropped_bands(item, folder, grid, signer, *, on_retry=None):
             reason = describe_download_failure(error, LANDSAT_PROVIDER) or "The Landsat image is unreadable."
             detail = f"{name} · {reason}"
             if attempt == 2 or isinstance(error, DownloadFailed) or not providers.available("microsoft"):
+                # The public mirror carries the same USGS processing releases for
+                # many Iberian scenes. Never substitute a different acquisition.
+                if landsat_look.mirror_band(item, name):
+                    try:
+                        _finish_from_mirror(item, grid, bands)
+                        break
+                    except _REMOTE_ERRORS as other:
+                        providers.check_storage(other)
+                        detail += " " + (describe_download_failure(other, "Digital Earth Africa")
+                                         or "Digital Earth Africa could not supply the same band.")
                 if providers.enabled() and landsat_look.usgs_configured():
                     _finish_from_usgs(item, grid, bands, detail)
                     break
                 if providers.enabled():
                     detail += " USGS file fallback needs a USGS M2M token."
-                raise DownloadFailed(f"{item['id']} · {detail}") from None
+                failure = InvalidSourceFile if isinstance(error, InvalidSourceFile) else DownloadFailed
+                raise failure(f"{item['id']} · {detail}") from None
         finally:
             gdal.PopErrorHandler()
         if on_retry:
@@ -184,6 +221,19 @@ def cropped_bands(item, folder, grid, signer, *, on_retry=None):
     finally:
         temporary.unlink(missing_ok=True)
     return bands
+
+
+def _finish_from_mirror(item, grid, bands):
+    for name in BANDS[len(bands):]:
+        link = landsat_look.mirror_band(item, name)
+        if not link:
+            raise DownloadFailed("No matching Digital Earth Africa band.")
+        with providers.attempt("deafrica", "image", fallback=True):
+            values = _remote_band(link, grid)
+        bands.append(values)
+        if name == "qa_pixel" and not np.any(clear_quality(values) & grid["mask"]):
+            bands.extend(np.full(values.shape, 65535, dtype=np.uint16) for _ in BANDS[1:])
+            break
 
 
 def _finish_from_usgs(item, grid, bands, detail):

@@ -7,7 +7,7 @@ from http.client import HTTPException
 from time import monotonic, sleep
 
 from archive import preparation_lock, read_manifest
-from download_failure import DownloadFailed, describe_download_failure
+from download_failure import DownloadFailed, InvalidSourceFile, describe_download_failure
 import provider_status as providers
 from regional_fire_data import EVENTS, REGIONAL_FIRES, _catalog, event_key
 from wildfire_data import COMPARISONS
@@ -99,9 +99,11 @@ def _build_with_retry(root, event, report):
         try:
             build(root, event.id, report)
             return
+        except InvalidSourceFile:
+            raise
         except DownloadFailed as error:
             delay = max((seconds for row in providers.snapshot()
-                         if row["id"] in ("microsoft", "usgs")
+                         if row["id"] in ("microsoft", "usgs", "deafrica")
                          for seconds in row["cooldown"].values()), default=0)
             if delay:
                 if delay > remaining or attempt == 2:

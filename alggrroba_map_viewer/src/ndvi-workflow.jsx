@@ -56,7 +56,7 @@ function MonthlyWorkflow({ job }) {
       <ol>
         <li>{terms("Reuse daily HLS observations and fetch missing dates from NASA Earthdata back to April 2013. USGS Landsat 5/7 extends the series to 2008.")} This build can reuse original Landsat imagery saved by the wildfire import.</li>
         <li>Check for missing coverage in the whole region and in previously omitted areas. Look for more data if either is at least 1% empty, or at least 10% of the region has fewer than two clear dates.</li>
-        <li>Use saved originals first. For sparse months, check up to two extra dates per sensor. A small sample of overlapping dates helps check sensor differences. Landsat comes from Microsoft Planetary Computer and Sentinel-2 from Element 84 Earth Search.</li>
+        <li>Use saved originals first. For sparse months, check up to two extra dates per sensor. A small sample of overlapping dates helps check sensor differences. Landsat comes from Microsoft Planetary Computer with matching files from Digital Earth Africa as backup. Sentinel-2 comes from Element 84 Earth Search.</li>
         <li>Combine clear dates and test gap estimates. Where fire perimeters are available, estimates cannot bridge a recorded fire. Select <strong>{terms("Load monthly NDVI")}</strong> when the maps are ready.</li>
       </ol>
     </details>

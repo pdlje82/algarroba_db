@@ -68,10 +68,68 @@ class ProviderTests(unittest.TestCase):
                 history.catalog(self.root, self.base, DAY, DAY)
         self.assertFalse(list(self.root.rglob("*.json")))
 
+    def test_public_mirror_validates_scene_path_band_and_processing_identity(self):
+        href = self.item["assets"]["red"]
+        self.assertEqual(usgs.mirror_band(self.item, "red"), usgs._AFRICA + FOLDER + PRODUCT + "_SR_B3.TIF")
+        for bad in [href + "?key=private", href.replace("_SR_B3", "_SR_B4"),
+                    href.replace("20200913", "20221110", 1), href.replace("199/034", "../034"),
+                    href.replace("landsateuwest", "wrong")]:
+            self.assertIsNone(usgs.mirror_band({**self.item, "assets": {"red": bad}}, "red"))
+        self.assertIsNone(usgs.mirror_band({**self.item, "id": "wrong"}, "red"))
+
+    def test_stored_html_uses_identical_public_bands_and_does_not_pause_microsoft(self):
+        def response(*args, **kwargs):
+            reader = io.BytesIO(b"<!DOCTYPE html>\n<html>")
+            reader.status = 206
+            reader.headers = {"Content-Type": "image/tiff", "Content-Range": "bytes 0-31/12351",
+                              "x-ms-blob-type": "BlockBlob"}
+            return reader
+        opener = Mock()
+        opener.open.side_effect = response
+        reads = []
+        def opened(path):
+            reads.append(path)
+            if "blob.core.windows.net" in path and "SR_B3" in path:
+                raise RuntimeError("not recognized as a supported file format")
+            return source
+        source = unittest.mock.MagicMock()
+        clear = np.array([[64]], dtype="uint16")
+        with (patch("landsat_history.build_opener", return_value=opener),
+              patch("landsat_history.gdal.Open", side_effect=opened),
+              patch("landsat_history.gdal.VSICurlPartialClearCache"),
+              patch("landsat_history.resample", return_value=clear),
+              patch("landsat_gap_screen.fetch", return_value='{"token":"private"}'),
+              patch("landsat_history.sleep") as wait):
+            history.cropped_bands(self.item, self.root, self.grid, PublicAssetSigner())
+            history.cropped_bands(self.item, self.root, self.grid, PublicAssetSigner())
+            self.assertEqual(len(reads), 5)
+            self.assertEqual(reads[3:], ["/vsicurl/" + usgs.mirror_band(self.item, b) for b in ["red", "nir08"]])
+            self.assertTrue(providers.available("microsoft"))
+            self.assertEqual(opener.open.call_count, 1)
+            wait.assert_not_called()
+        rows = {r["id"]: r for r in providers.snapshot()}
+        self.assertEqual(rows["deafrica"]["fallbacks"], 2)
+        self.assertEqual(rows["microsoft"]["errors"], 1)
+        self.assertNotIn("private", json.dumps(rows))
+
+    def test_transient_error_pages_and_tiff_signatures_are_not_skipped(self):
+        for code, header in [(200, b"<!DOCTYPE html>"), (206, b"II*\x00")]:
+            reader = io.BytesIO(header)
+            reader.status = code
+            reader.headers = {"Content-Type": "image/tiff", "Content-Range": "bytes 0-31/12351",
+                              "x-ms-blob-type": "BlockBlob"}
+            opener = Mock()
+            opener.open.return_value = reader
+            with patch("landsat_history.build_opener", return_value=opener):
+                self.assertFalse(history._stored_html(self.item["assets"]["red"]))
+                self.assertFalse(history._stored_html("https://example.invalid/x"))
+                self.assertEqual(opener.open.call_count, 1)
+
     def test_image_switch_only_requests_remaining_bands_and_reuses_crop(self):
         clear = np.array([[64]], dtype="uint16")
         remaining = list(self.item["assets"].values())[1:]
         with (patch("landsat_history.scene_band", side_effect=[clear, RuntimeError("HTTP 429")]) as original,
+              patch("landsat_look.mirror_band", return_value=None),
               patch("landsat_look.usgs_configured", return_value=True),
               patch("landsat_look.signed_bands", return_value=iter(["temporary"] * 3)) as signed,
               patch("landsat_history._remote_band", return_value=clear) as fallback):
@@ -84,6 +142,7 @@ class ProviderTests(unittest.TestCase):
 
     def test_missing_credentials_and_storage_failure_do_not_contact_usgs(self):
         with (patch("landsat_history.scene_band", side_effect=RuntimeError("HTTP 429")),
+              patch("landsat_history._remote_band", side_effect=RuntimeError("HTTP 404")),
               patch("landsat_look._post") as post):
             with self.assertRaisesRegex(DownloadFailed, "M2M"):
                 history.cropped_bands(self.item, self.root, self.grid, None)
@@ -122,7 +181,7 @@ class ProviderTests(unittest.TestCase):
 
     def test_signing_limit_preserves_provider_retry_after(self):
         limited = HTTPError("https://example.invalid", 429, "Limited", {"Retry-After": "300"}, None)
-        with patch("landsat_gap_screen.fetch", side_effect=limited):
+        with patch("landsat_gap_screen.fetch", side_effect=limited), patch("landsat_look.mirror_band", return_value=None):
             with self.assertRaisesRegex(DownloadFailed, "HTTP 429"):
                 history.cropped_bands(self.item, self.root, self.grid, PublicAssetSigner())
         report = next(s for s in providers.snapshot() if s["id"] == "microsoft")
@@ -155,6 +214,7 @@ class ProviderTests(unittest.TestCase):
             with self.assertRaisesRegex(DownloadFailed, "address"):
                 usgs._band_url({"id": "id", "entityId": "e"}, "mocked")
         with (patch("landsat_history.scene_band", side_effect=RuntimeError("HTTP 429")),
+              patch("landsat_look.mirror_band", return_value=None),
               patch("landsat_look.usgs_configured", return_value=True),
               patch("landsat_look.signed_bands", return_value=iter(["temporary"])),
               patch("landsat_history._remote_band", side_effect=RuntimeError("HTTP 503 https://example?key=private"))):

@@ -15,10 +15,11 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
-from download_failure import DownloadFailed, describe_download_failure
+from download_failure import DownloadFailed, InvalidSourceFile, describe_download_failure
 
 NAMES = {
     "microsoft": "Microsoft Planetary Computer",
+    "deafrica": "Digital Earth Africa · Landsat",
     "nasa": "NASA Earthdata",
     "usgs": "USGS Landsat",
     "element84": "Element 84 Earth Search",
@@ -48,6 +49,8 @@ def _provider(path):
     host = urlsplit(path.removeprefix("/vsicurl/")).hostname or ""
     if host.endswith(".blob.core.windows.net") or host == "planetarycomputer.microsoft.com":
         return "microsoft"
+    if host == "deafrica-landsat.s3.af-south-1.amazonaws.com":
+        return "deafrica"
     if host.endswith(".nasa.gov") or host == "d1nklfio7vscoe.cloudfront.net":
         return "nasa"
     if host.endswith(".usgs.gov") or host in ("usgs-landsat.s3.amazonaws.com", "usgs-landsat.s3.us-west-2.amazonaws.com"):
@@ -206,6 +209,15 @@ def attempt(provider, operation, *, fallback=False):
         row["active"] += 1
     try:
         yield
+    except InvalidSourceFile:
+        # A corrupt object is specific to one asset. The service responded
+        # normally, so unrelated scenes must not trip the outage cooldown.
+        with _lock:
+            row["errors"] += 1
+            row["lastError"] = "The provider stored a web page in place of a satellite band."
+            row["lastOperation"] = operation
+            run.failures[key] = 0
+        raise
     except Exception as error:
         check_storage(error)
         code, reason = _failure(provider, operation, error)

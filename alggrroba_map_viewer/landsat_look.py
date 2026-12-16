@@ -17,6 +17,7 @@ CATALOGUE = "https://landsatlook.usgs.gov/stac-server/search"
 COLLECTION = "landsat-c2l2-sr"
 _USGS = "https://landsatlook.usgs.gov/data/collection02/level-2/standard/"
 _AZURE = "https://landsateuwest.blob.core.windows.net/landsat-c2/level-2/standard/"
+_AFRICA = "https://deafrica-landsat.s3.af-south-1.amazonaws.com/collection02/level-2/standard/"
 _SERVICE = "https://m2m.cr.usgs.gov/api/api/json/stable/"
 _PRODUCT = re.compile(r"(LT05|LE07|LC08|LC09)_(L2SP|L2SR)_(\d{6})_(\d{8})_(\d{8})_02_(T1|T2|RT)")
 _DATASETS = {"LT05": "tm", "LE07": "etm", "LC08": "ot", "LC09": "ot"}
@@ -39,6 +40,29 @@ def usgs_configured():
     return all(_credentials())
 
 
+def _band_key(match, band):
+    product = match[0]
+    sensor, _, tile, day, _, _ = match.groups()
+    path = dict(tm="tm", etm="etm", ot="oli-tirs")[_DATASETS[sensor]]
+    red = 4 if sensor.startswith("LC") else 3
+    suffix = {"red": f"SR_B{red}", "nir08": f"SR_B{red+1}", "qa_pixel": "QA_PIXEL", "qa_radsat": "QA_RADSAT"}
+    return f"{path}/{day[:4]}/{tile[:3]}/{tile[3:]}/{product}/{product}_{suffix[band]}.TIF"
+
+
+def mirror_band(item, band):
+    """Public copy of the exact USGS file, including its processing date and tier."""
+    href = item["assets"][band]
+    product = href.split("/")[-2] if "/" in href else ""
+    match = _PRODUCT.fullmatch(product)
+    if not match:
+        return None
+    sensor, level, tile, day, _, tier = match.groups()
+    if item["id"] != f"{sensor}_{level}_{tile}_{day}_02_{tier}":
+        return None
+    key = _band_key(match, band)
+    return _AFRICA + key if href == _AZURE + key else None
+
+
 def normalize(item, bands):
     """Match Collection 2 processing dates, platforms and cache IDs across both catalogues."""
     product = item["id"].removesuffix("_SR")
@@ -46,13 +70,9 @@ def normalize(item, bands):
     if not match:
         raise ValueError("Unexpected USGS Landsat Collection 2 product.")
     sensor, level, tile, day, _, tier = match.groups()
-    path = dict(tm="tm", etm="etm", ot="oli-tirs")[_DATASETS[sensor]]
-    folder = f"{path}/{day[:4]}/{tile[:3]}/{tile[3:]}/{product}/"
-    red = 4 if sensor.startswith("LC") else 3
-    suffix = {"red": f"SR_B{red}", "nir08": f"SR_B{red+1}", "qa_pixel": "QA_PIXEL", "qa_radsat": "QA_RADSAT"}
     assets = {}
     for band in bands:
-        name = folder + product + "_" + suffix[band] + ".TIF"
+        name = _band_key(match, band)
         if item["assets"][band]["href"] != _USGS + name:
             raise ValueError("The USGS band does not match the requested Landsat product.")
         # Identical logical paths preserve every pre-existing crop/daily cache key.
