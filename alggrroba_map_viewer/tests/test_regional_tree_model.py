@@ -153,6 +153,23 @@ class RegionalTreeTests(unittest.TestCase):
             eco_trees.build(self.root, self.weights, Mock(), require_all=True)
         self.assertFalse(list(self.root.glob("tree-work-*")))
 
+    def test_check_published_inputs_without_rebuilding_unchanged_years(self):
+        from regional_dynamics import STATUS
+        path = self.root / STATUS
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_record(path, dict(revision="first", state="running"))
+        weights = dict(self.weights, summer=10)
+        eco_trees.build(self.root, weights, Mock())
+        first = read_manifest(self.target)
+        write_record(path, dict(revision="first", state="waiting"))
+        self.assertNotIn("scoreUpdate", api.status(self.root)["treeSources"])
+        write_record(path, dict(revision="next", state="waiting"))
+        self.assertIn("Regional inputs changed", api.status(self.root)["treeSources"]["scoreUpdate"])
+        with patch.object(model, "read_window", side_effect=AssertionError("Unchanged inputs")):
+            eco_trees.build(self.root, weights, Mock())
+        self.assertNotIn("scoreUpdate", api.status(self.root)["treeSources"])
+        self.assertEqual(read_manifest(self.target)["revision"], first["revision"])
+
     def test_partial_inputs_are_reported_and_failed_build_leaves_previous_publication(self):
         self.strip.unlink()
         eco_trees.build(self.root, self.weights, Mock(), require_all=True)

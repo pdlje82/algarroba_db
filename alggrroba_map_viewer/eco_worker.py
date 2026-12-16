@@ -7,7 +7,7 @@ import time
 
 import analysis_progress
 from archive import preparation_lock, read_record, write_record
-from eco_api import DATA, LIMIT, PRODUCTS, selection, usage
+from eco_api import DATA, LIMIT, PRODUCTS, REGIONAL_TASKS, selection, usage
 
 
 def prepare(root, request):
@@ -19,7 +19,7 @@ def prepare(root, request):
 
     def progress(**fields):
         nonlocal last_check
-        if options["jobs"] not in (["fireComparisons"], ["landsatRepair"], ["regionalRain"]) and time.monotonic() - last_check > 5:
+        if options["jobs"][0] not in REGIONAL_TASKS and time.monotonic() - last_check > 5:
             last_check = time.monotonic()
             if usage(root) >= LIMIT:
                 raise ValueError("Reached the 50 GB analysis allowance. Preparation paused.")
@@ -28,8 +28,10 @@ def prepare(root, request):
     with preparation_lock(directory / "building"):
         area = options.get("area")
         for job in options["jobs"]:
-            if job in ("fireComparisons", "landsatRepair"):
-                if job == "landsatRepair":
+            if job in ("fireComparisons", "landsatRepair", "historyInputs"):
+                if job == "historyInputs":
+                    from regional_history_refresh import run
+                elif job == "landsatRepair":
                     from regional_landsat_repair import run
                 else:
                     from regional_fire_batch import run

@@ -181,8 +181,10 @@ def build(root, weights, progress, *, require_all=False):
     core_revision = sha256(json.dumps([method,weights,inputs],sort_keys=True).encode()).hexdigest()[:16]
     revision, snapshots = core_revision, {}
     if tree_region(root):
+        from eco_api import mainland_tree_revision
         from regional_tree_model import METHOD as regional_method, snapshot
         progress(stage="Checking saved mainland tree inputs", done=0, total=1)
+        checked = mainland_tree_revision(root, weights)
         snapshots = snapshot(root)
         stamps = [s["revision"] for s in snapshots.values()]
         revision = sha256(json.dumps([core_revision, regional_method, stamps]).encode()).hexdigest()[:16]
@@ -193,6 +195,12 @@ def build(root, weights, progress, *, require_all=False):
     folder.mkdir(parents=True,exist_ok=True)
     if (current.get("revision") == revision and (not review_model or (folder/"samples.json").is_file())
             and _intact(target, current)):
+        # A new vegetation release may only change years outside the survey.
+        # Record the successful check without rewriting unchanged score tiles.
+        if snapshots and current["regionalTree"].get("checkedSources") != checked:
+            current["regionalTree"]["checkedSources"] = checked
+            with ArchiveWriter(target, append=True) as writer:
+                writer.publish(current, verify=False)
         progress(stage="Reused tree evidence",done=1,total=1)
         return
     sources = tree_sources(dynamics, structure)
@@ -246,6 +254,7 @@ def build(root, weights, progress, *, require_all=False):
         if snapshots:
             from regional_tree_model import build as extend
             regional = extend(writer, snapshots, weights, require_all, note, progress, current)
+            regional["checkedSources"] = checked
             for item in regional["layers"]:
                 # Preserve a valid original catalogue even if only regional cells qualify.
                 if item["id"] == "eco-score" and "score" not in layers:

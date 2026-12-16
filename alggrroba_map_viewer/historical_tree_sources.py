@@ -9,7 +9,7 @@ import re
 import time
 from urllib.request import urlopen
 
-from archive import data_directory, preparation_lock, write_record
+from archive import data_directory, preparation_lock, read_record, write_record
 
 FOLDER = Path("regional/structure/historical")
 HOST = "https://bosques.csic.es"
@@ -64,7 +64,7 @@ def crop(path, bounds, mask, item):
     return int((values != NODATA).sum())
 
 
-def median_height(root):
+def median_height(root, progress=None):
     """Crop GPW's 30 m median vegetation height, never the 90 m Zenodo overview.
 
     Source inventory https://zenodo.org/records/15198700/files/gsvh-30m.csv
@@ -86,12 +86,14 @@ def median_height(root):
         bounds, shape = footprint(root)
         w, s, e, n = bounds
         mask = cutline_mask(shape, bounds, (e-w)//30, (n-s)//30)
-        saved = {}
+        saved = read_record(folder / "gpw.json")
         for year in GPW_YEARS:
             path = folder / f"gpw-{year}.tif"
             url = ("https://s3.opengeohub.org/gpw/arco/gpw_short.veg.height_egbt_m_30m_s_"
                    f"{year}0101_{year}1231_go_epsg.4326_v1.tif")
             if not path.is_file():
+                if progress:
+                    progress(detail=str(year))
                 print("Reading median vegetation height", year, flush=True)
                 with gdal.Open("/vsicurl/" + url) as src:
                     band = src.GetRasterBand(1)
@@ -108,12 +110,13 @@ def median_height(root):
                     raise ValueError(f"Unexpected gaps in the GPW height map for {year}.")
                 values = np.where(valid, raw.astype(np.float32) * .1, NODATA)
                 save_tif(path, bounds, values, f"GPW {year} median vegetation height", "m")
-            saved[path.name] = url
-            write_record(folder / "gpw.json", saved)
+            if saved.get(path.name) != url:
+                saved[path.name] = url
+                write_record(folder / "gpw.json", saved)
         print("Saved", len(saved), "annual GPW height maps", flush=True)
 
 
-def download(root):
+def download(root, progress=None):
     from osgeo import gdal
     from geodata import cutline_mask
     from regional_tree_mask import footprint
@@ -128,25 +131,29 @@ def download(root):
         bounds, shape = footprint(root)
         w, s, e, n = bounds
         mask = cutline_mask(shape, bounds, (e-w)//30, (n-s)//30)
-        saved, errors, jobs = {}, {}, []
+        # A failed catalogue check must never replace a good local inventory.
+        previous = read_record(folder / "csic.json")
+        with urlopen(CATALOG, timeout=40) as response:
+            jobs = list(products(json.load(response)))
+        if not jobs:
+            raise ValueError("No matching Andalucía forest maps in the CSIC catalogue.")
+        jobs.sort(key=lambda i: (i["anyo"], i["variable"]))
+        saved, errors = {}, {}
         def report(state, detail):
             write_record(folder / "csic.json", dict(state=state, done=len(saved), total=len(jobs),
-                         detail=detail, inputs=saved, errors=errors, source=CATALOG))
+                         detail=detail, inputs={**previous.get("inputs", {}), **saved}, errors=errors, source=CATALOG))
             print(state, len(saved), "/", len(jobs), detail, flush=True)
         try:
-            with urlopen(CATALOG, timeout=40) as response:
-                jobs = list(products(json.load(response)))
-            if not jobs:
-                raise ValueError("No matching Andalucía forest maps in the CSIC catalogue.")
-            jobs.sort(key=lambda i: (i["anyo"], i["variable"]))
             for item in jobs:
                 key = KEYS[item["variable"]][0]
                 name = f"csic-{key}-{item['anyo']}.tif"
                 path = folder / name
                 record = dict(url=HOST + "/datos/" + item["fichero"], band=item["bandas"][0])
                 if path.is_file():
-                    saved[name] = record
+                    saved[name] = previous.get("inputs", {}).get(name, record)
                     continue
+                if progress:
+                    progress(detail=str(item["anyo"]))
                 for attempt in range(3):
                     report("running", f"CSIC Andalucía · {key} {item['anyo']}")
                     try:
@@ -156,12 +163,12 @@ def download(root):
                     except (OSError, RuntimeError, ValueError) as exc:
                         gdal.VSICurlClearCache()
                         if attempt == 2:
-                            errors[name] = str(exc)[:240]
+                            errors[name] = type(exc).__name__
                         else:
-                            report("retrying", str(exc)[:240])
+                            report("retrying", f"Retrying CSIC {key} {item['anyo']}.")
                             time.sleep(3 * (attempt+1))
-        except Exception as exc:
-            report("failed", str(exc)[:240])
+        except Exception:
+            report("failed", "CSIC forest map preparation stopped. Retry to reuse saved crops.")
             raise
         if errors:
             report("failed", f"{len(errors)} CSIC maps need a retry. Rerun to reuse saved crops.")

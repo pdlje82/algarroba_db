@@ -840,6 +840,12 @@ observations separately.
 
 For the selected municipalities the rainfall archive starts in January 1961.
 Use **Prepare missing data → Rainfall** to extend an older regional archive.
+During a satellite import, choose **Prepare analysis → Rainfall only · all
+approved municipalities → Refresh regional rainfall**. This uses the saved
+municipal boundaries and an independent rainfall archive. It preserves any
+custom comparison periods. Choose **Load results** and check the date on
+**Monthly rainfall**. The regular rainfall checkbox under the original
+Andarax products updates the smaller study only.
 Partial years are available as complete days and months. Annual comparisons
 stop at the last complete calendar year.
 
@@ -1040,9 +1046,24 @@ archive can affect comparisons. The **Structure only** preset removes the
 additional greenness indicators. **Require all selected inputs** with all five
 selected excludes median-height fallback and any cell missing an indicator.
 
-For a new archive, run these resumable commands from the viewer directory
-after preparing municipal boundaries. Use QGIS Python and the same map data
-directory as the viewer. NASA uses the existing Earthdata token.
+After preparing municipal boundaries, open **Prepare analysis → Historical
+tree inputs only · 30 m mainland → Check and download tree inputs**.
+The viewer checks CSIC forest cover and height, GLAD and Global Pasture Watch
+heights, NASA tree cover and any locally staged Copernicus tiles. It reuses
+saved files. NASA uses the existing Earthdata token for missing observations.
+Review any reported gaps and retry the check if necessary. Choose **Review
+30 m recalculation → Use saved inputs only → Confirm and prepare → Load
+results** to update the historical score and its quality layer. This keeps
+the current weights and the separate 10 m model intact.
+
+Regional vegetation maps update as complete years arrive. Tree scores use
+the inputs available when each model was last recalculated. Once vegetation
+preparation settles, open each score in **Vegetation → Edit model**, review
+the saved settings and choose **Recalculate map**. The viewer rechecks
+source files and reuses years with unchanged inputs.
+
+For command-line preparation, run these resumable commands from the viewer
+directory using QGIS Python and the same map data directory as the viewer.
 
 ```powershell
 python-qgis-ltr.bat -B historical_tree_sources.py

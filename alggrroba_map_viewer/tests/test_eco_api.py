@@ -188,6 +188,26 @@ class EcoTests(unittest.TestCase):
         self.assertEqual(result["state"], "complete")
         self.assertFalse((self.root / api.PRODUCTS["trees"]).exists())
 
+    def test_historical_input_refresh_does_not_run_either_model(self):
+        body = {"jobs": ["historyInputs"]}
+        for invalid in ({"jobs": ["historyInputs", "history"]}, {"includeCopernicus": True},
+                        {"weights": api.DEFAULTS}, {"ids": ["unlisted"]}):
+            self.request("preview", {**body, **invalid}, 400)
+        self.assertIn("boundaries", self.request("preview", body)["blocked"])
+        (self.root / "regional").mkdir()
+        write_record(self.root / "regional/municipalities.geojson", {"features": []})
+        self.assertTrue(self.request("status")["historyInputs"])
+        with patch("regional_jobs.space", return_value={"used": 3, "limit": 4, "blocked": None}):
+            self.assertEqual(self.request("preview", body)["usedBytes"], 3)
+        self.worker.assert_not_called()
+        result = dict(state="partial", jobs=body["jobs"], historyIssues=["Check the connection."])
+        with patch("regional_history_refresh.run", return_value=result) as check:
+            self.assertEqual(eco_worker.prepare(self.root, body), result)
+            check.assert_called_once()
+        self.assertEqual(self.request("status")["historyIssues"], result["historyIssues"])
+        for key in ("trees", "history"):
+            self.assertFalse((self.root / api.PRODUCTS[key]).exists())
+
     def test_historical_tree_preparation_is_isolated_local_and_can_run_during_monthly_download(self):
         (self.root / "andarax.sqlite").touch()
         body = {"jobs": ["history"], "weights": {**api.DEFAULTS, "canopy": 0}, "requireAll": True}

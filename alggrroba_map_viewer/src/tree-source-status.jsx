@@ -82,6 +82,7 @@ export function TreeSourceStatus({token, historical}) {
     : canopy.state === "complete" ? "ready" : canopy.state || "pending";
   return <details className="tree-source-status">
     <summary>
+      {sources.scoreUpdate && <span data-warning="true">Check 10 m score</span>}
       <span data-warning={problem}>Canopy · {stage} · {years.length} {years.length === 1 ? "year" : "years"} saved</span>
       {active && <progress aria-label={"Canopy strips for " + canopy.year} max={canopy.total || 1}
         value={canopy.total ? canopy.done : undefined} />}
@@ -89,6 +90,7 @@ export function TreeSourceStatus({token, historical}) {
       <Height2014Status source={height2014} />
     </summary>
     <div>
+      {sources.scoreUpdate && <div data-warning="true">{sources.scoreUpdate}</div>}
       <b>Mainland inputs</b> · Completed canopy years {years.join(", ") || "none yet"}.
       {" "}2020 laser survey · {heightTiles.toLocaleString("en-GB")} height tiles saved.
       {height2014 && <div>

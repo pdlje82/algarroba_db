@@ -104,8 +104,8 @@ function Review({ token, player }) {
 
 function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const [selected, setSelected] = useState(preparation?.jobs ?? Object.keys(jobs));
-  // The historical model has an independent archive. Only its editor can
-  // request this job, and its weights must never reach the 10 m model.
+  // The historical model has an independent archive. Its weights must
+  // never reach the 10 m model, including after a source-only refresh.
   const historical = selected.includes(historicalTreeEvidence.job);
   const [separateJob, setSeparateJob] = useState(null);
   const [includeCopernicus, setIncludeCopernicus] = useState(false);
@@ -127,13 +127,14 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const firesOnly = !!fireBatch && separateJob === "fireComparisons";
   const canRefreshRain = manifest.regional && status?.regionalRain;
   const regionalRainOnly = !!canRefreshRain && separateJob === "regionalRain";
-  const sameProduct = !status?.jobs?.includes("landsatRepair") &&
-    Boolean(status?.jobs?.includes("regionalRain")) === regionalRainOnly &&
-    Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical &&
-    Boolean(status?.jobs?.includes("height2014")) === heightOnly &&
-    Boolean(status?.jobs?.includes("fireComparisons")) === firesOnly;
+  const canCheckHistory = manifest.regional && status?.historyInputs;
+  const historyInputsOnly = !!canCheckHistory && separateJob === "historyInputs";
+  const standalone = heightOnly || firesOnly || regionalRainOnly || historyInputsOnly;
+  const sameProduct = standalone ? status?.jobs?.includes(separateJob) :
+    !status?.jobs?.some(id => ["landsatRepair", "regionalRain", "height2014", "fireComparisons", "historyInputs"].includes(id)) &&
+    Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical;
   // These jobs run on their own. Keep the regular selections and model draft intact.
-  const body = heightOnly || firesOnly || regionalRainOnly ? { jobs: [separateJob] } : { jobs: selected,
+  const body = standalone ? { jobs: [separateJob] } : { jobs: selected,
     ...(historical && includeCopernicus && {includeCopernicus: true}),
     ...(selected.includes("structure") && feature && { area: { type: "Feature", id: feature.id, geometry: feature.geometry, properties: { name: feature.properties.name } } }),
     ...(selected.includes(model.job) && (preparation?.jobs?.includes(model.job) && preparation.weights
@@ -143,12 +144,14 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const preview = checked?.key === key ? checked : null;
 
   useEffect(() => {
-    if (!historical && running && fireBatch && status.jobs?.includes("fireComparisons")) {
+    if (running && canCheckHistory && status.jobs?.includes("historyInputs")) {
+      setSeparateJob("historyInputs");
+    } else if (!historical && running && fireBatch && status.jobs?.includes("fireComparisons")) {
       setSeparateJob("fireComparisons");
     } else if (!historical && running && canRefreshRain && status.jobs?.includes("regionalRain")) {
       setSeparateJob("regionalRain");
     }
-  }, [historical, running, fireBatch, canRefreshRain, status]);
+  }, [historical, running, fireBatch, canRefreshRain, canCheckHistory, status]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -183,9 +186,18 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
+  const historyDownload = canCheckHistory && <label>
+    <input type="checkbox" checked={historyInputsOnly} disabled={running || busy}
+      onChange={event => setSeparateJob(event.target.checked ? "historyInputs" : null)} />
+    Historical tree inputs only · 30 m mainland
+  </label>;
+  const historyExplanation = <p>Check forest cover and height from 2008. Download missing observations and use any
+    saved Copernicus tiles. Both tree scores stay unchanged until you recalculate them.</p>;
   return <section className="eco-preparation">
     {historical ? <fieldset>
       <legend>Historical tree evidence · 30 m</legend>
+      {historyDownload}
+      {historyInputsOnly ? historyExplanation : <>
       <p>Prepare the score and quality maps for all eligible years across the approved mainland.</p>
       <label>Tree cover sources
         <select value={includeCopernicus ? "cdse" : "local"} disabled={running || busy}
@@ -195,6 +207,7 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
         </select>
       </label>
       <small>The 10 m maps and their settings stay unchanged.</small>
+      </>}
       <HistoricalSourceStatus status={status} />
     </fieldset> : <fieldset disabled={running || busy}>
       <legend>What to prepare</legend>
@@ -216,7 +229,11 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
           Rainfall only · all approved municipalities</label>
         <small>{manifest.regional.rainfall?.end ? "Saved through " + manifest.regional.rainfall.end : "Daily records from 1961"} · Can run during satellite imports</small>
       </>}
-      {regionalRainOnly ? <>
+      {historyDownload}
+      {historyInputsOnly ? <>
+        {historyExplanation}
+        <HistoricalSourceStatus status={status} />
+      </> : regionalRainOnly ? <>
         <p>Update daily rainfall and all derived rainfall maps for the full region, including inactive municipalities.
           The current selection and satellite downloads stay unchanged.</p>
       </> : firesOnly ? <>
@@ -259,7 +276,12 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
         <p>{status.detail}</p>
         {firesOnly && sameProduct && status.total > 0 && <p role="status">{number(status.done ?? 0)} of {number(status.total)} checked</p>}
         {running && <progress aria-label="Analysis preparation" max={status.total || 1} value={status.total ? status.done : undefined} />}
-        {!heightOnly && !running && ["partial", "complete"].includes(status.state) &&
+        {historyInputsOnly && sameProduct && !running && status.historyYears?.length > 0 &&
+          <button type="button" className="eco-primary" onClick={() => {
+            setSeparateJob(null);
+            setSelected([historicalTreeEvidence.job]);
+          }}>Review 30 m recalculation</button>}
+        {!heightOnly && !historyInputsOnly && !running && ["partial", "complete"].includes(status.state) &&
           <button className="eco-primary" onClick={() => loadMaps(historical ? [model.id] : [])}>Load results</button>}
       </div> : null}
       {!running && (!body.jobs.length ? <p>Select at least one product.</p> : !preview && !error ? <p>Checking dependencies and storage…</p>
@@ -275,14 +297,19 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
           {preview.blocked && <p className="eco-caution">{preview.blocked}</p>}
           <button type="button" className="eco-primary" onClick={start}
             disabled={busy || !token || !!preview.blocked || !status}>
-            {regionalRainOnly ? "Refresh regional rainfall" : firesOnly ? "Confirm fire comparisons" : heightOnly ? "Confirm height download" : "Confirm and prepare"}</button>
+            {historyInputsOnly ? "Check and download tree inputs" : regionalRainOnly ? "Refresh regional rainfall" :
+              firesOnly ? "Confirm fire comparisons" : heightOnly ? "Confirm height download" : "Confirm and prepare"}</button>
         </>)}
     </div>
     <div>
-      {firesOnly || regionalRainOnly ? (preview && <strong>Regional storage · {size(preview.usedBytes)} of {size(preview.limitBytes)}</strong>)
+      {firesOnly || regionalRainOnly || historyInputsOnly ? (preview && <strong>Regional storage · {size(preview.usedBytes)} of {size(preview.limitBytes)}</strong>)
         : <strong>Additional storage · {size(preview?.usedBytes ?? status?.usedBytes)} of {size(preview?.limitBytes ?? status?.limitBytes)}</strong>}
       {preview && <p>Planning allowances · Download {size(preview.downloadBytes)} · Working space {size(preview.workingBytes)} · Retained {size(preview.retainedBytes)}. Cached inputs can reduce these amounts.</p>}
-      {regionalRainOnly ? <p>Choose Load results when finished. Annual maps use complete years only.</p> : firesOnly ? <>
+      {historyInputsOnly ? <>
+        {sameProduct && status?.historyIssues?.map(issue => <p key={issue} className="eco-caution">{issue}</p>)}
+        <p>NASA tree cover requires Earthdata access for missing files. For new Copernicus downloads,
+          choose the Copernicus option when reviewing the 30 m calculation.</p>
+      </> : regionalRainOnly ? <p>Choose Load results when finished. Annual maps use complete years only.</p> : firesOnly ? <>
         {sameProduct && status?.fireIssues?.length > 0 && <details className="eco-caution">
           <summary>Missing comparisons and errors · {number(status.fireIssues.length)}</summary>
           {status.fireIssues.map(({name, detail}, index) => <p key={index}><b>{name}</b> · {detail}</p>)}

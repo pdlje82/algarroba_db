@@ -15,6 +15,7 @@ from import_products import GROUP_VEGETATION
 
 LIMIT = 50_000_000_000
 DATA = Path("sources/andarax/eco")
+REGIONAL_TASKS = {"historyInputs", "regionalRain", "landsatRepair", "fireComparisons"}
 DEFAULTS = TREE.spec["defaults"]
 PRODUCTS = {"dynamics": "andarax.eco.sqlite", "rain": "andarax.eco-rain.sqlite",
             "structure": "andarax.eco-structure.sqlite", "trees": "andarax.eco-trees.sqlite",
@@ -68,6 +69,32 @@ def tree_region(root):
             "heightReady": (shared / "height-2020.tif").is_file(), "heightTiles": len(tiles),
             "canopy": {k: canopy[k] for k in ("state", "year", "done", "total", "years", "detail", "updated")
                        if k in canopy}}
+
+
+def mainland_tree_revision(root, weights):
+    """Cheap check for published inputs arriving after a 10 m calculation.
+
+    The GIS worker compares the actual per-year files before calculating.
+    Never tie this warning to the importer heartbeat or to rainfall.
+    """
+    from regional_dynamics import signature, read_status
+    from regional_fire_data import regional_fire_status
+    from regional_survey_status import MOSAIC
+    shared = root / "regional/structure/shared"
+    paths = [root / "regional/municipalities.geojson", root / MOSAIC, shared / "height-2020.tif"]
+    paths.extend(sorted((shared / "canopy").glob("20[0-9][0-9]")))
+    stamps = {}
+    for path in paths:
+        try:
+            info = path.stat()
+            stamps[path.relative_to(root).as_posix()] = (info.st_mtime_ns, info.st_size)
+        except FileNotFoundError:
+            continue
+    if any(weights.get(key) for key in ("summer", "amplitude", "stability")):
+        stamps["vegetation"] = read_status(root).get("revision")
+    if weights.get("stability"):
+        stamps["wildfires"] = regional_fire_status(root).get("revision")
+    return signature(stamps)
 
 
 def history_sources(root):
@@ -202,7 +229,8 @@ def geometry(shape):
 
 def selection(root, payload):
     jobs = payload.get("jobs")
-    if jobs in (["height2014"], ["fireComparisons"], ["landsatRepair"], ["regionalRain"]) and set(payload) == {"jobs"}:
+    if (isinstance(jobs, list) and len(jobs) == 1 and isinstance(jobs[0], str)
+            and jobs[0] in REGIONAL_TASKS | {"height2014"} and set(payload) == {"jobs"}):
         # A standalone acquisition. Never accept a client-supplied extent or
         # silently apply model changes while retrieving a survey.
         return {"jobs": jobs}
@@ -258,6 +286,9 @@ NO_COMMON_YEAR = ("No year contains every selected tree indicator. Deselect a mi
 
 def preview(root, payload):
     request = selection(root, payload)
+    if request["jobs"] == ["historyInputs"]:
+        from regional_history_refresh import preview as history_plan
+        return history_plan(root)
     if request["jobs"] == ["regionalRain"]:
         from regional_jobs import RAIN_STEP, space
         from regional_rain import ARCHIVE
@@ -390,6 +421,12 @@ def status(root):
         state = "ready" if item else "missing"
         if key == "trees" and item and any(revisions[k] != v for k, v in item.get("inputs", {}).items()):
             state, detail = "outdated", "Source maps have changed. Rebuild tree evidence."
+        if key == "trees" and item.get("regionalTree") and state == "ready":
+            saved = item["regionalTree"].get("checkedSources")
+            if not saved or saved != mainland_tree_revision(root, item.get("weights", DEFAULTS)):
+                state = "outdated"
+                detail = ("Regional inputs changed. " if saved else "Regional inputs need a check. ") + (
+                    "Recalculate to include matching years. Unchanged maps are reused.")
         if key == "trees" and item and "2014" not in item.get("regionalTree", {}).get("years", {}):
             from regional_survey_status import status as first_survey
             if first_survey(root)["ready"]:
@@ -402,9 +439,15 @@ def status(root):
                 state, detail = "outdated", "Monthly maps have changed. Update dynamics."
         sources.append(dict(id=key, name=NAMES[key], state=state,
                             detail=detail or "Prepare this product to see it on the map."))
+    regional = tree_region(root)
+    if regional:
+        score = next(s for s in sources if s["id"] == "trees")
+        if score["state"] == "outdated":
+            regional["scoreUpdate"] = score["detail"]
     return {"state": "idle", "done": 0, "total": 0, **info, "usedBytes": usage(root), "limitBytes": LIMIT,
-            "sources": sources, "treeSources": tree_region(root), "fireBatch": fire_inventory(root)[0],
+            "sources": sources, "treeSources": regional, "fireBatch": fire_inventory(root)[0],
             "regionalRain": (root / "regional/municipalities.geojson").is_file(),
+            "historyInputs": (root / "regional/municipalities.geojson").is_file(),
             "historyYears": available_years(root), "historySources": history_sources(root)}
 
 
