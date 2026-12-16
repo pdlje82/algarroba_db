@@ -1,6 +1,8 @@
 """Shared file names and metadata for Andarax's regular NDVI series."""
 
 from datetime import date
+from hashlib import sha256
+import json
 
 from andarax_boundary import compatible_boundary
 from archive import read_manifest
@@ -17,6 +19,11 @@ MONTHLY_LAYER = "ndvi-monthly-fused"
 SOURCES = ("hls", "monthly")
 TITLES = {"hls": "Greenness · 3-day NDVI (HLS)",
           "monthly": "Greenness · Monthly NDVI since 2008"}
+
+
+def signature(value):
+    """Same cache identities in the lightweight viewer and the GIS worker."""
+    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def layer_id(source):

@@ -27,7 +27,7 @@ from ndvi_series import MIRROR_START, MONTHLY_LAYER, MONTHLY_START, REPORTS, TIT
 from regional import grid_for, merge_ranges
 from regional_fire_data import REGIONAL_FIRES
 from regional_detail import FILES as DETAIL_FILES
-from regional_ndvi import FOLDER, products
+from regional_ndvi import FOLDER, native_signature, products, release_current
 from study_boundaries import project
 
 # Bound the largest working grid to 32.4 km across. Grid origin and pixel centres
@@ -104,6 +104,8 @@ def native_frames(root, work, base, first, last):
         if not path.is_file():
             continue
         manifest = read_manifest(path)
+        if path.parent == work and manifest.get("regionalKey") != base["revision"]:
+            continue
         if not box(*manifest["bounds"]).intersects(box(*base["bounds"])):
             continue
         for frame in observations(manifest):
@@ -254,6 +256,7 @@ def validate_and_publish(root, work, target, base, grid, calibration, fire_catal
     windows = month_bounds(MONTHLY_START, last)
     report(stage="Validating regional NDVI", detail=f"{len(records)} clear source dates")
     source_report = {"backfillComplete": True, "batches": batches,
+                     "nativeSignature": native_signature(work, last, base["revision"]),
                      "hlsProvider": "NASA Earthdata and Microsoft Planetary Computer public HLS mirror"}
     folder = work / REPORTS
     folder.mkdir(parents=True, exist_ok=True)
@@ -319,9 +322,8 @@ def prepare(root, ids, progress, last):
                 previous = read_manifest(target) if target.is_file() else {}
                 if previous.get("monthlyRelease") and (
                         previous.get("end", "") > str(last)
-                        or (previous.get("end") == str(last)
-                            and previous.get("sensorProfile") == signature(calibration["sourceTransforms"])
-                            and previous.get("fireRevision") == fire_catalog.get("revision"))):
+                        or release_current(work, previous, last, fire_catalog.get("revision"),
+                                           signature(calibration["sourceTransforms"]))):
                     continue
                 blocks_seen.add(work)
                 for first, end in batch_list:

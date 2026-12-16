@@ -21,8 +21,8 @@ from geodata import ANALYSIS_CRS, NODATA, transform_geometry
 from ndvi_monthly import build_from_sources
 from ndvi_monthly_model import month_bounds
 from ndvi_monthly_sources import _write_observation
-from ndvi_series import REPORTS, archive_name
-from regional_ndvi import FOLDER, products
+from ndvi_series import REPORTS, archive_name, report_name, signature
+from regional_ndvi import FOLDER, products, native_signature, release_current
 from regional_ndvi_worker import blocks, interim, native_frames, phases, source_batch
 
 CODE = "34010404013"
@@ -295,8 +295,16 @@ class RegionalNdviTests(unittest.TestCase):
                 patch("regional_detail.selection", return_value=selected), \
                 patch("regional.candidates", return_value={day: [scene], "2021-08-02": [scene]}), \
                 patch("regional.read_asset", side_effect=mock_band) as read:
-            for _ in range(2):
+            release = dict(monthlyRelease=True, end=day, regionalKey=self.base["revision"],
+                           fireRevision="fires", sensorProfile="profile")
+            self.assertTrue(release_current(self.work, release, day, "fires", "profile"))
+            for attempt in range(2):
                 item, = regional_detail.build(self.root, [CODE], "sentinel-2", "2021-08-01", day, self.progress)
+                self.assertEqual(release_current(self.work, release, day, "fires", "profile"), attempt == 1)
+                self.assertIsNone(native_signature(self.work, "2021-07-31", self.base["revision"]))
+                release["nativeSignature"] = native_signature(self.work, day, self.base["revision"])
+            self.assertFalse(release_current(self.work, release, day, "new-fires", "profile"))
+            self.assertFalse(release_current(self.work, release, day, "fires", "new-profile"))
             self.assertEqual(read.call_count, 4)
             self.assertEqual(item["source"], "sentinel-2")
             frame, = item["manifest"]["layers"][0]["frames"]
@@ -307,6 +315,35 @@ class RegionalNdviTests(unittest.TestCase):
             with gdal.Open(str(self.work / frame["values"]["path"])) as data:
                 band = data.ReadAsArray()
                 self.assertTrue(np.allclose(band[band != NODATA], .5))
+
+    def test_planner_checks_base_calibration_and_replacement_assets(self):
+        import regional_detail
+        import regional_ndvi
+        main = self.root / archive_name("monthly")
+        main.touch()
+        monthly = self.work / archive_name("monthly")
+        monthly.touch()
+        detail = self.work / regional_detail.FILES["sentinel-2"]
+        row = dict(captured="2021-08-03", asset="first", values=dict(path="values/first.tif"))
+        fingerprint = signature(PROFILE["sourceTransforms"])
+        regional = dict(monthlyRelease=True, end="2099-12-31", regionalKey="grid", sensorProfile=fingerprint)
+        releases = {main: dict(revision="initial"), monthly: regional,
+                    detail: dict(regionalKey="grid", layers=[dict(id="ndvi", frames=[row])])}
+        write_record(self.work.parent / "blocks.json", {"blocks": {self.key: "grid"}})
+        (self.root / REPORTS).mkdir(parents=True, exist_ok=True)
+        write_record(self.root / REPORTS / report_name("monthly", "initial"), dict(sensorCalibration=PROFILE))
+        with patch.object(regional_ndvi, "read_manifest", side_effect=releases.__getitem__):
+            self.assertTrue(products(self.root, [CODE])[0]["complete"])
+            regional["sensorProfile"] = "previous"
+            self.assertFalse(products(self.root, [CODE])[0]["complete"])
+            regional["sensorProfile"] = fingerprint
+            detail.touch()
+            self.assertFalse(products(self.root, [CODE])[0]["complete"])
+            regional["nativeSignature"] = signature({"2021-08-03": "first"})
+            self.assertTrue(products(self.root, [CODE])[0]["complete"])
+            row["asset"] = "replacement"
+            regional_ndvi._native_assets.cache_clear()
+            self.assertFalse(products(self.root, [CODE])[0]["complete"])
 
     def test_detail_sentinel_missing_cloudy_or_partial_listing_keeps_saved_frame(self):
         import regional_detail

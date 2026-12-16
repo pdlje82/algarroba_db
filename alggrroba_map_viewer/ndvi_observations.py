@@ -3,7 +3,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date
-from hashlib import sha256
 import json
 import os
 from threading import Lock
@@ -20,7 +19,7 @@ from earthdata import earthdata_token
 from geodata import ANALYSIS_CRS, NODATA, crs, make_raster, raster_bounds
 from landsat_gap_screen import PublicAssetSigner
 from ndvi_reconstruction import median_clear, valid
-from ndvi_series import MIRROR_START, REPORTS, START
+from ndvi_series import MIRROR_START, REPORTS, START, signature
 from regional import normalized_difference
 from satellite_import import read_record, write_record
 from satellite_inventory import PLANETARY, pages
@@ -38,10 +37,6 @@ def source_start(source, earthdata):
     if source != "hls":
         raise ValueError("Three-day maps use HLS observations.")
     return START if earthdata else MIRROR_START
-
-
-def signature(value):
-    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def clear_hls_pixels(quality):

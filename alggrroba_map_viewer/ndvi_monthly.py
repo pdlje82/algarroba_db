@@ -345,6 +345,7 @@ def build_from_sources(root, target, base, grid, windows, records, source_report
             write_record(root / REPORTS / report_name("monthly", revision), report)
             writer.publish({key: base[key] for key in ("title", "bounds", "boundary")} | {
                 **({"regionalKey": base["revision"], "sensorProfile": signature(sensor_profile["sourceTransforms"]),
+                    "nativeSignature": source_report.get("nativeSignature"),
                     "fireRevision": fire_catalog.get("revision") if fire_catalog else None,
                     "hasValidatedEstimates": bool(calibration)} if sensor_profile is not None else {}),
                 "start": first, "end": last, "revision": revision, "layers": [layer_entry], "base": MONTHLY_LAYER,
