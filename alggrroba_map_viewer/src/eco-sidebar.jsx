@@ -21,7 +21,7 @@ export function Icon({ name }) {
     strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, selectEvent, fire, zoom, symbols, compareFire, regionalPreparation, ...props }) {
+export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, selectEvent, fire, zoom, symbols, restoration, compareFire, regionalPreparation, ...props }) {
   const [catalogue, setCatalogue] = useState(false);
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("");
@@ -92,6 +92,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       <summary><Icon name="layers" />Overlays</summary>
       <LayerList {...props} groups={overlayGroups} openGuide={openGuide}
         wildfires={wildfires && { ...wildfires, features: fire.parts ? fire.features : undefined }} />
+      {restoration}
       {symbols}
     </details>
     {catalogue ? <div className="eco-catalogue" onKeyDown={e => {

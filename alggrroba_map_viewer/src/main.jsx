@@ -26,6 +26,8 @@ import "./style.css";
 import "./viewer-theme.css";
 import { closestDate, monthlyId, pilots, readPreferences, scopedLayer, storePreferences, tasks } from "./eco.js";
 import { Icon, TaskSidebar } from "./eco-sidebar.jsx";
+import { GadorOverlays, useGador } from "./gador-overlays.jsx";
+import { restorationColors } from "./restoration-map.js";
 import { AnalysisDock } from "./eco-analysis.jsx";
 import "./eco.css";
 import { RainSelector } from "./rain-selector.jsx";
@@ -284,9 +286,15 @@ const wildfireSymbols = [
   { label: "Flame marker", detail: "Playback alert or the fire you selected", shape: "flame" },
 ];
 
-function MapSymbols({ manifest }) {
+function MapSymbols({ manifest, gador }) {
   const symbols = [
     ...(manifest.wildfires ? wildfireSymbols : []),
+    ...(gador ? [
+      { label: "Historical plantation stands", detail: "Reconstructed from the forest inventory. Planting dates are unknown.", color: restorationColors.plantations, shape: "dashed" },
+      { label: "Planting location", detail: "A named site or nearby landmark", color: restorationColors.projects, shape: "point" },
+      { label: "Post-fire landmark", detail: "Cerro de Sacromonte", color: restorationColors.restoration, shape: "point" },
+      { label: "Reconstructed fire overlap", detail: "The burn inside three public forests. The work boundaries are unknown.", color: restorationColors.restoration, shape: "dotted" },
+    ] : []),
     ...(!manifest.boundaryPreview ? [{ label: "Study area boundary", color: mapSymbolColors.study,
       shape: manifest.contextMap ? "line" : "dashed" }] : []),
     { label: "Saved probe", detail: "Gold pin with a reading when paused or playing at up to 4 fps", color: mapSymbolColors.marker, shape: "pin" },
@@ -439,6 +447,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   useSlopeOverlay(mainMap, surface.surface, filters[1], maskStyle);
   useSlopeOverlay(leftMap, surface.surface, filters[0], maskStyle);
   const fireInteraction = useRef(null);
+  const restorationClick = useRef(null);
   const firePresentation = useRef(null);
   const noteClick = useRef(notes.click);
   noteClick.current = notes.click;
@@ -450,7 +459,6 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const osm = terrain.status?.osm;
   const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
   const showTerrainCredit = terrainAvailable && dem && (in3D || showContext);
-  const showOsmCredit = terrainAvailable && ((showContext && (dem || osm?.municipal)) || (overlay.enabled && osm?.studyOverlay));
   const lensProps = {
     focalLength: terrain.settings.focalLength,
     onLensChange: focalLength => terrain.change({ focalLength }),
@@ -533,9 +541,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                 if (position >= 0) setWanted(position);
               }
             },
-            onPoint(coordinate, fireId) {
+            onPoint(coordinate, fireId, restorationId) {
               if (noteClick.current(coordinate)) return;
               if (onFreeze.current) return onFreeze.current(coordinate, name);
+              if (restorationId) return restorationClick.current?.(restorationId);
               if (fireId) fireInteraction.current.select(fireId);
             },
             onError: setError,
@@ -622,6 +631,17 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const selectedFire = fire.open ? fire.selected?.id : task === "fires" ? eventId : null;
   const fireDay = playableDay(entry, layer, manifest);
   const referenceFireDay = terrainCompare ? fireDay : pinnedVisible?.periodEnd ?? pinnedVisible?.captured;
+  const restorationDay = fireFrames ? displayedFireFrame?.periodEnd ?? displayedFireFrame?.captured :
+    entry?.frame?.periodEnd ?? fireDay;
+  const gador = useGador({
+    boundary: ecology ? manifest.boundary : null, initial: session.gador, mainMap, leftMap,
+    day: restorationDay, referenceDay: terrainCompare ? restorationDay : referenceFireDay,
+  });
+  restorationClick.current = gador.pick;
+  const restorationNote = gador.active && !gador.settings.follow && gador.shown > 0 &&
+    <div className="gador-all-dates">Gádor overlays · all dates</div>;
+  const showOsmCredit = (terrainAvailable && ((showContext && (dem || osm?.municipal)) || (overlay.enabled && osm?.studyOverlay))) ||
+    (ecology && gador.settings.restoration);
   function showPlaybackFires(item) {
     if (!mainMap || !fire.available) return;
     firePresentation.current = { series, item };
@@ -965,7 +985,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }
 
   savedState.current = { regionKey: manifest.regional?.key, layerId, task, eventId, selection, range, filter, cadence: cadenceChoice, monthlyView,
-    fires: fire.enabled, rasters: rasterSettings, opacity, monthDay, showContext, hatch,
+    fires: fire.enabled, gador: gador.settings, rasters: rasterSettings, opacity, monthDay, showContext, hatch,
     date: entry?.date ?? savedState.current.date ?? session.date };
   useEffect(() => {
     if (!ecology) return;
@@ -988,7 +1008,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     const timer = setTimeout(() => storePreferences({ ...savedState.current, camera: lastCamera.current }), 250);
     return () => clearTimeout(timer);
   }, [ecology, playing, layerId, task, eventId, selection, entry, range, filter, cadenceChoice, monthlyView,
-    fire.enabled, rasterSettings, opacity, monthDay, showContext, hatch]);
+    fire.enabled, gador.settings, rasterSettings, opacity, monthDay, showContext, hatch]);
 
   const visibleFireFrame = displayedFireFrame === fireFrame ? displayedFireFrame : null;
   const visibleReferenceFireFrame = pinnedVisible === referenceFrame ? pinnedVisible : null;
@@ -1028,7 +1048,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           regionalPreparation={regionalPreparation} dynamicsStatus={dynamicsStatus}
           compareFire={() => { fire.select(eventId); changeFireMode("pair"); setPanel(""); }}
           activeFrame={entry?.frame} chooseLayer={chooseLayer} references={referenceSettings} updateReference={updateReference}
-          terrain={regionalTerrain} manifest={manifest} archiveId={archiveId} symbols={<MapSymbols manifest={manifest} />}
+          terrain={regionalTerrain} manifest={manifest} archiveId={archiveId} symbols={<MapSymbols manifest={manifest} gador />}
+          restoration={<GadorOverlays model={gador} />}
           eventId={eventId} selectEvent={selectEvent} zoom={feature => mainMap?.locateFeature(feature)} fire={fire}
           wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null}
           showPanel={showPanel} prepare={prepare} /> : <>
@@ -1132,6 +1153,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                   </label>
                   {pinnedVisible && <div className="capture-note">Showing {referenceLabel(pinnedVisible)}</div>}
                 </>}
+                {restorationNote}
               </MapDatePanel>
             </section>
           )}
@@ -1161,6 +1183,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                   : frameDescription(entry, layer))}</div>
                 <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
               </>}
+              {restorationNote}
             </MapDatePanel>
             {cacheProgress && <div className="map-status" role="status">
               <span>Preparing {cacheProgress.done.toLocaleString()} of {cacheProgress.total.toLocaleString()} maps for this view…</span>

@@ -1,0 +1,158 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "gador-alhama",
+        "group": "projects",
+        "name": "Alhama pine planting",
+        "start": "1940-01-01",
+        "period": "1940–1945",
+        "evidence": "record",
+        "detail": "Alhama’s reported total includes Gatuna, Cerro de la Cruz and Moralillo. No individual stand outlines.",
+        "source": "El Eco de Alhama 40 · p. 66",
+        "url": "https://www.elecodealhama.es/docs/ecodealhama40.pdf#page=66",
+        "areaHa": 722,
+        "species": "Aleppo pine",
+        "status": "Municipal total"
+      },
+      "geometry": null
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "gador-castala",
+        "group": "projects",
+        "name": "Castala · Berja",
+        "start": "1941-01-01",
+        "period": "1941",
+        "evidence": "location",
+        "detail": "The park declaration dates pine planting on most of the former nursery to 1941. The pin locates the park.",
+        "source": "Junta de Andalucía · 2000 park declaration",
+        "url": "https://www.juntadeandalucia.es/boja/2000/75/48",
+        "species": "Aleppo pine",
+        "secondarySource": "IGN · CartoCiudad park location",
+        "secondaryUrl": "https://www.cartociudad.es/geocoder/api/geocoder/find?type=toponimo&id=BTN_61"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.924156,
+          36.884721
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "gador-range96",
+        "group": "projects",
+        "name": "Sierra de Gádor planting",
+        "start": "1996-01-01",
+        "period": "1996",
+        "evidence": "record",
+        "detail": "Reported total across the range. This may include the north slope contract. Do not add the two areas.",
+        "source": "Junta de Andalucía · 1997 environmental report, p. 117",
+        "url": "https://www.juntadeandalucia.es/medioambiente/web/Bloques_Tematicos/Publicaciones_Divulgacion_Y_Noticias/Publicaciones_Periodicas/IMA/1997/ima97.pdf#page=117",
+        "areaHa": 1369,
+        "status": "Regional total"
+      },
+      "geometry": null
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "gador-north96",
+        "group": "projects",
+        "name": "North slope contract",
+        "start": "1996-06-10",
+        "period": "10 June 1996 · award",
+        "evidence": "record",
+        "detail": "Contract EFA950002 specifies a target area. The award leaves the completed area and boundaries unverified.",
+        "source": "Junta de Andalucía · BOJA 83/1996",
+        "url": "https://www.juntadeandalucia.es/boja/1996/83/97",
+        "areaHa": 417,
+        "status": "Contract awarded"
+      },
+      "geometry": null
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "gador-zarba",
+        "group": "projects",
+        "name": "La Zarba · Aljibe del Marqués",
+        "start": "2018-12-29",
+        "period": "Dec 2018 – Jan 2019",
+        "evidence": "location",
+        "detail": "Volunteers sowed about 2,200 acorns across both sites under pine cover. The pin marks the named cistern only.",
+        "source": "Grupo Ecologista Andarax · winter sowing report",
+        "url": "https://grupoecologistaandarax.blogspot.com/2019/01/proyecto-de-reforestacion-2018-19.html",
+        "species": "Holm oak and kermes oak",
+        "secondarySource": "IGN · CartoCiudad cistern location",
+        "secondaryUrl": "https://www.cartociudad.es/geocoder/api/geocoder/find?type=ngbe&id=ngbe_2421420"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.649902,
+          36.915527
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "gador-milano",
+        "group": "projects",
+        "name": "Cerro Milano–Umbrión",
+        "start": "2023-02-11",
+        "period": "11 Feb 2023 · planting day announced",
+        "evidence": "location",
+        "detail": "Organiser’s pin for the planting zone in Terque and Alhama. The area is approximate. Follow-up confirms planting.",
+        "source": "Plantabosques · Cerro Milano",
+        "url": "https://barjali-gea.blogspot.com/2023/02/reforestacion-en-sierra-de-gador-cerro.html",
+        "areaHa": 5,
+        "species": "Planned mix includes kermes oak, holm oak, carob and mastic",
+        "secondarySource": "Plantabosques · 2023 follow-up",
+        "secondaryUrl": "https://barjali-gea.blogspot.com/2023/08/riego-de-rescate-en-las-plantaciones.html",
+        "status": "Planting reported"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.589032,
+          36.949164
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "gador-gatuna",
+        "group": "projects",
+        "name": "Gatuna–El Chaparral",
+        "start": "2023-02-25",
+        "period": "25 and 28 Feb 2023 · planting days announced",
+        "evidence": "location",
+        "detail": "Organiser’s 2023 planting pin in Alhama’s public forest AL-30002-AY. The area is approximate. Follow-up confirms planting.",
+        "source": "Plantabosques · Gatuna",
+        "url": "https://barjali-gea.blogspot.com/2023/02/reforestacion-en-sierra-de-gador-gatuna.html",
+        "areaHa": 5.7,
+        "species": "Planned mix includes carob, holm oak, fig and Aleppo pine",
+        "secondarySource": "Plantabosques · 2023 follow-up",
+        "secondaryUrl": "https://barjali-gea.blogspot.com/2023/08/riego-de-rescate-en-las-plantaciones.html",
+        "status": "Planting reported"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -2.593592,
+          36.936708
+        ]
+      }
+    }
+  ],
+  "attribution": "Plantabosques and Grupo Ecologista Andarax, El Eco de Alhama, Junta de Andalucía. Park and cistern coordinates derived from CartoCiudad © IGN, CC BY 4.0."
+}

@@ -1,0 +1,59 @@
+.gador {
+  margin: 6px 0 3px;
+  padding: 8px;
+  border: 1px solid var(--eco-border);
+  border-radius: 9px;
+  background: #132120;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #e2eee8;
+}
+.gador header, .gador label, .gador-timing, .gador small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.gador header, .gador-timing, .gador small { justify-content: space-between; }
+.gador header { margin: 0 1px 4px; }
+.gador button, .gador select { min-height: 25px; padding: 3px 7px; font-size: 11px; }
+.gador button { border-color: #375862; color: var(--sky); background: #192f39; }
+.gador button:hover { background: #264955; }
+.gador label { cursor: pointer; }
+.gador input { margin: 0; accent-color: var(--symbol-color, var(--aqua)); }
+.gador-line { padding: 5px 3px; border-radius: 5px; }
+.gador-line:hover { background: #233834; }
+.gador-line:has(:checked) { color: var(--symbol-color); }
+.gador-line .map-symbol { margin-inline-start: auto; }
+.map-symbol[data-shape="dotted"]::before {
+  height: 4px;
+  background: radial-gradient(circle, var(--symbol-color) 1.5px, transparent 2px) center / 8px 4px;
+}
+.gador-timing, .gador-browser {
+  padding: 7px 2px 2px;
+  margin-top: 6px;
+  border-top: 1px solid var(--eco-border);
+}
+.gador-timing span { color: var(--aqua); font-size: 11px; }
+.gador small, .gador-muted, .gador-key { font-size: 11px; color: var(--subtle); }
+.gador small { margin: 5px 2px 0; }
+.gador small[role="alert"] { color: #ffa782; }
+.gador-key { display: grid; gap: 2px; margin: 4px 2px; }
+.gador-browser { scroll-margin-block: 12px; }
+.gador-browser label { display: block; color: var(--subtle); font-size: 11px; }
+.gador-browser select { display: block; width: 100%; margin-top: 4px; text-overflow: ellipsis; }
+.gador-record {
+  padding: 9px;
+  margin: 6px 0;
+  background: #0e191a;
+  border-left: 2px solid var(--gador);
+  border-radius: 4px;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.gador-record strong { display: block; color: var(--gador); margin-bottom: 4px; }
+.gador-record p { margin: 6px 0; }
+.gador-record button { width: 100%; }
+.gador-record details { margin-top: 6px; }
+.gador-record summary { cursor: pointer; color: var(--sky); padding: 2px 0; }
+.gador-record a { display: block; padding: 3px 0; color: var(--aqua); }
+.gador-all-dates { font-size: 11px; color: #ffce81; }

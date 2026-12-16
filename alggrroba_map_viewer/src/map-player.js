@@ -3,6 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { PlaybackCache, rasterView } from "./playback-cache.js";
 import { visibleFires } from "./wildfire-timeline.js";
 import { WildfireCallouts } from "./wildfire-callouts.js";
+import { RestorationMap } from "./restoration-map.js";
 import { TerrainView } from "./terrain-map.js";
 
 const backgroundColor = "#1c2623";
@@ -192,6 +193,7 @@ export class MapPlayer {
       },
     });
     this.map = map;
+    this.restoration = new RestorationMap(map);
     this.onTerrainError = onTerrainError;
     if (archiveId === "andarax" && clipped) {
       this.terrain = new TerrainView(map, manifest.boundary, manifest.regional);
@@ -227,7 +229,7 @@ export class MapPlayer {
       if (event.originalEvent?.target?.closest?.(".map-note-marker")) return;
       const match = map.getLayer("wildfire-fill") ? map.queryRenderedFeatures(event.point,
         { layers: fireShapes.map(({ id }) => id) }).find(({ properties }) => this.displayedFires.has(properties.id)) : null;
-      onPoint(event.lngLat, match?.properties.id);
+      onPoint(event.lngLat, match?.properties.id, this.restoration.pick(event.point));
     });
     map.on("error", (event) => {
       const source = event.sourceId ?? event.source?.id;
@@ -344,6 +346,14 @@ export class MapPlayer {
       this.map.getCanvas().classList.toggle("placing-map-note", drawing);
       if (drawing) this.map.doubleClickZoom.disable();
       else this.map.doubleClickZoom.enable();
+    });
+  }
+
+  setRestoration(collection) {
+    if (this.restorationData === collection) return;
+    this.restorationData = collection;
+    this.ready.then(() => {
+      if (!this.closed && this.restorationData === collection) this.restoration.update(collection);
     });
   }
 

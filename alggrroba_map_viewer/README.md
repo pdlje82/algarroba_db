@@ -1095,6 +1095,71 @@ day and elevation strata where a prepared elevation map covers the sampled cells
 The 28-day limit should be revisited for a specific trend analysis using
 the errors at the scales and seasons of interest.
 
+### Sierra de Gádor planting and recovery records
+
+In the Alpujarra–Andarax viewer, open **Map layers → Overlays → Sierra de
+Gádor**. The three switches are independent and start off. With the hand
+tool, click a line or point to read its record. **Browse** also lists
+undated planting histories with known survey or reporting dates, later
+projects and archive entries without locations. Open **Sources and
+boundaries** to check the original evidence. The viewer remembers the
+switches locally.
+
+* **Historical plantations** uses turquoise dashes for a reconstruction
+  from Spain's [MFE50 forest inventory for Almería](https://www.miteco.gob.es/es/biodiversidad/servicios/banco-datos-naturaleza/informacion-disponible/mfe50_descargas_andalucia.html).
+  Its 2001–02 photographs and 2005 field checks describe stands at the
+  time of the survey. The map groups 220 plantation polygons
+  (`TIPESTR = 2`) by forest type and clips them to the
+  [Sierras de Gádor y Enix protected site](https://www.miteco.gob.es/es/biodiversidad/servicios/banco-datos-naturaleza/informacion-disponible/rednatura_2000_desc.html)
+  (ES6110008, December 2025 edition). These five groups cover about
+  7,664 hectares. The inventory cannot establish the date of planting,
+  the original project limits or survival today. This first inventory
+  overlay covers the protected site within the range.
+* **Planting projects** uses violet dots at Castala and the Aljibe del
+  Marqués landmark, and the organisers' own pins for [Cerro Milano–Umbrión](https://barjali-gea.blogspot.com/2023/02/reforestacion-en-sierra-de-gador-cerro.html)
+  and [Gatuna–El Chaparral](https://barjali-gea.blogspot.com/2023/02/reforestacion-en-sierra-de-gador-gatuna.html).
+  Three further records have no confirmed position. The 1996 contract
+  and regional total may overlap. Never add their areas or draw circles
+  from the reported hectares. The park and cistern coordinates come from
+  CartoCiudad © IGN, CC BY 4.0.
+* **Post-fire restoration** uses a gold point for Cerro de Sacromonte,
+  where [erosion control was reported in 2016](https://novapolis.es/comienza-la-restauracion-del-pinar-de-alhama-arrasado-por-el-fuego/)
+  after the 2014 fire. The [summit](https://www.openstreetmap.org/node/1242368422)
+  comes from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+  Gold dots outline the overlap of the 2019 Terque burn (Copernicus EMS,
+  EMSR370) with three [public forests](https://www.juntadeandalucia.es/datosabiertos/portal/dataset/catalogo-de-montes-publicos-de-andalucia-informacion-actualizada)
+  (REDIAM, CC BY 4.0) named in the [restoration plan](https://ws040.juntadeandalucia.es/webconsejos/cgobierno/transparencia/220111/documentos/8Acuerdo.pdf#page=2).
+  The overlap measures 702.5 hectares. The [2024 report](https://www.parlamentodeandalucia.es/webdinamica/portal-web-parlamento/pdf.do?id=186696&tipodoc=diario#page=32)
+  describes the work. Neither source identifies exactly where crews
+  planted trees or built erosion barriers.
+
+**Solid outlines are reserved for documented project boundaries.** No
+verified project perimeter is included in this edition. Only the portions
+within your selected municipalities appear. Hectares in the record always
+refer to the full source or reconstruction. The overlays are visual
+references and have no effect on vegetation scores or fire recovery data.
+
+**Follow map date** is on by default. Each pane shows records from the
+first survey, reported activity or announced planting date onward.
+Rewinding hides later records. Turn it off to see all dates together.
+For example, the Terque fire appears in 2019 but its recovery overlay
+first appears in April 2022, when work began. An all-dates reminder
+appears on the map when the date filter is off.
+
+The three small GeoJSON files ship with the viewer and work offline.
+To reproduce them with the QGIS Python environment, prepare the regional
+wildfire catalogue first. The scripts cache the originals under
+`sources/andarax/gador` in the map archive. Omit `--offline` when first
+acquiring them. Review changed source editions before publishing.
+
+```text
+python-qgis-ltr.bat -B gador_plantations.py --offline
+python-qgis-ltr.bat -B gador_projects.py --offline
+python-qgis-ltr.bat -B gador_postfire.py --offline
+npm run build
+node tests/gador-browser.mjs
+```
+
 ### Wildfires and the Landsat history
 
 In Andarax, **Wildfires** is enabled by default under **Map layers** when the
