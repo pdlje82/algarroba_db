@@ -303,7 +303,7 @@ function WeatherReference({choices, reference, automatic, syncWeather, pinned, s
   const frames = byYear.get(year) || [];
   return <>
     <label>Reference year
-      <select value={year || ""} disabled={!frames.length} onChange={event=>{
+      <select aria-label="Reference year" value={year || ""} disabled={!frames.length} onChange={event=>{
         const next = event.target.value;
         const dates = byYear.get(next);
         const sameDay = dates.find(f=>f.captured.slice(5) === reference?.captured.slice(5));
@@ -314,7 +314,7 @@ function WeatherReference({choices, reference, automatic, syncWeather, pinned, s
       </select>
     </label>
     <label>Reference date
-      <select value={reference && (!automatic || pinned) ? frameChoice(reference) : ""}
+      <select aria-label="Reference date" value={reference && (!automatic || pinned) ? frameChoice(reference) : ""}
         disabled={!frames.length} onChange={event=>{
           setYear("");
           setPinned(event.target.value || null);
