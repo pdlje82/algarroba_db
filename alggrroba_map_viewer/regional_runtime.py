@@ -62,7 +62,7 @@ def _mesh(root):
     return worker(root, "regional-display", {})
 
 
-def _ndvi_index(blocks, layer, extensions, product):
+def _satellite_index(blocks, layer, extensions, product):
     """Index the published blocks once for both the tile mosaic and the original timeline."""
     monthly = product == "monthly"
     counts = {}
@@ -93,7 +93,7 @@ def _ndvi_index(blocks, layer, extensions, product):
                 day = frame["captured"][:7] if monthly else frame["captured"]
                 table[day].append((part["path"], frame if monthly else frame["asset"]))
                 dates.add(day)
-                if product == "sentinel-2":
+                if product in ("sentinel-2", "ndmi"):
                     if (frame.get("coverage") or 0) > 0:
                         usable.add(day)
                 else:
@@ -151,7 +151,7 @@ def attach(root, manifest):
                                   fires.get("revision")]).encode()).hexdigest()[:24]
     extensions = {code for code in ids if ITEMS[code]["proposed"] and ITEMS[code]["area"] > ITEMS[code]["overlap"]}
     monthly = next((l for l in manifest["layers"] if l["id"] == MONTHLY_LAYER), None)
-    table, months = _ndvi_index(blocks, monthly, extensions, "monthly")
+    table, months = _satellite_index(blocks, monthly, extensions, "monthly")
     municipalities = []
     for item in display["items"]:
         if item["id"] not in ids:
@@ -178,18 +178,19 @@ def attach(root, manifest):
         meta["ndviBlocks"] = len(blocks)
         meta["ndviMonths"] = len(table)
     from ndvi_extras import ARCHIVE, PREFIX
-    for product, view, layer_id in [("hls", "hls", "ndvi-3day-hls"), ("sentinel-2", "sentinel", "ndvi")]:
+    for product, view, layer_id in [("hls", "hls", "ndvi-3day-hls"), ("sentinel-2", "sentinel", "ndvi"),
+                                    ("ndmi", "ndmi", "ndmi")]:
         layer = next((l for l in manifest["layers"] if l["id"] == layer_id), None)
         if not layer:
             continue
-        table, _ = _ndvi_index((b for b in details if b["source"] == product), layer, extensions, product)
+        table, _ = _satellite_index((b for b in details if b["source"] == product), layer, extensions, product)
         for frame in layer.get("frames", []):
             if frame["captured"] in table:
                 day = frame["captured"]
                 asset = f"rg-{key}-{view}-{day}"
                 frame["regionalTile"] = asset
                 original = archive_name("hls") if product == "hls" else (
-                    ARCHIVE if frame["asset"].startswith(PREFIX) else "andarax.sqlite")
+                    ARCHIVE if product == "sentinel-2" and frame["asset"].startswith(PREFIX) else "andarax.sqlite")
                 mosaics[asset] = [(root / original, frame["asset"]), *table[day]]
     manifest.update(regional=meta, revision=revision)
     if ids:
@@ -199,6 +200,13 @@ def attach(root, manifest):
         from regional_structure import attach as structural_layers
         structural_layers(root, manifest)
     if mosaics:
+        # Structural overlays can change the final revision. Bind moisture
+        # probes to exactly the release used by the displayed tile mosaic.
+        for layer in manifest["layers"]:
+            if layer["id"] == "ndmi":
+                for frame in layer.get("frames", []):
+                    if frame.get("regionalTile") in mosaics:
+                        frame["regionalRevision"] = manifest["revision"]
         bounds = {block["path"]: tuple(block["manifest"]["bounds"]) for block in blocks + details
                   if block["manifest"].get("bounds")}
         with _lock:

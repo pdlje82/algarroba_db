@@ -522,6 +522,9 @@ function ProductCard({ product, layer, loadedRevision }) {
   return <ImportCard title={label} job={id} state={state} compact={!ndvi} error={requested && errors.selected}>
     <p className="import-range">{orbit ? terms("Updates · Copernicus ERA5-Land via EODC Orbit · 2017 onward")
       : <>{terms(name)}{ndvi && terms(" Level-2A")}{provider && provider !== name && terms(" · " + provider)}</>}</p>
+    {area === "andarax" && id === "ndmi" && <p className="import-range">
+      Original Andarax area · 20 m. Load these moisture maps first, then use Regional data to extend their dates to other municipalities.
+    </p>}
     {ndvi && <>
       <div className="import-date-count">
         <strong>{count.format(dates.total)}</strong>

@@ -252,7 +252,7 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
           {(!historical || layer.ndviSeries.cadence === "monthly") && <p><a href={`/api/archives/${archiveId}/validation/${layer.id}`} download>{hintTerms("Download NDVI validation report")}</a></p>}
         </>}
         {layer.kind === "station" && <Station layer={layer} go={go} />}
-        {values && <p className="retained"><a href={download} download>{layer.dynamicsScope || layer.regionalNdvi ? "Download original area only" : "Download analysis data"}</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
+        {values && <p className="retained"><a href={download} download>{layer.dynamicsScope || layer.regionalNdvi || layer.regionalMoisture ? "Download original area only" : "Download analysis data"}</a>{values.crs ? " · EPSG " + values.crs : ""}</p>}
         {monthly ? <p>
           <a href="https://planetarycomputer.microsoft.com/dataset/landsat-c2-l2" target="_blank" rel="noreferrer">{hintTerms("USGS Landsat")} ↗</a>
           {" · "}

@@ -93,7 +93,26 @@ archive's timeline. Start with a short interval to check actual disk use.
 **Use this interval and area** recalls the previous detailed request.
 **Download sources** shows provider activity while it runs.
 
-On the three greenness layers, **areas checked** counts municipalities that
+For **Vegetation moisture · NDMI**, the satellite import adds observation
+dates inside the original Andarax boundary. To extend those dates, open
+**All layers → Water, moisture and climate → Vegetation moisture · NDMI**
+and select **Prepare regional moisture**. Choose **All active** or a smaller
+area and an interval of up to 366 days. Check the estimated transfer and
+disk use, confirm preparation, then choose **Load saved maps**. The first
+suggested month contains an unchecked observation. If new dates arrive in
+the original import later, run that interval again to include them.
+
+The regional worker reads Sentinel-2 L2A scene classification, narrow
+near-infrared (B8A) and shortwave-infrared (B11) bands on a 20 m grid.
+It only processes land outside the original footprint. Clouds or missing
+imagery leave blanks, including on dates that have been checked. The
+regional moisture series is independent of 10 m NDVI and natural colour.
+It has its own progress and storage files and may run alongside an
+established monthly NDVI import once its municipal grids exist. The
+estimate reserves space for the outstanding monthly work. Local probes
+use the displayed mosaic. The original raster export still covers Andarax.
+
+On greenness and moisture layers, **areas checked** counts municipalities that
 need more land beyond the original Andarax maps. A date counts as checked
 for a municipality once all its additional blocks have been processed.
 **With data** counts municipalities with at least one usable pixel on the

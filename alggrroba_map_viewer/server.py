@@ -372,7 +372,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json(200, {**read_preview(self.server.archives), "token": self.server.import_token})
             return
         if path == "/api/eco/regional-status":
-            self.json(200, regional_jobs.status(self.server.archives))
+            self.json(200, regional_jobs.activity(self.server.archives))
             return
         if path == "/api/eco/dynamics-status":
             from regional_dynamics import read_status

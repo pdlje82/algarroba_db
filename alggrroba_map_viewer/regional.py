@@ -210,9 +210,9 @@ def stac_items(bounds, first, last):
 
 
 def candidates(bounds, first, last, requested):
-    if providers.enabled() and tuple(requested) == ("ndvi",):
+    if providers.enabled() and tuple(requested) in (("ndvi",), ("ndmi",)):
         from sentinel_fallback import monthly_candidates
-        return monthly_candidates(bounds, first, last)
+        return monthly_candidates(bounds, first, last, requested)
     return group_candidates(stac_items(bounds, first, last), requested, first, last)
 
 
@@ -260,7 +260,7 @@ def scene_classification(url, receive=None):
 
 
 def read_asset(item, name, grid, receive=None):
-    if providers.enabled() and name in ("red", "nir", "scl"):
+    if providers.enabled() and name in ("red", "nir", "scl", *BANDS_20):
         from sentinel_fallback import monthly_band
         return monthly_band(item, name, grid)
     return _read_asset(item, name, grid, receive)
@@ -390,7 +390,7 @@ def normalized_difference(a, b, valid):
     return output
 
 
-def scene_assets(writer, captured, score, items, grids, region, requested, progress):
+def scene_assets(writer, captured, score, items, grids, region, requested, progress, *, allow_empty_ndmi=False):
     item_ids = [item["id"] for item in items]
     suffix = sha256(("v2:" + ",".join(item_ids)).encode()).hexdigest()[:14]
     ids = {key: key + "-" + captured + "-" + suffix for key in requested}
@@ -437,6 +437,8 @@ def scene_assets(writer, captured, score, items, grids, region, requested, progr
         values, mask = mosaic(items, BANDS_20, grid, progress)
         progress.stage("Rendering vegetation moisture")
         ndmi = normalized_difference(values[0], values[1], mask)
+        if allow_empty_ndmi and not (ndmi != NODATA).any():
+            return known
         raw = make_raster(grid["bounds"], ndmi, names=["NDMI"], units=["dimensionless"])
         known["ndmi"] = pack_raster(writer, ids["ndmi"], raw, with_coverage(grid, ndmi != NODATA), region["bounds"], 13, palette=NDMI)
     progress.stage(f"Prepared capture {captured}")

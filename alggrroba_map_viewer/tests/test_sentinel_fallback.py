@@ -132,6 +132,28 @@ class SentinelFallbackTests(unittest.TestCase):
                 regional.read_asset(scene(), "red", {})
             fetch.assert_called_once()
 
+    def test_moisture_catalogue_and_band_fallback_use_only_matching_infrared_products(self):
+        primary, alternate = scene(), scene(ALT)
+        for entry in (primary, alternate):
+            folder = entry["assets"]["scl"]["href"].rsplit("/", 1)[0]
+            entry["assets"] = {"scl": entry["assets"]["scl"], "nir08": {"href": folder + "/B8A.tif"},
+                               "swir16": {"href": folder + "/B11.tif"}}
+        with (providers.tracking(), patch("regional.stac_items", return_value=[primary]),
+              patch("regional.fetch", return_value=json.dumps(alternate)),
+              patch("regional._read_asset", side_effect=[TimeoutError(), 19, TimeoutError(), 24]) as read):
+            selected = regional.candidates([0, 0, 1, 1], DAY, DAY, ("ndmi",))[DAY]
+            self.assertEqual(selected, [primary])
+            for name, value in (("nir08", 19), ("swir16", 24)):
+                self.assertEqual(regional.read_asset(primary, name, {}), value)
+                self.assertEqual(read.call_args, call(alternate, name, {}, ranges_only=True))
+        sentinel._match.cache_clear()
+        alternate["assets"]["swir16"]["href"] = "https://example.invalid/B11.tif"
+        with (providers.tracking(), patch("regional.fetch", return_value=json.dumps(alternate)),
+              patch("regional._read_asset", side_effect=TimeoutError()) as read):
+            with self.assertRaises(DownloadFailed):
+                regional.read_asset(primary, "swir16", {})
+            self.assertEqual(read.call_count, 1)
+
     def test_original_importer_does_not_switch_sources(self):
         with (patch("regional._read_asset", side_effect=TimeoutError()), patch("regional.fetch") as fetch):
             with self.assertRaises(TimeoutError):

@@ -43,40 +43,40 @@ def _copernicus(bounds, first, last):
     return results
 
 
-def _resolve(product, datastrip):
+def _resolve(product, datastrip, *, moisture=False):
     # Copernicus can list a newer reprocessing than Earth Search. Use
     # Copernicus to locate each acquisition, then save the actual AWS STAC
     # record, including its processing version, before any pixels are read.
     try:
-        return _match("element84", product, datastrip, discovery=True)
+        return _match("element84", product, datastrip, discovery=True, moisture=moisture)
     except _ERRORS as error:
         providers.check_storage(error)
         # Older acquisitions may predate the Collection 1 COG archive.
         # Only a missing C1 item establishes that the older archive should
         # determine the primary product for this newly discovered scene.
         missing = isinstance(error, HTTPError) and error.code == 404
-    return _match("sentinel-cogs", product, datastrip, discovery=missing)
+    return _match("sentinel-cogs", product, datastrip, discovery=missing, moisture=moisture)
 
 
-def monthly_candidates(bounds, first, last):
+def monthly_candidates(bounds, first, last, requested=("ndvi",)):
     try:
         with providers.attempt("element84", "catalogue"):
             items = regional.stac_items(bounds, first, last)
-            return regional.group_candidates(items, ("ndvi",), first, last)
+            return regional.group_candidates(items, requested, first, last)
     except _ERRORS as error:
         providers.check_storage(error)
     try:
         with providers.attempt("copernicus", "catalogue", fallback=True):
             records = _copernicus(bounds, first, last)
-        items = (_resolve(product, strip) for product, strip in records.items())
-        return regional.group_candidates(items, ("ndvi",), first, last)
+        items = (_resolve(product, strip, moisture="ndmi" in requested) for product, strip in records.items())
+        return regional.group_candidates(items, requested, first, last)
     except _ERRORS as error:
         providers.check_storage(error)
         raise DownloadFailed("No complete matching Sentinel-2 catalogue. Retry this period.") from None
 
 
 @lru_cache(maxsize=256)
-def _match(provider, product, datastrip, *, discovery=False):
+def _match(provider, product, datastrip, *, discovery=False, moisture=False):
     """Once an item is selected, require the exact processing baseline and generation."""
     match = _SAFE.fullmatch(product)
     if not match:
@@ -103,7 +103,8 @@ def _match(provider, product, datastrip, *, discovery=False):
                     continue
                 if not discovery and actual != product:
                     continue
-                for key, band in (("red", "B04"), ("nir", "B08"), ("scl", "SCL")):
+                bands = (("nir08", "B8A"), ("swir16", "B11")) if moisture else (("red", "B04"), ("nir", "B08"))
+                for key, band in (*bands, ("scl", "SCL")):
                     if scene["assets"][key]["href"] != f"{folder}/{name}/{band}.tif":
                         raise ValueError("Unexpected Sentinel-2 band address.")
                 return scene
@@ -124,7 +125,8 @@ def monthly_band(item, name, grid):
         try:
             if alternate:
                 props = item["properties"]
-                scene = _match(provider, props["s2:product_uri"], props.get("s2:datastrip_id") or "")
+                scene = _match(provider, props["s2:product_uri"], props.get("s2:datastrip_id") or "",
+                               moisture=name in regional.BANDS_20)
             else:
                 scene = item
             with providers.attempt(provider, "image", fallback=alternate):

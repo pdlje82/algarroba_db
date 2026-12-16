@@ -16,7 +16,7 @@ from regional_runtime import REGIONAL_ASSET, decode
 
 DYNAMICS = {layer.removeprefix("eco-"): layer for layer in DYNAMICS_LAYERS}
 VIEWS = {"ndvi": MONTHLY, "observed": MONTHLY, "difference": MONTHLY, "evidence": MONTHLY,
-         "hls": HLS, "sentinel": "ndvi", **DYNAMICS}
+         "hls": HLS, "sentinel": "ndvi", "ndmi": "ndmi", **DYNAMICS}
 
 
 def contains(shape, point):
@@ -56,6 +56,8 @@ def _dates(path, stamp, layer):
                     key = frame["asset"]
                 rows[key] = (
                     frame["values"]["path"], day, frame.get("interval"), frame.get("sourceDates", []))
+                if layer == "ndmi":
+                    rows[day, frame["asset"]] = rows[key]
     metadata = {}
     if layer in DYNAMICS_LAYERS:
         metadata["provisional"] = manifest.get("monthlyRelease") is False
@@ -75,9 +77,10 @@ def _archives(root, town, layer):
         name = FILES["hls"]
         yield root / name, None
     else:
-        name = FILES["sentinel-2"]
+        name = FILES["ndmi" if layer == "ndmi" else "sentinel-2"]
         yield root / "andarax.sqlite", None
-        yield root / EXTRA, None
+        if layer == "ndvi":
+            yield root / EXTRA, None
     folder = root / FOLDER / town
     for key, revision in read_record(folder / "blocks.json").get("blocks", {}).items():
         if not BLOCK.fullmatch(key):
@@ -111,12 +114,26 @@ def _vegetation(root, town, body, layer, day):
             yield path, boundary, row, metadata
 
 
-def _satellite(root, town, layer, day):
+def _satellite(root, town, layer, day, body):
+    sources = None
+    if layer == "ndmi":
+        if (body.get("archive", "andarax") != "andarax" or body.get("layer", layer) != layer
+                or body.get("captured", day) != day):
+            raise ValueError("Choose the matching vegetation moisture layer and date.")
+        if "regionalRevision" in body:
+            from regional_runtime import mosaic_entries
+            revision = body["regionalRevision"]
+            entries = mosaic_entries(root, revision, body["asset"]) if isinstance(revision, str) else None
+            if not entries:
+                raise ValueError("Reload the archive to inspect this vegetation moisture map.")
+            # A refresh can replace a crop while the earlier tile remains displayed.
+            sources = dict(entries)
     for path, revision in _archives(root, town, layer):
-        if not path.is_file():
+        if (sources is not None and path not in sources) or not path.is_file():
             continue
         boundary, regional_key, rows, metadata = _dates(path, _stamp(path), layer)
-        row = rows.get(day[:7] if layer == MONTHLY else day)
+        key = day[:7] if layer == MONTHLY else day
+        row = rows.get((day, sources[path]) if sources is not None else key)
         if row and regional_key == revision:
             yield path, boundary, row, metadata
 
@@ -133,21 +150,21 @@ def block(root, body, read_cell=None):
     key, view, day = match.groups()
     date.fromisoformat(day)
     layer = VIEWS[view]
-    mode = view if layer == MONTHLY else "ndvi"
+    mode = view if layer in (MONTHLY, "ndmi") else "ndvi"
     missing = {"available": False, "asset": asset, "mode": mode}
     path = root / "regional/municipalities.geojson"
     town = _town(path, _stamp(path), key, point)
     if not town:
         return missing
     sources = (_vegetation(root, town, body, layer, day) if view in DYNAMICS
-               else _satellite(root, town, layer, day))
+               else _satellite(root, town, layer, day, body))
     for archive, boundary, row, metadata in sources:
         if not contains(boundary, point):
             continue
         relative, captured, interval, dates = row
         raster = (archive.parent / relative).resolve()
         if not raster.is_relative_to(archive.parent / "values") or raster.suffix != ".tif" or not raster.is_file():
-            raise ValueError("This numerical NDVI observation is unavailable.")
+            raise ValueError("This numerical map observation is unavailable.")
         # One native cell avoids caching across a municipal seam or an unselected town.
         read = read_cell or _single
         data = read(str(raster), raster.stat().st_mtime_ns, layer, mode, lon, lat, True)

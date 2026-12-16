@@ -5,7 +5,7 @@ import { coveragePercent } from "./timeline.js";
 import { treeCoverage } from "./calculated-layers.js";
 import { TreeCoverage } from "./tree-coverage.jsx";
 import { DynamicsInventory, DynamicsProgress } from "./dynamics-coverage.jsx";
-import { ndviFrameText } from "./regional-ndvi.js";
+import { observationFrameText } from "./regional-ndvi.js";
 
 const listsKey = "algarroba.layer-lists.v1";
 const paths = {
@@ -40,6 +40,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const { groups: inTask, observations, included, defaults } = useMemo(
     () => taskLayers(task, items, eventId, lists[task]), [task, items, eventId, lists]);
   const listName = taskNames[task];
+  const moisture = items.get(selected)?.regionalMoisture;
   function saveList(choices) {
     const next = { ...lists, [task]: choices };
     setLists(next);
@@ -80,7 +81,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       {tree ? <TreeCoverage info={tree} chooseLayer={chooseLayer}/> : items.get(selected)?.dynamicsScope ?
         <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={props.activeFrame}/> :
         <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
-        props.activeFrame?.regionalCoverage ? "Added areas · " + ndviFrameText(props.activeFrame) :
+        props.activeFrame?.regionalCoverage ? "Added areas · " + observationFrameText(props.activeFrame) :
         items.get(selected)?.outside ? "Prepared regional dates only" :
         props.activeFrame?.historySources ? props.activeFrame.year + " · " + coveragePercent(props.activeFrame.coverage) + " of mainland scored" :
         props.activeFrame?.regionalTree ? "Tree model · saved mainland inputs" :
@@ -88,14 +89,17 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       <DynamicsProgress status={dynamicsStatus ?? manifest.regional.dynamics} selected={!!items.get(selected)?.dynamicsScope}/>
       {!(props.terrain.status?.dem?.regional ?? manifest.regional.terrain) && <small>3D and slope filters · original terrain only</small>}
       {manifest.regional.municipalities.some(m => !m.proposed) && <small>Selection includes preview-only neighbours outside the approved data area.</small>}
+      {moisture ? <small>Moisture · {moisture.checked}/{moisture.dates} dates checked across added areas</small> :
       <details className="region-inventory">
         <summary>Monthly NDVI by municipality</summary>
         <div>{manifest.regional.municipalities.map(m => <div key={m.id}>
           <span>{m.name}</span><small>{!m.proposed ? "Preview" : m.area <= m.overlap ? "Original" : m.complete ? "Ready" :
             m.regionalMonths ? m.regionalMonths + " mo · partial" : m.overlap ? "Partial area" : "Pending"}</small>
         </div>)}</div>
-      </details>
-      <button type="button" onClick={() => regionalPreparation()}><Icon name="prepare" /> Prepare missing data</button>
+      </details>}
+      <button type="button" onClick={() => regionalPreparation(null, moisture?.job)}>
+        <Icon name="prepare" /> {moisture ? "Prepare regional moisture" : "Prepare missing data"}
+      </button>
     </div>}
     <details className="eco-section eco-overlays" open>
       <summary><Icon name="layers" />Overlays</summary>

@@ -1,4 +1,5 @@
-"""Costed, single-writer regional preparation, isolated from the original imports."""
+"""Costed regional preparation with separate writers for independent moisture and greenness archives."""
+from contextlib import ExitStack
 from datetime import date, datetime, timezone
 from pathlib import Path
 import os
@@ -16,8 +17,22 @@ FOLDER = Path("regional")
 ALLOWANCE = FOLDER / "storage.json"
 GB = 1_000_000_000
 LIMITS = (100, 150, 200, 250, 300, 350, 400, 450, 500, 750, 1000, 1500, 2000, 3000, 4000)
+# Label, estimated transfer MB per km² per day, retained MB per km² per
+# acquisition. NDMI uses two 20 m bands plus the mask, separately from
+# the four-times-denser 10 m NDVI grid. Include tiles and block overhead.
+DETAIL = {
+    "hls": ("NASA HLS · three days", .025, .016),
+    "sentinel-2": ("Sentinel-2 · 10 m", .18, .060),
+    "ndmi": ("Vegetation moisture · Sentinel-2 NDMI · 20 m", .045, .018),
+}
 STATUS = FOLDER / "preparation.json"
 LOCK = FOLDER / "job"
+MOISTURE_STATUS = FOLDER / "moisture.json"
+MOISTURE_LOCK = FOLDER / "moisture-job"
+ADMISSION = FOLDER / "admission"
+LAUNCH = FOLDER / "monthly-launch"
+MOISTURE_LAUNCH = FOLDER / "moisture-launch"
+_moisture_running = set()
 # Annual subsets, indexed archive and working copy. Shared with the independent
 # refresh that reads existing municipal boundaries while other imports run.
 RAIN_STEP = ("rain", "PTI-grid daily and monthly rainfall since 1961 · all approved municipalities",
@@ -97,16 +112,14 @@ def _detail_cost(root, ids, product, first, through, area):
     """Estimate output from actual timeline dates. Transfer also includes source bands."""
     from regional_detail import products as detailed, selection
     days = (through - first).days + 1
-    transfer = max(50, round(area * days * (.025 if product == "hls" else .18)))
+    _, transfer_rate, per_date = DETAIL[product]
+    transfer = max(50, round(area * days * transfer_rate))
     if not (root / "andarax.sqlite").is_file():
         return transfer, transfer, f"{days} days"
     _, frames = selection(root, product, first, through)
     dates = {frame["captured"] for frame in frames}
-    # One square km holds 10,000 native or about 1,111 HLS pixels. Allow
-    # 60 kB per native date for floats, tiles and metadata, or 16 kB per
-    # HLS window including support bands and daily crops. These are planning
-    # estimates. The worker checks real disk use throughout the download.
-    per_date = .016 if product == "hls" else .060
+    # Use the product's own timeline. The worker also checks actual free
+    # space while building, including when a refresh reuses saved dates.
     blocks = {}
     for item in detailed(root, ids):
         if item["source"] == product:
@@ -123,7 +136,35 @@ def _detail_cost(root, ids, product, first, through, area):
         saved += len(common)
         km_dates -= .75 * max(0, ITEMS[code]["area"] - ITEMS[code]["overlap"]) * len(common)
     suffix = " · includes previously prepared dates" if saved else ""
-    return transfer, max(50, round(km_dates * per_date)), f"{len(dates)} dates{suffix}"
+    label = "date" if len(dates) == 1 else "dates"
+    return transfer, max(50, round(km_dates * per_date)), f"{len(dates)} {label}{suffix}"
+
+
+def _active(root, moisture=False):
+    return (root in (_moisture_running if moisture else _running)
+            or preparation_active(root / (MOISTURE_LAUNCH if moisture else LAUNCH))
+            or preparation_active(root / (MOISTURE_LOCK if moisture else LOCK)))
+
+
+def _check_writers(root, moisture, ids):
+    """Only add a moisture writer to an established monthly run, never the reverse."""
+    if _active(root, True):
+        raise PreparationBusy("Vegetation moisture is already running. Wait for it to finish.")
+    if not _active(root):
+        return []
+    if moisture:
+        from regional_ndvi import FOLDER as grids
+        main = _read_status(root / STATUS)
+        if main.get("job") == "monthly" and main.get("state") == "running" and preparation_active(root / LOCK):
+            # Do not generate municipal block plans beside a writer that may
+            # still be creating them. Existing plans are checked again by the worker.
+            if not (root / FOLDER / "municipalities.geojson").is_file() or any(
+                ITEMS[i]["area"] > ITEMS[i]["overlap"] and not (root / grids / i / "blocks.json").is_file()
+                for i in ids
+            ):
+                raise PreparationBusy("Monthly NDVI is still setting up municipal grids. Retry once they are ready.")
+            return checked(main["ids"])
+    raise PreparationBusy("Another regional job is running.")
 
 
 def plan(root, body):
@@ -131,11 +172,14 @@ def plan(root, body):
     if not set(ids).issubset(active(root)):
         raise ValueError("The study area changed. Reload the regional map first.")
     jobs = body.get("jobs")
-    allowed = ("rain", "monthly", "catalogue", "comparison", "terrain", "osm", "periods", "hls", "sentinel-2", "structure")
+    allowed = ("rain", "monthly", "catalogue", "comparison", "terrain", "osm", "periods", *DETAIL, "structure")
     if not isinstance(jobs, list) or not jobs or any(j not in allowed for j in jobs) or len(set(jobs)) != len(jobs):
         raise ValueError("Choose regional products to prepare.")
     if not set(ids).issubset(APPROVED):
         raise ValueError("Some neighbours are outside the approved territory. Choose approved municipalities for preparation.")
+    if "ndmi" in jobs and len(jobs) > 1:
+        raise ValueError("Prepare vegetation moisture separately from other regional maps.")
+    concurrent = _check_writers(root, True, ids) if jobs == ["ndmi"] else []
     fire = body.get("fire")
     if "comparison" in jobs or ("structure" in jobs and fire is not None):
         from regional_fire_data import REGIONAL_FIRES
@@ -170,7 +214,7 @@ def plan(root, body):
         if not fire and len(ids) != 1:
             raise ValueError("Choose one municipality or one fire for a detailed vegetation study.")
         steps.append(("structure", "Height, canopy and experimental tree evidence · one area", 300, 500, 500))
-    for product in ("hls", "sentinel-2"):
+    for product in DETAIL:
         if product not in jobs:
             continue
         first = date.fromisoformat(body.get("first", ""))
@@ -182,8 +226,7 @@ def plan(root, body):
         extra = sum(max(0, ITEMS[i]["area"] - ITEMS[i]["overlap"]) for i in ids)
         if extra > 0:
             volume, retained, interval = _detail_cost(root, ids, product, first, through, extra)
-            steps.append((product, ("NASA HLS · three days" if product == "hls" else "Sentinel-2 · 10 m") +
-                          f" · {interval}", volume, retained, 3000))
+            steps.append((product, f"{DETAIL[product][0]} · {interval}", volume, retained, 3000))
     if "rain" in jobs:
         steps.append(RAIN_STEP)
     if "catalogue" in jobs:
@@ -197,23 +240,35 @@ def plan(root, body):
     if "monthly" in jobs and pending:
         retained -= min(round(area * 13) * 10**6, _saved_monthly_bytes(root, pending))
     working = max((s[4] for s in steps), default=0) * 10**6
-    info = space(root, retained + working, allowance=body.get("limitGB"))
+    # Protect room for the rest of the monthly download even when the new
+    # job needs little space. A concurrent job may only raise the allowance.
+    reserved = 0
+    if concurrent:
+        land = sum(max(0, ITEMS[i]["area"] - ITEMS[i]["overlap"]) for i in concurrent)
+        reserved = 10 * GB + max(0, round(land * 13) * 10**6 - _saved_monthly_bytes(root, concurrent))
+    info = space(root, retained + working + reserved, allowance=body.get("limitGB"))
+    if concurrent and info["limit"] < info["storedLimitGB"] * GB:
+        info["blocked"] = "Keep the current storage allowance or increase it while monthly maps are running."
     if not steps:
         info["blocked"] = "The selected territory is already covered by the original or prepared maps."
     return dict(**info, **parameters, ids=ids, pending=pending, jobs=[s[0] for s in steps], steps=[s[1] for s in steps],
-                fire=fire, transfer=sum(s[2] for s in steps) * 10**6, retained=retained, working=working)
+                fire=fire, transfer=sum(s[2] for s in steps) * 10**6, retained=retained, working=working,
+                monthlyReserve=reserved)
 
 
-def status(root):
+def _read_status(path):
     # A Windows reader can briefly lose access during an atomic progress update.
     for attempt in range(4):
         try:
-            state = read_record(root / STATUS)
-            break
+            return read_record(path)
         except PermissionError:
             if attempt == 3:
                 raise
             time.sleep(.04)
+
+
+def status(root, *, moisture=False):
+    state = _read_status(root / (MOISTURE_STATUS if moisture else STATUS))
     pending = state.get("pending", [])
     # Catalogue-only failures have no individual crops to retrieve. The
     # progress file may omit details beyond its first ten pending batches.
@@ -221,9 +276,9 @@ def status(root):
             state["pendingCount"] > len(pending) or any(row.get("scenes") for row in pending)):
         from regional_landsat_repair import status as repair_status
         state["landsatRepair"] = repair_status(root)
-    if state.get("state") == "running" and root not in _running and not preparation_active(root / LOCK):
+    if state.get("state") == "running" and not _active(root, moisture):
         state.update(state="paused", detail="Preparation was interrupted. Run it again to reuse saved results.")
-    if state.get("job") in ("monthly", "hls", "sentinel-2"):
+    if not moisture and state.get("job") in ("monthly", *DETAIL):
         from regional_osm import current, refresh_status
         if current(root):
             overlay = refresh_status(root)
@@ -232,8 +287,12 @@ def status(root):
     return state or {"state": "idle"}
 
 
+def activity(root):
+    return {**status(root), "moisture": status(root, moisture=True)}
+
+
 def _scope(request):
-    if len(request["jobs"]) == 1 and request["jobs"][0] in ("hls", "sentinel-2"):
+    if len(request["jobs"]) == 1 and request["jobs"][0] in DETAIL:
         return dict(job=request["jobs"][0], ids=request["ids"], first=request["first"], through=request["through"])
     return {"job": "monthly", "ids": request["ids"]} if "monthly" in request["jobs"] else {}
 
@@ -249,32 +308,49 @@ def start(root, body):
     changed = limit != request["storedLimitGB"]
     if changed and body.get("confirmLimitGB") != limit:
         raise ValueError("Review and confirm the new regional storage allowance.")
+    moisture = request["jobs"] == ["ndmi"]
+    path = root / (MOISTURE_STATUS if moisture else STATUS)
+    running = _moisture_running if moisture else _running
+    reservation = ExitStack()
+
     def launch():
         try:
             worker(root, "regional", request)
         except (OSError, ValueError) as error:
-            latest = read_record(root / STATUS)
-            write_record(root / STATUS, {**latest, "state": "failed", "stage": "Regional preparation stopped",
-                                         "detail": str(error)})
+            latest = _read_status(path)
+            write_record(path, {**latest, "state": "failed", "stage": "Regional preparation stopped",
+                                "detail": str(error)})
         finally:
             with _guard:
-                _running.discard(root)
-    with _guard:
-        if root in _running or preparation_active(root / LOCK):
-            raise PreparationBusy("Another regional job is running.")
-        (root / FOLDER).mkdir(parents=True, exist_ok=True)
-        if changed:
-            write_record(root / ALLOWANCE, {"limitGB": limit})
-        write_record(root / STATUS, dict(state="running", stage="Checking regional inputs",
-                                         detail=request["steps"][0], **_scope(request)))
-        _running.add(root)
-        threading.Thread(target=launch, daemon=True).start()
-    return status(root)
+                running.discard(root)
+                reservation.close()
+
+    # Multiple local viewers can share an archive. Serialize admission only,
+    # then hold this channel's reservation until the worker has finished,
+    # including the interval before QGIS takes its own archive lock.
+    (root / FOLDER).mkdir(parents=True, exist_ok=True)
+    with _guard, preparation_lock(root / ADMISSION):
+        if _check_writers(root, moisture, request["ids"]) and not request["monthlyReserve"]:
+            raise PreparationBusy("Monthly NDVI started. Review the updated storage estimate.")
+        try:
+            reservation.enter_context(preparation_lock(root / (MOISTURE_LAUNCH if moisture else LAUNCH)))
+            if changed:
+                write_record(root / ALLOWANCE, {"limitGB": limit})
+            write_record(path, dict(state="running", stage="Checking regional inputs",
+                                    detail=request["steps"][0], **_scope(request)))
+            running.add(root)
+            threading.Thread(target=launch, daemon=True).start()
+        except BaseException:
+            running.discard(root)
+            reservation.close()
+            raise
+    return activity(root)
 
 
 def execute(root, request):
     from regional_boundaries import prepare
-    path = root / STATUS
+    moisture = request["jobs"] == ["ndmi"]
+    path = root / (MOISTURE_STATUS if moisture else STATUS)
     started = time.monotonic()
     checked_at = written_at = -10
     last_stage = None
@@ -325,11 +401,13 @@ def execute(root, request):
                 written_at = now
                 publish()
 
-    with preparation_lock(root / LOCK):
-        check = space(root, request["working"] + request["retained"])
+    with preparation_lock(root / (MOISTURE_LOCK if moisture else LOCK)):
+        reserved = request.get("monthlyReserve", 0) if moisture else 0
+        check = space(root, request["working"] + request["retained"] + reserved)
         if check["blocked"]:
             raise ValueError(check["blocked"])
-        prepare(root)
+        if not reserved:
+            prepare(root)
         for job in request["jobs"]:
             if job == "rain":
                 import regional_rain_build
@@ -355,10 +433,11 @@ def execute(root, request):
                 import regional_fire_comparison
                 with preparation_lock(root / regional_fire_comparison.REGIONAL_FIRES):
                     regional_fire_comparison.build(root, request["fire"], report)
-            elif job in ("monthly", "hls", "sentinel-2"):
-                from earthdata import earthdata_token
-                from landsat_look import usgs_configured
-                summary["providerAccess"] = dict(nasa=bool(earthdata_token()), usgs=bool(usgs_configured()))
+            elif job in ("monthly", *DETAIL):
+                if job in ("monthly", "hls"):
+                    from earthdata import earthdata_token
+                    from landsat_look import usgs_configured
+                    summary["providerAccess"] = dict(nasa=bool(earthdata_token()), usgs=bool(usgs_configured()))
                 with providers.tracking():
                     finished = threading.Event()
                     sampler = threading.Thread(target=heartbeat, args=(finished,), daemon=True)

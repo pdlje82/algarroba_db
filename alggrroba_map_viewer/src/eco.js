@@ -130,6 +130,12 @@ export const api = async (path, body, token, signal) => {
   } : {};
   const response = await fetch("/api/eco/" + path, { ...options, signal });
   const result = await response.json().catch(() => null);
+  // Older viewers read original moisture by asset and layer only. Never retry
+  // a regional request against the original archive or another product.
+  if (!response.ok && path === "pixels" && body?.layer === "ndmi" && body.mode === "ndmi" &&
+      body.asset?.startsWith("ndmi-") && result?.error === "Unknown observation view.") {
+    return api(path, { ...body, mode: undefined }, token, signal);
+  }
   if (!response.ok || !result) throw new Error(result?.error || "Could not load analysis data. Check the viewer connection and retry.");
   return result;
 };

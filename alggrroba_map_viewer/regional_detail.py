@@ -9,7 +9,7 @@ from ndvi_extras import with_extra_observations
 from ndvi_series import MAX_SPAN, MIRROR_START, REPORTS, START, archive_name, layer_id, ready_series, report_name
 from regional_ndvi import BLOCK, CODE, FOLDER
 
-FILES = {"hls": archive_name("hls"), "sentinel-2": "regional-sentinel-2.sqlite"}
+FILES = {"hls": archive_name("hls"), "sentinel-2": "regional-sentinel-2.sqlite", "ndmi": "regional-ndmi.sqlite"}
 
 
 def products(root, ids):
@@ -36,11 +36,14 @@ def products(root, ids):
 def selection(root, source, first, through):
     first, through = date.fromisoformat(str(first)), date.fromisoformat(str(through))
     if source not in FILES or not START <= first <= through <= date.today() or (through - first).days >= 366:
-        raise ValueError("Choose up to 366 days since January 2017 for native Sentinel-2 or three-day HLS.")
+        raise ValueError("Choose up to 366 days since January 2017 for Sentinel-2 NDVI, NDMI or three-day HLS.")
     original = read_manifest(root / "andarax.sqlite")
     if source == "hls":
         base = ready_series(root, "hls", original)
         prefix = layer_id(source)
+    elif source == "ndmi":
+        # Supplementary NDVI dates do not necessarily have moisture maps.
+        base, prefix = original, "ndmi"
     else:
         base = with_extra_observations(root, original)
         prefix = "ndvi"
@@ -48,7 +51,7 @@ def selection(root, source, first, through):
     frames = [frame for frame in layer.get("frames", []) if str(first) <= frame["captured"] <= str(through)]
     if not frames:
         raise ValueError("No matching dates on the original timeline. Choose another period or update the base layer.")
-    return layer, frames
+    return layer, sorted(frames, key=lambda frame: frame["captured"])
 
 
 def _hls(writer, base, grid, windows, report):
@@ -104,16 +107,25 @@ def _keep_previous(old, new):
             or set(new.get("sourceIds", [])) < set(old.get("sourceIds", [])))
 
 
-def _sentinel(writer, base, grid, windows, report):
-    from ndvi_monthly_sources import _native_grid
-    from regional import candidates, coverage_score, scene_assets
+def _sentinel(writer, base, grid, windows, report, key):
+    from ndvi_monthly_sources import _native_grid, _projection
+    from regional import candidates, coverage_score, grid_for, scene_assets
     from satellite_progress import SatelliteProgress
 
     work = writer.target.parent
-    native, _ignored, _version = _native_grid(work, base, grid)
+    if key == "ndmi":
+        # Re-rasterize the actual cutline. A shared 30 m block need not
+        # contain an integral number of 20 m cells in either direction.
+        native = grid_for({"utm": grid["bounds"], "cutline": _projection(base["boundary"])}, 20)
+        if not native["mask"].any():
+            return []
+        grids = {20: native}
+    else:
+        native, _ignored, _version = _native_grid(work, base, grid)
+        grids = {10: native}
     left, right = date.fromisoformat(windows[0]["captured"]), date.fromisoformat(windows[-1]["captured"])
     report(stage="Checking the Sentinel-2 catalogue", detail=f"{left} – {right}")
-    scenes = candidates(base["bounds"], left, right, ("ndvi",))
+    scenes = candidates(base["bounds"], left, right, (key,))
     frames = []
     with SatelliteProgress(work) as transfer:
         for index, frame in enumerate(windows):
@@ -124,20 +136,24 @@ def _sentinel(writer, base, grid, windows, report):
             if not items:
                 continue
             checkpoint = "regional-" + day
-            saved = writer.checkpoint("ndvi", checkpoint)
-            if saved and saved["sourceIds"] == [item["id"] for item in items]:
+            saved = writer.checkpoint(key, checkpoint)
+            source_ids = [item["id"] for item in items]
+            if saved and saved["sourceIds"] == source_ids:
                 if saved.get("asset"):
                     frames.append(saved)
                 continue
             transfer.new_window(day, day)
             score = coverage_score(items, native, transfer.bytes_received)
+            result = None
             if score:
-                result = scene_assets(writer, day, score, items, {10: native}, base, ("ndvi",), transfer)["ndvi"]
+                result = scene_assets(writer, day, score, items, grids, base, (key,), transfer,
+                                      allow_empty_ndmi=key == "ndmi")[key]
+            if result:
                 frames.append(result)
             else:
-                result = {"sourceIds": [item["id"] for item in items], "coverage": 0}
+                result = {"sourceIds": source_ids, "coverage": 0}
             if not (saved and saved.get("asset") and _keep_previous(saved, result)):
-                writer.checkpoint("ndvi", checkpoint, result)
+                writer.checkpoint(key, checkpoint, result)
     return frames
 
 
@@ -151,7 +167,11 @@ def build(root, ids, source, first, through, progress):
         raise ValueError("Choose at least one municipality.")
     root = Path(root)
     layer, selected = selection(root, source, first, through)
-    for code, work, base, grid, _profile in study_blocks(root, sorted(set(ids))):
+    # A new acquisition may be inserted into an older original NDMI window.
+    # Record only dates actually checked, including clouds and absent listings.
+    checked = ([[f["captured"], f["captured"]] for f in selected] if source == "ndmi"
+               else [[str(first), str(through)]])
+    for code, work, base, grid, _profile in study_blocks(root, sorted(set(ids)), require_calibration=source != "ndmi"):
         def report(**event):
             event["detail"] = " · ".join(filter(None, (base["title"], work.name, event.get("detail"))))
             progress(**event)
@@ -160,10 +180,12 @@ def build(root, ids, source, first, through, progress):
         with preparation_lock(target):
             previous = read_manifest(target) if target.is_file() else {}
             rows = {r["captured"]: r for r in previous["layers"][0]["frames"]} if previous else {}
-            covered = merge_ranges([*previous.get("coverage", []), [str(first), str(through)]])
+            covered = merge_ranges([*previous.get("coverage", []), *checked])
             with ArchiveWriter(target, append=target.is_file(), resume=not target.is_file()) as writer:
-                prepare = _hls if source == "hls" else _sentinel
-                frames = prepare(writer, base, grid, selected, report)
+                if source == "hls":
+                    frames = _hls(writer, base, grid, selected, report)
+                else:
+                    frames = _sentinel(writer, base, grid, selected, report, layer["id"])
                 refreshed = {f["captured"]: f for f in frames}
                 requested = {f["captured"] for f in selected}
                 retained = {day for day in requested & rows.keys() if _keep_previous(rows[day], refreshed.get(day))}

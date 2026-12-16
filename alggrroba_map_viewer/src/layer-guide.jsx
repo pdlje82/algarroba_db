@@ -9,7 +9,7 @@ import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
 import { MapImports } from "./map-imports.jsx";
 import { LayerActions } from "./layer-actions.jsx";
 import { DynamicsGuide } from "./dynamics-coverage.jsx";
-import { ndviBadge, ndviFrameText } from "./regional-ndvi.js";
+import { observationBadge, observationFrameText } from "./regional-ndvi.js";
 import { calculationFor, historicalTreeEvidence, inputColors, treeEvidence } from "./calculated-layers.js";
 import { coveragePercent } from "./timeline.js";
 import "./layer-status.css";
@@ -148,10 +148,10 @@ function ProcessingGuide({ item, activeFrame, guide }) {
         ["Compare with", guide.compare],
       ].map(([label, text]) => text && <div key={label}><dt>{label}</dt><dd>{terms(text)}</dd></div>)}
     </dl>
-    {item.archiveScope && (item.outside || item.partialArea || item.dynamicsScope || item.regionalNdvi) && <p className="layer-help-meta">
+    {item.archiveScope && (item.outside || item.partialArea || item.dynamicsScope || item.regionalNdvi || item.regionalMoisture) && <p className="layer-help-meta">
       {item.dynamicsScope ? (item.outside ? "Only prepared regional dates are listed. Raster downloads are unavailable outside the original Andarax area."
         : "Regional maps use local monthly NDVI. Raster downloads cover the original Andarax area only.")
-        : item.id.startsWith("ndvi") ? "Additional municipalities appear only on prepared dates. Archive exports cover the original Andarax area."
+        : item.regionalMoisture || item.id.startsWith("ndvi") ? "Additional municipalities appear only on prepared dates. Archive exports cover the original Andarax area."
         : "This archive layer covers the original Andarax area. Other selected areas may be blank."}
     </p>}
     {item.regional && item.product === "structure" && <p className="layer-help-meta">
@@ -215,20 +215,22 @@ function OsmOptions({ terrain, reference, updateReference }) {
   </section>;
 }
 
-function RegionalNdviGuide({ scope, frame, regionalPreparation, dismiss }) {
+function RegionalObservationGuide({ scope, frame, regionalPreparation, dismiss }) {
   const { job, total, checked, dates, available, provisional, retained } = scope;
-  return <section className="dynamics-coverage" aria-label="Regional greenness coverage">
+  const moisture = job === "ndmi";
+  return <section className="dynamics-coverage" aria-label={moisture ? "Regional moisture coverage" : "Regional greenness coverage"}>
     <strong>Beyond the original Andarax area · {total} {total === 1 ? "municipality" : "municipalities"}</strong>
-    {frame?.regionalCoverage && <p>{statusDate(frame.captured)} · {ndviFrameText(frame)}</p>}
+    {frame?.regionalCoverage && <p>{statusDate(frame.captured)} · {observationFrameText(frame)}</p>}
     <p>{checked} of {dates} dates checked across all added areas. {available} {available === 1 ? "date" : "dates"} with some usable data.</p>
     <p>Each area is the part of a municipality outside the original archive. A completed check can find no clear pixels.</p>
-    {provisional && <p>Provisional maps may change as observations arrive and the monthly results are validated.</p>}
+    {moisture && <p>Regional maps use the original 20 m moisture capture dates. Choose a municipality and dates in Regional data to extend coverage.</p>}
+    {provisional && <p>Provisional maps may change as observations arrive{job === "monthly" && " and the monthly results are validated"}.</p>}
     {retained && <p>Some earlier observations were kept because the update had less usable data.</p>}
     {regionalPreparation && <div className="layer-job-actions">
       <button type="button" className="layer-primary" onClick={() => {
         dismiss();
         regionalPreparation(null, job);
-      }}>Review regional preparation</button>
+      }}>{moisture ? "Prepare regional moisture" : "Review regional preparation"}</button>
     </div>}
   </section>;
 }
@@ -250,7 +252,8 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
   const mapArea = trigger.closest(".workspace")?.querySelector(".maps")?.getBoundingClientRect();
   const upper = Math.max(12, (mapArea?.top ?? 0) + 8);
   const lower = Math.max(upper + 80, Math.min(window.innerHeight - 12, (mapArea?.bottom ?? window.innerHeight) - 8));
-  const desiredHeight = (inputs.length > 1 ? 610 : 535) + (item.regionalNdvi ? 180 : 0)
+  const observations = item.regionalMoisture ?? item.regionalNdvi;
+  const desiredHeight = (inputs.length > 1 ? 610 : 535) + (observations ? 180 : 0)
     + (reference ? 34 : 0) + (item.id === "osm" ? 100 : 0) + (status.history.sourceDates?.length ? 55 : 0);
   const top = Math.max(upper, Math.min(anchor.top - 8, lower - desiredHeight));
   const overlay = reference || item.id === "wildfires";
@@ -307,7 +310,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
           activeFrame ? "Original Andarax study only." : "Survey coverage varies by year. Select a date to check its footprint."}
       </p>}
       {item.dynamicsScope && <DynamicsGuide layer={item} frame={activeFrame} />}
-      {item.regionalNdvi && <RegionalNdviGuide scope={item.regionalNdvi} frame={activeFrame}
+      {observations && <RegionalObservationGuide scope={observations} frame={activeFrame}
         regionalPreparation={regionalPreparation} dismiss={dismiss} />}
       <ProcessingGuide item={item} activeFrame={activeFrame} guide={guide} />
       {calculation || item.kind === "online" ? null : prepareEco && (item.id.startsWith("eco-") || item.regional)
@@ -363,10 +366,11 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
         const status = item.id === "osm" ? osmStatus(terrain.status, terrain.error) :
           layerStatus(item, manifest, item.outside ? null : importStatus);
         if (item.dynamicsScope) return [item.id, status];
+        const observations = item.regionalMoisture ?? item.regionalNdvi;
         if (item.outside && !item.frames?.length) return [item.id, { ...status, ready: false,
-          badge: { tone: "muted", label: item.regionalNdvi?.complete ? "No usable pixels" : "Outside coverage" } }];
-        if (item.regionalNdvi && ["Ready", "Up to date"].includes(status.badge?.label))
-          return [item.id, { ...status, badge: ndviBadge(item.regionalNdvi) }];
+          badge: { tone: "muted", label: observations?.complete ? "No usable pixels" : item.regionalMoisture ? "Prepare moisture" : "Outside coverage" } }];
+        if (observations && ["Ready", "Up to date"].includes(status.badge?.label))
+          return [item.id, { ...status, badge: observationBadge(observations) }];
         if (item.partialArea && item.frames?.length && status.badge?.label === "Ready")
           return [item.id, { ...status, badge: { tone: "muted", label: item.frames.some(f => f.regionalTile) ? "Partial area" : "Original area" } }];
         return [item.id, status];

@@ -41,6 +41,17 @@ class RequestTests(unittest.TestCase):
                 self.assertFalse(pixels.block(self.root, self.body)["available"])
             reader.assert_not_called()
 
+    def test_moisture_reads_use_moisture_units_and_ignore_the_old_generic_mode(self):
+        (self.root / "values/test.tif").touch()
+        fake = {key + "-sample": [(key, "values/test.tif", "2019-01-01", [], None, None, None)]
+                for key in ("ndvi", "ndmi")}
+        with patch.object(pixels, "_frames", return_value=fake), patch.object(pixels, "_request", return_value={}):
+            for mode in ("ndmi", "ndvi", None):
+                result = pixels.block(self.root, self.body | dict(asset="ndmi-sample", layer="ndmi", mode=mode))
+                self.assertEqual(result["mode"], "ndmi")
+            with self.assertRaisesRegex(ValueError, "Unknown observation"):
+                pixels.block(self.root, self.body | dict(mode="ndmi"))
+
     def test_elevation_is_numeric_but_shaded_relief_and_aerial_views_are_visual(self):
         manifest = {"layers": [{"id": layer, "frames": [{"asset": layer, "values": {"path": "values/test.tif"}}]}
                                for layer in ("elevation", "relief", "hillshade", "aerial", "rgb")]}

@@ -9,7 +9,8 @@ export const showReadings = (playing, fps) => !playing || fps <= MAX_PROBE_FPS;
 export function pixelFrame(archive, {frame, layer, mode}) {
   return {archive, asset:frame?.regionalTile ?? frame?.asset, layer:layer?.id,
     ...(frame?.regionalRevision && {regionalRevision:frame.regionalRevision}),
-    captured:frame?.captured, interval:frame?.interval, mode};
+    captured:frame?.captured, interval:frame?.interval,
+    mode:layer?.id === "ndmi" ? "ndmi" : mode};
 }
 
 // A trend tile can include a shorter or interrupted record in one municipality.

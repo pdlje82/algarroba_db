@@ -250,7 +250,10 @@ def _point(root, body, read_cell=None):
     if not file.is_relative_to(root / "values") or file.suffix != (".csv" if weather else ".tif") or not file.is_file():
         raise ValueError("The numerical map for this frame is unavailable.")
     mode = view or body.get("mode") or "ndvi"
-    if mode not in ("ndvi", "difference", "observed", "evidence", "filled"):
+    if key == "ndmi" and mode in ("ndvi", "ndmi"):
+        # Older clients sent the general-purpose default for all observations.
+        mode = "ndmi"
+    elif mode not in ("ndvi", "difference", "observed", "evidence", "filled"):
         raise ValueError("Unknown observation view.")
     compact = body.get("compact") is True
     args = (str(file), file.stat().st_mtime_ns, key, mode, lon, lat, compact)

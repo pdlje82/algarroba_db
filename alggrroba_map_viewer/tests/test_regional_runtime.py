@@ -65,9 +65,9 @@ class RegionTest(unittest.TestCase):
             with preparation_lock(self.root / jobs.LOCK):
                 self.assertRaises(PreparationBusy, jobs.start, self.root, body)
             self.assertFalse((self.root / jobs.ALLOWANCE).exists())
-            with patch("regional_jobs.threading.Thread"):
-                self.addCleanup(jobs._running.discard, self.root)
+            with patch("regional_jobs.threading.Thread") as thread, patch("eco_api.worker"):
                 jobs.start(self.root, body)
+                thread.call_args.kwargs["target"]()
             self.assertEqual(jobs.space(self.root)["limit"], 200 * jobs.GB)
             self.usage.return_value.free = jobs.RESERVE
             self.assertIn("50 GB", jobs.plan(self.root, body)["blocked"])
@@ -98,6 +98,82 @@ class RegionTest(unittest.TestCase):
             self.assertEqual(refresh["working"], initial["working"])
             self.assertGreater(refresh["retained"], 0)
 
+    def test_moisture_job_uses_the_original_ndmi_timeline_and_independent_budget(self):
+        (self.root / "andarax.sqlite").touch()
+        body = dict(ids=runtime.APPROVED, jobs=["ndmi"], first="2020-05-01", through="2020-05-31")
+        frames = [{"captured": f"2020-05-{day:02d}"} for day in (1, 4, 8, 11)]
+        with patch("regional_detail.selection", return_value=({}, frames)) as selection:
+            request = jobs.plan(self.root, body)
+            self.assertEqual(selection.call_args.args[1], "ndmi")
+            self.assertIn("20 m", request["steps"][0])
+            self.assertIn("4 dates", request["steps"][0])
+            self.assertEqual(request["jobs"], ["ndmi"])
+            self.assertIsNone(request["blocked"])
+            with patch("regional_boundaries.prepare"), patch("regional_detail.build") as build:
+                complete = jobs.execute(self.root, request)
+            self.assertEqual(complete["job"], "ndmi")
+            self.assertEqual(build.call_args.args[1:5], (sorted(runtime.APPROVED), "ndmi", body["first"], body["through"]))
+            self.assertNotIn("providerAccess", complete)
+            native = jobs.plan(self.root, dict(body, jobs=["sentinel-2"]))
+            self.assertLess(request["transfer"], native["transfer"])
+            self.assertLess(request["retained"], native["retained"])
+        original = next(i for i in runtime.APPROVED if runtime.ITEMS[i]["area"] <= runtime.ITEMS[i]["overlap"])
+        self.assertIn("already covered", jobs.plan(self.root, dict(body, ids=[original]))["blocked"])
+
+    def test_moisture_runs_beside_monthly_without_replacing_its_progress_or_grid(self):
+        body = dict(self.pilot, jobs=["ndmi"], first="2020-05-01", through="2020-05-31")
+        with self.assertRaisesRegex(ValueError, "separately"):
+            jobs.plan(self.root, dict(body, jobs=["ndmi", "monthly"]))
+        primary = dict(job="monthly", state="running", ids=runtime.APPROVED, stage="Reading crops",
+                       pendingCount=1, pending=[{"municipality": "Turrillas"}])
+        write_record(self.root / jobs.STATUS, primary)
+        with preparation_lock(self.root / jobs.LOCK):
+            with self.assertRaisesRegex(PreparationBusy, "municipal grids"):
+                jobs.plan(self.root, body)
+            (self.root / "regional/municipalities.geojson").touch()
+            for code in runtime.PILOT:
+                (self.root / "regional/ndvi" / code).mkdir(parents=True)
+                write_record(self.root / "regional/ndvi" / code / "blocks.json", {"blocks": {"mainland": "valid"}})
+            request = jobs.plan(self.root, body)
+            self.assertGreater(request["monthlyReserve"], 10 * jobs.GB)
+            self.usage.return_value.free = jobs.RESERVE + request["retained"] + request["working"]
+            self.assertIn("50 GB", jobs.plan(self.root, body)["blocked"])
+            self.usage.return_value.free = 250 * jobs.GB
+            def simulate(root, ids, job, first, through, report):
+                report(stage="Preparing moisture")
+                live = jobs.activity(root)
+                self.assertEqual(live.pop("moisture")["stage"], "Preparing moisture")
+                self.assertEqual(live, primary)
+                self.assertRaises(PreparationBusy, jobs.plan, root, body)
+            with patch("regional_boundaries.prepare") as prepare, patch("regional_detail.build", side_effect=simulate):
+                result = jobs.execute(self.root, request)
+            prepare.assert_not_called()
+            self.assertEqual(result["state"], "complete")
+            self.assertEqual(jobs.status(self.root), primary)
+            self.assertEqual(jobs.activity(self.root)["moisture"], result)
+            write_record(self.root / jobs.STATUS, dict(primary, job="hls"))
+            self.assertRaises(PreparationBusy, jobs.plan, self.root, body)
+        with preparation_lock(self.root / jobs.MOISTURE_LOCK):
+            self.assertRaises(PreparationBusy, jobs.start, self.root, dict(self.pilot, confirmed=["monthly"]))
+        self.assertEqual(jobs.status(self.root)["state"], "paused")
+        self.assertEqual(jobs.status(self.root, moisture=True)["state"], "complete")
+
+    def test_another_viewer_cannot_start_during_worker_launch(self):
+        body = dict(self.pilot, jobs=["ndmi"], first="2020-05-01", through="2020-05-31", confirmed=["ndmi"])
+        monthly = dict(self.pilot, confirmed=["monthly"])
+        for request, channel in [(monthly, jobs.LAUNCH), (body, jobs.MOISTURE_LAUNCH)]:
+            with patch("regional_jobs.threading.Thread") as thread, patch("eco_api.worker"):
+                jobs.start(self.root, request)
+                finish = thread.call_args.kwargs["target"]
+                try:
+                    self.assertTrue(jobs.preparation_active(self.root / channel))
+                    with patch.object(jobs, "_running", set()), patch.object(jobs, "_moisture_running", set()):
+                        for competing in (body, monthly):
+                            self.assertRaises(PreparationBusy, jobs.start, self.root, competing)
+                finally:
+                    finish()
+                self.assertFalse(jobs.preparation_active(self.root / channel))
+
     def test_details_track_providers_and_report_retained_observations(self):
         body = dict(self.pilot, jobs=["sentinel-2"], first="2020-05-01", through="2020-05-31")
         def simulate(root, ids, job, first, through, report):
@@ -119,7 +195,7 @@ class RegionTest(unittest.TestCase):
             self.assertRaises(PreparationBusy, jobs.start, self.root, dict(self.pilot, confirmed=["monthly"]))
         write_record(self.root / jobs.STATUS, {"state": "running"})
         self.assertEqual(jobs.status(self.root)["state"], "paused")
-        for job in ("comparison", "structure", "unknown", "hls", "sentinel-2"):
+        for job in ("comparison", "structure", "unknown", "hls", "sentinel-2", "ndmi"):
             with self.subTest(job=job):
                 self.assertRaises(ValueError, jobs.plan, self.root,
                                   dict(self.pilot, jobs=[job], first="2018-01-01", through="2019-12-31"))
@@ -268,7 +344,7 @@ class RegionTest(unittest.TestCase):
         write_record(self.root / "regional/display.json", {"items": [{"id": i} for i in ids]})
         write_record(self.root / STUDY_AREA, {"selection": ids})
         layers = {name: [{"captured": day, "asset": name + day} for day in days]
-                  for name in (runtime.MONTHLY_LAYER, "ndvi-3day-hls", "ndvi", "rgb")}
+                  for name in (runtime.MONTHLY_LAYER, "ndvi-3day-hls", "ndvi", "rgb", "ndmi")}
         manifest = {"layers": [{"id": name, "frames": frames} for name, frames in layers.items()],
                     "revision": "base", "wildfires": {}}
         with patch.object(runtime, "products", return_value=list(monthly)), \
@@ -284,7 +360,7 @@ class RegionTest(unittest.TestCase):
     def test_ndvi_coverage_includes_dates_without_maps_and_only_approved_extensions(self):
         days = ["2022-05-01", "2022-06-01"]
         manifest, layers = self.attach_ndvi(runtime.APPROVED, days)
-        for name in (runtime.MONTHLY_LAYER, "ndvi-3day-hls", "ndvi"):
+        for name in (runtime.MONTHLY_LAYER, "ndvi-3day-hls", "ndvi", "ndmi"):
             for frame in layers[name]:
                 self.assertEqual(frame["regionalCoverage"],
                                  dict(total=61, checked=0, withData=0, provisional=0, retained=0))
@@ -326,6 +402,27 @@ class RegionTest(unittest.TestCase):
         self.assertEqual(audit[3], dict(total=2, checked=1, withData=0, provisional=1, retained=0))
         self.assertEqual(audit[4], dict(total=2, checked=0, withData=0, provisional=0, retained=0))
         self.assertNotIn("regionalTile", layers[runtime.MONTHLY_LAYER][4])
+
+    def test_ndmi_mosaic_matches_actual_clear_dates_and_does_not_change_ndvi(self):
+        days = ["2025-06-06", "2025-06-10", "2025-06-11"]
+        first, second = runtime.PILOT
+        blocks = [
+            self.block(first, "west", [{"captured": days[0], "asset": "wet", "coverage": 90}],
+                       source="ndmi", coverage=[[days[0], days[0]], [days[2], days[2]]]),
+            self.block(second, "east", [], source="ndmi", coverage=[[days[0], days[0]]]),
+        ]
+        manifest, layers = self.attach_ndvi(runtime.PILOT, days, details=blocks)
+        clear, new, cloudy = layers["ndmi"]
+        self.assertEqual(clear["regionalCoverage"], dict(total=2, checked=2, withData=1, provisional=0, retained=0))
+        self.assertEqual(clear["regionalRevision"], manifest["revision"])
+        self.assertIn("-ndmi-2025-06-06", clear["regionalTile"])
+        self.assertEqual(runtime.mosaic_entries(self.root, manifest["revision"], clear["regionalTile"]),
+                         [(self.root / "andarax.sqlite", clear["asset"]), (self.root / "west.sqlite", "wet")])
+        self.assertEqual(new["regionalCoverage"]["checked"], 0)
+        self.assertEqual(cloudy["regionalCoverage"]["checked"], 1)
+        self.assertEqual(cloudy["regionalCoverage"]["withData"], 0)
+        for frame in [new, cloudy, *layers["ndvi"]]:
+            self.assertNotIn("regionalTile", frame)
 
     def test_detail_coverage_counts_blank_intervals_and_retained_dates_per_municipality(self):
         first, second = runtime.PILOT

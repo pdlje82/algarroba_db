@@ -1,5 +1,5 @@
 import { dynamicsFrameText } from "./regional-dynamics.js";
-import { ndviFrameText } from "./regional-ndvi.js";
+import { observationFrameText } from "./regional-ndvi.js";
 
 const DAY = 86_400_000;
 const toTime = (date) => Date.parse(date + "T00:00:00Z");
@@ -166,8 +166,10 @@ export function frameDescription(entry, layer) {
   if (frame.regionalTree) return frame.label + " · " + coveragePercent(frame.coverage) + " of approved mainland";
   if (layer.dynamicsScope) return dynamicsFrameText(layer, frame);
   if (layer.archiveScope && layer.kind === "satellite") {
-    return [frame.periodStart && niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd),
-      ndviFrameText(frame) || (layer.outside ? "Regional observations" : frame.regionalTile ? "Original archive + prepared regional blocks" : "Original archive only")].filter(Boolean).join(" · ");
+    const moistureDate = layer.id === "ndmi" && entry.date !== frame.captured &&
+      (entry.status === "reused" ? "Reused from " : "Captured ") + niceDate(frame.captured);
+    return [moistureDate, frame.periodStart && niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd),
+      observationFrameText(frame) || (layer.outside ? "Regional observations" : frame.regionalTile ? "Original archive + prepared regional blocks" : "Original archive only")].filter(Boolean).join(" · ");
   }
   if (layer.ndviSeries) {
     const dates = niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);

@@ -75,8 +75,13 @@ def blocks(feature, existing):
                 yield key, spec, grid
 
 
-def study_blocks(root, ids):
-    existing, calibration = baseline(root)
+def study_blocks(root, ids, *, require_calibration=True):
+    # Native moisture observations share the municipal cutlines, but their
+    # two infrared bands never pass through the NDVI calibration model.
+    if require_calibration:
+        existing, calibration = baseline(root)
+    else:
+        existing, calibration = project(read_manifest(root / "andarax.sqlite")["boundary"]), None
     features = read_record(root / "regional/municipalities.geojson").get("features", [])
     by_code = {f["properties"]["id"]: f for f in features}
     if set(ids) - by_code.keys():

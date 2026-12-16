@@ -46,7 +46,7 @@ export function LayerActions({ imports, status, item, dismiss }) {
   const loadLabel = seriesLabels[jobId]?.load ?? (jobId === "wildfires" ? "Load wildfire maps" : "Load new maps");
   const load = () => loadMaps(jobId === "wildfires" ? wildfireBackgrounds : [item.id]);
   return <>
-    {item.regionalNdvi && <p className="layer-action-note">The import controls below update the original Andarax archive.</p>}
+    {(item.regionalNdvi || item.regionalMoisture) && <p className="layer-action-note">The import controls below update the original Andarax archive.</p>}
     <div className="layer-job-actions">
       {status.loadable ? <button className="layer-primary" type="button" onClick={load}>{hintTerms(loadLabel)}</button>
         : label && <button className="layer-primary" type="button" disabled={Boolean(pendingJob || waitFor) || !archive.token}

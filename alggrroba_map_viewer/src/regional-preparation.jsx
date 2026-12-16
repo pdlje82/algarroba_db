@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api, number, size } from "./eco.js";
+import { detailInterval, isDetailedJob } from "./regional-ndvi.js";
 import { municipalityLocation } from "./location-labels.js";
 
 const choices = {
@@ -10,7 +11,8 @@ const choices = {
   osm: "OpenStreetMap · overlay and surroundings",
   structure: "Height and canopy · one study",
   hls: "Three-day NDVI · NASA HLS",
-  "sentinel-2": "Sentinel-2 observations · 10 m",
+  "sentinel-2": "Sentinel-2 greenness · NDVI · 10 m",
+  ndmi: "Sentinel-2 vegetation moisture · NDMI · 20 m",
 };
 
 function sameArea(ids, selected) {
@@ -178,28 +180,42 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
   const event = fire.allFeatures.find(item => item.id === preparation?.fire);
   const [job, setJob] = useState(preparation?.regionalJob || (event ? "comparison" : "monthly"));
   const pilot = region.pilot.every(id => region.ids.includes(id));
-  const [scope, setScope] = useState(null);
-  const [first, setFirst] = useState("2020-01-01");
-  const [through, setThrough] = useState("2020-01-31");
-  const [limitGB, setLimitGB] = useState(null);
+  // Switching between the two progress views must not overwrite an unconfirmed
+  // municipality, interval or storage allowance with the other job's settings.
+  const [drafts, setDrafts] = useState({});
+  const moisture = manifest.layers.find(layer => layer.id === "ndmi")?.regionalMoisture;
+  const defaults = detailInterval(job === "ndmi" ? moisture?.source : null);
+  const { scope, first = defaults.first, through = defaults.through, limitGB } = drafts[job] || {};
+  function edit(changes, product = job) {
+    setDrafts(all => ({ ...all, [product]: { ...all[product], ...changes } }));
+  }
   const [result, setResult] = useState(null);
-  const [status, setStatus] = useState(null);
+  const [primary, setPrimary] = useState(null);
+  const separate = Boolean(primary?.moisture);
+  const monthlyRunning = primary?.job === "monthly" && primary.state === "running";
+  const canSwitch = separate && (monthlyRunning || !taskPending(primary));
+  const viewingMoisture = canSwitch && job === "ndmi";
+  const status = viewingMoisture ? primary.moisture : primary;
+  const other = viewingMoisture ? primary : primary?.moisture;
+  const moistureRunning = taskPending(primary?.moisture);
   const [pollError, setPollError] = useState("");
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   const [busy, setBusy] = useState(false);
-  const running = status?.state === "running";
+  const running = taskPending(status);
+  const waiting = !viewingMoisture && moistureRunning && !running;
+  const locked = !status || running || waiting;
   const osmControl = useRef(null);
   const showOsm = Boolean(status?.osmRefresh);
   const updatingOsm = job === "osm" && status?.osmRefresh?.state === "running";
-  const detail = job === "hls" || job === "sentinel-2";
+  const detail = isDetailedJob(job);
   const one = job === "structure" && !event;
   const local = detail || job === "monthly" || one;
   const previous = status?.job === "monthly" ? savedScope(region, status) : null;
   const selected = scope ?? (job === "monthly" ? previous : null) ?? (pilot ? "pilot" : "active");
   const area = one && ["active","pilot"].includes(selected) ? region.ids[0] : selected;
   const ids = !local || area === "active" ? region.ids : area === "pilot" ? region.pilot : [area];
-  const lastDetail = ["hls", "sentinel-2"].includes(status?.job) && savedScope(region, status);
+  const lastDetail = isDetailedJob(status?.job) && savedScope(region, status);
   const resume = status?.job === job && (previous || lastDetail && first === status.first && through === status.through)
     && sameArea(status.ids, ids) && ["partial", "paused", "failed"].includes(status.state);
   const key = JSON.stringify({ ids, jobs: [job], ...(event && ["comparison","structure"].includes(job) && {fire:event.id}),
@@ -208,10 +224,19 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
   const plan = result?.key === key ? result.plan : null;
   const changesLimit = plan?.limitsGB && limitGB != null && limitGB !== plan.storedLimitGB;
   function restoreDetail(last) {
-    setJob(last.job);
-    setScope(savedScope(region, last));
-    setFirst(last.first);
-    setThrough(last.through);
+    edit({ scope: savedScope(region, last), first: last.first, through: last.through }, last.job);
+  }
+  function showProgress(next) {
+    setPrimary(next);
+    if (next.state === "running" && next.job === "monthly") {
+      // The moisture shortcut stays selected even as the monthly job advances.
+      setJob(current => next.moisture && current === "ndmi" ? current : "monthly");
+      edit({ scope: savedScope(region, next) }, "monthly");
+    } else if (next.state === "running" && Object.hasOwn(choices, next.job)) {
+      setJob(next.job);
+      if (isDetailedJob(next.job)) restoreDetail(next);
+    }
+    if (next.moisture?.state === "running") restoreDetail(next.moisture);
   }
   useEffect(() => {
     if (showOsm && preparation?.regionalJob === "osm") {
@@ -226,14 +251,9 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
       api("regional-status", null, token, controller.signal).then(next => {
         if (controller.signal.aborted) return;
         setPollError("");
-        setStatus(next);
-        if (next.state === "running" && next.job === "monthly") {
-          setJob("monthly");
-          setScope(savedScope(region, next));
-        } else if (next.state === "running" && ["hls", "sentinel-2"].includes(next.job)) {
-          restoreDetail(next);
-        }
-        if (next.state === "running" || taskPending(next.landsatRepair) || taskPending(next.osmRefresh)) timer = setTimeout(poll, 1800);
+        showProgress(next);
+        if (taskPending(next) || taskPending(next.moisture) ||
+            taskPending(next.landsatRepair) || taskPending(next.osmRefresh)) timer = setTimeout(poll, 1800);
       }).catch(() => {
         if (controller.signal.aborted) return;
         setPollError("Progress unavailable. Retrying in 3 seconds. Downloads may still be running.");
@@ -244,9 +264,9 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
     return () => { controller.abort(); clearTimeout(timer); };
   }, [token, attempt, busy, region]);
   useEffect(() => {
-    if (!token || running || busy || updatingOsm) return;
     setError("");
     setResult(null);
+    if (!token || locked || busy || updatingOsm) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       api("regional-plan", JSON.parse(key), token, controller.signal).then(plan => {
@@ -254,44 +274,60 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
       }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
     }, 140);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [key, token, running, updatingOsm, attempt]);
+  }, [key, token, locked, monthlyRunning, updatingOsm, attempt]);
   async function start() {
     setBusy(true);
     setError("");
     try {
-      setStatus(await api("regional-start", { ...JSON.parse(key), confirmed: plan.jobs,
+      showProgress(await api("regional-start", { ...JSON.parse(key), confirmed: plan.jobs,
         ...(changesLimit && {confirmLimitGB: limitGB}) }, token));
-      setLimitGB(null);
+      edit({ limitGB: null });
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
   return <section className="eco-preparation">
     <div>
-      <fieldset disabled={busy || running} style={{ minWidth: 0 }}>
+      <fieldset disabled={busy || (!canSwitch && running)} style={{ minWidth: 0 }}>
         <legend>Prepare missing data</legend>
         <label>Product<select aria-label="Regional product" value={job} onChange={e => setJob(e.target.value)}>
-          {event && <option value="comparison">Before and after · {event.properties.name}</option>}
-          {Object.entries(choices).map(([id,title]) => <option key={id} value={id}>{title}</option>)}
+          {event && <option value="comparison" disabled={monthlyRunning || moistureRunning}>Before and after · {event.properties.name}</option>}
+          {Object.entries(choices).map(([id,title]) => <option key={id} value={id}
+            disabled={(monthlyRunning || moistureRunning) && id !== "ndmi" && !(id === "monthly" && monthlyRunning)}>{title}</option>)}
         </select></label>
-        {local ? <label>Area<select aria-label="Preparation municipalities" value={area} onChange={e => setScope(e.target.value)}>
+        {local ? <label>Area<select aria-label="Preparation municipalities" disabled={locked} value={area} onChange={e => edit({scope:e.target.value})}>
           {!one && pilot && <option value="pilot">Pilot · Almería + Tabernas</option>}
           {!one && <option value="active">All active · {region.ids.length}</option>}
           {region.municipalities.map(m => <option key={m.id} value={m.id}>{municipalityLocation(m).label}</option>)}
         </select></label> : <p>{event && ["comparison","structure"].includes(job) ? event.properties.start + " · " + event.properties.name :
           "One shared product for all approved municipalities, including inactive ones."}</p>}
-        {detail && <>{[["From", first, setFirst], ["Through", through, setThrough]].map(([label, day, update]) =>
-          <label key={label}>{label}<input type="date" min="2017-01-01" value={day} onChange={e => update(e.target.value)} /></label>)}
-          <small>Up to 366 days. Reuses the dates in the original archive.</small></>}
+        {detail && <>{[["From", first, "first"], ["Through", through, "through"]].map(([label, day, field]) =>
+          <label key={field}>{label}<input type="date" min="2017-01-01" value={day} disabled={locked} onChange={e => edit({[field]:e.target.value})} /></label>)}
+          <small>Up to 366 days. Reuses the dates in the original archive.</small>
+          {job === "ndmi" && <p>{moisture && <>Original moisture archive · {moisture.dates} dates from {moisture.source.first} to {moisture.source.through}. </>}
+            This extends the 20 m moisture maps outside Andarax. To add new dates, import Vegetation moisture in Map import and load the maps first.</p>}
+        </>}
         {job === "monthly" && <p>Saved maps are checked first. When a provider fails, the viewer tries matching imagery elsewhere.
           HLS before 2020 requires NASA Earthdata. Incomplete maps show observations only.</p>}
         {job === "monthly" && region.dynamics && <p>The six vegetation layers update automatically from saved monthly maps.
           Annual maps need a full calendar year. Gap sensitivity waits for gap filling and validation.</p>}
         {["terrain", "osm"].includes(job) && <p>Includes a 20 km margin beyond the approved area. Changing the active municipalities reuses the saved maps.</p>}
       </fieldset>
+      {monthlyRunning && separate && !viewingMoisture && !moistureRunning && <p>
+        <button type="button" disabled={busy} onClick={() => setJob("ndmi")}>Review moisture import</button>{" "}
+        <small>Runs separately where municipal boundaries are already prepared.</small>
+      </p>}
+      {taskPending(other) && <p className="eco-progress" role="status">
+        {viewingMoisture ? "Monthly NDVI" : "Vegetation moisture"} · {other.stage || other.state}
+        {other.total > 0 && " · " + number(other.done || 0) + "/" + number(other.total)}{" "}
+        <button type="button" disabled={busy} onClick={() => setJob(viewingMoisture ? "monthly" : "ndmi")}>
+          {viewingMoisture ? "View monthly NDVI" : "View moisture"}
+        </button>
+      </p>}
+      {waiting && <small>Wait for the moisture import to finish before starting another regional job.</small>}
       {showOsm && <fieldset ref={osmControl} style={{ minWidth: 0, marginTop: 8 }}>
         <legend>OpenStreetMap</legend>
         <IndependentUpdate job="regionalOsm" task={status.osmRefresh} token={token}
-          refresh={() => retry(i => i + 1)} disabled={busy || !!pollError} />
+          refresh={() => retry(i => i + 1)} disabled={busy || moistureRunning || !!pollError} />
         <small>Updates separately during satellite imports. Existing tiles stay visible until the new map is ready.</small>
       </fieldset>}
     </div>
@@ -299,6 +335,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
       {pollError && <p className="eco-caution" role="alert">{pollError}</p>}
       {error && <p className="eco-caution" role="alert">{error} <button onClick={() => retry(attempt+1)}>Retry</button></p>}
       {status && status.state !== "idle" && <div className="eco-progress" role="status" data-state={status.state}>
+        {status.job === "ndmi" && <small>{choices.ndmi} · {status.first} – {status.through}</small>}
         <BatchProgress status={status} />
         <strong>{status.stage || status.state}</strong>
         <p>{status.detail}</p>
@@ -308,11 +345,11 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         {!running && <button onClick={() => loadMaps([])}>Load saved maps</button>}
       </div>}
       {(status?.job === "monthly" || lastDetail) && <DownloadSources status={status} />}
-      {lastDetail && !running && <p>Last interval · {choices[status.job]} · {status.first} – {status.through}
-        {" "}<button type="button" onClick={() => restoreDetail(status)}>Use this interval and area</button></p>}
+      {lastDetail && !locked && <p>Last interval · {choices[status.job]} · {status.first} – {status.through}
+        {" "}<button type="button" onClick={() => { setJob(status.job); restoreDetail(status); }}>Use this interval and area</button></p>}
       {running && status?.job === "monthly" && !status.providers && <p>This run started before provider switching was available.
         The next run will reuse completed downloads.</p>}
-      {!running && !updatingOsm && plan && <>
+      {!locked && !updatingOsm && plan && <>
         {plan.steps.map(step => <p key={step}>{step}</p>)}
         {plan.blocked && <p className="eco-caution">{plan.blocked}</p>}
         {changesLimit && <p className="eco-caution">Confirming also saves a {limitGB} GB allowance for all regional maps.
@@ -320,19 +357,20 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         <button className="eco-primary" onClick={start} disabled={!status || busy || !!plan.blocked || !!error || !!pollError}>
           {changesLimit ? "Save allowance and prepare" : resume ? "Confirm and resume" : "Confirm and prepare"}</button>
       </>}
-      {!plan && !running && !updatingOsm && !error && <p>Checking saved maps and disk space…</p>}
+      {!plan && !locked && !updatingOsm && !error && <p>Checking saved maps and disk space…</p>}
     </div>
     <div>
       {status?.pendingCount > 0 && <PendingBatches status={status} resume={resume}
-        token={token} refresh={() => retry(i => i + 1)} disabled={busy || !!pollError}
-        restore={!running && !resume && previous && (() => { setJob("monthly"); setScope(previous); })} />}
-      {plan && !running && !updatingOsm && <><strong>Estimated additional storage</strong>
+        token={token} refresh={() => retry(i => i + 1)} disabled={busy || moistureRunning || !!pollError}
+        restore={!locked && !resume && previous && (() => { setJob("monthly"); edit({scope:previous}, "monthly"); })} />}
+      {plan && !locked && !updatingOsm && <><strong>Estimated additional storage</strong>
         <p>Estimated download {size(plan.transfer)} · Keep {size(plan.retained)} · Working space {size(plan.working)}</p>
+        {plan.monthlyReserve > 0 && <p>Also reserved for the running monthly NDVI import · {size(plan.monthlyReserve)}</p>}
         {detail && <small>Transfer includes source bands before reuse. Disk estimates use the number of dates,
           grid size and saved maps. Check a short interval first. Actual sizes vary with cloud cover and compression.</small>}
         {plan.limitsGB && <label>Regional storage allowance
           <select value={limitGB ?? plan.storedLimitGB} disabled={busy}
-            onChange={event => setLimitGB(Number(event.target.value))}>
+            onChange={event => edit({limitGB:Number(event.target.value)})}>
             {plan.limitsGB.map(value => <option key={value} value={value}>{value} GB{value === plan.storedLimitGB ? " · current" : ""}</option>)}
           </select></label>}
         <p>Regional files use {size(plan.used)} of {size(plan.limit)}. The drive has {size(plan.free)} free. At least {size(plan.reserve)} must remain free.</p></>}
