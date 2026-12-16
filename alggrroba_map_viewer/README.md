@@ -23,6 +23,12 @@ clears the interval.
 returns to your year selection. The two modes work independently, and
 switching layers resets the interval.
 
+If the browser cannot start WebGL, **Map preview** shows the selected
+layer's saved tiles in a north-up still. Use the date slider, year buttons
+or step arrows. Imports and calculations remain available. **Retry
+interactive map** returns to the full viewer when graphics support is
+available. Playback, overlays, map tools and 3D need the interactive view.
+
 During a satellite import, **Capture dates** plays the available observations across
 years. Choose **Twice weekly** to inspect individual calendar slots. Use
 **Compare dates** to keep a reference date at the same pan and zoom. Select a

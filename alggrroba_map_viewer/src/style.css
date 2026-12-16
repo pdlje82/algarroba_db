@@ -247,6 +247,10 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
 .maps.split { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; background: #d9bd82; }
 .map-panel { position: relative; min-width: 0; overflow: hidden; background: #253029; }
 .map-pane { position: absolute; inset: 0; }
+.raster-preview { position: absolute; inset: 3%; width: 94%; height: 94%; object-fit: contain; }
+.preview-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px;
+  background: #162a32; color: #d3edf8; padding: 8px 12px; border: 1px solid #335968; border-radius: 8px; }
+.preview-notice button { flex: none; }
 .map-label {
   position: absolute; z-index: 1; left: 14px; bottom: 34px; padding: 9px 34px 9px 12px;
   background: #1d2722f7; border: 1px solid #727862; border-radius: 7px;

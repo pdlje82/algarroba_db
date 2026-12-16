@@ -91,7 +91,7 @@ function outsideBoundary(boundary) {
   };
 }
 
-function tileUrl(archiveId, revision, frame, coords, showDataAge) {
+export function tileUrl(archiveId, revision, frame, coords, showDataAge) {
   const palette = frame.gapQuality && !showDataAge ? "?palette=ndvi" : "";
   return `${location.origin}/api/archives/${archiveId}/tiles/${frame.regionalRevision ?? revision}/${frame.regionalTile ?? frame.asset}/${coords}${palette}`;
 }

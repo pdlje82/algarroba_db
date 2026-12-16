@@ -15,6 +15,7 @@ import { useTerrain } from "./use-terrain.js";
 import { osmReference } from "./terrain-osm.js";
 import { TimelineInterval, allYears } from "./timeline-interval.jsx";
 import { MapPlayer, mapSymbolColors } from "./map-player.js";
+import { RasterPreview } from "./raster-preview.jsx";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import {
   coveragePercent, entryTitle, frameDescription, hasSatelliteGaps, isPlayableEntry, isSparseLandsatFrame,
@@ -413,6 +414,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [skipSparseLandsat, setSkipSparseLandsat] = useState(true);
   const [mainMap, setMainMap] = useState(null);
   const [leftMap, setLeftMap] = useState(null);
+  const [still, setStill] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [cacheProgress, setCacheProgress] = useState(null);
@@ -444,7 +446,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const fireFrames = fireMode ? fireOption?.frames : null;
   const fireFrame = fireMode === "pair" ? fireFrames?.after : fireFrames?.change;
   const comparisonLayer = analysisLayers.find(item => item.id === compareLayerId);
-  const split = fireFrames ? fireMode === "pair" : terrainCompare || compare || !!comparisonLayer;
+  const split = !still && (fireFrames ? fireMode === "pair" : terrainCompare || compare || !!comparisonLayer);
   useSlopeOverlay(mainMap, surface.surface, filters[1], maskStyle);
   useSlopeOverlay(leftMap, surface.surface, filters[0], maskStyle);
   const fireInteraction = useRef(null);
@@ -495,7 +497,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     const choices = new Map(visible.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
     return [...choices.values()].sort((a, b) => a.captured.localeCompare(b.captured));
   }, [layer, seasonalComparison, series, displayedFrame]);
-  const position = presented?.series === series ? presented.index : -1;
+  const position = still && wanted !== null ? wanted : presented?.series === series ? presented.index : -1;
   const entry = series[position];
   const leftChoices = comparisonLayer?.frames ?? dateChoices;
   const referenceFrame = useMemo(() => {
@@ -514,7 +516,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const following = nextPlayableIndex(series, position, 1);
   const first = nextPlayableIndex(series, -1, 1, skipSparseMonths);
   const nextPlayback = nextPlayableIndex(series, position, 1, skipSparseMonths);
-  const canPlay = first >= 0 && nextPlayableIndex(series, first, 1, skipSparseMonths) >= 0;
+  const canPlay = !still && first >= 0 && nextPlayableIndex(series, first, 1, skipSparseMonths) >= 0;
   // The flat viewport cache cannot cover the full ground footprint of a tilted map.
   // In 3D both speed modes stage georeferenced tiles through MapLibre.
   const fast = playing && !in3D && fps > MAX_LIVE_FPS;
@@ -552,6 +554,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             onTerrainError: message => setTerrainError("Returned to 2D. " + message),
           });
         } catch (reason) {
+          if (/webgl|web gl/i.test(reason.message)) {
+            setPlaying(false);
+            setLoading(false);
+            setStill(true);
+            return;
+          }
           setError(reason.message);
           return;
         }
@@ -1013,7 +1021,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [ecology, playing, layerId, task, eventId, selection, entry, range, filter, cadenceChoice, monthlyView,
     fire.enabled, gador.settings, rasterSettings, opacity, monthDay, showContext, hatch]);
 
-  const visibleFireFrame = displayedFireFrame === fireFrame ? displayedFireFrame : null;
+  const visibleFireFrame = still ? fireFrame : displayedFireFrame === fireFrame ? displayedFireFrame : null;
   const visibleReferenceFireFrame = pinnedVisible === referenceFrame ? pinnedVisible : null;
   // Sample the frame presented in each pane, never the one still loading.
   const live = showReadings(playing, fps);
@@ -1071,7 +1079,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       </aside>
 
       <main className="viewer">
-        <MapToolbar bookmarks={manifest.bookmarks} fit={() => mainMap?.fit()}
+        {still ? <div className="preview-notice" role="status">
+          <span><b>Map preview</b> · WebGL is unavailable in this browser. Choose a layer and date to see its
+            saved map. Playback, overlays, map tools and 3D require WebGL.</span>
+          <button onClick={() => { setWanted(Math.max(0, position)); setStill(false); }}>Retry interactive map</button>
+        </div> : <MapToolbar bookmarks={manifest.bookmarks} fit={() => mainMap?.fit()}
           terrain={terrainAvailable && <TerrainToolbar {...regionalTerrain} error={terrainError || terrain.error}
             change={options => {
               if (options.enabled) setTerrainError("");
@@ -1114,26 +1126,26 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             Show observation age
           </label>}
           {layer && <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>}
-        </MapToolbar>
+        </MapToolbar>}
 
         {rain && <RainSelector manifest={manifest} layers={layers} layerId={layerId} chooseLayer={chooseLayer}
           climate={climate} update={next => { setPlaying(false); setClimate(next); }} />}
         <div className={"maps" + (split ? " split" : "") + (fire.open ? " with-wildfire-panel" : "")}>
-          <MapTools inspect={inspect} setInspect={setInspect} notes={notes} begin={beginNote}>
+          {!still && <MapTools inspect={inspect} setInspect={setInspect} notes={notes} begin={beginNote}>
             {ecology && <button aria-label="Terrain filters" title="Terrain filters" ref={terrainAnchor}
               className="map-filter-toggle" aria-pressed={filtered || terrainCompare} aria-expanded={slopeMenu}
               onClick={() => setSlopeMenu(open => !open)}><ToolIcon name="slopes" />
               {terrainCompare ? "North / South" : filtered ? "Filtered" : "Filters"}</button>}
             {(filtered || terrainCompare) && <button aria-label="Reset terrain filters" title="Reset terrain filters"
               onClick={() => applyTerrain(allTerrain,"dim",false)}>×</button>}
-          </MapTools>
-          {slopeMenu && <SlopeMenu anchor={terrainAnchor} close={() => setSlopeMenu(false)}
+          </MapTools>}
+          {!still && slopeMenu && <SlopeMenu anchor={terrainAnchor} close={() => setSlopeMenu(false)}
             filter={terrainFilter} display={maskStyle} compare={terrainCompare} apply={applyTerrain}
             reset={() => applyTerrain(allTerrain,"dim",false)} grid={surface.surface} error={surface.error}
             retry={surface.retry} rainfall={rain} disabled={!!fireFrames} />}
           {renderProbes(mainMap, "main", mainSource, filters[1])}
           {split && renderProbes(leftMap, "left", leftSource, filters[0])}
-          {inspect && <PixelInspector players={{main:mainMap,left:leftMap}} archive={archiveId}
+          {!still && inspect && <PixelInspector players={{main:mainMap,left:leftMap}} archive={archiveId}
             main={mainSource} left={leftSource} live={live} initialPoint={typeof inspect === "object" ? inspect : null}
             surface={surface.surface} error={surface.error} onFreeze={onFreeze} playing={playing} filters={filters} compare={terrainCompare}
             onSave={location => beginNote("marker",null,location)} />}
@@ -1161,10 +1173,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             </section>
           )}
           <section className="map-panel" aria-label="Playback map">
-            <MapPane ariaLabel="Map" attach={attach.main} />
-            {terrainCompare && <div className="slope-badge south">South-facing · SW / S / SE</div>}
+            {still ? <RasterPreview archive={archiveId} manifest={manifest} frame={mainSource.frame} showDataAge={showDataAge} />
+              : <MapPane ariaLabel="Map" attach={attach.main} />}
+            {!still && terrainCompare && <div className="slope-badge south">South-facing · SW / S / SE</div>}
             {in3D && mainMap && <Navigation player={mainMap} {...lensProps} />}
-            {(showTerrainCredit || showOsmCredit) && <div className="terrain-credit">
+            {!still && (showTerrainCredit || showOsmCredit) && <div className="terrain-credit">
               {showTerrainCredit && terms("IGN / CNIG · MDT05")}
               {showTerrainCredit && showOsmCredit && " · "}
               {showOsmCredit && <a href={osmReference.sourceUrl} target="_blank" rel="noreferrer">{osmReference.source}</a>}

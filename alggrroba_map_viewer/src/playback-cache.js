@@ -37,13 +37,31 @@ export function viewportTiles(view, frame) {
   return tiles;
 }
 
+// Still previews use the very same XYZ tiles as playback. Project the outline
+// and the raster together, including interior rings and disconnected areas.
+export function stillView(bounds, boundary) {
+  const [west, south, east, north] = bounds;
+  const xy = ([lng, lat]) => ({ x: (lng + 180) / 360,
+    y: (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 });
+  const nw = xy([west, north]), se = xy([east, south]);
+  const scale = Math.min(1152 / (se.x - nw.x), 850 / (se.y - nw.y));
+  const zoom = Math.log2(scale / 512 / .85);
+  const view = rasterView([nw, se], zoom, zoom);
+  const polygons = boundary?.type === "MultiPolygon" ? boundary.coordinates :
+    boundary?.type === "Polygon" ? [boundary.coordinates] : [];
+  const path = polygons.flatMap(polygon => polygon.map(ring => "M" + ring.map(point => {
+    const {x, y} = xy(point);
+    return ((x - nw.x) * view.width / (se.x - nw.x)).toFixed(2) + "," +
+      ((y - nw.y) * view.height / (se.y - nw.y)).toFixed(2);
+  }).join(" ") + "Z")).join("");
+  return { ...view, path };
+}
+
 function frameRequest(asset) {
   return location.origin + "/playback-cache/" + encodeURIComponent(asset);
 }
 
-async function composeFrame(view, frame, tileUrl, signal) {
-  const canvas = new OffscreenCanvas(view.width, view.height);
-  const context = canvas.getContext("2d");
+export async function drawFrame(context, view, frame, tileUrl, signal) {
   context.imageSmoothingEnabled = false;
   await Promise.all(viewportTiles(view, frame).map(async ({ z, x, y, destination }) => {
     const response = await fetch(tileUrl(frame, z, x, y), { cache: "force-cache", signal });
@@ -57,6 +75,11 @@ async function composeFrame(view, frame, tileUrl, signal) {
     }
   }));
   signal.throwIfAborted();
+}
+
+async function composeFrame(view, frame, tileUrl, signal) {
+  const canvas = new OffscreenCanvas(view.width, view.height);
+  await drawFrame(canvas.getContext("2d"), view, frame, tileUrl, signal);
   return canvas.convertToBlob({ type: "image/png" });
 }
 
