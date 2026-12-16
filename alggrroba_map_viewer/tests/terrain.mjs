@@ -1,5 +1,6 @@
 // Run after the Andarax DEM has been prepared. This test never starts imports.
 import assert from "node:assert/strict";
+import { browseFires, revealField } from "./field-navigation.mjs";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -10,7 +11,12 @@ import { verifyOsmOverlay } from "./osm-overlay.mjs";
 const port = 18778;
 const origin = "http://127.0.0.1:" + port;
 const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? "../.venv/Scripts/python.exe" : "python");
-const readOnly = "from server import Handler, main; Handler.do_POST=lambda self: self.send_error(405); main()";
+const readOnly = [
+  "import server",
+  "server.read_notes = lambda root: dict(type='FeatureCollection', features=[])",
+  "server.Handler.do_POST = lambda self: self.send_error(405)",
+  "server.main()",
+].join("; ");
 const server = spawn(python, ["-B", "-c", readOnly, "--port", String(port)], { stdio: "inherit", windowsHide: true });
 
 let browser;
@@ -87,10 +93,11 @@ try {
     });
     await page.screenshot({ path: "test-results/terrain-" + name + ".png" });
   };
-  const manifest = page.waitForResponse(origin + "/api/archives/andarax").then((response) => response.json());
+  // The regional catalogue can exceed the browser inspector's response cache.
+  const manifest = await fetch(origin + "/api/archives/andarax").then(response => response.json());
   await page.goto(origin + "/?area=andarax");
-  await page.locator(".eco-details summary").click();
-  const layer = (await manifest).layers.find((item) => item.id === "ndvi");
+  await revealField(page, "veg", "Greenness");
+  const layer = manifest.layers.find((item) => item.id === "ndvi");
   const frame = layer.frames.reduce((best, item) => item.coverage >= (best?.coverage ?? 90) ? item : best, null);
   assert.ok(frame, "a clear Sentinel-2 date is available");
   await button(layer.title).click();
@@ -235,7 +242,8 @@ try {
   await page.locator(".map-note-instruction").filter({ hasText: "3 corners" }).waitFor();
   await button("Cancel").click();
   await page.keyboard.press("Escape");
-  const topo = page.getByRole("switch", { name: "Topographic map", exact: true });
+  await revealField(page, "refs");
+  const topo = page.locator(".field-library").getByRole("switch", { name: "Topographic map", exact: true });
   const beforeOverlay = await page.evaluate(() => window.landscape());
   await topo.check();
   await page.mouse.move(900, 260);
@@ -270,11 +278,11 @@ try {
   await button("2D").click();
   // A tiny perimeter needs a large jump in terrain detail. Check that the
   // selected fire stays centred at both ends of the tilt control after zooming.
-  if ((await manifest).wildfires?.available && layer.frames.some(item => item.captured >= "2023-11-28")) {
+  if (manifest.wildfires?.available && layer.frames.some(item => item.captured >= "2023-11-28")) {
     await button("3D").click();
     await tilt.waitFor();
     assert.equal(await lens.inputValue(), "72", "the lens survives a reload");
-    await button("Browse fires").click();
+    await browseFires(page);
     const list = page.getByRole("combobox", { name: "Wildfire event" });
     const dalias = list.locator("option").filter({ hasText: /28 Nov 2023.*Dalías/ }).first();
     await list.selectOption(await dalias.getAttribute("value"));
@@ -317,5 +325,7 @@ try {
   browser = await chromium.launch({ channel: "msedge", headless: true });
   await verifyCameraPositions(browser, origin, python);
 } finally {
-  try { await browser?.close(); } finally { server.kill(); }
+  // Edge can keep temporary profile handles open after it disconnects.
+  try { await Promise.race([browser?.close(), sleep(6000, null, {ref:false})]); }
+  finally { server.kill(); }
 }

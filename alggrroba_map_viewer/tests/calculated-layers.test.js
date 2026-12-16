@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { calculationFor, evaluate, paletteTable, previewRaster, previewYears, treeCoverage,
   readModel, scaled, treeEvidence as model, historicalTreeEvidence as historical, validModel } from "../src/calculated-layers.js";
-import { jobs, jobForLayer, tasks } from "../src/eco.js";
+import { jobs, jobForLayer } from "../src/eco.js";
+import { fieldCatalogue } from "../src/field-library.js";
 import { guideFor } from "../src/layer-descriptions.js";
 import { layerStatus } from "../src/layer-status.js";
 
@@ -99,7 +100,7 @@ test("the historical editor has independent sources, settings and preparation", 
     layers:[{id:"eco-height",frames:[{year:2014}]}, {id:"eco-history-score",frames:[{year:2023}]}],
   };
   for (const id of ["eco-history-score","eco-history-support"]) {
-    assert.ok(tasks.trees.some(([, ids]) => ids.includes(id)));
+    assert.ok(fieldCatalogue([{id}]).find(f => f.id === "veg").groups.some(g => g.id === "trees"));
     assert.equal(calculationFor(id), historical);
     assert.equal(jobForLayer(id), "history");
     const guide = guideFor({id});

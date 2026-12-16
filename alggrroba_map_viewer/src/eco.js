@@ -2,43 +2,6 @@ import specifications from "./calculated-layer-specs.json" with { type: "json" }
 export const defaults = specifications["eco-score"].defaults;
 export const monthlyId = "ndvi-monthly-fused";
 export const pilots = ["terque-2019-07-13", "alhama-2014-03-25"];
-export const details = ["ndvi-3day-hls", "ndvi", "eco-rain-daily"];
-export const taskNames = { explore: "Explore", trees: "Vegetation", fires: "Fire recovery" };
-export const tasks = {
-  explore: [
-    ["Landscape", [monthlyId]],
-    ["Vegetation dynamics", ["eco-annual", "eco-amplitude", "eco-summer", "eco-trend", "eco-median", "eco-sensitivity"]],
-    ["Rainfall", ["eco-rain", "eco-rain-annual", "eco-rain-trend", "eco-rain-relative", "eco-rain-difference", "eco-rain-share"]],
-  ],
-  trees: [
-    ["Tree assessment · 10 m", ["eco-score", "eco-support"]],
-    ["Historical assessment · 30 m", ["eco-history-score", "eco-history-support"]],
-    ["Indicators", ["eco-canopy", "eco-height", "eco-summer", "eco-amplitude", "eco-stability"]],
-    ["Context", ["eco-orchards", "land-cover", "al20-pnoa-current", monthlyId]],
-  ],
-  fires: [
-    ["Recovery", [monthlyId, "eco-recovery", "eco-discrepancy", "eco-canopy", "eco-height"]],
-    ["Reference", ["eco-controls", "eco-rain", "eco-rain-anomaly"]],
-  ],
-};
-// Store only the user's choices. Newly prepared layers still inherit the usual
-// task defaults, and temporarily unavailable layers keep their preferences.
-export function taskLayers(task, items, eventId, choices = {}) {
-  const rows = tasks[task].map(([group, ids]) => [group, ids.map(id => items.get(id))
-    .filter(item => item?.frames?.length || item?.dynamicsScope || item?.id === "eco-history-score")]);
-  if (task !== "explore") rows.unshift(["Regional vegetation", [...items.values()].filter(item =>
-    item.product === "structure" && item.regional && (task !== "fires" || !item.fire || item.fire === eventId))]);
-  const observed = task === "explore" ? details.map(id => items.get(id)).filter(Boolean) : [];
-  const defaults = new Set([...rows.flatMap(([, layers]) => layers), ...observed].map(item => item.id));
-  const added = [...items.values()].filter(item => item.group !== "Reference maps" &&
-    choices[item.id] === true && !defaults.has(item.id));
-  const keep = item => choices[item.id] !== false;
-  const groups = rows.map(([name, layers]) => [name, layers.filter(keep)]).filter(([, layers]) => layers.length);
-  if (added.length) groups.unshift(["My layers", added]);
-  const observations = observed.filter(keep);
-  const included = new Set([...groups.flatMap(([, layers]) => layers), ...observations].map(item => item.id));
-  return { groups, observations, included, defaults };
-}
 
 export const jobs = {
   dynamics: "Vegetation & fire histories",
@@ -85,15 +48,6 @@ export function scopedLayer(layer, eventId) {
   return { ...layer, frames: layer.frames.filter(frame => frame.fireId === eventId) };
 }
 
-export function filterCatalogue(groups, query, topic, state) {
-  const match = query.trim().toLocaleLowerCase();
-  return groups
-    .filter(([name]) => name !== "Reference maps" && (!topic || topic === name))
-    .map(([name, layers]) => [name, layers.filter(layer =>
-      (!state || (state === "ready") === !!layer.frames?.length) &&
-      [name, layer.id, layer.title, layer.source, layer.note, layer.resolution].join(" ").toLocaleLowerCase().includes(match)
-    )]).filter(([, layers]) => layers.length);
-}
 
 // Monthly rows retain blanks. Annual models and flight windows have their own date fields.
 export function historyCsv(rows) {

@@ -4,7 +4,7 @@ import { regionalManifest } from "../src/regional.js";
 import { dynamicsBadge, dynamicsFrameText, dynamicsRule, scopeDynamicsLayer } from "../src/regional-dynamics.js";
 import { layerStatus } from "../src/layer-status.js";
 import { frameDescription, timeline } from "../src/timeline.js";
-import { tasks } from "../src/eco.js";
+import { fieldCatalogue } from "../src/field-library.js";
 
 const ids = ["eco-annual","eco-amplitude","eco-summer","eco-trend","eco-median","eco-sensitivity"];
 const town = (x, overlap, proposed = true) => ({
@@ -25,7 +25,8 @@ const extended = (year, provisional=1, complete=false) => ({
 const layer = (id,frames) => ({id,kind:"event",title:id,frames,regionalDynamics:true});
 
 test("all six vegetation layers retain the original dates and show partial coverage separately",()=>{
-  assert.deepEqual(tasks.explore.find(([name])=>name==="Vegetation dynamics")[1],ids);
+  const vegetation = fieldCatalogue(ids.map(id => ({ id }))).find(field => field.id === "veg");
+  assert.deepEqual(new Set(vegetation.groups.find(group => group.id === "dynamics").items.map(item => item.id)), new Set(ids));
   const manifest = regionalManifest({
     layers:ids.map(id=>layer(id,[original(2018),extended(2019,id==="eco-sensitivity"?0:1)])),
     regional:region,

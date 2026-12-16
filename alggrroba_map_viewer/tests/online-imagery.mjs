@@ -73,7 +73,8 @@ try {
   const name = "Satellite RGB · online";
   const imagery = page.getByRole("switch", { name, exact: true });
   const button = name => page.getByRole("button", { name, exact: true });
-  const pin = button("Pin " + name + " details");
+  await button("Reference maps").click();
+  const pin = button("Inspect " + name);
   const opacity = page.getByRole("slider", { name: name + " opacity" });
   const credit = page.locator(".terrain-credit").filter({ hasText: "PNOA" });
   await imagery.waitFor();

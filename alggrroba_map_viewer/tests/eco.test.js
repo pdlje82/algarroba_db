@@ -1,27 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closestDate, defaults, filterCatalogue, historyCsv, jobForLayer, modelWeights, scopedLayer, taskLayers } from "../src/eco.js";
+import { closestDate, defaults, historyCsv, jobForLayer, modelWeights, scopedLayer } from "../src/eco.js";
+import { fieldCatalogue, matchesLayer, migrateLibrary } from "../src/field-library.js";
 
-test("custom lists preserve task defaults, nested observations and future layers", () => {
-  const items = new Map(["ndvi", "ndvi-3day-hls", "eco-summer", "ndmi"].map(id => [id, { id, frames: [{}] }]));
-  items.set("future", { id: "future" });
-  items.set("osm", { id: "osm", group: "Reference maps" });
+test("migrated shortcuts keep future layers, overlays and exclusions", () => {
+  const items = ["ndvi", "ndvi-3day-hls", "eco-summer", "ndmi", "future", "osm"].map(id => ({id}));
   const choices = { ndvi: false, "eco-summer": false, ndmi: true, future: true, osm: true, absent: true };
-  const list = taskLayers("explore", items, "", choices);
-  assert.deepEqual(list.observations.map(item => item.id), ["ndvi-3day-hls"]);
-  assert.deepEqual(list.groups, [["My layers", [items.get("ndmi"), items.get("future")]]]);
-  assert.deepEqual(list.included, new Set(["ndvi-3day-hls", "ndmi", "future"]));
-  assert.deepEqual(taskLayers("trees", items, "").included, new Set(["eco-summer"]));
-  assert.deepEqual(taskLayers("explore", items, "").included, list.defaults);
-  items.set("eco-annual", { id: "eco-annual", frames: [{}] });
-  assert.ok(taskLayers("explore", items, "", choices).included.has("eco-annual"));
+  const list = migrateLibrary({explore: choices}, items);
+  assert.deepEqual(list.included, new Set(["ndvi-3day-hls", "ndmi", "future", "osm", "absent"]));
+  assert.ok(list.defaults.has("eco-summer"));
+  items.push({ id: "eco-annual", frames: [{}] });
+  assert.ok(migrateLibrary({explore: choices}, items).included.has("eco-annual"));
 });
 
-test("fire recovery uses the selected fire's regional structure and avoids duplicate shortcuts", () => {
-  const items = new Map(["a", "b"].map(id => [id, { id, product: "structure", regional: true, fire: id }]));
-  assert.deepEqual(taskLayers("fires", items, "a").included, new Set(["a"]));
-  assert.deepEqual(taskLayers("fires", items, "a", { a: false }).groups, []);
-  assert.deepEqual(taskLayers("fires", items, "b", { b: true }).groups, [["Regional vegetation", [items.get("b")]]]);
+test("fire study puts the selected survey first without hiding other municipalities", () => {
+  const items = ["a", "b"].map(id => ({ id, product: "structure", regional: true, fire: id }));
+  const surveys = fire => fieldCatalogue(items, fire).find(f => f.id === "veg").groups[0].items;
+  assert.deepEqual(surveys("a"), items);
+  assert.deepEqual(surveys("b"), [items[1], items[0]]);
 });
 
 test("history export distinguishes zero, missing data and structural observation periods", () => {
@@ -57,13 +53,11 @@ test("recovery and control maps keep only the current fire without touching the 
   assert.equal(scopedLayer(shared, "a"), shared);
 });
 
-test("catalogue filters combine topic, availability and a case-insensitive source query", () => {
-  const ready = { id: "summer", source: "NASA HLS", frames: [{}] };
-  const absent = { id: "winter", title: "Winter dynamics" };
-  const groups = [["Reference maps", [ready]], ["Plants", [ready, absent]], ["Rain", [absent]]];
-  assert.deepEqual(filterCatalogue(groups, "  nasa ", "", "ready"), [["Plants", [ready]]]);
-  assert.deepEqual(filterCatalogue(groups, "dynamics", "Plants", "missing"), [["Plants", [absent]]]);
-  assert.deepEqual(filterCatalogue(groups, "NASA", "Rain", ""), []);
+test("search includes the field, group and source of a layer", () => {
+  const match = query => matchesLayer({ id: "summer", source: "NASA HLS" }, query, "Vegetation", "Dynamics");
+  assert.ok(match("  nasa "));
+  assert.ok(match("vegetation dynamics"));
+  assert.equal(match("Rain"), false);
 });
 
 test("experiments normalize active contributions and select the appropriate job", () => {

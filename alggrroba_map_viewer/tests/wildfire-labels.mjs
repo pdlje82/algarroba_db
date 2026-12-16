@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { browseFires, revealField } from "./field-navigation.mjs";
 
 export const labelEndpoint = "/api/archives/andarax/wildfire-labels";
 
@@ -40,6 +41,7 @@ export async function verifyWildfireLabels(page, archiveOrigin) {
   }
 
   await page.reload();
+  await revealField(page, "veg", "Greenness");
   await button(monthly.title).click();
   // The workspace now restores the preceding camera test's zoom and centre.
   // Use the same fitted extent before saving a label and after zooming back out.
@@ -59,8 +61,9 @@ export async function verifyWildfireLabels(page, archiveOrigin) {
   assert.equal(await event.inputValue(), id, "clicking still selects the wildfire");
 
   await page.reload();
+  await revealField(page, "veg", "Greenness");
   await button(monthly.title).click();
-  await button("Browse fires").click();
+  await browseFires(page);
   await event.selectOption(id);
   const restored = () => page.waitForFunction(({ dx, dy }) => {
     const line = document.querySelector(".wildfire-leader[d]");

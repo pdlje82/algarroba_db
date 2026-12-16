@@ -92,6 +92,7 @@ try {
   await note.waitFor();
   assert.equal(release.layers.length, ids.length);
   assert.ok(delayed > 0, "Prepare two or more annual maps extending the original regional archive first");
+  await page.locator(".field-extra > summary").filter({hasText:"municipalities"}).click();
   await page.getByLabel("Vegetation blocks prepared").waitFor();
   const annual = release.layers.find(l => l.id === "eco-annual");
   for (const id of ids) {
@@ -109,7 +110,7 @@ try {
     await note.filter({ hasText: layer.title }).waitFor();
     if (layer.frames.length > 1) await slider.fill(String(Math.max(i, 0)));
     await checkMap(layer, f);
-    await button("Pin " + layer.title + " details").click();
+    await button("Inspect " + layer.title).click();
     const guide = page.getByLabel("Regional vegetation coverage");
     await guide.waitFor();
     const description = await guide.innerText();
@@ -117,7 +118,7 @@ try {
     assert.ok(description.includes(year(f)), description);
     if (layer.frames.length > 1) {
       assert.equal(await guide.getByRole("group", { name: /Prepared map history/ }).count(), 1);
-      assert.equal(await page.locator(".layer-status-card .layer-history").count(), 0, "One regional coverage timeline");
+      assert.equal(await page.locator(".field-inspector .layer-history").count(), 0, "One regional coverage timeline");
       const current = guide.locator('.dynamics-years [data-active="true"]');
       assert.ok((await current.getAttribute("aria-label")).includes(year(f)));
     }

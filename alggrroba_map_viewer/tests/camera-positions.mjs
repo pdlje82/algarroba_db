@@ -15,7 +15,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
   const osmEndpoint = "/api/terrain/andarax/osm-settings";
   const hasOverlay = (await fetch(archiveOrigin + "/api/terrain/andarax").then(r => r.json())).osm?.studyOverlay;
   const overlay = () => page.getByRole("switch", { name: "OpenStreetMap", exact: true });
-  const detail = name => page.getByRole("dialog").getByRole("checkbox", { name, exact: true });
+  const detail = name => page.locator(".field-inspector").getByRole("checkbox", { name, exact: true });
   const opacity = () => page.getByRole("slider", { name: "OpenStreetMap opacity" });
   const errors = [];
   let server, page, origin;
@@ -44,6 +44,8 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     });
     await page.goto(origin + "/?area=andarax");
     await button("3D").waitFor();
+    const references = button("Reference maps");
+    if (await references.getAttribute("aria-expanded") !== "true") await references.click();
     assert.equal(await combo().count(), 0);
     await button("3D").click();
     await page.waitForSelector(".camera-combo input:enabled");
@@ -109,7 +111,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     assert.equal(saved[1].focalLength, 120);
     if (hasOverlay) {
       await overlay().check();
-      await button("Pin OpenStreetMap details").click();
+      await button("Inspect OpenStreetMap").click();
       await detail("Village names").uncheck();
       await detail("Settlement outlines").check();
       await detail("Paths and tracks").check();
@@ -128,7 +130,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
     assert.equal(await combo().inputValue(), first.name);
     if (hasOverlay) {
       await page.getByRole("switch", { name: "OpenStreetMap", checked: true }).waitFor();
-      await button("Pin OpenStreetMap details").click();
+      await button("Inspect OpenStreetMap").click();
       assert.equal(await detail("Village names").isChecked(), false);
       assert.equal(await detail("Settlement outlines").isChecked(), true);
       assert.equal(await detail("Watercourses").isChecked(), true);
@@ -202,7 +204,7 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
       assert.equal(await overlay().isChecked(), false);
       await combo().press("Enter");
       assert.equal(await lens().inputValue(), "47");
-      await button("Pin OpenStreetMap details").click();
+      await button("Inspect OpenStreetMap").click();
       assert.equal(await detail("Settlement outlines").isChecked(), true);
       assert.equal(await detail("Village names").isChecked(), false);
       assert.equal(await opacity().inputValue(), "63");

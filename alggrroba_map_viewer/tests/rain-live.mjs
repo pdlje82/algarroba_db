@@ -3,6 +3,7 @@
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { revealField } from "./field-navigation.mjs";
 import { writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -138,9 +139,10 @@ try {
     await page.screenshot({path:output+"/"+name+".png",animations:"disabled"});
     await writeFile(output+"/markers.json",JSON.stringify(markers));
   };
-  await page.locator(".sidebar .layer-button").first().waitFor();
-  const fires = page.getByRole("checkbox",{name:"Wildfires",exact:true});
-  if (await fires.count() && await fires.isEnabled()) await fires.uncheck();
+  await revealField(page, "risk", "Wildfires");
+  const fires = page.locator('.field-row[data-layer-id="wildfires"] .layer-button');
+  if (await fires.count() && await fires.getAttribute("aria-checked") === "true") await fires.click();
+  await revealField(page, "water", "Rainfall");
   await button("Annual rainfall").click();
   await page.mouse.move(10,12);
   await page.getByLabel("Timeline position").press("Home");

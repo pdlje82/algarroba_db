@@ -26,9 +26,9 @@ import { useWildfires, WildfireMapLabel, WildfirePanel, WildfireToggle } from ".
 import { firesInWindow, wildfireDay } from "./wildfire-timeline.js";
 import "./style.css";
 import "./viewer-theme.css";
-import { closestDate, monthlyId, pilots, readPreferences, scopedLayer, storePreferences, tasks } from "./eco.js";
-import { Icon, TaskSidebar } from "./eco-sidebar.jsx";
-import { GadorOverlays, useGador } from "./gador-overlays.jsx";
+import { closestDate, monthlyId, pilots, readPreferences, scopedLayer, storePreferences } from "./eco.js";
+import { Icon, FieldLibrary } from "./eco-sidebar.jsx";
+import { useGador } from "./gador-overlays.jsx";
 import { restorationColors } from "./restoration-map.js";
 import { AnalysisDock } from "./eco-analysis.jsx";
 import { calculationFor } from "./calculated-layers.js";
@@ -41,6 +41,7 @@ import { showReadings } from "./probe-values.js";
 import { SlopeMenu, splitTerrain, useSurface, useSlopeOverlay } from "./slope-filter.jsx";
 import { allTerrain, restricted } from "./landscape.js";
 import "./map-tools.css";
+import "./field-layout.css";
 import { StudyPreview } from "./study-preview.jsx";
 import { regionalManifest, selectedNotes } from "./regional.js";
 import { dynamicsFrameText } from "./regional-dynamics.js";
@@ -213,6 +214,14 @@ const monthlyMapViews = [
   ["evidence", "Evidence"],
 ];
 
+function MapScale({ stops }) {
+  if (!stops?.length || stops.length > 9 || !stops.every(s => /^[-−+]?\d/.test(s.text))) return null;
+  return <div className="map-value-scale" aria-label="Map colour scale">
+    <div style={{ background: "linear-gradient(to right," + stops.map(s => s.color).join(",") + ")" }}/>
+    <div>{stops.map(s => <span key={s.text}>{s.text}</span>)}</div>
+  </div>;
+}
+
 function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyView, historyOverlap }) {
   const values = !layer?.outside && (entry?.frame?.values || layer?.values);
   const asset = entry?.frame?.asset;
@@ -351,11 +360,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [session] = useState(() => {
     const saved = ecology ? readPreferences() : {};
     if (manifest.regional && saved.regionKey !== manifest.regional.key)
-      return { ...saved, camera: null, selection: "region", eventId: null, task: "explore" };
+      return { ...saved, camera: null, selection: "region", eventId: null };
     return saved;
   });
   const [metricRequest, setMetricRequest] = useState(null);
-  const [task, setTask] = useState(() => Object.hasOwn(tasks, session.task) ? session.task : "explore");
+  const [timeOptions, setTimeOptions] = useState(false);
   const [panel, setPanel] = useState("");
   const [editorId, setEditorId] = useState(null);
   const [preparation, setPreparation] = useState(null);
@@ -650,7 +659,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     leftMap?.setWildfireData(fire.features);
   }, [fire.features, mainMap, leftMap]);
 
-  const selectedFire = fire.open ? fire.selected?.id : task === "fires" ? eventId : null;
+  const studyingFire = (panel && selection === "fire:" + eventId) || layer?.frames?.[0]?.fireId === eventId;
+  const selectedFire = fire.open ? fire.selected?.id : studyingFire ? eventId : null;
   const fireDay = playableDay(entry, layer, manifest);
   const referenceFireDay = terrainCompare ? fireDay : pinnedVisible?.periodEnd ?? pinnedVisible?.captured;
   const restorationDay = fireFrames ? displayedFireFrame?.periodEnd ?? displayedFireFrame?.captured :
@@ -998,20 +1008,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     setPanel("overview");
   }
 
-  function changeTask(next) {
-    if (next === task) return;
-    setTask(next);
-    closeFire();
-    setCompare(false);
-    setCompareLayerId("");
-    if (next === "fires") return selectEvent(eventId);
-    setPanel("");
-    if (selection.startsWith("fire:")) setSelection("");
-    const choices = next === "trees" ? ["eco-score", "eco-history-score", "eco-canopy", "eco-height", "eco-summer", monthlyId] : [monthlyId];
-    chooseLayer(choices.find(id => analysisLayers.some(l => l.id === id)) ?? manifest.defaultLayer);
-  }
 
-  savedState.current = { regionKey: manifest.regional?.key, layerId, task, eventId, selection, range, filter, cadence: cadenceChoice, monthlyView,
+  savedState.current = { regionKey: manifest.regional?.key, layerId, eventId, selection, range, filter, cadence: cadenceChoice, monthlyView,
     fires: fire.enabled, gador: gador.settings, rasters: rasterSettings, opacity, monthDay, showContext, hatch,
     date: entry?.date ?? savedState.current.date ?? session.date };
   useEffect(() => {
@@ -1034,7 +1032,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     if (!ecology || playing) return;
     const timer = setTimeout(() => storePreferences({ ...savedState.current, camera: lastCamera.current }), 250);
     return () => clearTimeout(timer);
-  }, [ecology, playing, layerId, task, eventId, selection, entry, range, filter, cadenceChoice, monthlyView,
+  }, [ecology, playing, layerId, eventId, selection, entry, range, filter, cadenceChoice, monthlyView,
     fire.enabled, gador.settings, rasterSettings, opacity, monthDay, showContext, hatch]);
 
   const visibleFireFrame = still ? fireFrame : displayedFireFrame === fireFrame ? displayedFireFrame : null;
@@ -1066,33 +1064,34 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     : timelineQuantity(series.length, layer?.kind === "satellite" ? "capture" : "date");
   const capturedYears = satelliteGaps ? new Set(layer.frames.map((frame) => frame.captured.slice(0, 4))).size : 0;
   const years = Number(manifest.end.slice(0, 4)) - Number(manifest.start.slice(0, 4)) + 1;
+  const preview = manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />;
+  const legend = !fireFrames && <Legend archiveId={archiveId} layer={layer} entry={dateSeries[position]} showDataAge={showDataAge} monthlyView={monthlyView}
+          historyOverlap={layer?.historyOverlap ?? (monthly ? manifest.wildfires?.historyOverlap : null)}
+          references={[...references, ...(overlay && osm?.studyOverlay ? [osmReference] : [])]
+            .filter((item) => referenceSettings[item.id].enabled)}
+          go={() => mainMap?.bookmark(layer.position, 14)} />;
 
   return (
     <div className={"workspace" + (ecology ? " eco-workspace" : "") + (panel ? " has-analysis" : "")}>
-      <aside className="sidebar">
-        {manifest.boundaryPreview && <BoundaryReview preview={manifest.boundaryPreview} />}
-        {ecology ? <TaskSidebar task={task} changeTask={changeTask} groups={studyGroups} selected={layerId}
+        {ecology ? <FieldLibrary legend={legend} fireDay={fireDay} gador={gador} fireComparison={!!fireFrames}
+          analyze={metric => { setMetricRequest({ metric }); showPanel("overview"); }}
+          preview={preview} groups={studyGroups} selected={layerId}
           regionalPreparation={regionalPreparation} dynamicsStatus={dynamicsStatus}
           compareFire={() => { fire.select(eventId); changeFireMode("pair"); setPanel(""); }}
           activeFrame={entry?.frame} chooseLayer={chooseLayer} references={referenceSettings} updateReference={updateReference}
           terrain={regionalTerrain} manifest={manifest} archiveId={archiveId} symbols={<MapSymbols manifest={manifest} gador />}
-          restoration={<GadorOverlays model={gador} />}
           eventId={eventId} selectEvent={selectEvent} zoom={feature => mainMap?.locateFeature(feature)} fire={fire}
           wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null}
-          showPanel={showPanel} prepare={prepare} /> : <>
+          showPanel={showPanel} prepare={prepare} /> : <aside className="sidebar">
+        {preview}
         <h2>Map layers</h2>
         <MapSymbols manifest={manifest} />
         <LayerList groups={groups} selected={layerId} activeFrame={entry?.frame} chooseLayer={chooseLayer}
           references={referenceSettings} updateReference={updateReference} terrain={terrain}
           manifest={manifest} archiveId={archiveId}
           wildfires={manifest.wildfires ? { controls: <WildfireToggle fire={fire} />, active: fire.enabled } : null} />
-        </>}
-        {!fireFrames && <Legend archiveId={archiveId} layer={layer} entry={dateSeries[position]} showDataAge={showDataAge} monthlyView={monthlyView}
-          historyOverlap={layer?.historyOverlap ?? (monthly ? manifest.wildfires?.historyOverlap : null)}
-          references={[...references, ...(overlay && osm?.studyOverlay ? [osmReference] : [])]
-            .filter((item) => referenceSettings[item.id].enabled)}
-          go={() => mainMap?.bookmark(layer.position, 14)} />}
-      </aside>
+        {legend}
+      </aside>}
 
       <main className="viewer">
         {still ? <div className="preview-notice" role="status">
@@ -1209,7 +1208,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             <MapDatePanel className={!fireFrames && entry?.status === "reused" ? "reused" : ""}
               hidden={fireFrames ? !visibleFireFrame : !layer}>
               {fireFrames ? <WildfireMapLabel frame={visibleFireFrame} mode={fireMode} /> : layer && <>
-                {dynamic && entry?.date && <span className="map-date-label">{calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
+                {dynamic && entry?.date && <span className="map-date-label">{ecology ? hintTerms(layer.title) : calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
                 <strong data-testid="display-date">{terms(shown)}</strong>
                 <div className="capture-note" data-testid="capture-note">{terms(layer.dynamicsScope && entry?.frame
                   ? [layer.title, dynamicsFrameText(layer,entry.frame)].join(" · ")
@@ -1222,6 +1221,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                   ? [layer.title, Number.isFinite(entry.frame.coverage) && entry.frame.coverage.toFixed(1) + "% coverage"].filter(Boolean).join(" · ")
                   : frameDescription(entry, layer))}</div>
                 <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
+                {ecology && !split && !rain && <MapScale stops={layer.ndviSeries?.views?.[monthlyView]?.legend ?? layer.legend} />}
               </>}
               {imageryNote}
               {restorationNote}
@@ -1238,7 +1238,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <MapNoteEditor notes={notes} />
         </div>
 
-        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} task={task} manifest={manifest} metricRequest={metricRequest}
+        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest}
           terrainFilter={terrainFilter} terrainCompare={terrainCompare}
           selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}
           selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}
@@ -1255,7 +1255,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           else seek(wanted ?? Math.max(position, 0));
         }}>{fireFrames ? "Return to timeline" : "Retry date"}</button></div>}
         {playable && !fireFrames && (
-          <section className="timeline" aria-label="Timeline">
+          <section className="timeline" aria-label="Timeline" data-more={timeOptions}>
             <div className="timeline-tools">
               <div className="timeline-playback">
                 <div className="transport">
@@ -1271,6 +1271,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                   <input type="range" min="1" max={MAX_PLAYBACK_FPS} value={fps} aria-label="Playback speed" onChange={(event) => setFps(Number(event.target.value))} />
                   <span>{fps} fps</span>
                 </label>
+                <button type="button" className="compact-tools" aria-expanded={timeOptions}
+                  onClick={() => setTimeOptions(!timeOptions)}>Dates &amp; speed</button>
               </div>
               {layer.mixedCadence && <label className="landsat-playback" title="Use the timeline slider to inspect every month.">
                 <input type="checkbox" checked={skipSparseLandsat} onChange={(event) => {
@@ -1368,7 +1370,7 @@ function App() {
         <header className="header">
           <div className="brand">
             <div className="brand-mark" aria-hidden="true"><i /><i /><i /></div>
-            <div><p>Algarroba</p><h1>Landscape time-lapse</h1></div>
+            <div><p>Algarroba</p><h1>{archiveId === "andarax" ? "Landscape viewer" : "Landscape time-lapse"}</h1></div>
           </div>
           <div className="archive-tools">
             <button type="button" className="study-open" aria-haspopup="dialog" onClick={() => setPreviewOpen(true)}>

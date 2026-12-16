@@ -41,46 +41,91 @@ try {
     await page.goto(home + "/?area=" + id);
     await sidebar.locator(".layer-button").first().waitFor();
     if (id === "andarax") {
-      await button("Rainfall change").hover();
-      await summary.filter({ hasText: /minus the average/ }).waitFor();
-      await button("Pin Rainfall change details").click();
-      await dialog.locator("summary").first().click();
-      await dialog.screenshot({path: "test-results/rainfall-change-guide.png"});
-      await button("Greenness · Monthly NDVI since 2008").hover();
-      await sleep(550);
-      assert.equal(await dialog.count(), 1);
-      assert.match(await summary.innerText(), /minus the average/);
-      await page.keyboard.press("Escape");
-      await button("Pin Greenness · Monthly NDVI since 2008 details").click();
-      await sidebar.getByRole("switch", { name: "OpenStreetMap", exact: true }).hover();
-      await sleep(550);
-      assert.equal(await dialog.count(), 1);
-      assert.match(await summary.innerText(), /monthly greenness since 2008/);
-      await page.keyboard.press("Escape");
-      await button("All layers").click();
-      await sidebar.locator(".eco-catalogue").waitFor();
+      const inspector = page.locator(".field-inspector");
+      const heading = inspector.locator(".field-intro h2");
+      const description = inspector.locator(".field-intro .layer-description");
+      const legend = page.locator(".legend h3");
+      const map = title => sidebar.locator(".field-row").getByRole("button", { name: title, exact: true });
+      const originalMap = await legend.textContent();
       const search = sidebar.getByRole("searchbox", { name: "Search layers" });
-      const topic = sidebar.getByLabel("Layer topic");
+      const field = sidebar.getByLabel("Layer field");
       const availability = sidebar.getByLabel("Layer availability");
+      await button("All layers").click();
       await search.fill("rainfall");
-      await topic.selectOption({ label: "Water, moisture and climate" });
+      await field.selectOption("water");
       await availability.selectOption("ready");
+
+      // Preview before pinning. Neither looking at a description nor inspecting
+      // an archive entry should change the displayed layer.
+      await map("Rainfall change").hover();
+      await description.filter({ hasText: /minus the average/ }).waitFor();
+      assert.equal(await legend.textContent(), originalMap);
+      await button("Inspect Annual rainfall").click();
+      await heading.filter({ hasText: "Annual rainfall" }).waitFor();
+      assert.equal(await button("Inspect Annual rainfall").getAttribute("aria-pressed"), "true");
+      await map("Rainfall change").hover();
+      await sleep(600); // Wait beyond the preview delay to exercise the pin.
+      assert.equal(await heading.textContent(), "Annual rainfall");
+      assert.equal(await legend.textContent(), originalMap);
+      await page.keyboard.press("Escape");
+      await heading.waitFor({ state: "hidden" });
       for (const title of ["Annual rainfall", "Rainfall change"]) {
-        await button(title).click();
-        assert.equal(await button(title).getAttribute("aria-pressed"), "true");
+        await map(title).click();
+        assert.equal(await map(title).getAttribute("aria-pressed"), "true");
         assert.equal(await button("All layers").getAttribute("aria-pressed"), "true");
         assert.equal(await search.inputValue(), "rainfall");
-        assert.equal(await topic.inputValue(), "Water, moisture and climate");
+        assert.equal(await field.inputValue(), "water");
         assert.equal(await availability.inputValue(), "ready");
       }
-      await button("All layers").click();
-      assert.equal(await search.isVisible(), false);
-      assert.equal(await button("Rainfall change").getAttribute("aria-pressed"), "true");
-      await button("All layers").click();
-      assert.equal(await search.inputValue(), "rainfall");
-      await search.fill("");
-      await topic.selectOption("");
+
+      // Filtering expands every group, including those normally collapsed.
+      // Visit every real map and overlay, skipping analysis-only actions.
+      const currentMap = await legend.textContent();
+      const checked = new Set();
       await availability.selectOption("");
+      await search.fill("");
+      for (const key of ["refs", "land", "water", "veg", "risk"]) {
+        await field.selectOption(key);
+        const rows = sidebar.locator(".field-row:has(.field-info)");
+        const count = await rows.count();
+        assert.ok(count > 0, "Empty field " + key);
+        for (let i = 0; i < count; ++i) {
+          const row = rows.nth(i);
+          const layer = await row.getAttribute("data-layer-id");
+          const title = await row.locator(".layer-button").getAttribute("aria-label");
+          assert.ok(!checked.has(layer), "Duplicate layer " + layer);
+          checked.add(layer);
+          await row.getByRole("button", { name: "Inspect " + title, exact: true }).click();
+          await heading.filter({ hasText: title }).waitFor();
+          assert.equal(await legend.textContent(), currentMap, "Inspecting " + title + " changed the map");
+          const text = await description.innerText();
+          assert.ok(text.length > 20, title);
+          assert.doesNotMatch(text, /undefined|NaN|no description|alongside its legend/);
+          assert.ok(await description.evaluate(el => {
+            const bounds = el.getBoundingClientRect();
+            const panel = el.closest(".field-inspector").getBoundingClientRect();
+            return bounds.top >= panel.top && bounds.bottom <= panel.bottom;
+          }), title + " description should be visible immediately");
+          if (layer.startsWith("gador-")) {
+            await inspector.locator(".field-gador .event-symbols").waitFor();
+            continue;
+          }
+          const processing = inspector.locator(".layer-processing");
+          await processing.locator("summary").click();
+          assert.deepEqual(await processing.locator("dt").allTextContents(),
+            ["Source data", "Pre-processing", "Viewer processing", "Compare with"], title);
+          if (["ndmi", "ndvi-3day-hls", "eco-rain"].includes(layer)) {
+            const source = processing.getByRole("link", { name: /Source documentation/ });
+            assert.match(await source.getAttribute("href"), /^https?:\/\//, title);
+            assert.equal(await source.getAttribute("target"), "_blank");
+          }
+        }
+      }
+      for (const layer of ["wildfires", "gador-restoration", "ndmi", "eco-rain", "ndvi-3day-hls"]) {
+        assert.ok(checked.has(layer), "Missing inspector for " + layer);
+      }
+      console.log(id, checked.size, "layer inspectors checked");
+      continue;
     }
     const pins = sidebar.locator(".layer-detail-toggle");
     const count = await pins.count();

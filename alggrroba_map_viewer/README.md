@@ -95,7 +95,7 @@ archive's timeline. Start with a short interval to check actual disk use.
 
 For **Vegetation moisture · NDMI**, the satellite import adds observation
 dates inside the original Andarax boundary. To extend those dates, open
-**All layers → Water, moisture and climate → Vegetation moisture · NDMI**
+**02 Water, moisture & local climate → Moisture & drainage → Vegetation moisture · NDMI**
 and select **Prepare regional moisture**. Choose **All active** or a smaller
 area and an interval of up to 366 days. Check the estimated transfer and
 disk use, confirm preparation, then choose **Load saved maps**. The first
@@ -221,31 +221,40 @@ the original boundaries in EPSG 25830. To regenerate the snapshot, run
 and Shapely 2, review the result and rebuild. Run `node tests/study-preview.mjs`
 to check the built preview against a temporary archive.
 
-## Choose a workspace
+## Browse map layers
 
-For Alpujarra–Andarax, **Explore** starts with monthly greenness. Expand
-**Detailed observations** for daily rainfall, the three-day HLS timeline and the original
-10 m Sentinel-2 captures. **Vegetation** groups crown cover, height and seasonal
-indicators. Hover over or pin **Tree evidence score** or **Evidence quality**,
-then select **Edit model**. **Review samples** is a tab in that editor.
-**Fire recovery** opens the selected
-incident and its history. **All layers** searches the complete catalogue
-by topic, name, source and availability. Click a map name to view it
-without losing your search or filters. Click **All layers** again, use **×**
-or choose a task tab to leave the catalogue.
+In Alpujarra–Andarax, use **All layers** to browse the full library. Opening
+a field or a group keeps the displayed map, date, camera and comparisons.
+A dot on a closed branch marks a visible layer. Circles select a main map,
+switches toggle independent overlays, and chart icons open studies.
 
-Each task has its own layer list. For example, choose **Vegetation → All
-layers**, search for **NDMI** and check **Vegetation moisture · NDMI**.
-Close **All layers** to find it under **My layers**. Uncheck any entry to
-remove it from that task's list. The checkbox changes only the shortcut.
-It leaves the displayed map, downloads and saved files alone. This browser
-remembers the choices. **Restore defaults** resets just the current task.
+| Field | Where to look |
+| --- | --- |
+| Reference maps | Topography, IGN 1:25,000, online imagery and OpenStreetMap. Inspect a reference to adjust opacity and map details. |
+| 01 · Landscape, terrain & soils | Terrain, soils, land use and dated imagery. |
+| 02 · Water, moisture & local climate | Rainfall totals, trends and change, vegetation moisture (NDMI), drainage and weather archives. |
+| 03 · Vegetation & ecosystem condition | Monthly NDVI, three-day HLS and 10 m observations under **Greenness**. Also vegetation dynamics, tree evidence, canopy and planting history. |
+| 05 · Environmental risks | Wildfires, post-fire restoration, fire recovery and dry spells. Choose **Fire study** to browse fires or compare available dates. |
 
-Hover over a layer or focus it with
-the keyboard to read what the map shows. Use the pin to keep the popup open.
-Expand **Processing and validation** for the source, processing steps,
-limitations and comparisons with related layers. The rainfall summaries
-show the months and years used to build the map.
+Search by layer name, source or resolution. **Customize** shows stars and
+filters for field and availability. Star a layer or a study to include it in
+**My layers**. Switching maps leaves the selected list and filters in place.
+This browser remembers your choices. The first list combines your old
+shortcuts, keeping an entry you explicitly included in any task.
+**Restore defaults** resets the stars without touching the map files.
+
+Hover over a row to preview its details. The information button pins that
+entry without changing the map. Use the pin again to resume previews.
+Expand **Processing and validation** for sources, processing and comparisons.
+Inspect a tree score or its quality layer to open **Edit model**.
+**Review samples** is available in that editor. Look below the tree for
+municipality coverage, map symbols and **Legend, sources & downloads**.
+
+In landscape, collapse the left library or close the right details panel to
+enlarge the map. In portrait, the library moves above the map and the details
+below. Swipe or use the arrows to read the next details. On small screens,
+**•••** reveals the remaining map controls and **Dates & speed** opens
+the full timeline.
 
 - Use **Compare layers** to align two maps and **Compare dates** for the
   same map at two dates. Check both dates. A nearby available survey may
@@ -337,7 +346,7 @@ groups** in the dialog.
   badges show the original areas in hectares or square kilometres.
   **Terrain and coverage** shows how many cells contribute after filtering.
   Choose **Custom** for independent locations, directions and ranges.
-  A wildfire here represents its mapped perimeter. Use **Fire recovery**
+  A wildfire here represents its mapped perimeter. Use **05 → Wildfires → Fire study**
   separately for matched unburned controls.
 
 The blue and orange series share the same scale. The readout shows B minus A.
@@ -908,7 +917,7 @@ the outcomes of the source recovery, sensor comparisons, and fill checks.
 
 ### Vegetation indicators and fire recovery
 
-In **Explore**, **Annual greenness** is the median of calibrated, observed
+In **03 → Vegetation dynamics**, **Annual greenness** is the median of calibrated, observed
 monthly NDVI values on the shared 30 m grid. A valid year needs at least
 nine observations, including two in July–September and two from the preceding
 December through February. **Seasonal fluctuation** is the 90th minus 10th
@@ -924,7 +933,7 @@ eight valid years. It includes disturbances. Select a saved point or polygon in 
 analysis panel for its history. Rainfall cells represent the coarser native
 weather grid. Vegetation height averages use available vegetation returns only.
 
-In **Fire recovery**, select a perimeter to compare the burned area with its
+In **05 → Wildfires → Fire study**, select a perimeter to compare the burned area with its
 seasonal history. The calculation drops the ignition month and repeated burns,
 then takes the median for each calendar month in the preceding five years,
 requiring three valid years per month. Raw histories retain the mapped area
@@ -964,7 +973,7 @@ native grid is about 2.5 km across. A shared regional rainfall signal
 cannot identify individual irrigation events or attribute causation.
 Opposite hillsides can share the same rainfall measurement.
 
-In **Explore**, choose a rainfall layer. The **Rainfall map** menu switches
+In **02 → Rainfall**, choose a rainfall layer. The **Rainfall map** menu switches
 between monthly totals, anomalies, calendar or October–September years,
 seasonal totals and the current change, trend and confidence maps. Use
 **Months & years** to choose individual months, the start of the annual
@@ -1100,7 +1109,7 @@ historical estimate at 30 m or the 2020 surveys at 10 m.
    stays available while a new mosaic is being built.
 2. Choose **Review 10 m recalculation**. Enable vegetation height and allow
    missing inputs if you want to include 2014. Confirm and load the results.
-   In **Vegetation**, choose **Tree evidence score** and select 2014.
+   In **03 → Tree evidence**, choose **Tree evidence score** and select 2014.
 3. Open **Historical tree evidence · 30 m → Edit model → Recalculate map**,
    review its independent settings, confirm and load the results to refresh
    the historical product. Check **Evidence quality** alongside each score.
@@ -1123,7 +1132,7 @@ much larger than the saved strips.
 
 ### Historical tree evidence from 2008
 
-Open **Vegetation → Historical assessment · 30 m**. The historical score and
+Open **03 → Tree evidence → Historical tree evidence · 30 m**. The historical score and
 its quality map have their own annual timeline, editor settings and archive
 (`andarax.eco-history.sqlite`). Editing, saving and recalculating here leaves
 the 10 m score, its settings and review samples alone. Both models start with
@@ -1178,7 +1187,7 @@ the current weights and the separate 10 m model intact.
 
 Regional vegetation maps update as complete years arrive. Tree scores use
 the inputs available when each model was last recalculated. Once vegetation
-preparation settles, open each score in **Vegetation → Edit model**, review
+preparation settles, open each score in **03 → Tree evidence → Edit model**, review
 the saved settings and choose **Recalculate map**. The viewer rechecks
 source files and reuses years with unchanged inputs.
 
@@ -1274,13 +1283,12 @@ the errors at the scales and seasons of interest.
 
 ### Sierra de Gádor planting and recovery records
 
-In the Alpujarra–Andarax viewer, open **Map layers → Overlays → Sierra de
-Gádor**. The three switches are independent and start off. With the hand
-tool, click a line or point to read its record. **Browse** also lists
-undated planting histories with known survey or reporting dates, later
-projects and archive entries without locations. Open **Sources and
-boundaries** to check the original evidence. The viewer remembers the
-switches locally.
+In Alpujarra–Andarax open **03 → Planting history** for historical
+plantations and planting projects. **Post-fire restoration** is under
+**05 → Wildfires**. Each switch is independent and starts off.
+Click a line or point with the hand tool or inspect the layer to browse
+records, including those without coordinates. **Follow map date** applies
+to all three overlays. The viewer remembers these settings locally.
 
 * **Historical plantations** uses turquoise dashes for a reconstruction
   from Spain's [MFE50 forest inventory for Almería](https://www.miteco.gob.es/es/biodiversidad/servicios/banco-datos-naturaleza/informacion-disponible/mfe50_descargas_andalucia.html).
@@ -1357,8 +1365,8 @@ Choose **Load results → Browse fires** to inspect the available dates.
 or need a retry. Running the same batch again skips completed comparisons.
 Reported points without a mapped perimeter are excluded.
 
-In Andarax, **Wildfires** is enabled by default under **Map layers** when the
-catalogue is available. Clear the checkbox to hide the overlay. The recorded
+In Andarax, **05 → Wildfires** is enabled by default when the
+catalogue is available. Use the switch to hide the overlay. The recorded
 footprint is highlighted in gold when the playhead overlaps the reported fire
 dates. Crossing a start date during playback shows a timed flame marker and
 keeps the gold highlight visible for the same interval. In 2D, fire labels use

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { guideFor } from "../src/layer-descriptions.js";
 import { layerStatus, wildfireSources } from "../src/layer-status.js";
 import { rainfallLayers } from "../src/regional.js";
-import { tasks, details } from "../src/eco.js";
+import { fields } from "../src/field-library.js";
 
 test("ERA5-Land layers identify the actual archive and explain the final and provisional periods", () => {
   for (const id of ["era5-land-rain", "era5-land-tmin", "era5-land-tmax"]) {
@@ -29,9 +29,10 @@ test("ERA5-Land layers identify the actual archive and explain the final and pro
   }
 });
 
-test("the catalogue, task lists, fire overlay and regional studies have specific guides", () => {
+test("the field library, fire overlay and regional studies have specific guides", () => {
   const ids = new Set([
-    ...Object.values(tasks).flatMap(groups => groups.flatMap(([, items]) => items)), ...details,
+    ...fields.flatMap(([, , , groups]) => groups.flatMap(([, , items]) => items))
+      .filter(id => !id.startsWith("gador-") && id !== "wildfire-ndvi"),
     "wildfires", "topography", "topography-wide", "mtn25", "osm", "rgb", "ndmi", "aerial", "al20-ams-series-b",
     "elevation", "relief", "hillshade", "slope", "aspect", "runoff", "soils", "watercourses", "ragol",
     "eco-winter", "eco-contrast", "eco-quality", "eco-hatch",

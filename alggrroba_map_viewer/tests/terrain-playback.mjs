@@ -1,6 +1,7 @@
 // Exercise the real map and WebGL path, including the fast/slow playback threshold.
 // Report achieved speeds rather than assuming a specific GPU or display refresh rate.
 import assert from "node:assert/strict";
+import { revealField } from "./field-navigation.mjs";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -8,7 +9,12 @@ import { chromium } from "playwright";
 const port = 18779;
 const origin = "http://127.0.0.1:" + port;
 const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? "../.venv/Scripts/python.exe" : "python");
-const readOnly = "from server import Handler, main; Handler.do_POST=lambda self: self.send_error(405); main()";
+const readOnly = [
+  "import server",
+  "server.read_notes = lambda root: dict(type='FeatureCollection', features=[])",
+  "server.Handler.do_POST = lambda self: self.send_error(405)",
+  "server.main()",
+].join("; ");
 const server = spawn(python, ["-B", "-c", readOnly, "--port", String(port)], { stdio: "inherit", windowsHide: true });
 let browser;
 try {
@@ -22,16 +28,21 @@ try {
   const dates = layer.frames.map(item => item.captured).sort().slice(-16);
   assert.equal(dates.length, 16);
   browser = await chromium.launch({ channel: "msedge", headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
   page.setDefaultTimeout(45000);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   page.on("response", r => { if (r.status() >= 400) errors.push(r.status() + " " + r.url()); });
-  page.on("request", r => { if (/^https?:/.test(r.url()) && !r.url().startsWith(origin + "/")) errors.push(r.url()); });
+  await page.route(/^https?:/, route => {
+    const url = route.request().url();
+    if (url.startsWith(origin + "/")) return route.continue();
+    errors.push(url);
+    return route.abort();
+  });
   const button = name => page.getByRole("button", { name, exact: true });
   const speed = page.getByLabel("Playback speed", { exact: true });
   await page.goto(origin + "/?area=andarax");
-  await page.locator(".eco-details summary").click();
+  await revealField(page, "veg", "Greenness");
   await button(layer.title).click();
   await page.mouse.move(900, 200);
   await button("Exact dates").click();
@@ -76,6 +87,6 @@ try {
   }
   assert.deepEqual(errors, []);
 } finally {
-  await browser?.close();
-  server.kill();
+  try { await Promise.race([browser?.close(), sleep(6000, null, {ref:false})]); }
+  finally { server.kill(); }
 }

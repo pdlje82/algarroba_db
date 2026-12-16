@@ -46,7 +46,8 @@ function PlacesMenu({ places, locate }) {
 export function MapToolbar({
   bookmarks = [], fit, locate, terrain, notesMenu, compare, toggleCompare, compareDisabled, layerCompare, boundaryPreview, children,
 }) {
-  return <div className="map-toolbar" role="group" aria-label="Map controls">
+  const [more, setMore] = React.useState(false);
+  return <div className="map-toolbar" role="group" aria-label="Map controls" data-more={more}>
     <div className="map-toolbar-row">
       <div className="map-toolbar-nav" role="group" aria-label="Map navigation">
         <button className="map-toolbar-fit" type="button" onClick={fit}>
@@ -58,6 +59,8 @@ export function MapToolbar({
         </>}
         {terrain}
       </div>
+      <button className="compact-tools" type="button" aria-label="More map controls" aria-expanded={more}
+        onClick={() => setMore(!more)}>•••</button>
       <div className="map-toolbar-actions">
         {notesMenu}
         {layerCompare}

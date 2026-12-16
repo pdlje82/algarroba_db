@@ -54,18 +54,25 @@ try {
     return route.continue();
   });
   const button = (name, scope = page) => scope.getByRole("button", { name, exact: true });
-  const vegetation = page.getByRole("tab", { name: "Vegetation", exact: true });
+  const library = page.locator(".field-library");
+  const search = library.getByRole("searchbox", { name:"Search layers" });
+  const inspector = page.locator(".field-inspector");
   const dock = page.getByRole("region", { name: "Analysis", exact: true });
   const editor = page.getByRole("region", { name: "Layer editor", exact: true });
   const control = name => editor.getByLabel(name, { exact: true });
   const toggle = name => editor.getByRole("checkbox", { name, exact: true });
   const height = toggle("Vegetation height"), strict = toggle("Require all selected inputs");
   const score = value => editor.getByTestId("model-score").filter({ hasText: value }).waitFor();
+  async function openLayer(title, published = true) {
+    await search.fill(title);
+    await button(published ? title : "Inspect " + title, library).click();
+    await search.clear();
+    await inspector.getByRole("heading", { name: title, exact: true }).waitFor();
+  }
   async function edit() {
-    await vegetation.click();
+    await openLayer("Tree evidence score");
     assert.equal(await page.getByText("Advanced analysis", { exact: true }).count(), 0);
-    await button("Pin Tree evidence score details").click();
-    await button("Edit model", page.getByRole("dialog")).click();
+    await button("Edit model", inspector).click();
     await editor.waitFor();
   }
   async function atProbe() {
@@ -81,7 +88,8 @@ try {
   if (firstSurvey && manifest.layers.find(l => l.id === historicalTreeEvidence.id)?.frames.some(f => f.year === 2014) &&
       tenMetre.some(f => f.year === 2020 && f.regionalTree)) {
     await control("Preview year").selectOption("2014");
-    const sidebar = page.locator(".regional-coverage");
+    await library.locator(".field-extra > summary").filter({hasText: "municipalities · Coverage"}).click();
+    const sidebar = library.locator(".regional-coverage");
     if (firstSurvey.regionalTree) {
       await sidebar.getByText(/2014 · .* of mainland scored/).waitFor();
       assert.match(await editor.locator(".tree-coverage").innerText(), /zero heights stay blank/);
@@ -159,16 +167,14 @@ try {
   if (years?.length) {
     const published = manifest.layers.find(l => l.id === historicalTreeEvidence.id);
     const historyLayer = published || manifest.layerCatalog.find(l => l.id === historicalTreeEvidence.id);
-    if (published) await button(historyLayer.title).click();
-    await button("Pin " + historyLayer.title + " details").click();
-    const dialog = page.getByRole("dialog");
+    await openLayer(historyLayer.title, !!published);
     if (published) {
-      const coverage = dialog.getByRole("region", {name:"Historical input coverage"});
+      const coverage = inspector.getByRole("region", {name:"Historical input coverage"});
       await coverage.waitFor();
       assert.equal(await coverage.getByRole("progressbar").count(), 5);
       await page.screenshot({path:"test-results/historical-tree-popup.png"});
     }
-    await button("Edit model", dialog).click();
+    await button("Edit model", inspector).click();
     await editor.getByText(historicalTreeEvidence.title, {exact:true}).waitFor();
     assert.equal(await button("Review samples", dock).count(), 0);
     const year = Math.min(...years);
@@ -189,7 +195,12 @@ try {
     await dock.getByText("Preparation preview", {exact:true}).waitFor();
     assert.deepEqual(plans.at(-1).jobs, ["history"]);
     assert.equal(plans.at(-1).weights.height, 41);
-    assert.equal(await dock.locator(".eco-preparation input[type=checkbox]").count(), 0);
+    // The historical download is optional. No 10 m preparation options belong here.
+    const preparation = dock.locator(".eco-preparation");
+    const inputsOnly = preparation.getByRole("checkbox", { name: "Historical tree inputs only · 30 m mainland" });
+    assert.equal(await preparation.getByRole("checkbox").count(), await inputsOnly.count());
+    if (await inputsOnly.count()) assert.equal(await inputsOnly.isChecked(), false);
+    assert.equal(await preparation.getByLabel("Tree cover sources").inputValue(), "local");
     await edit();
     assert.equal(await control("Model configuration").getByRole("option", {name:"Historical settings"}).count(), 0);
     console.log("Verified separate historical settings, " + year + " probe and read-only 30 m preparation preview.");

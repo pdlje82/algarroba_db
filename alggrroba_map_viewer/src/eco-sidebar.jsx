@@ -1,14 +1,29 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { LayerList } from "./layer-guide.jsx";
-import { filterCatalogue, jobForLayer, pilots, readPreferences, storePreferences, taskLayers, taskNames, tasks } from "./eco.js";
+import { FieldInspector, useLayerInventory } from "./layer-guide.jsx";
+import { jobForLayer, pilots, readPreferences, storePreferences } from "./eco.js";
 import { coveragePercent } from "./timeline.js";
 import { treeCoverage } from "./calculated-layers.js";
 import { TreeCoverage } from "./tree-coverage.jsx";
 import { DynamicsInventory, DynamicsProgress } from "./dynamics-coverage.jsx";
 import { observationFrameText } from "./regional-ndvi.js";
 
+import { DRY } from "./history-view.jsx";
+import { fieldCatalogue, matchesLayer, migrateLibrary } from "./field-library.js";
+import { FireStudy, GadorInspector, gadorLayers } from "./field-events.jsx";
+import { osmDetails, osmDefaults } from "./terrain-osm.js";
+import { hintTerms } from "./terms.jsx";
+
+const libraryKey = "algarroba.field-library.v1";
 const listsKey = "algarroba.layer-lists.v1";
 const paths = {
+  land: "M2 19 9 5l5 8 3-5 5 11H2Zm4-8 3 2 3-2",
+  water: "M12 2C10 6 4 11 4 15a8 8 0 0 0 16 0c0-4-6-9-8-13ZM8 15q0 3 4 4",
+  veg: "M20 3C10 2 4 6 4 13a7 7 0 0 0 7 7C19 20 21 11 20 3ZM2 22 15 9",
+  open: "m9 6 6 6-6 6",
+  panel: "M3 4h18v16H3zM9 4v16",
+  tune: "M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zm6 6h4v4h-4zm-6 6h4v4H7z",
+  star: "m12 2 3 6.5 7 .9-5.1 5 .9 7-5.8-3.3-5.8 3.3.9-7L2 9.4l7-.9Z",
+  info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-9v.4",
   explore: "M4 19V5l5 2 6-2 5 2v13l-5-2-6 2-5-1ZM9 7v13m6-15v13",
   trees: "M12 2 5 12h3l-5 6h18l-5-6h3L12 2Zm0 16v4",
   fires: "M8 21c-6-4-4-9 0-13 0 2 1 4 2 4 2-4 3-7 1-10 10 5 12 16 5 19 1-4-1-6-3-7 0 4-4 4-3 7Z",
@@ -25,69 +40,22 @@ export function Icon({ name }) {
     strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, selectEvent, fire, zoom, symbols, restoration, compareFire, regionalPreparation, ...props }) {
-  const [catalogue, setCatalogue] = useState(false);
-  const [query, setQuery] = useState("");
-  const [topic, setTopic] = useState("");
-  const [availability, setAvailability] = useState("");
-  const [lists, setLists] = useState(() => readPreferences(listsKey));
-  const [saveError, setSaveError] = useState(false);
-  const search = useRef(null);
-  const openGuide = useRef(null);
-  const { groups, selected, wildfires, chooseLayer, manifest, dynamicsStatus } = props;
-  const tree = treeCoverage(manifest, selected, props.activeFrame?.year);
-  const items = useMemo(() => new Map(groups.flatMap(([, layers]) => layers.map(item => [item.id, item]))), [groups]);
-  const { groups: inTask, observations, included, defaults } = useMemo(
-    () => taskLayers(task, items, eventId, lists[task]), [task, items, eventId, lists]);
-  const listName = taskNames[task];
+function RegionStatus({ manifest, fire, selected, activeFrame, items, terrain, chooseLayer, regionalPreparation, dynamicsStatus }) {
+  if (!manifest.regional) return null;
   const moisture = items.get(selected)?.regionalMoisture;
-  function saveList(choices) {
-    const next = { ...lists, [task]: choices };
-    setLists(next);
-    setSaveError(!storePreferences(next, listsKey));
-  }
-  function includeLayer(id, checked) {
-    const choices = { ...lists[task] };
-    if (checked === defaults.has(id)) delete choices[id];
-    else choices[id] = checked;
-    saveList(choices);
-  }
-  const available = useMemo(() => filterCatalogue(groups, query, topic, availability), [groups, query, topic, availability]);
-  const overlayGroups = useMemo(() => groups.filter(([name]) => name === "Reference maps"), [groups]);
-  const layerProps = { ...props, openGuide, wildfires: null, regionalPreparation,
-    editCalculation: id => showPanel("model", id),
-    prepareEco: id => items.get(id)?.dynamicsScope ?
-    regionalPreparation(null, "monthly") : items.get(id)?.regional
-    ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id)) };
-  const study = manifest.eco?.fires?.[eventId];
-  const event = fire.features.find(item => item.id === eventId);
-  useEffect(() => { if (catalogue) search.current?.focus(); }, [catalogue]);
-  return <>
-    <div className="eco-sidebar-top">
-      <div className="eco-titlebar"><h2>Map layers</h2>
-        <button type="button" className="eco-quiet" aria-pressed={catalogue} onClick={() => setCatalogue(!catalogue)}>
-          <Icon name="search" /> All layers
-        </button>
-      </div>
-      <nav className="eco-tabs" aria-label="Map tasks" role="tablist">
-        {Object.keys(tasks).map(key => <button key={key} type="button" role="tab" aria-selected={!catalogue && task === key}
-          onClick={() => { setCatalogue(false); changeTask(key); }}>
-          <Icon name={key} />{taskNames[key]}
-        </button>)}
-      </nav>
-    </div>
-    {manifest.regional && <div className="regional-coverage">
+  const tree = treeCoverage(manifest, selected, activeFrame?.year);
+  return <div className="regional-coverage">
       <strong>{manifest.regional.ids.length} active · {fire.features.length} {fire.features.length === 1 ? "fire" : "fires"}</strong>
       {tree ? <TreeCoverage info={tree} chooseLayer={chooseLayer}/> : items.get(selected)?.dynamicsScope ?
-        <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={props.activeFrame}/> :
+        <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={activeFrame}/> :
         <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
-        props.activeFrame?.regionalCoverage ? "Added areas · " + observationFrameText(props.activeFrame) :
+        activeFrame?.regionalCoverage ? "Added areas · " + observationFrameText(activeFrame) :
         items.get(selected)?.outside ? "Prepared regional dates only" :
-        props.activeFrame?.historySources ? props.activeFrame.year + " · " + coveragePercent(props.activeFrame.coverage) + " of mainland scored" :
-        props.activeFrame?.regionalTree ? "Tree model · saved mainland inputs" :
-        props.activeFrame?.regionalTile ? "Original archive + additional blocks" : "Original archive only on this date"}</small>}
+        activeFrame?.historySources ? activeFrame.year + " · " + coveragePercent(activeFrame.coverage) + " of mainland scored" :
+        activeFrame?.regionalTree ? "Tree model · saved mainland inputs" :
+        activeFrame?.regionalTile ? "Original archive + additional blocks" : "Original archive only on this date"}</small>}
       <DynamicsProgress status={dynamicsStatus ?? manifest.regional.dynamics} selected={!!items.get(selected)?.dynamicsScope}/>
-      {!(props.terrain.status?.dem?.regional ?? manifest.regional.terrain) && <small>3D and slope filters · original terrain only</small>}
+      {!(terrain.status?.dem?.regional ?? manifest.regional.terrain) && <small>3D and slope filters · original terrain only</small>}
       {manifest.regional.municipalities.some(m => !m.proposed) && <small>Selection includes preview-only neighbours outside the approved data area.</small>}
       {moisture ? <small>Moisture · {moisture.checked}/{moisture.dates} dates checked across added areas</small> :
       <details className="region-inventory">
@@ -100,110 +68,337 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
       <button type="button" onClick={() => regionalPreparation(null, moisture?.job)}>
         <Icon name="prepare" /> {moisture ? "Prepare regional moisture" : "Prepare missing data"}
       </button>
-    </div>}
-    <details className="eco-section eco-overlays" open>
-      <summary><Icon name="layers" />Overlays</summary>
-      <LayerList {...props} groups={overlayGroups} openGuide={openGuide}
-        wildfires={wildfires && { ...wildfires, features: fire.parts ? fire.features : undefined }} />
-      {restoration}
-      {symbols}
-    </details>
-    {catalogue ? <div className="eco-catalogue" onKeyDown={e => {
-      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".layer-status-card")) return;
-      if (e.target === search.current && query) return; // Let the search field clear first.
-      setCatalogue(false);
-    }}>
-      <div className="eco-line"><strong>All layers</strong><button type="button" onClick={() => setCatalogue(false)} aria-label="Close catalogue">×</button></div>
-      <input type="search" aria-label="Search layers" placeholder="Search title, source, resolution…" ref={search}
-        value={query} onChange={event => setQuery(event.target.value)} />
-      <div className="eco-pair">
-        <select value={topic} aria-label="Layer topic" onChange={event => setTopic(event.target.value)}>
-          <option value="">All topics</option>
-          {groups.map(([name]) => name !== "Reference maps" && <option key={name}>{name}</option>)}
-        </select>
-        <select value={availability} aria-label="Layer availability" onChange={event => setAvailability(event.target.value)}>
-          <option value="">Any status</option><option value="ready">Ready</option><option value="missing">To prepare</option>
-        </select>
-      </div>
-      <div className="catalogue-list-settings">
-        <div className="eco-line">
-          <strong>{listName} · {included.size}</strong>
-          <button type="button" disabled={!Object.keys(lists[task] || {}).length}
-            onClick={() => saveList({})} title={"Restore the default " + listName + " list"}>Restore defaults</button>
-        </div>
-        <p>Check layers to keep them in {listName}. Click a name to show its map.</p>
-        {saveError && <p role="alert">This browser could not save your list. Changes apply for this session.</p>}
-      </div>
-      {!available.length && <p>No matching layers. Try other filters.</p>}
-      <LayerList {...layerProps} groups={available} shortcuts={{ listName, included, includeLayer }} />
-    </div> : <>
-      {task === "fires" && <section className="eco-fire-select">
-        <label>Fire study
-          <select aria-label="Fire study" value={eventId} onChange={e => selectEvent(e.target.value)}>
-            {fire.features.slice().reverse().map(({ id, properties }) => <option key={id} value={id}>
-              {properties.start || properties.visibleFrom} · {properties.name}
-            </option>)}
-          </select>
-        </label>
-        {event && <div className="eco-line">
-          <small>{study?.pilot ? "Detailed pilot" : "Fire perimeter"} · {Math.round(event.properties.studyAreaHa ?? 0).toLocaleString("en-GB")} ha</small>
-          <button type="button" onClick={() => zoom(event)}><Icon name="locate" />Zoom to fire</button>
-        </div>}
-        {!event ? <p>No fires in this selection.</p> : <>
-          <div className="eco-pair">
-            <button type="button" onClick={() => selectEvent(eventId)}>Overview</button>
-            {fire.analysis[eventId]?.comparison || !manifest.regional ?
-              <button type="button" onClick={compareFire}>Before / after</button> :
-              <button type="button" disabled={event.geometry.type === "Point"} onClick={() => regionalPreparation(eventId)}>Prepare pair</button>}
+    </div>;
+}
+
+const fieldIcons = { refs: "layers", risk: "fires" };
+const workflows = [
+  { id: "study", title: "Fire study", source: "Fire recovery · before / after · reference cells" },
+  { id: "spells", title: "Dry spells", source: "Daily rainfall · drought · longest dry spell" },
+];
+
+function addWorkflows(fields, fire, daily) {
+  return fields.map(field => {
+    if (field.id !== "risk") return field;
+    const groups = field.groups.map(group => group.id === "wildfires" && fire ?
+      { ...group, items: [...group.items, workflows[0]] } : group);
+    if (daily) groups.push({ id: "dry", title: "Dry conditions", items: [workflows[1]] });
+    return { ...field, groups };
+  });
+}
+
+function branchFor(fields, id) {
+  for (const field of fields) {
+    const group = field.groups.find(g => g.items.some(i => i.id === id));
+    if (group) return { field, group };
+  }
+  return {};
+}
+
+export function FieldLibrary(props) {
+  const { groups, selected, activeFrame, references, updateReference, manifest, archiveId, terrain, fire, gador,
+    wildfires, eventId, chooseLayer, selectEvent, zoom, compareFire, fireDay, showPanel, analyze, prepare,
+    regionalPreparation, symbols, legend, preview } = props;
+  const { itemsById, displayStatus, imports } = useLayerInventory({ groups, selected, activeFrame, terrain,
+    manifest, archiveId, wildfires: wildfires && { features: fire.parts ? fire.features : undefined } });
+  // Keep the search and catalogue independent of the playback clock.
+  const items = useMemo(() => [...itemsById.values(), ...gadorLayers(gador)], [itemsById, gador.settings, gador.change]);
+  const fields = useMemo(() => addWorkflows(fieldCatalogue(items, eventId),
+    itemsById.has("wildfires"), itemsById.has("eco-rain-daily")), [items, itemsById, eventId]);
+  const [saved, setSaved] = useState(() => readPreferences(libraryKey));
+  const [legacy] = useState(() => readPreferences(listsKey));
+  const [saveError, setSaveError] = useState(false);
+  const [query, setQuery] = useState("");
+  const [topic, setTopic] = useState("");
+  const [availability, setAvailability] = useState("");
+  const [customize, setCustomize] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => window.matchMedia("(orientation: landscape) and (max-width: 960px)").matches);
+  const [closed, setClosed] = useState(() => window.matchMedia("(max-width: 610px), (orientation: landscape) and (max-width: 960px)").matches);
+  const [pinned, setPinned] = useState(false);
+  const [inspected, setInspected] = useState(selected);
+  const [hover, setHover] = useState(null);
+  const [branches, setBranches] = useState(() => {
+    const { field, group } = branchFor(fields, selected);
+    return field ? { ...saved.branches, [field.id]: true, ["group-" + group.id]: true } : saved.branches || {};
+  });
+  const timer = useRef();
+  const panel = useRef(null);
+  const all = !saved.mine || customize;
+  const included = useMemo(() => {
+    const list = migrateLibrary(saved.reset ? {} : legacy, items).included;
+    for (const [id, checked] of Object.entries(saved.choices || {})) {
+      if (checked) list.add(id);
+      else list.delete(id);
+    }
+    return list;
+  }, [items, saved.reset, saved.choices, legacy]);
+  const lookup = id => itemsById.get(id) || items.find(i => i.id === id);
+  const current = lookup(hover) || lookup(inspected) || lookup(selected);
+  const isOverlay = i => i.id === "wildfires" || i.id.startsWith("gador-") || i.group === "Reference maps";
+  const visible = i => i.id === "wildfires" ? fire.enabled : references[i.id]?.enabled ?? i.enabled ?? selected === i.id;
+  const status = i => itemsById.has(i.id) ? displayStatus(i) : null;
+  const total = fields.flatMap(f => f.groups.flatMap(g => g.items));
+  const filtering = !!(query.trim() || availability || topic);
+  const searched = useMemo(() => fields.filter(f => !topic || topic === f.id).map(f => ({
+    ...f, groups: f.groups.map(g => ({ ...g, items: g.items.filter(i => (all || included.has(i.id)) &&
+      (!query.trim() || matchesLayer(i, query, f.title, g.title))) })),
+  })), [fields, all, included, query, topic]);
+  const shown = searched.map(f => ({
+    ...f, groups: f.groups.map(g => !availability ? g : { ...g, items: g.items.filter(i =>
+      (availability === "ready") === !!(status(i)?.ready ?? (workflows.includes(i) || i.toggle))) }).filter(g => g.items.length),
+  })).filter(f => f.groups.length);
+  function save(changes) {
+    const next = { ...saved, ...changes };
+    setSaved(next);
+    setSaveError(!storePreferences(next, libraryKey));
+  }
+  function star(id) {
+    save({ choices: { ...saved.choices, [id]: !included.has(id) } });
+  }
+  function expand(key) {
+    const next = { ...branches, [key]: !branches[key] };
+    setBranches(next);
+    save({ branches: next });
+  }
+  function resetFilters() { setQuery(""); setAvailability(""); setTopic(""); }
+  function inspectLayer(id, pin = true) {
+    clearTimeout(timer.current);
+    setHover(null);
+    setPinned(pin);
+    setInspected(id);
+    setClosed(false);
+    panel.current?.scrollTo(0, 0);
+  }
+  function closeDetails() {
+    clearTimeout(timer.current);
+    setClosed(true);
+    setPinned(false);
+    setHover(null);
+  }
+  function scrollDetail(step) {
+    const el = panel.current;
+    const width = el.querySelector(".field-intro")?.offsetWidth || el.clientWidth;
+    el.scrollBy({ left: width * step, behavior: "smooth" });
+  }
+  function openItem(i, toggle = true) {
+    if (i.id === "spells") { analyze(DRY); return; }
+    if (i.id === "study") {
+      inspectLayer("wildfires");
+      requestAnimationFrame(() => panel.current?.querySelector(".eco-fire-select")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+      return;
+    }
+    inspectLayer(i.id, !toggle || isOverlay(i));
+    if (!toggle) return;
+    if (i.id === "wildfires") fire.toggle(!fire.enabled);
+    else if (i.toggle) i.toggle();
+    else if (references[i.id]) {
+      if (i.id === "osm" && !status(i).ready) return;
+      if (i.id === "osm" && !osmDetails.some(([key]) => references.osm[key])) {
+        updateReference("osm", { ...osmDefaults, enabled: true });
+      } else if (i.kind) updateReference(i.id, { enabled: !references[i.id].enabled });
+    } else if (!isOverlay(i) && i.kind && i.frames?.length && (selected !== i.id || props.fireComparison)) chooseLayer(i.id);
+  }
+  useEffect(() => {
+    clearTimeout(timer.current);
+    setHover(null);
+    setInspected(previous => previous === "wildfires" ? previous : selected);
+    const { field, group } = branchFor(fields, selected);
+    if (field) setBranches(prev => ({ ...prev, [field.id]: true, ["group-" + group.id]: true }));
+  }, [selected]);
+  useEffect(() => {
+    if (!gador.selection?.fromMap) return;
+    const record = gador.records.find(r => r.properties.id === gador.selection.id);
+    if (record) inspectLayer("gador-" + record.properties.group);
+  }, [gador.selection]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!pinned || closed) return;
+    function dismiss(event) {
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("dialog[open], [role=dialog]")) closeDetails();
+    }
+    window.addEventListener("keydown", dismiss);
+    return () => window.removeEventListener("keydown", dismiss);
+  }, [pinned, closed]);
+  React.useLayoutEffect(() => {
+    panel.current?.scrollTo(0, 0);
+  }, [current?.id]);
+  function previewItem(i, event) {
+    if (closed || pinned || event.pointerType !== "mouse" || customize || workflows.includes(i)) return;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setHover(i.id), 480);
+  }
+  function leave() {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setHover(null), 550);
+  }
+  function renderRow(i) {
+    const overlay = isOverlay(i);
+    const workflow = workflows.includes(i);
+    const active = visible(i);
+    const state = status(i);
+    const badge = state?.badge;
+    const selected = current?.id === i.id && !closed;
+    const text = [state?.sourceSummary, badge?.label].filter(Boolean).join(" · ");
+    const alert = ["running","warning","failed"].includes(badge?.tone);
+    return <div key={i.id} className="field-row" data-layer-id={i.id} data-inspected={selected} data-active={active}
+      onPointerEnter={e => previewItem(i, e)} onPointerLeave={leave}
+      onFocus={e => {
+        if (e.target.matches(":focus-visible") && !closed && !pinned && !customize && !workflow) {
+          clearTimeout(timer.current);
+          setHover(i.id);
+        }
+      }} onBlur={leave}>
+      {customize && <button className="field-star" aria-label={"Include " + i.title + " in My layers"}
+        title={included.has(i.id) ? "Remove from My layers" : "Add to My layers"} aria-pressed={included.has(i.id)}
+        onClick={() => star(i.id)}><Icon name="star" /></button>}
+      <button type="button" className={"layer-button" + (active ? " selected" : "")}
+        role={overlay ? "switch" : undefined} aria-checked={overlay ? active : undefined}
+        aria-pressed={workflow || overlay ? undefined : active} aria-label={i.title}
+        aria-description={text || undefined} onClick={() => openItem(i)}>
+        {workflow ? <Icon name="analyse" /> : overlay ? <span className="field-switch" /> : <span className="field-radio" />}
+        <span className="field-row-name">{hintTerms(i.title)}
+          {(alert || (!overlay && !workflow && !i.frames?.length) || active && badge?.tone !== "ready") && badge &&
+            <small data-tone={badge.tone}>{badge.label}</small>}
+        </span>
+        {!overlay && !workflow && badge && <span className="field-state" data-tone={badge.tone} title={text} />}
+      </button>
+      {!workflow && <button type="button" className="field-info" aria-label={"Inspect " + i.title}
+        aria-controls="layer-inspector" title="Pin layer details without changing the map" aria-pressed={pinned && selected}
+        onClick={() => openItem(i, false)}><Icon name="info" /></button>}
+    </div>;
+  }
+  function renderGroup(group) {
+    if (group.id === "refs") return group.items.map(renderRow);
+    const key = "group-" + group.id;
+    const open = filtering || !!branches[key];
+    return <div className="field-group" key={key}>
+      <button className="field-group-title" aria-expanded={open} aria-label={group.title}
+        onClick={() => expand(key)} disabled={filtering}>
+        <Icon name="open" />{group.title}
+        <small>{!open && group.items.some(visible) && <i />}{group.items.length}</small>
+      </button>
+      {open && group.items.map(renderRow)}
+    </div>;
+  }
+  function renderField(field) {
+    const open = filtering || !!branches[field.id];
+    const live = field.groups.some(g => g.items.some(visible));
+    return <section key={field.id} className="library-field" data-field={field.id}>
+      <button className="field-title" aria-label={field.title} aria-expanded={open}
+        disabled={filtering} onClick={() => expand(field.id)}>
+        <span><Icon name={fieldIcons[field.id] || field.id} /></span>
+        {field.number && <b>{field.number}</b>}{field.title}
+        {live && !open && <i title="Visible on the map" />}<Icon name="open" />
+      </button>
+      {open && <div className="field-children">{field.groups.map(renderGroup)}</div>}
+    </section>;
+  }
+  const header = current && {
+    field: branchFor(fields, current.id).field, item: current,
+    starred: included.has(current.id), onStar: () => star(current.id), inspectLayer,
+    onClose: closeDetails, pinned, togglePin: () => inspectLayer(current.id, !pinned),
+  };
+  const prepareEco = id => itemsById.get(id)?.dynamicsScope ?
+    regionalPreparation(null, "monthly") : itemsById.get(id)?.regional
+    ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id));
+  const openAnalysis = () => showPanel("overview");
+  return <>
+    <aside className="sidebar field-library" aria-label="Map layers" data-collapsed={collapsed}>
+      {collapsed ? <button className="field-reopen" onClick={() => setCollapsed(false)} aria-expanded="false">
+        <Icon name="layers" />Map layers</button> : <>
+        <div className="library-top">
+          <div className="library-heading">
+            <button title="Collapse map layers" aria-label="Collapse map layers" onClick={() => setCollapsed(true)}><Icon name="panel"/></button>
+            <h2>Map layers</h2>
+            <button aria-pressed={customize} onClick={() => setCustomize(!customize)}>
+              <Icon name="tune"/>{customize ? "Done" : "Customize"}
+            </button>
           </div>
-          {study ? <>
+          <label className="field-search">
+            <Icon name="search" />
+            <input type="search" aria-label="Search layers" placeholder="Find a layer or source"
+              value={query} onChange={e => setQuery(e.target.value)}/>
+          </label>
+          <div className="library-modes">
+            <button aria-label="All layers" aria-pressed={all} onClick={() => save({ mine: false })}>
+              All layers <small>{total.length}</small></button>
+            <button aria-label="My layers" aria-pressed={!all} onClick={() => { setCustomize(false); save({ mine: true }); }}>
+              My layers <small>{total.filter(i => included.has(i.id)).length}</small></button>
+          </div>
+        </div>
+        <div className="library-scroll">
+          {preview}
+          {(customize || filtering) && <div className="library-preferences">
+            {customize && <div>Star entries to keep in My layers.
+              <button onClick={() => save({ choices: {}, reset: true })}>Restore defaults</button></div>}
             <div className="eco-pair">
-              <button type="button" disabled={!study.series?.some(r => Number.isFinite(r.recovery))}
-                onClick={() => selectEvent(eventId, "Recovery")}>Recovery chart</button>
-              <button type="button" disabled={!items.get("eco-controls")?.frames?.length}
-                onClick={() => chooseLayer("eco-controls")}>Reference cells</button>
+              <select aria-label="Layer field" value={topic} onChange={e => setTopic(e.target.value)}>
+                <option value="">All fields</option>
+                {fields.map(f => <option key={f.id} value={f.id}>{f.title}</option>)}
+              </select>
+              <select aria-label="Layer availability" value={availability} onChange={e => setAvailability(e.target.value)}>
+                <option value="">Any status</option><option value="ready">Ready</option><option value="missing">To prepare</option>
+              </select>
             </div>
-            <p className="eco-pending">Saved study footprint · reference cells within 2 km remain fixed across selections.
-              {eventId === pilots[1] && " Covers 89.6% of the fire. Both height surveys follow ignition."}
-              {eventId === pilots[0] && " Compare 2018 canopy with 2020–21 structure."}</p>
-            <button type="button" onClick={() => selectEvent(eventId, "Canopy")}>Vegetation structure</button>
-          </> : <p className="eco-pending">Mapped perimeter. Overview uses available rainfall and monthly observations. A matched recovery study is still needed.</p>}
-          {manifest.regional && event.geometry.type !== "Point" &&
-            <button type="button" onClick={() => regionalPreparation(eventId, "structure")}>Prepare height and canopy</button>}
-        </>}
-      </section>}
-      {task === "trees" && <>
-        <p className="eco-pending">Compare dated canopy and height with seasonal greenness. Tree scores are experimental.</p>
-        {pilots.some(id => fire.features.some(f => f.id === id)) && <div className="eco-pilots">
-          <small>Focus on a pilot</small>
-          {pilots.map(id => {
-            const feature = fire.features.find(item => item.id === id);
-            return feature && <button type="button" key={id} onClick={() => zoom(feature)} title={feature.properties.name}>
-              {id.startsWith("terque") ? "Terque" : "Alhama"}
-            </button>;
-          })}
-        </div>}
-        {selected === "eco-score" && <p className="eco-pending">Open the layer details and choose Edit model to explore the score or review samples.</p>}
-        {selected?.startsWith("eco-history-") && <p className="eco-pending">Blank cells lack enough evidence. Check each year’s sources in the layer details before comparing fires.</p>}
+            {filtering && <button onClick={resetFilters}>Clear filters</button>}
+          </div>}
+          {saveError && <p role="alert">Your browser could only keep changes for this session.</p>}
+          {shown.map(renderField)}
+          {!shown.length && <p className="library-empty">{all ? "No matching layers." : "No matches in My layers. Open All layers or customize your list."}</p>}
+          {!filtering && <div className="field-key" aria-label="Layer controls">
+            <span><i className="field-radio"/>Main map</span>
+            <span><i className="field-switch"/>Overlay</span>
+            <span><Icon name="analyse"/>Analysis</span>
+          </div>}
+          {manifest.regional && <details className="field-extra">
+            <summary>{manifest.regional.ids.length} municipalities · Coverage</summary>
+            <RegionStatus {...props} items={itemsById} />
+          </details>}
+          {symbols}
+          {legend && <details className="field-extra"><summary>Legend, sources &amp; downloads</summary>{legend}</details>}
+        </div>
+        <div className="eco-pair eco-sidebar-actions">
+          <button type="button" onClick={openAnalysis}><Icon name="analyse" />Open analysis</button>
+          <button type="button" onClick={() => prepare()}><Icon name="prepare" />Prepare analysis</button>
+        </div>
       </>}
-      {!included.size && <p className="eco-pending">Open All layers to choose maps for {listName}.</p>}
-      {task === "explore" ? <>
-        <LayerList {...layerProps} groups={inTask.filter(([g]) => g === "Landscape" || g === "My layers")} />
-        {observations.length > 0 && <details className="eco-section eco-details" open={observations.some(item => item.id === selected)}>
-          <summary>Detailed observations <span>{observations.length}</span></summary>
-          <LayerList {...layerProps} groups={[["Observations", observations]]} />
-        </details>}
-        <LayerList {...layerProps} groups={inTask.filter(([g]) => g !== "Landscape" && g !== "My layers")} />
-      </> : <LayerList {...layerProps} groups={inTask} />}
-      {!items.get(task === "trees" ? "eco-score" : "eco-annual")?.frames?.length && <div className="eco-pending">
-        {task === "trees" ? "Prepare canopy and height data to build the tree assessment."
-          : items.get("eco-annual")?.dynamicsScope ? "Annual maps appear automatically as regional monthly NDVI becomes available."
-          : "Build annual indicators and fire histories from saved monthly observations."}
-      </div>}
-    </>}
-    <div className="eco-pair eco-sidebar-actions">
-      <button type="button" onClick={() => showPanel("overview")}><Icon name="analyse" />Open analysis</button>
-      <button type="button" onClick={() => prepare()}><Icon name="prepare" />Prepare analysis</button>
-    </div>
+    </aside>
+    <aside className="field-inspector" id="layer-inspector" aria-label="Layer details"
+      data-collapsed={closed || !current} onPointerEnter={() => clearTimeout(timer.current)}
+      onPointerLeave={leave} onPointerDown={() => { if (hover) { setInspected(hover); setHover(null); } }}>
+      {closed || !current ? <button className="field-reopen" onClick={() => inspectLayer(selected)}
+        aria-expanded="false"><Icon name="info"/>Layer details</button> : <>
+        <div className="detail-scroll" ref={panel}>
+        {current.id.startsWith("gador-") ? <GadorInspector key={current.id} {...header} model={gador} /> :
+        <FieldInspector key={current.id} {...header} status={status(current)}
+          activeFrame={selected === current.id ? activeFrame : null} active={visible(current)}
+          reference={references[current.id]} updateReference={updateReference} terrain={terrain}
+          manifest={manifest} imports={imports} prepareEco={prepareEco} wildfires={fire}
+          regionalPreparation={regionalPreparation} editCalculation={id => showPanel("model", id)} analyze={analyze}>
+          {current.id === "wildfires" && <FireStudy fire={fire} day={fireDay} browseFires={fire.browse}
+            eventId={eventId} selectEvent={selectEvent} zoom={zoom} compareFire={compareFire}
+            regionalPreparation={regionalPreparation} manifest={manifest} chooseLayer={chooseLayer}
+            items={itemsById} inspectLayer={inspectLayer}/>}
+          {!isOverlay(current) && selected !== current.id && !!current.frames?.length &&
+            <button className="field-show-map" onClick={() => openItem(current)}>Show on map</button>}
+          {current.id === "ndvi-monthly-fused" && itemsById.has("ndmi") &&
+            <button className="field-link" onClick={() => inspectLayer("ndmi")}>Inspect vegetation moisture →</button>}
+          {current.id === "eco-score" && <div className="eco-pilots">
+            {pilots.map(id => {
+              const feature = fire.features.find(item => item.id === id);
+              return feature && <button type="button" key={id} onClick={() => zoom(feature)} title={feature.properties.name}>
+                Zoom to {id.startsWith("terque") ? "Terque" : "Alhama"}
+              </button>;
+            })}
+          </div>}
+        </FieldInspector>}
+        </div>
+        <div className="detail-navigation">
+          <button aria-label="Previous detail" onClick={() => scrollDetail(-1)}>‹</button>
+          <button aria-label="Next detail" onClick={() => scrollDetail(1)}>›</button>
+          <button aria-label="Collapse details" onClick={closeDetails}>×</button>
+        </div>
+      </>}
+    </aside>
   </>;
 }

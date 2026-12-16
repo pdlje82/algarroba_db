@@ -12,7 +12,9 @@ import { DynamicsGuide } from "./dynamics-coverage.jsx";
 import { observationBadge, observationFrameText } from "./regional-ndvi.js";
 import { calculationFor, historicalTreeEvidence, inputColors, treeEvidence } from "./calculated-layers.js";
 import { coveragePercent } from "./timeline.js";
+import { FieldFacts, FieldLinks } from "./field-facts.jsx";
 import "./layer-status.css";
+import "./field-inspector.css";
 
 const wildfireLayer = { id: "wildfires", title: "Wildfires" };
 const toneIcons = { ready: "✓", running: "◐", warning: "!", failed: "!", muted: "○" };
@@ -235,12 +237,38 @@ function RegionalObservationGuide({ scope, frame, regionalPreparation, dismiss }
   </section>;
 }
 
+function OpacityControl({ item, reference, updateReference, slider }) {
+  const amount = reference.opacity;
+  return <label className="reference-opacity">
+    <span>Opacity</span>
+    <input ref={slider} type="range" min="0" max="100" value={amount}
+      aria-label={item.title + " opacity"} aria-valuetext={amount + "%"}
+      onChange={(event) => updateReference(item.id, { opacity: Number(event.target.value) })} />
+    <output>{amount}%</output>
+  </label>;
+}
+
+function PreparationActions({ item, status, prepareEco, imports, dismiss }) {
+  if (item.kind === "online") return null;
+  if (prepareEco && (item.id.startsWith("eco-") || item.regional)) {
+    return <button className="eco-primary" type="button" onClick={() => { dismiss(); prepareEco(item.id); }}>
+      {item.dynamicsScope ? "Check regional monthly NDVI" : "Review preparation"}</button>;
+  }
+  return imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />;
+}
+
+function viewerState(item, reference, active, status) {
+  const overlay = reference || item.id === "wildfires";
+  return active ? { label: overlay ? "Overlay visible" : "Selected", tone: "ready" }
+    : status.ready ? { label: overlay ? "Overlay hidden" : "Ready to display", tone: "muted" }
+      : { label: "Not loaded", tone: "muted" };
+}
+
 function LayerGuide({ detail, item, guide, status, id, activeFrame, active, reference, updateReference, terrain, imports, prepareEco, regionalPreparation, editCalculation, dismiss, keepOpen, closeLater }) {
   const calculation = editCalculation && calculationFor(item.id);
   const { anchor, pinned, trigger } = detail;
   const resolution = gridLabel(item.resolution);
   const opacity = useRef(null);
-  const amount = reference?.opacity;
   const closeButton = useRef(null);
   useEffect(() => {
     if (pinned) (opacity.current ?? closeButton.current)?.focus({ preventScroll: true });
@@ -256,10 +284,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
   const desiredHeight = (inputs.length > 1 ? 610 : 535) + (observations ? 180 : 0)
     + (reference ? 34 : 0) + (item.id === "osm" ? 100 : 0) + (status.history.sourceDates?.length ? 55 : 0);
   const top = Math.max(upper, Math.min(anchor.top - 8, lower - desiredHeight));
-  const overlay = reference || item.id === "wildfires";
-  const inViewer = active ? { label: overlay ? "Overlay visible" : "Selected", tone: "ready" }
-    : status.ready ? { label: overlay ? "Overlay hidden" : "Ready to display", tone: "muted" }
-      : { label: "Not loaded", tone: "muted" };
+  const inViewer = viewerState(item, reference, active, status);
 
   return createPortal(
     <div id={id} role="dialog" aria-labelledby={id + "-title"} aria-describedby={id + "-description"}
@@ -313,19 +338,10 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
       {observations && <RegionalObservationGuide scope={observations} frame={activeFrame}
         regionalPreparation={regionalPreparation} dismiss={dismiss} />}
       <ProcessingGuide item={item} activeFrame={activeFrame} guide={guide} />
-      {calculation || item.kind === "online" ? null : prepareEco && (item.id.startsWith("eco-") || item.regional)
-        ? <button className="eco-primary" type="button" onClick={() => { dismiss(); prepareEco(item.id); }}>
-          {item.dynamicsScope ? "Check regional monthly NDVI" : "Review preparation"}</button>
-        : item.id === "osm"
+      {!calculation && (item.id === "osm"
         ? <OsmOptions terrain={terrain} reference={reference} updateReference={updateReference} />
-        : imports && <LayerActions imports={imports} status={status} item={item} dismiss={dismiss} />}
-      {reference && status.ready && <label className="reference-opacity">
-        <span>Opacity</span>
-        <input ref={opacity} type="range" min="0" max="100" value={amount}
-          aria-label={item.title + " opacity"} aria-valuetext={amount + "%"}
-          onChange={(event) => updateReference(item.id, { opacity: Number(event.target.value) })} />
-        <output>{amount}%</output>
-      </label>}
+        : <PreparationActions {...{item, status, prepareEco, imports, dismiss}} />)}
+      {reference && status.ready && <OpacityControl {...{item, reference, updateReference}} slider={opacity}/>}
       {inputs.length > 0 && <div className="layer-status-sources">
         <strong className="layer-section-title">Source data</strong>
         {inputs.length === 1 ? <>
@@ -345,15 +361,123 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
     </div>, document.body);
 }
 
-export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires, prepareEco, regionalPreparation, editCalculation, openGuide, shortcuts }) {
+export function InspectorHeading({ field, title, kind, status, active, onClose, starred, onStar, actions, children, pinned, togglePin }) {
+  const number = field?.number ? String(field.number).padStart(2, "0") : "";
+  return <header className="field-intro" data-number={number}>
+    <div className="field-detail-bar">
+      <span>Layer details</span>
+      {togglePin && <button type="button" aria-pressed={pinned} onClick={togglePin} className="field-pin"
+        aria-label="Pin layer details" title={pinned ? "Allow hover previews" : "Keep these details open while browsing"}>
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill={pinned ? "currentColor" : "none"}
+          stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+          <path d="M7 3h10v2l-1.5 1v5l3.5 3.5V16H5v-1.5L8.5 11V6L7 5zM12 16v6"/>
+        </svg>
+      </button>}
+      {onStar && <button type="button" aria-pressed={starred} onClick={onStar}
+        aria-label={(starred ? "Remove " : "Add ") + title + (starred ? " from My layers" : " to My layers")}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill={starred ? "currentColor" : "none"}
+          stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+          <path d="m12 2.5 3 6.1 6.8 1-4.9 4.7 1.2 6.7-6.1-3.1L5.9 21l1.2-6.7-4.9-4.7 6.8-1z"/>
+        </svg>
+      </button>}
+      <button type="button" aria-label="Close layer details" onClick={onClose}>×</button>
+    </div>
+    {field && <div className="field-crumb">{number && number + " · "}{field.title}</div>}
+    <h2>{terms(title)}</h2>
+    <div className="field-caption"><span>{terms(kind)}{active && " · On map"}</span><StatusMark status={status} pill /></div>
+    {children && <p className="layer-description">{children}</p>}
+    {actions}
+  </header>;
+}
+
+function InspectorSources({ item, status, inViewer, guide, activeFrame }) {
+  return <section className="field-block">
+    <h3>Source &amp; history</h3>
+    {status.sourceSummary && <p>{terms(status.sourceSummary)}</p>}
+    {!item.dynamicsScope && item.kind !== "online" && <MapHistory history={status.history} />}
+    {status.inputs?.length > 0 && <details>
+      <summary>Source data and status</summary>
+      {status.inputs.map(input => <div key={input.name + input.provider}>
+        <p className="layer-source-origin">
+          {terms(input.name)}{input.provider && input.provider !== input.name && terms(" · " + input.provider)}
+        </p>
+        <LayerCheckpoints input={input} inViewer={inViewer} />
+      </div>)}
+    </details>}
+    <ProcessingGuide {...{item, activeFrame, guide}} />
+  </section>;
+}
+
+export function FieldInspector({item, status, activeFrame, active, reference, updateReference, terrain, manifest, imports,
+  prepareEco, regionalPreparation, editCalculation, field, onClose, starred, onStar, inspectLayer, children, analyze, wildfires, pinned, togglePin}) {
+  const calculation = calculationFor(item.id);
+  const guide = guideFor(item, manifest, "andarax");
+  const observations = item.regionalMoisture ?? item.regionalNdvi;
+  const inViewer = viewerState(item, reference, active, status);
+  const frame = active ? activeFrame : item.frames?.at(-1);
+  const kind = reference ? "Reference overlay" : item.id === "wildfires" ? "Event overlay" :
+    calculation ? "Calculated map" : item.regional && item.id.startsWith("eco-rain") ? "Regional rainfall" :
+    ["ndmi", "ndvi"].includes(item.id) ? "Satellite index" : item.kind === "satellite" ? "Satellite imagery" :
+    item.kind === "weather" ? "Weather archive" : item.kind === "static" ? "Static map" : "Main map";
+  const metric = status.ready && !!item.frames?.length && analyze && (
+    item.id === "ndvi-monthly-fused" ? "Greenness" :
+    item.id.startsWith("eco-rain") && item.regional && manifest.regional?.rainfall?.ready ? "Rainfall" : null);
+  return <div className="field-detail" key={item.id}>
+    <InspectorHeading {...{field, active, onClose, starred, onStar, pinned, togglePin}} title={item.title}
+      actions={item.id !== "wildfires" && children}
+      kind={[kind, gridLabel(item.resolution)].filter(Boolean).join(" · ")} status={status.badge}>
+      {terms(guide.use)}
+    </InspectorHeading>
+    {reference && <section className="field-block">
+      {item.id === "osm" && <OsmOptions {...{terrain, reference, updateReference}} />}
+      {status.ready && <OpacityControl {...{item, reference, updateReference}}/>}
+      <p className="field-note">Reference maps stay fixed during playback. Probes read the main map underneath.</p>
+    </section>}
+    <FieldFacts {...{item, manifest, calculation, frame, wildfires, active}} />
+    {item.id === "wildfires" && children}
+    {calculation && <section className="field-block">
+      <h3>Edit the calculation</h3>
+      {editCalculation && <button className="field-action" type="button" onClick={() => editCalculation(calculation.id)}>
+        Edit model</button>}
+      <p>Preview the inputs and weights before recalculating. Load the results to see the new maps.</p>
+      {calculation === treeEvidence && <>
+        <p>{item.frames?.at(-1)?.year && <b>Latest saved year · {item.frames.at(-1).year}. </b>}
+          A later {terms("NDVI")} map alone cannot extend this series. Check for additional cover surveys with Copernicus Data Space access.</p>
+        {prepareEco && <button type="button" onClick={() => prepareEco("eco-canopy")}>Review canopy surveys</button>}
+      </>}
+      {calculation === historicalTreeEvidence &&
+        <HistoricalCoverage frame={frame?.historySources ? frame : null} active={active}/>}
+    </section>}
+    {item.dynamicsScope && <section className="field-block">
+      <h3>Regional coverage</h3>
+      <DynamicsGuide layer={item} frame={activeFrame} />
+    </section>}
+    {observations && <section className="field-block">
+      <RegionalObservationGuide scope={observations} frame={activeFrame}
+        regionalPreparation={regionalPreparation} dismiss={onClose} />
+    </section>}
+    <section className="field-block field-commands">
+      {metric && <>
+        <h3>Use this layer</h3>
+        <p>{metric === "Rainfall" ? "Compare rainfall across locations or slopes." :
+          "Compare monthly greenness for the selected location or area."}</p>
+        <button type="button" className="field-action" onClick={() => analyze(metric)}>
+          Open {metric.toLowerCase()} analysis
+        </button>
+      </>}
+      {!calculation && item.id !== "osm" &&
+        <PreparationActions {...{item, status, prepareEco, imports}} dismiss={onClose}/>}
+      {imports?.status?.ndviSeries?.[status.jobId]?.state !== "running" && <LayerUpdate update={status.update} />}
+      <FieldLinks {...{item, inspectLayer, manifest}}/>
+    </section>
+    <InspectorSources {...{item, status, inViewer, guide, activeFrame}}/>
+  </div>;
+}
+
+export function useLayerInventory({ groups, selected, activeFrame, terrain, manifest, archiveId, wildfires }) {
   const controller = useContext(MapImports);
   const imports = controller.area === archiveId ? controller : null;
   const importStatus = imports?.connectionError ? null : imports?.status;
-  const [detail, setDetail] = useState(null);
-  const timer = useRef(null);
-  const returnFocus = useRef(null);
-  const suppressFocus = useRef(null);
-  const id = useId();
   const showWildfires = Boolean(wildfires);
   const events = wildfires?.features;
   const { itemsById, statuses } = useMemo(() => {
@@ -377,7 +501,6 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
       })),
     };
   }, [groups, showWildfires, events, manifest, importStatus, terrain.status, terrain.error]);
-  const openItem = detail && itemsById.get(detail.id);
 
   function displayStatus(item) {
     const status = statuses.get(item.id);
@@ -389,11 +512,20 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     return { ...status, badge: { tone: regionalTree && coverage === 100 ? "ready" : "muted",
       label: year + " · " + scope }, frameBadge: true };
   }
+  return { itemsById, statuses, displayStatus, imports };
+}
 
-  useEffect(() => {
-    // Filtering out the open layer releases the other lists.
-    if (!openItem && openGuide?.current?.id === id) dismiss();
-  }, [openItem, openGuide, id]);
+export function LayerList({ groups, selected, activeFrame, chooseLayer, references, updateReference, terrain, manifest, archiveId, wildfires, prepareEco, regionalPreparation, editCalculation }) {
+  const { itemsById, statuses, displayStatus, imports } = useLayerInventory({
+    groups, selected, activeFrame, terrain, manifest, archiveId, wildfires,
+  });
+  const [detail, setDetail] = useState(null);
+  const timer = useRef(null);
+  const returnFocus = useRef(null);
+  const suppressFocus = useRef(null);
+  const id = useId();
+  const openItem = detail && itemsById.get(detail.id);
+
 
   function keepOpen() {
     clearTimeout(timer.current);
@@ -401,7 +533,6 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
 
   function dismiss(restoreFocus = false) {
     keepOpen();
-    if (openGuide?.current?.id === id) openGuide.current = null;
     const trigger = returnFocus.current;
     returnFocus.current = null;
     setDetail(null);
@@ -420,12 +551,6 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     const target = event.currentTarget;
     const trigger = target.closest(".status-layer-row") ?? target;
     const open = () => {
-      // Explore has several lists. Share one popup, including its pin, across them.
-      if (openGuide && openGuide.current?.id !== id) {
-        if (openGuide.current?.pinned && !pinned) return;
-        openGuide.current?.dismiss();
-      }
-      if (openGuide) openGuide.current = { id, pinned, dismiss };
       returnFocus.current = pinned ? target : null;
       setDetail({ id: item.id, trigger, pinned, anchor: trigger.getBoundingClientRect() });
     };
@@ -482,7 +607,6 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     document.addEventListener("pointerdown", dismissOutside);
     return () => {
       clearTimeout(timer.current);
-      if (openGuide?.current?.id === id) openGuide.current = null;
       window.removeEventListener("keydown", escape);
       window.removeEventListener("scroll", positionHelp, true);
       window.removeEventListener("resize", positionHelp);
@@ -533,11 +657,6 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
             onBlur={(event) => {
               if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) closeLater();
             }}>
-            {shortcuts && <label className="catalogue-check" title={"Include in " + shortcuts.listName}>
-              <input type="checkbox" aria-label={"Include " + item.title + " in " + shortcuts.listName}
-                checked={shortcuts.included.has(item.id)}
-                onChange={event => shortcuts.includeLayer(item.id, event.target.checked)} />
-            </label>}
             <button type="button" className={"layer-button" + (isSelected ? " selected" : "")}
               role={reference ? "switch" : undefined} aria-checked={reference?.enabled}
               aria-pressed={!reference && item.kind ? isSelected : undefined} aria-disabled={!item.kind || undefined}

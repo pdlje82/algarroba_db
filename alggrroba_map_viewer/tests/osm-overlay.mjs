@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { revealField } from "./field-navigation.mjs";
 
 // Called from terrain.mjs with the clear NDVI overview already on screen.
 export async function verifyOsmOverlay(page, status) {
   const button = name => page.getByRole("button", { name, exact: true });
   const slider = name => page.getByRole("slider", { name, exact: true });
-  const detail = page.getByRole("dialog");
-  const topo = button("Pin IGN topography · 1:25,000 details");
+  await revealField(page, "refs");
+  const detail = page.locator(".field-inspector");
+  const topo = button("Inspect IGN topography · 1:25,000");
   if (await topo.count()) {
     await topo.click();
     await slider("IGN topography · 1:25,000 opacity").waitFor();
@@ -14,7 +16,7 @@ export async function verifyOsmOverlay(page, status) {
   }
   if (!status.osm?.studyOverlay) return;
 
-  const overlay = page.getByRole("switch", { name: "OpenStreetMap", exact: true });
+  const overlay = page.locator(".field-library").getByRole("switch", { name: "OpenStreetMap", exact: true });
   const context = page.getByRole("checkbox", { name: "Show surrounding map" });
   const option = name => detail.getByRole("checkbox", { name, exact: true });
   const opacity = slider("OpenStreetMap opacity");
@@ -23,7 +25,7 @@ export async function verifyOsmOverlay(page, status) {
   assert.equal(await context.isChecked(), false);
   assert.equal(await overlay.isChecked(), false);
   await overlay.check();
-  await button("Pin OpenStreetMap details").click();
+  await opacity.waitFor();
   assert.equal(await opacity.inputValue(), "100");
   const defaults = ["Village names", "Watercourses"];
   const extras = ["Settlement outlines", "Roads", "Local streets", "Paths and tracks"];
@@ -60,7 +62,7 @@ export async function verifyOsmOverlay(page, status) {
   assert.equal(await context.isChecked(), false);
   assert.equal(await date.textContent(), before);
   await overlay.uncheck();
-  await button("Close layer details").click();
+  // Keep the canvas dimensions unchanged for this pixel comparison.
   await page.mouse.move(1100, 220);
   await page.waitForFunction(base => window.difference(base, window.landscape()) < 0.1, bare);
   console.log("Verified the independent OpenStreetMap overlay, village labels, watercourses and opacity.");

@@ -1,0 +1,59 @@
+.field-detail .field-fire, .field-detail .field-gador { min-width: 0; overflow-wrap: anywhere; }
+.field-detail .event-meta { color: var(--subtle, #adbfbb); font-size: 12px; }
+.field-detail .field-fire > label, .field-gador > label {
+  display: block;
+  margin: 0;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.field-fire select, .field-gador select {
+  display: block;
+  margin: 6px 0;
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.field-fire .event-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-block: 8px;
+}
+.field-fire .event-actions button, .field-gador .gador-record button {
+  min-width: 0;
+  padding-inline: 5px;
+  white-space: normal;
+}
+.field-detail .field-gador .event-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 31px;
+  cursor: pointer;
+}
+.field-gador .event-toggle input {
+  appearance: none;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  margin: 0;
+  border-radius: 10px;
+  background: #52716a;
+  cursor: pointer;
+}
+.field-gador .event-toggle input::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #edf7f4;
+}
+.field-gador .event-toggle input:checked { background: var(--aqua, #72dcc5); }
+.field-gador .event-toggle input:checked::before { transform: translateX(12px); background: #152f2b; }
+.field-gador .event-symbols > span { display: flex; align-items: center; gap: 8px; margin-block: 5px; }
+.field-event-links .field-note p { margin: 5px 0 0; }

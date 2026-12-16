@@ -55,7 +55,9 @@ try {
     };
   });
   await page.addScriptTag({content:bundle.outputFiles[0].text});
-  const product = page.getByLabel("Regional product");
+  const product = page.getByRole("combobox", {name:"Regional product"});
+  const sourceNotice = page.getByText(/Original moisture archive · 8 dates from 2019-08-03 to 2021-08-30/);
+  const progress = page.getByRole("progressbar", {name:"Regional progress"});
   // Check each option itself. The control remains enabled for switching
   // between the two available progress views.
   const disabledOption = value => product.locator('option[value="' + value + '"]').evaluate(el => el.matches(":disabled"));
@@ -72,6 +74,8 @@ try {
   await page.getByText("Municipal boundary missing").waitFor();
   assert.ok(await confirm.isDisabled());
   assert.equal(await product.inputValue(), "ndmi");
+  assert.match(await product.locator("option:checked").textContent(), /Sentinel-2.*NDMI.*20 m/);
+  await sourceNotice.waitFor();
   assert.equal(await from.inputValue(), "2020-02-01");
   assert.equal(await through.inputValue(), "2020-02-29");
   assert.ok(await disabledOption("hls"));
@@ -82,22 +86,30 @@ try {
   await confirm.waitFor();
   await button("View monthly NDVI").click();
   assert.equal(await product.inputValue(), "monthly");
+  await sourceNotice.waitFor({state:"detached"});
+  assert.equal(await progress.getAttribute("value"), "4");
+  assert.equal(await progress.getAttribute("max"), "11");
   assert.equal(await area.inputValue(), "active");
   assert.ok(await area.isDisabled());
   await button("Review moisture import").click();
   await polls();
+  await sourceNotice.waitFor();
   assert.equal(await area.inputValue(), "east");
   assert.equal(await from.inputValue(), "2020-02-12");
   assert.equal(await through.inputValue(), "2020-02-21");
   assert.deepEqual(await page.evaluate(() => window.starts), []);
   await confirm.click();
   await page.getByText("Moisture progress", {exact:true}).waitFor();
+  await page.getByText(/NDMI.*20 m · 2020-02-12 – 2020-02-21/).waitFor();
+  assert.equal(await progress.getAttribute("value"), "1");
+  assert.equal(await progress.getAttribute("max"), "8");
   assert.ok(await from.isDisabled());
   assert.deepEqual(await page.evaluate(() => window.starts), [{jobs:["ndmi"], ids:["east"],
     first:"2020-02-12", through:"2020-02-21", confirmed:["ndmi"]}]);
   await button("View monthly NDVI").click();
   await polls();
   assert.equal(await product.inputValue(), "monthly");
+  assert.equal(await progress.getAttribute("value"), "4", "Monthly progress remains independent of moisture");
   await button("View moisture").click();
   await polls();
   assert.equal(await product.inputValue(), "ndmi");

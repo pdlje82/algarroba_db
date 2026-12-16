@@ -293,49 +293,65 @@ try {
     const manifest = await approved.json();
     await page.getByRole("combobox", { name: "Map area" }).selectOption("andarax");
     await page.getByRole("button", { name: "All layers", exact: true }).click();
-    const catalog = page.locator(".layer-list");
-    await catalog.getByText("Greenness · NDVI", { exact: true }).waitFor();
+    const catalog = page.locator(".sidebar.field-library");
+    const search = catalog.getByRole("searchbox", { name: "Search layers" });
+    const details = page.locator(".field-inspector");
+    const findLayer = async id => {
+      await search.fill(id);
+      const row = catalog.locator('.field-row[data-layer-id="' + id + '"]');
+      await row.waitFor();
+      return row;
+    };
+    const inspect = async layer => {
+      const row = await findLayer(layer.id);
+      const pin = row.getByRole("button", { name: "Inspect " + layer.title, exact: true });
+      await pin.click();
+      assert.equal(await pin.getAttribute("aria-pressed"), "true");
+      await details.locator(".field-intro h2").filter({ hasText: layer.title }).waitFor();
+    };
     const detailed = manifest.layers.find((layer) => layer.id === "mtn25");
     if (detailed) {
-      const row = catalog.getByRole("switch", { name: detailed.title, exact: true });
+      const row = await findLayer(detailed.id);
+      const reference = row.getByRole("switch", { name: detailed.title, exact: true });
       const tile = page.waitForResponse((response) =>
         response.url().includes("/andarax-mtn25-") && response.ok());
-      await row.check();
+      await reference.click();
       await tile;
-      await catalog.getByRole("button", { name: "Greenness · NDVI", exact: true }).click();
-      assert.equal(await page.getByRole("button", { name: "All layers", exact: true }).getAttribute("aria-pressed"), "true");
-      assert.equal(await row.isChecked(), true, "reference overlays stay enabled while changing the data layer");
+      const ndvi = await findLayer("ndvi");
+      await ndvi.getByRole("button", { name: "Greenness · NDVI", exact: true }).click();
+      assert.equal(await catalog.getByRole("button", { name: "All layers", exact: true }).getAttribute("aria-pressed"), "true");
+      await findLayer(detailed.id);
+      assert.equal(await reference.getAttribute("aria-checked"), "true", "reference overlays stay enabled while changing the data layer");
+      await catalog.getByText("Legend, sources & downloads", { exact: true }).click();
       await page.getByRole("region", { name: "Legend and source" }).getByRole("link", { name: /MTN25/ }).waitFor();
     }
     const unready = manifest.layerCatalog.filter((item) => !manifest.layers.some((ready) => ready.id === item.id));
+    const mapTitle = await catalog.locator(".legend h3").textContent();
     for (const layer of unready) {
-      const row = catalog.getByRole("button", { name: layer.title, exact: true });
-      assert.equal(await row.isEnabled(), false);
-    }
-    if (unready.length > 0) {
-      const name = unready.at(-1).title;
-      await catalog.getByRole("button", { name, exact: true }).hover();
-      const unreadyGuide = page.getByRole("dialog", { name, exact: true });
-      await unreadyGuide.locator(".layer-status-sources").getByText("Source data", { exact: true }).waitFor();
-      await page.keyboard.press("Escape");
-      await guide.waitFor({ state: "hidden" });
+      // Unprepared layers can be inspected, but cannot replace the map.
+      const row = await findLayer(layer.id);
+      await row.locator(".layer-button").click();
+      await details.locator(".field-intro h2").filter({ hasText: layer.title }).waitFor();
+      assert.equal(await row.locator(".layer-button").getAttribute("aria-pressed"), "false");
+      assert.equal(await details.getByRole("button", { name: "Show on map" }).count(), 0);
+      assert.equal(await catalog.locator(".legend h3").textContent(), mapTitle);
+      await details.locator(".layer-processing summary").click();
+      await details.locator(".layer-processing dt").filter({ hasText: "Source data" }).waitFor();
     }
     const highlighted = importPanel.locator('.import-card[aria-current="true"]');
     const statusLayer = manifest.layerCatalog.find((item) => item.id === "ndvi-monthly-fused");
     if (statusLayer) {
-      // The monthly layer can be the row we just dismissed with Escape.
-      await page.mouse.move(1380, 360);
-      await catalog.getByRole("button", { name: statusLayer.title, exact: true }).hover();
-      const details = page.getByRole("dialog", { name: statusLayer.title, exact: true });
-      await details.getByRole("columnheader", { name: "On this PC" }).waitFor();
+      await inspect(statusLayer);
+      await details.getByText("Source data and status", { exact: true }).click();
+      await details.locator(".layer-checkpoints dt").filter({ hasText: "On this PC" }).first().waitFor();
+      // The pinned inspector stays on the chosen layer while moving to its actions.
       const openStatus = details.getByRole("button", { name: "Open import status" });
-      await openStatus.waitFor();
+      await openStatus.scrollIntoViewIfNeeded();
       const bounds = await openStatus.boundingBox();
       const card = await details.boundingBox();
-      assert.ok(bounds.y >= card.y && bounds.y + bounds.height <= card.y + card.height, "actions are visible without scrolling");
-      // Travel diagonally across other layer rows without pinning the menu.
+      assert.ok(bounds.y >= card.y && bounds.y + bounds.height <= card.y + card.height, "the inspector can scroll to the import action");
       await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { steps: 24 });
-      assert.ok(await openStatus.evaluate((button) => button.matches(":hover")), "the intended menu stays open");
+      assert.ok(await openStatus.evaluate((button) => button.matches(":hover")), "the intended inspector stays open");
       await openStatus.click();
       const monthlyImport = importPanel.getByRole("region", { name: "Monthly NDVI since 2008", exact: true });
       await monthlyImport.waitFor();
@@ -350,15 +366,18 @@ try {
       await page.keyboard.press("Escape");
       await importPanel.waitFor({ state: "hidden" });
 
-      const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-      await mobile.route("**/*", (route) => route.request().url().startsWith(origin + "/") ? route.continue() : route.abort());
+      const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: "block" });
+      await mobile.route("**/*", (route) => route.request().url().startsWith(origin + "/") &&
+        route.request().method() === "GET" ? route.continue() : route.abort());
       await mobile.goto(origin + "/?area=andarax");
-      const touchPin = mobile.getByRole("button", { name: "Pin " + statusLayer.title + " details", exact: true });
+      await mobile.getByRole("searchbox", { name: "Search layers" }).fill(statusLayer.id);
+      const touchPin = mobile.getByRole("button", { name: "Inspect " + statusLayer.title, exact: true });
       await touchPin.tap();
-      assert.equal(await touchPin.getAttribute("aria-pressed"), "true", "one tap pins the menu");
-      const menu = mobile.getByRole("dialog", { name: statusLayer.title, exact: true });
-      await menu.getByRole("button", { name: "Close layer details" }).tap();
-      await menu.waitFor({ state: "hidden" });
+      assert.equal(await touchPin.getAttribute("aria-pressed"), "true", "one tap pins the inspector");
+      const menu = mobile.locator(".field-inspector");
+      await menu.locator(".field-intro h2").filter({ hasText: statusLayer.title }).waitFor();
+      await menu.getByRole("button", { name: "Collapse details", exact: true }).tap();
+      await menu.locator(".field-intro").waitFor({ state: "hidden" });
       await mobile.close();
     }
     const status = await fetch(origin + "/api/import/andarax").then((response) => response.json());
@@ -368,19 +387,19 @@ try {
       const layer = layers.find((item) => item.id === id);
       const product = products.find((item) => item.layers.includes(id));
       if (id !== "ndvi" && (!layer || !product)) continue;
-      await catalog.getByRole("button", { name: "Pin " + layer.title + " details", exact: true }).click();
-      await page.getByRole("dialog", { name: layer.title, exact: true })
-        .getByRole("button", { name: "Open import status" }).click();
+      await inspect(layer);
+      await details.getByRole("button", { name: "Open import status" }).click();
       assert.equal(await highlighted.getAttribute("data-import-job"), product.id);
       await importToggle.click();
     }
+    await search.fill("");
     await importToggle.click();
     await cardFor("ndvi").waitFor();
     assert.equal(await highlighted.count(), 0, "opening Map import directly clears the previous destination");
     const jobs = await importPanel.locator(".import-card[data-import-job]:visible").evaluateAll(
       (cards) => cards.map((card) => card.dataset.importJob));
     const order = ["wildfires", "ndvi", "extraNdvi", "hls", "monthly"].filter((job) => jobs.includes(job));
-    assert.deepEqual(jobs.slice(0, order.length), order, "import cards follow the sidebar order");
+    assert.deepEqual(jobs.slice(0, order.length), order, "import cards group satellite sources and their derived timelines");
     assert.deepEqual(jobs.slice(order.length).sort(), products.map(({ id }) => id).filter((id) => id !== "ndvi").sort());
     assert.equal(await importPanel.getByText("Builds from saved maps", { exact: true }).count(), 0);
     assert.ok(!jobs.includes("gapFill") && !jobs.includes("saved"));

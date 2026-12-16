@@ -343,6 +343,8 @@ export function AnalysisDock(props) {
   useEffect(() => {
     const handle = grabber.current;
     if (!handle) return;
+    // Reveal the analysis on short screens without shifting either side panel.
+    handle.parentElement.scrollIntoView({ block: "nearest", inline: "nearest" });
     const observer = new ResizeObserver(() => {
       handle.setAttribute("aria-valuenow", handle.parentElement.offsetHeight);
     });

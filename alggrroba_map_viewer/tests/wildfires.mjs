@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { browseFires, revealField } from "./field-navigation.mjs";
 import { niceDate } from "../src/timeline.js";
 
 export async function verifyWildfires(browser, origin, folder) {
@@ -41,7 +42,7 @@ export async function verifyWildfires(browser, origin, folder) {
 
   try {
     await page.goto(origin + "/?area=andarax");
-    await page.locator(".eco-details summary").click();
+    await revealField(page, "veg", "Greenness");
     const layer = manifest.layers.find((item) => item.id === "ndvi-3day-hls");
     assert.ok(layer);
     const layerButton = page.getByRole("button", { name: layer.title, exact: true });
@@ -52,14 +53,17 @@ export async function verifyWildfires(browser, origin, folder) {
     assert.equal(await scrubber.inputValue(), "0");
     await page.getByRole("button", { name: "Exact dates", exact: true }).click();
     await text.filter({ hasText: niceDate(layer.frames[0].periodStart) }).waitFor();
-    const values = await page.getByRole("link", { name: "Download analysis data" }).getAttribute("href");
+    await page.getByText("Legend, sources & downloads", { exact: true }).click();
+    const values = await page.locator(".field-library").getByRole("link", { name: /Download (analysis data|original area only)/ }).getAttribute("href");
     assert.equal((await fetch(origin + values, { method: "HEAD" })).status, 200);
     if (manifest.wildfires.historyOverlap) {
       const report = await fetch(endpoint + "/validation/ndvi-history");
       assert.equal(report.status, 200);
     }
 
-    assert.ok(await page.getByRole("checkbox", { name: "Wildfires", exact: true }).isChecked(),
+    await revealField(page, "risk", "Wildfires");
+    const overlay = page.locator('.field-row[data-layer-id="wildfires"] .layer-button');
+    assert.equal(await overlay.getAttribute("aria-checked"), "true",
       "the wildfire overlay is enabled by default when available");
     const symbols = page.locator(".map-symbols");
     const symbolToggle = symbols.getByText("Map symbols", { exact: true });
@@ -132,7 +136,7 @@ export async function verifyWildfires(browser, origin, folder) {
     await scrubber.press("End");
     await notice.waitFor({ state: "detached" });
 
-    await page.getByRole("button", { name: "Browse fires" }).click();
+    await browseFires(page);
     const details = page.getByRole("complementary", { name: "Wildfire details" });
     const eventList = details.getByRole("combobox", { name: "Wildfire event" });
     await eventList.selectOption(terque.id);
@@ -145,12 +149,12 @@ export async function verifyWildfires(browser, origin, folder) {
     await details.getByText("Official perimeter", { exact: true }).waitFor();
     const selectedMarker = playback.getByRole("button", { name: "Open wildfire " + alhama.properties.name, exact: true });
     await selectedMarker.waitFor();
-    const overlay = page.getByRole("checkbox", { name: "Wildfires", exact: true });
-    await overlay.uncheck();
+    await overlay.click();
     await selectedMarker.waitFor({ state: "detached" });
-    await overlay.check();
+    await overlay.click();
     await selectedMarker.waitFor();
-    await page.getByRole("switch", { name: "Topographic map", exact: true }).check();
+    await revealField(page, "refs");
+    await page.locator(".field-library").getByRole("switch", { name: "Topographic map", exact: true }).check();
     await details.getByRole("button", { name: "Zoom to perimeter" }).click();
     await details.getByRole("combobox", { name: "Saved region of interest" }).selectOption("qa-fire-roi");
     await details.getByText(/ha overlap/).waitFor();
