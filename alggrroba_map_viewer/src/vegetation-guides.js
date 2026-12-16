@@ -5,7 +5,7 @@ const observed = "The main map uses calibrated months with direct observations. 
 const validYear = "A year needs at least nine months, with two or more in July–September and two in the preceding December through February.";
 const threeYears = "The viewer uses three consecutive annual NDVI medians ending in the displayed year. It excludes cells with a mapped fire in those years.";
 const fireData = "Observed monthly NDVI, mapped fire perimeters and local terrain. The viewer also uses pre-fire land use when available.";
-const treeData = "Dated crown cover, laser survey heights and indicators of summer greenness, seasonal fluctuation and three-year variability.";
+const treeData = "The 10 m score uses dated crown cover, laser survey heights and indicators of summer greenness, seasonal fluctuation and three-year variability. Mainland cover uses Su et al. for 2017–2021 and can use Copernicus Tree Cover Density for later years.";
 const treeInputs = "The model scales the selected indicators to a common range for each year. Nine 10 m cells share one 30 m greenness value.";
 const historicalData = "The 30 m model can use CSIC forest estimates, local cover and LiDAR surveys, GLAD canopy height, NASA GFCC or Copernicus TCD cover, GPW median vegetation height and indicators from monthly NDVI.";
 const historicalInputs = "CSIC estimates cover and height from Landsat and laser data. Gaps use local averages where at least five of nine 10 m cells are available. GLAD can supply missing tree heights. Cover maps use their scene years or labelled reference periods. Where both canopy inputs are missing, GPW supplies modelled median vegetation height. Shrubs can contribute to that estimate.";
@@ -148,6 +148,14 @@ const canopy = guide(
   "The model shares satellite inputs with NDVI. Check vegetation height and aerial photos for additional evidence.",
 );
 
+const mixedCanopy = guide(
+  "Su et al. Iberian tree coverage and Copernicus Land Monitoring Service Tree Cover Density.",
+  "The Iberian model combines GEDI laser observations with Sentinel-1 and Sentinel-2 imagery. Copernicus estimates crown cover, including agricultural trees.",
+  "The mainland series uses Su et al. for 2017–2021 and saved Copernicus maps for later years. Each midyear date represents an annual estimate.",
+  "Compare the percentage of ground covered by tree crowns. A change at the switch between sources can reflect how the estimates were made.",
+  "Check the source for the displayed year and compare with height surveys and aerial photos before interpreting changes.",
+);
+
 const height = guide(
   "IGN PNOA airborne laser surveys from December 2014–January 2015 and July–October 2020, where available.",
   "The older survey reports vegetation returns at 2.5 m. Guerra-Hernández et al. derived the 2020 canopy surface using a different method.",
@@ -176,7 +184,10 @@ const regional = {
 
 export function vegetationGuide(item) {
   if (item.id === "eco-height") return height;
-  if (item.id === "eco-canopy") return /Copernicus/i.test(item.source) ? copernicusCanopy : canopy;
+  if (item.id === "eco-canopy") {
+    if (!/Copernicus/i.test(item.source)) return canopy;
+    return /Su et al/i.test(item.source) ? mixedCanopy : copernicusCanopy;
+  }
   const study = /^(?:eco-)?regional-tree-[a-f0-9]{16}-(canopy|height|score|support)$/.exec(item.id);
   if (study) return regional[study[1]];
   return vegetation[item.id];

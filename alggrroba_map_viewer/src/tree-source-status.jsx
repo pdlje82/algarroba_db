@@ -71,8 +71,8 @@ export function TreeSourceStatus({token, historical}) {
 
   if (unavailable) return <small className="eco-caution" role="status">Regional input status unavailable. Checking again shortly.</small>;
   if (historical) return <HistoricalSourceStatus status={sources} />;
-  if (!sources?.canopy) return null;
-  const { canopy, heightDownloading, heightReady, heightTiles = 0, height2014 } = sources;
+  if (!sources?.canopy && !sources?.copernicusYears?.length) return null;
+  const { canopy = {}, heightDownloading, heightReady, heightTiles = 0, height2014, copernicusYears } = sources;
   const years = [...(canopy.years || [])].sort();
   const active = ["running", "retrying"].includes(canopy.state);
   const problem = ["failed", "paused", "retrying"].includes(canopy.state);
@@ -83,7 +83,8 @@ export function TreeSourceStatus({token, historical}) {
   return <details className="tree-source-status">
     <summary>
       {sources.scoreUpdate && <span data-warning="true">Check 10 m score</span>}
-      <span data-warning={problem}>Canopy · {stage} · {years.length} {years.length === 1 ? "year" : "years"} saved</span>
+      <span data-warning={problem}>Su et al. · {stage} · {years.length} {years.length === 1 ? "year" : "years"} saved</span>
+      {copernicusYears && <span>Copernicus · {copernicusYears.join(", ") || "no extra years saved"}</span>}
       {active && <progress aria-label={"Canopy strips for " + canopy.year} max={canopy.total || 1}
         value={canopy.total ? canopy.done : undefined} />}
       <span>2020 heights · {height}</span>
@@ -91,8 +92,13 @@ export function TreeSourceStatus({token, historical}) {
     </summary>
     <div>
       {sources.scoreUpdate && <div data-warning="true">{sources.scoreUpdate}</div>}
-      <b>Mainland inputs</b> · Completed canopy years {years.join(", ") || "none yet"}.
+      <b>Mainland inputs</b> · Su et al. tree cover for {years.join(", ") || "no years yet"}.
       {" "}2020 laser survey · {heightTiles.toLocaleString("en-GB")} height tiles saved.
+      {copernicusYears && <div>
+        Copernicus Tree Cover Density can extend the 10 m series beyond the Iberian surveys.
+        Choose <b>Prepare analysis → Canopy &amp; height surveys</b> with a Copernicus Data Space token.
+        Load results to preview new years. Downloads for the historical 30 m model stay separate.
+      </div>}
       {height2014 && <div>
         {height2014.detail} {height2014.state === "complete"
           ? "The 2014 score can use the saved mainland survey wherever a usable height exists."
@@ -101,7 +107,8 @@ export function TreeSourceStatus({token, historical}) {
       {canopy.detail && <div data-warning={problem}>{canopy.detail}</div>}
       {problem && !active && <button type="button" disabled={busy || !token} onClick={resume}>Resume canopy download</button>}
       {error && <div role="alert" data-warning="true">{error}</div>}
-      <div>Monthly NDVI updates independently. Choose <b>Recalculate map</b> and confirm to include new inputs in the saved score.</div>
+      <div>Each year needs tree cover or height. Monthly {terms("NDVI")} alone cannot add a year.
+        Choose <b>Recalculate map</b>, confirm and load results to update the saved score.</div>
     </div>
   </details>;
 }

@@ -25,6 +25,10 @@ test("the catalogue, task lists, fire overlay and regional studies have specific
   assert.match(guideFor({ id: "ndvi" }, {}, "alhama").processing, /repeated time slot/);
   assert.match(guideFor({ id: "eco-canopy", source: "Copernicus Tree Cover Density" }).source, /Copernicus/);
   assert.match(guideFor({ id: "eco-canopy", source: "Su et al." }).source, /Su et al/);
+  const mixed = guideFor({ id: "eco-canopy", source: "Su et al. · GEDI and Sentinel + Copernicus Tree Cover Density" });
+  assert.match(mixed.source, /Su et al.*Copernicus/);
+  assert.match(mixed.processing, /2017–2021.*Copernicus/);
+  assert.match(mixed.use, /switch between sources/);
   assert.match(guideFor({ id: "regional-tree-1234567890abcdef-score" }).processing, /45.*30/);
   assert.equal(guideFor({ id: "new-layer", note: "Archive notes" }).use, "Archive notes");
 });

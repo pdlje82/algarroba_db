@@ -38,6 +38,27 @@ class StructureTests(unittest.TestCase):
         self.assertEqual(list(by_year), [2018])
         self.assertEqual(len(by_year[2018]), 2)
 
+    def test_copernicus_extends_saved_canopy_without_replacing_the_baseline(self):
+        bounds = (493590, 4085450, 493610, 4085470)
+        grid = dict(bounds=bounds, width=2, height=2, mask=np.ones((2, 2), bool))
+        for year in (2017, 2021):
+            path = self.root / crops.FOLDER / "su" / f"{year}-53447-81009-2-2/cover.tif"
+            crops.save_tif(path, bounds, np.full((2, 2), 25, np.float32), "Canopy", "%")
+        for year in (2019, 2021, 2022):
+            folder = self.root / crops.FOLDER / "copernicus"
+            folder.mkdir(parents=True, exist_ok=True)
+            for tile in ("E31N16", "E32N16"):
+                (folder / f"CLMS_HRLVLCC_TCD_S{year}_R10m_{tile}_03035_V01_R01.tif").touch()
+        with patch.object(structure, "_tcd", return_value=np.full((2, 2), 72, np.float32)) as read, \
+                patch.object(structure, "_frame", side_effect=lambda *args: {"year": args[5]}), \
+                patch.object(crops, "_range", side_effect=AssertionError("Must stay offline")):
+            layer = structure._canopy(self.root, {}, grid, MagicMock(), quiet, True)
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual([f["year"] for f in layer["frames"]], [2017, 2021, 2022])
+        self.assertEqual([f["sourceUrl"] for f in layer["frames"]], [structure.SU, structure.SU, structure.CLMS])
+        self.assertIn("Copernicus", layer["source"])
+        self.assertIn("Su et al.", layer["source"])
+
     def test_cdse_refuses_untrusted_asset_host_before_credentials_are_sent(self):
         item = {"id": "CLMS_HRLVLCC_TCD_S2018_R10m_E31N16_03035_V01_R01",
                 "assets": {"data": {"alternate": {"https": {"href": "https://example.org/"}}}}}

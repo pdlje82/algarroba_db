@@ -2,7 +2,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.client import IncompleteRead
-from pathlib import Path
 import struct
 from time import sleep
 from urllib.error import HTTPError, URLError
@@ -13,11 +12,9 @@ import numpy as np
 from osgeo import gdal
 
 from geodata import NODATA, make_raster
+from tree_cover_catalog import FOLDER, TREE_IDS
 
-# Su et al., Scientific Data (2025), Table 3. Zenodo CC BY 4.0.
-TREE_IDS = {2017: 15032307, 2018: 15032393, 2019: 15032448, 2020: 15032488, 2021: 15032553}
 CHM = "https://zenodo.org/records/13946862/files/CHM_ANDALUCIA_2020_10m.tif"
-FOLDER = Path("sources/andarax/eco-structure")
 
 
 def tree_link(year, batch):

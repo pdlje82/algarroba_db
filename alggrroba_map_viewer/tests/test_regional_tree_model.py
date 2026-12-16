@@ -73,6 +73,126 @@ class RegionalTreeTests(unittest.TestCase):
                 layers.append(dict(id="eco-" + key, frames=frames, title=key))
             writer.publish(dict(self.base, base=layers[0]["id"], layers=layers))
 
+    def _copernicus_pair(self, year, center, *, nodata=255):
+        """Real source dimensions with only a tiny window written to each tile."""
+        from tree_cover_catalog import FOLDER
+        folder = self.root / FOLDER / "copernicus"
+        folder.mkdir(parents=True, exist_ok=True)
+        x, y = center
+        paths = []
+        for tile in (31, 32):
+            path = folder / f"CLMS_HRLVLCC_TCD_S{year}_R10m_E{tile}N16_03035_V01_R00.tif"
+            paths.append(path)
+            west = tile * 100000
+            with gdal.GetDriverByName("GTiff").Create(
+                    str(path), 10000, 10000, 1, gdal.GDT_Byte,
+                    options=["SPARSE_OK=YES", "TILED=YES", "COMPRESS=DEFLATE"]) as ds:
+                ds.SetProjection(crs(3035).ExportToWkt())
+                ds.SetGeoTransform((west, 10, 0, 1700000, 0, -10))
+                band = ds.GetRasterBand(1)
+                band.SetNoDataValue(nodata)
+                left = max(0, int((x-west)//10) - 120)
+                right = min(10000, int((x-west)//10) + 120)
+                if right > left:
+                    dx = west + np.arange(left, right) * 10 + 5 - x
+                    # Zero to the west, 75 to the east. Include both unclassified codes.
+                    line = np.where(dx < 0, 0, 75).astype(np.uint8)
+                    line[(dx > 220) & (dx < 300)] = 254
+                    line[(dx > 320) & (dx < 400)] = 255
+                    band.WriteArray(np.tile(line, (240, 1)), left, int((1700000-y)//10) - 120)
+        return paths
+
+    def test_later_canopy_matches_preview_score_and_probe_without_replacing_iberian_maps(self):
+        import eco_tree_preview
+        from eco_structure import CLMS, SU
+        from tree_cover_catalog import FOLDER
+
+        center = osr.CoordinateTransformation(crs(25830), crs(3035)).TransformPoint(500610, 4100100)[:2]
+        before = api.mainland_tree_revision(self.root, self.weights)
+        self._copernicus_pair(2023, center)
+        folder = self.root / FOLDER / "copernicus"
+        (folder / "history").mkdir()
+        for year, tile, sub in [(2020, 31, ""), (2020, 32, ""), (2024, 31, ""),
+                                (2025, 31, "history"), (2025, 32, "history")]:
+            (folder / sub / f"CLMS_HRLVLCC_TCD_S{year}_R10m_E{tile}N16_03035_V01_R00.tif").touch()
+        self.assertNotEqual(before, api.mainland_tree_revision(self.root, self.weights))
+        self.assertEqual(api.tree_region(self.root)["copernicusYears"], [2023])
+        merged = dict(self.base, layers=[])
+        api.attach(self.root, merged)
+        self.assertEqual(merged["eco"]["treeYears"], [2023])
+        with patch("eco_api.shutil.disk_usage") as disk:
+            disk.return_value.free = 50_000_000_000
+            plan = api.preview(self.root, dict(jobs=["trees"], weights={**self.weights, "height": 0}, requireAll=True))
+            self.assertEqual(plan["treeYears"], [2019, 2020, 2023])
+        eco_trees.build(self.root, self.weights, Mock())
+        first = read_manifest(self.target)
+        maps = {l["id"]: l for l in first["regionalTree"]["layers"]}
+        canopy = maps["eco-canopy"]
+        self.assertEqual(canopy["source"], "Su et al. · GEDI and Sentinel + Copernicus Tree Cover Density")
+        self.assertEqual([f["year"] for f in canopy["frames"]], [2019, 2020, 2023])
+        self.assertEqual(canopy["frames"][1]["sourceUrl"], SU)
+        self.assertEqual(canopy["frames"][2]["sourceUrl"], CLMS)
+        merged = dict(self.base, layers=[])
+        api.attach(self.root, merged)
+        displayed = next(layer for layer in merged["layers"] if layer["id"] == "eco-canopy")
+        self.assertEqual(displayed["source"], canopy["source"])
+        self.assertEqual(displayed["frames"][-1]["sourceUrl"], CLMS)
+        self.assertNotIn("2024", first["regionalTree"]["years"])
+        self.assertNotIn("2025", first["regionalTree"]["years"])
+        score = maps["eco-score"]["frames"][-1]
+        self.assertEqual(score["canopySource"], "Copernicus Tree Cover Density")
+        self.assertEqual(score["year"], 2023)
+        self.assertLess(score["coverage"], 100)
+        self.assertEqual(score["coverage"], score["treeCoverage"]["canopy"])
+        with gdal.Open(str(self.root / score["values"]["path"])) as ds:
+            array = ds.ReadAsArray()
+            self.assertEqual(set(np.unique(array)), {NODATA, 0, 75})
+            x, _, _, y, _, _ = ds.GetGeoTransform()
+        with gdal.Open(str(self.root / maps["eco-support"]["frames"][-1]["values"]["path"])) as ds:
+            self.assertEqual(set(np.unique(ds.ReadAsArray())), {NODATA, 60})
+        for value in (0, 75, NODATA):
+            rows, cols = np.where(array == value)
+            i = len(rows) // 2
+            point = [x+10*int(cols[i])+5, y-10*int(rows[i])-5]
+            lon, lat, _ = osr.CoordinateTransformation(crs(25830), crs(4326)).TransformPoint(*point)
+            preview = eco_tree_preview.sample(self.root, dict(year=2023, point=[lon, lat]),
+                                               eco_pixels._projection(25830), eco_pixels._stamp)
+            expected = [None if value == NODATA else value]
+            self.assertEqual(preview["inputs"]["canopy"], expected)
+            with patch.object(eco_pixels, "_single", side_effect=eco_pixels._inspect):
+                probe = eco_pixels.block(self.root, dict(asset=score["asset"], layer="eco-score",
+                                                          lon=lon, lat=lat, compact=True))
+            self.assertEqual(probe["values"], expected)
+        eco_trees.build(self.root, self.weights, Mock(), require_all=True)
+        strict = read_manifest(self.target)
+        scores = next(item for item in strict["regionalTree"]["layers"] if item["id"] == "eco-score")
+        self.assertEqual([f["year"] for f in scores["frames"]], [2020])
+
+    def test_copernicus_seam_is_consistent_across_windows_and_invalid_pair_cannot_publish(self):
+        from regional_tree_inputs import source_list, read_window, sample_points
+
+        center = (3200000, 1650000)
+        x, y = osr.CoordinateTransformation(crs(3035), crs(25830)).TransformPoint(*center)[:2]
+        area = (x-500, y-250, x+500, y+250)
+        town = {"geometry": polygon(area), "properties": {"proposed": True, "id": "test"}}
+        write_record(self.root / "regional/municipalities.geojson", {"features": [town]})
+        self._copernicus_pair(2022, center)
+        sources = source_list(self.root, 2022)
+        west, south, east, north = sources["bounds"]
+        values = read_window(sources, sources["bounds"])["canopy"]
+        middle = west + ((east-west)//20)*10
+        halves = [read_window(sources, b)["canopy"] for b in
+                  ((west, south, middle, north), (middle, south, east, north))]
+        np.testing.assert_equal(values, np.hstack(halves))
+        points = np.array([[x-100, y], [x+100, y], [x+260, y], [x+360, y]])
+        np.testing.assert_equal(sample_points(sources, points)["canopy"], [0, 75, np.nan, np.nan])
+        eco_trees.build(self.root, self.weights, Mock())
+        revision = read_manifest(self.target)["revision"]
+        self._copernicus_pair(2024, center, nodata=0)
+        with self.assertRaises(ValueError):
+            eco_trees.build(self.root, self.weights, Mock())
+        self.assertEqual(read_manifest(self.target)["revision"], revision)
+
     def test_first_survey_expands_2014_after_download_without_inventing_zeroes_or_canopy(self):
         from regional_tree_inputs import source_list, sample_points
         from regional_survey_status import MOSAIC

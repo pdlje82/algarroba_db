@@ -69,12 +69,14 @@ def sample(root, body, projection, stamp):
     from regional_dynamics import read_status
     from regional_fire_data import REGIONAL_FIRES
     from regional_tree_inputs import SHARED, sample_points
+    from tree_cover_catalog import additional_canopy
 
     root = Path(root)
     year = body["year"]
     watch = [root / f for f in ("andarax.sqlite", PRODUCTS["structure"], PRODUCTS["dynamics"],
                                 REGIONAL_FIRES, "regional/municipalities.geojson")]
     watch.extend([root / SHARED / "canopy" / str(year), root / FOLDER / "su"])
+    watch.extend(additional_canopy(root).get(year, ()))
     if year == 2014:
         from regional_survey_status import MOSAIC
         watch.append(root / MOSAIC)

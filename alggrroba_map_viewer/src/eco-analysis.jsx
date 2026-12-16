@@ -250,13 +250,19 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
         }}>Review 10 m recalculation</button>}
       </> : <>
         {manifest.regional && <p className="eco-caution">{preview?.treeRegional
-          ? "Tree evidence includes saved mainland inputs. Other products here cover the original Andarax study."
-          : "Original Andarax study. Open Regional data for additional areas."}</p>}
+          ? "Tree evidence includes saved mainland inputs. Use Regional data for rainfall and greenness outside Andarax."
+          : selected.includes("structure") && status?.treeSources?.copernicusYears
+            ? "Canopy surveys can add mainland tree cover. Open Regional data for rainfall and greenness outside Andarax."
+            : "Original Andarax study. Open Regional data for additional areas."}</p>}
         {manifest.regional?.dynamics && <small>Vegetation maps for added areas update automatically from regional monthly NDVI.</small>}
         {Object.entries(jobs).map(([id, name]) => <label key={id}>
           <input type="checkbox" checked={selected.includes(id)} onChange={event =>
             setSelected(event.target.checked ? [...selected, id] : selected.filter(item => item !== id))} />{name}
         </label>)}
+        {manifest.regional && selected.includes("structure") && status?.treeSources?.copernicusYears &&
+          <small>To check for later 10 m tree cover, save a current Copernicus Data Space token in
+            {" "}<code>%LOCALAPPDATA%\Algarroba\copernicus-token.txt</code> before preparing surveys.
+            The detail area applies to height. Include <b>Tree evidence · 10 m</b> to recalculate mainland scores.</small>}
         <label>Detail area
           <select disabled={!selected.includes("structure")} value={area} onChange={event => setArea(event.target.value)} aria-label="Preparation area">
             <option value="">{selected.includes("structure") ? "Both pilot sites" : "Applies to height surveys"}</option>

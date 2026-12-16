@@ -16,6 +16,7 @@ export const treeEvidence = {
   method: "Nine 10 m cells share one 30 m greenness measurement. Presets are exploratory settings. Comparing years with different survey coverage can mimic changes in vegetation.",
   published: manifest => ({ weights: manifest.eco?.weights ?? defaults, requireAll: !!manifest.eco?.requireAll }),
   supported: manifest => typeof manifest.eco?.treeRegional === "boolean",
+  additionalYears: manifest => manifest.eco?.treeYears ?? [],
   presets: [
     { name: "Balanced", weights: defaults },
     { name: "Structure only", weights: { canopy: 45, height: 30, summer: 0, amplitude: 0, stability: 0 } },
@@ -82,11 +83,17 @@ export function treeCoverage(manifest, id, year) {
       links, earlyHeight,
     };
   }
+  if (!map && !historical && treeEvidence.additionalYears(manifest).includes(year)) return {
+    label: year + " · No saved 10 m score",
+    detail: "Survey inputs are available for preview. Recalculate with compatible settings and load results to add this year to the timeline.",
+    links, previewOnly: true,
+  };
   if (!map?.regionalTree || !Number.isFinite(map.coverage)) return null;
   return {
     label: year + " · " + coveragePercent(map.coverage) + " of mainland scored",
     detail: ["canopy","height"].map((key,i) => (i ? "Height " : "Tree cover ") +
-      (Number.isFinite(map.treeCoverage?.[key]) ? coveragePercent(map.treeCoverage[key]) : "unavailable")).join(" · "),
+      (Number.isFinite(map.treeCoverage?.[key]) ? coveragePercent(map.treeCoverage[key]) : "unavailable"))
+      .concat(map.canopySource || []).join(" · "),
     links,
   };
 }
@@ -99,6 +106,9 @@ export function previewYears(layer, manifest) {
   const ids = new Set([layer.id, ...(anchors.length ? anchors : layer.inputs).map(item => item.layer)]);
   const dates = manifest.layers.filter(item => ids.has(item.id)).flatMap(item =>
     (item.frames || []).map(frame => Number(frame.year || frame.captured?.slice(0, 4))));
+  // Newly saved surveys can be previewed before the first score is published.
+  // Greenness-only years and the separate historical archive are not anchors.
+  dates.push(...(layer.additionalYears?.(manifest) ?? []));
   return [...new Set(dates.filter(Number.isInteger))].sort((a, b) => a - b);
 }
 

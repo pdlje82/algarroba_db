@@ -920,8 +920,14 @@ uses a local Copernicus Data Space access token in
 A NASA Earthdata token belongs to the HLS workflow. Alternatively place
 complete official 10 m pairs for E31N16 and E32N16 in
 `sources/andarax/eco-structure/copernicus` inside the map data directory.
-When complete Copernicus pairs are present, this series replaces the
-displayed Iberian model. Check its dates and rebuild the tree evidence.
+In **Prepare analysis**, select **Canopy and height surveys** and **Tree
+evidence · 10 m**, then confirm and load results. Complete Copernicus pairs
+after 2021 extend the Iberian series for the approved mainland. The overlapping
+years keep their Iberian estimates, including the 2017 baseline. A jump across
+the 2021 boundary can reflect a change in canopy model. The editor lists saved
+survey years separately from years that have a calculated score. Greenness
+alone never extends the score. The separate historical import keeps its own
+Copernicus files in the history subfolder.
 
 **Vegetation height** uses [IGN PNOA MDSnV](https://pnoa.ign.es/pnoa-lidar/modelo-digital-de-superficie-normalizado)
 from December 2014–January 2015 and a [later lidar canopy surface](https://doi.org/10.5281/zenodo.13946862)

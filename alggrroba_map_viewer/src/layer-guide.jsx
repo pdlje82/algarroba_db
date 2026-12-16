@@ -9,7 +9,7 @@ import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
 import { MapImports } from "./map-imports.jsx";
 import { LayerActions } from "./layer-actions.jsx";
 import { DynamicsGuide } from "./dynamics-coverage.jsx";
-import { calculationFor, historicalTreeEvidence, inputColors } from "./calculated-layers.js";
+import { calculationFor, historicalTreeEvidence, inputColors, treeEvidence } from "./calculated-layers.js";
 import { coveragePercent } from "./timeline.js";
 import "./layer-status.css";
 
@@ -136,6 +136,7 @@ function HistoricalCoverage({ frame, active }) {
 
 function ProcessingGuide({ item, activeFrame, guide }) {
   const scenes = activeFrame?.sourceIds?.filter((scene) => typeof scene === "string" && !scene.includes("/"));
+  const sourceUrl = item.regionalTree && activeFrame?.sourceUrl || item.sourceUrl;
   return <details className="layer-processing">
     <summary>Processing and validation</summary>
     <dl>
@@ -166,7 +167,7 @@ function ProcessingGuide({ item, activeFrame, guide }) {
       {activeFrame.acquisitions && <> · {activeFrame.acquisitions.length} contributing Landsat scenes</>}
     </p>}
     {item.ndviSeries && <p className="layer-help-meta">Source dates and validation details are available with the map.</p>}
-    {item.sourceUrl && <a className="layer-source-link" href={item.sourceUrl} target="_blank" rel="noreferrer">Source documentation ↗</a>}
+    {sourceUrl && <a className="layer-source-link" href={sourceUrl} target="_blank" rel="noreferrer">Source documentation ↗</a>}
   </details>;
 }
 
@@ -265,6 +266,18 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
           </svg> Edit model</button>
         <span>Inspect inputs, adjust weights and preview the result.</span>
       </div>}
+      {calculation === treeEvidence && <>
+        <p className="layer-help-meta">
+          {item.frames?.at(-1)?.year && <b>Latest saved year · {item.frames.at(-1).year}. </b>}
+          A 10 m score needs tree cover or height for that year. Later {terms("NDVI")} alone cannot extend the timeline.
+          {activeFrame?.canopySource && <> {activeFrame.year} cover · {terms(activeFrame.canopySource)}.</>}
+        </p>
+        {prepareEco && <div className="calc-open">
+          <button type="button" className="eco-primary" onClick={() => { dismiss(); prepareEco("eco-canopy"); }}>
+            Review canopy surveys</button>
+          <span>Check for later years with Copernicus Data Space access, then recalculate. The 30 m score uses separate inputs.</span>
+        </div>}
+      </>}
       {calculation === historicalTreeEvidence ?
         <HistoricalCoverage frame={activeFrame?.historySources ? activeFrame : item.frames?.at(-1)} active={!!activeFrame?.historySources} /> :
         item.regionalTree && <p className="layer-help-meta">

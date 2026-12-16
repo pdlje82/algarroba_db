@@ -15,7 +15,7 @@ from osgeo import gdal
 from PIL import Image
 
 from alhama import layer
-from eco_structure import COVER, HEIGHT, IGN, SU
+from eco_structure import CLMS, COVER, HEIGHT, IGN, SU
 from eco_structure_crops import TREE_IDS
 from eco_trees import SCORE, SUPPORT, URL, combine
 from geodata import (ANALYSIS_CRS, MIN_ZOOM, NODATA, crs, display_tiles, keep_values, lonlat_bounds,
@@ -24,8 +24,9 @@ from import_products import GROUP_VEGETATION
 from regional_dynamics import signature
 from regional_structure import SOURCE
 from regional_survey_status import MOSAIC
-from regional_tree_inputs import read_window, source_list
+from regional_tree_inputs import TCD_SOURCE, read_window, source_list
 from regional_tree_mask import read_mask
+from tree_cover_catalog import additional_canopy
 
 METHOD = "regional-tree-v1"
 WINDOW = 1500
@@ -40,10 +41,11 @@ OUTPUTS = {
 
 def snapshot(root):
     """Freeze the set of locally saved inputs at the start of this calculation."""
-    years = set(TREE_IDS)
+    additional = additional_canopy(root)
+    years = set(TREE_IDS).union(additional)
     if (root / MOSAIC).is_file():
         years.add(2014)
-    return {year: source_list(root, year) for year in sorted(years)}
+    return {year: source_list(root, year, additional=additional) for year in sorted(years)}
 
 
 def _raster(folder, key, bounds):
@@ -106,7 +108,7 @@ def _hatching(dataset):
     return paint
 
 
-def _publish(writer, key, year, ds, bounds, coverage):
+def _publish(writer, key, year, ds, bounds, coverage, canopy_source=None):
     """Reuse unchanged content across presets, including all structural frames."""
     digest = sha256(str((METHOD, bounds, key)).encode())
     band = ds.GetRasterBand(1)
@@ -124,9 +126,12 @@ def _publish(writer, key, year, ds, bounds, coverage):
     elif key == "height":
         flags.update(survey="Jul – Oct 2020", periodStart="2020-07-01", periodEnd="2020-10-31",
                      dataSource="Guerra-Hernández et al. · PNOA-LiDAR", sourceUrl=SOURCE)
+    if canopy_source:
+        flags["canopySource"] = canopy_source
     if key == "canopy":
         flags.update(survey=str(year), periodStart=f"{year}-01-01", periodEnd=f"{year}-12-31",
-                     dataSource="Su et al. · GEDI and Sentinel", sourceUrl=SU)
+                     dataSource=canopy_source or "Su et al. · GEDI and Sentinel",
+                     sourceUrl=CLMS if canopy_source == TCD_SOURCE else SU)
     saved = writer.asset(asset)
     if not saved:
         saved = dict(asset=asset, minZoom=MIN_ZOOM, maxZoom=zoom, values=keep_values(writer.target, asset, ds))
@@ -153,6 +158,17 @@ def _layer(key, frames, score_note):
                     "The available weight is reduced when inputs disagree. This measures evidence support."),
         "hatch": ("Algarroba", URL, "Hatching marks support below 70 points."),
     }[key]
+    if any(f.get("canopySource") == TCD_SOURCE for f in frames):
+        if key == "canopy":
+            if all(f.get("canopySource") == TCD_SOURCE for f in frames):
+                source, url = TCD_SOURCE, CLMS
+            else:
+                source += " + " + TCD_SOURCE
+            note = ("Annual modelled crown cover. Copernicus uses the nearest 10 m cell. "
+                    "Unclassified pixels stay empty and measured zeroes are retained.")
+        if key in ("canopy", "score", "support"):
+            note += (" From 2022, canopy comes from Copernicus Tree Cover Density. "
+                     "A change at the source transition can reflect different methods.")
     return layer("eco-" + key, title, GROUP_VEGETATION, "event", frames, source, url, resolution=10,
                  unit=unit, regionalTree=True, legend=ramp_legend(palette) if palette else [], note=note)
 
@@ -187,6 +203,7 @@ def build(writer, snapshots, weights, require_all, score_note, progress, previou
                     continue
                 progress(stage="Rendering regional tree maps", detail=f"{year} · {OUTPUTS[key][0]}",
                          done=i, total=len(outputs))
-                frames[key].append(_publish(writer, key, year, ds, sources["bounds"], coverage))
+                frames[key].append(_publish(writer, key, year, ds, sources["bounds"], coverage,
+                                            sources.get("canopySource")))
     layers = [_layer(k, rows, score_note) for k, rows in frames.items() if rows]
     return {"layers": layers, "years": fingerprints, "method": METHOD}

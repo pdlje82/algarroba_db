@@ -15,6 +15,7 @@ from historical_tree_sources import FOLDER
 from regional_dynamics import signature, read_status
 from regional_fire_data import REGIONAL_FIRES
 from regional_survey_status import MOSAIC
+from tree_cover_catalog import TREE_IDS
 
 METHOD = "historical-tree-v2"
 SHARED = FOLDER.parent / "shared"
@@ -147,7 +148,8 @@ def _select(year, coarse, fine):
     for key in ("canopy", "height"):
         target = np.full(template.shape, np.nan, np.float32)
         survey = "PNOA · Dec 2014–Jan 2015" if year == 2014 else "PNOA · 2020"
-        choices = [(CSIC, coarse.get("csic-" + key)), (DETAILED if key == "canopy" else survey, fine.get(key))]
+        cover = DETAILED if year in TREE_IDS else f"Copernicus · {year} · 10 m aggregate"
+        choices = [(CSIC, coarse.get("csic-" + key)), (cover if key == "canopy" else survey, fine.get(key))]
         if key == "height":
             choices.append(("GLAD · European tree canopy height", coarse.get("glad")))
         if key == "canopy":

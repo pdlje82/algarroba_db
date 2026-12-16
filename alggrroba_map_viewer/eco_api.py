@@ -12,6 +12,7 @@ from calculated_layers import HISTORY, TREE
 from archive import preparation_active, preparation_lock, read_manifest, read_record, write_record, PreparationBusy
 from historical_tree_sources import FOLDER as HISTORY_INPUTS, GFCC_YEARS, GLAD_YEARS, GPW_YEARS
 from import_products import GROUP_VEGETATION
+from tree_cover_catalog import TREE_IDS, additional_canopy
 
 LIMIT = 50_000_000_000
 DATA = Path("sources/andarax/eco")
@@ -65,6 +66,7 @@ def tree_region(root):
     tiles = {path.name for parent in (root, shared)
              for path in (parent / "sources/andarax/eco-structure/chm2020").glob("[0-9]*-[0-9]*.tif")}
     return {"heightDownloading": preparation_active(shared / "source-height"),
+            "copernicusYears": sorted(additional_canopy(root)),
             "height2014": first_survey(root),
             "heightReady": (shared / "height-2020.tif").is_file(), "heightTiles": len(tiles),
             "canopy": {k: canopy[k] for k in ("state", "year", "done", "total", "years", "detail", "updated")
@@ -83,6 +85,8 @@ def mainland_tree_revision(root, weights):
     shared = root / "regional/structure/shared"
     paths = [root / "regional/municipalities.geojson", root / MOSAIC, shared / "height-2020.tif"]
     paths.extend(sorted((shared / "canopy").glob("20[0-9][0-9]")))
+    for pair in additional_canopy(root).values():
+        paths.extend(pair)
     stamps = {}
     for path in paths:
         try:
@@ -138,6 +142,8 @@ def _tree_layers(manifest, record):
         dates = {frame["captured"][:4]: frame for frame in item["frames"]}
         dates.update({frame["captured"][:4]: frame for frame in entry["frames"]})
         item.update(frames=[dates[y] for y in sorted(dates)], regionalTree=True, note=entry["note"])
+        if entry["id"] == "eco-canopy":
+            item.update(source=entry["source"], sourceUrl=entry["sourceUrl"])
 
 
 def attach(root, manifest):
@@ -146,6 +152,9 @@ def attach(root, manifest):
     revisions = {}
     eco = {"fires": {}, "weights": DEFAULTS, "requireAll": False, "treeRegional": False, "pilots": list(PILOTS)}
     eco["history"] = dict(weights=HISTORY.spec["defaults"], requireAll=False, years=available_years(root))
+    # Previewable 10 m inputs can predate their first score calculation.
+    # Keep both the published timeline and the separate 30 m years unchanged.
+    eco["treeYears"] = sorted(additional_canopy(root)) if (root / "regional/structure/shared").is_dir() else []
     for job in PRODUCTS:
         record = product(root, job)
         if not record or record["boundary"] != manifest["boundary"]:
@@ -335,7 +344,7 @@ def preview(root, payload):
              "history": (0, 1500, 1200)}
     regional = tree_region(root) if "trees" in request["jobs"] else {}
     if regional:
-        costs["trees"] = (0, 3600, 5500)
+        costs["trees"] = (0, 3600, 5500 + 900 * len(regional["copernicusYears"]))
     if request.get("includeCopernicus"):
         costs["history"] = (300, 1800, 1800)
     if "rain" in request:
@@ -355,6 +364,9 @@ def preview(root, payload):
     if regional:
         plan["treeSources"] = regional
         steps.append("Extend tree maps to the approved mainland with saved canopy, height and greenness.")
+        if regional["copernicusYears"]:
+            dates = ", ".join(map(str, regional["copernicusYears"]))
+            steps.append(f"Saved Copernicus canopy for {dates}. Later scores can differ because the survey method changed.")
         if regional["heightDownloading"] or regional["canopy"].get("state") in ("running", "retrying"):
             steps.append("Tree sources are downloading. Recalculate after downloads finish to include later arrivals.")
     if not (root / "andarax.sqlite").exists():
@@ -393,9 +405,11 @@ def preview(root, payload):
         if regional:
             # Newly downloaded structure can supply a year omitted from the original study.
             shared = root / "regional/structure/shared"
-            for year in range(2017, 2022):
+            for year in TREE_IDS:
                 if any((shared / "canopy" / str(year)).glob("*.tif")):
                     sources.setdefault("canopy", {})[year] = {}
+            for year in regional["copernicusYears"]:
+                sources.setdefault("canopy", {})[year] = {}
             if regional["heightReady"] or regional["heightTiles"]:
                 sources.setdefault("height", {})[2020] = {}
             if regional["height2014"]["ready"]:

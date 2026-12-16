@@ -1,5 +1,4 @@
 """Publish regional crown cover and dated vegetation-height evidence for chosen areas."""
-from collections import defaultdict
 from datetime import datetime, timezone
 from hashlib import md5, sha256
 import json
@@ -21,6 +20,7 @@ from import_products import GROUP_VEGETATION
 from ndvi_observations import signature
 from regional import fetch
 from regional_vectors import LAND_COVER, download_land_cover
+from tree_cover_catalog import TCD_FILENAME, tcd_files as _tcd_files
 
 ARCHIVE = "andarax.eco-structure.sqlite"
 METHOD = "andarax-structure-v1"
@@ -33,18 +33,6 @@ COVER = [(0, "#dbbf8f"), (10, "#e5dd9c"), (25, "#c2d984"), (45, "#69b16e"),
 HEIGHT = [(0, "#f5dfa4"), (1, "#e7d880"), (3, "#a9c674"), (5, "#4bad77"),
           (10, "#198279"), (15, "#1c5986"), (25, "#312858")]
 ORCHARDS = [(0, "#515d62"), (1, "#e7ad45")]
-TCD_FILENAME = re.compile(r"CLMS_HRLVLCC_TCD_S(20\d\d)_R10m_(E\d\dN\d\d)_03035_V01_R\d\d\.tif")
-
-
-def _tcd_files(directory):
-    directory = directory.resolve()
-    files = defaultdict(dict)
-    for path in sorted(directory.glob("*.tif")):
-        if (match := TCD_FILENAME.fullmatch(path.name)) and path.resolve() == path:
-            year, tile = match.groups()
-            if tile in ("E31N16", "E32N16"):
-                files[int(year)][tile] = path
-    return {year: list(tiles.values()) for year, tiles in files.items() if len(tiles) == 2}
 
 
 def _download_tcd(root, base, progress, cached_only=False, *, historical=False):
@@ -115,18 +103,26 @@ def _download_tcd(root, base, progress, cached_only=False, *, historical=False):
     return _tcd_files(directory)
 
 
-def _tcd(paths, grid):
+def _validate_tcd(paths):
     for path in paths:
         tile = TCD_FILENAME.fullmatch(path.name)[2]
         west, north = int(tile[1:3]) * 100000, (int(tile[4:]) + 1) * 100000
         with gdal.Open(str(path)) as src:
-            if (src.RasterCount != 1 or src.GetSpatialRef().GetAuthorityCode(None) != "3035"
+            if (src.RasterCount != 1 or not src.GetSpatialRef() or src.GetSpatialRef().GetAuthorityCode(None) != "3035"
                     or (src.RasterXSize, src.RasterYSize) != (10000, 10000)
                     or src.GetGeoTransform() != (west, 10, 0, north, 0, -10)):
                 raise ValueError("Expected 10 m Copernicus tree cover on the European equal-area grid.")
+            band = src.GetRasterBand(1)
+            nodata = band.GetNoDataValue()
+            if band.DataType != gdal.GDT_Byte or (nodata is not None and 0 <= nodata <= 100):
+                raise ValueError("Expected 8-bit Copernicus canopy percentages with valid zero cover.")
+
+
+def _tcd(paths, grid):
+    _validate_tcd(paths)
     with gdal.Warp("", [str(path) for path in paths], format="MEM", dstSRS="EPSG:25830",
                    outputBounds=grid["bounds"], width=grid["width"], height=grid["height"],
-                   resampleAlg="near", dstNodata=NODATA, outputType=gdal.GDT_Float32) as src:
+                   resampleAlg="near", errorThreshold=0, dstNodata=NODATA, outputType=gdal.GDT_Float32) as src:
         data = src.ReadAsArray()
     data[(data < 0) | (data > 100)] = NODATA
     return data
@@ -193,34 +189,37 @@ def _frame(writer, base, grid, key, values, year, title, unit, palette, source, 
 def _canopy(root, base, grid, writer, progress, cached_only):
     paths = _download_tcd(root, base, progress, cached_only=cached_only)
     frames = []
-    if paths:
-        title = "Tree canopy cover"
-        source = "Copernicus Land Monitoring Service · Tree Cover Density"
-        url = CLMS
-        note = ("Modelled percentage of ground covered by tree crowns. Native 10 m data reprojected by nearest "
-                "neighbour. Annual estimates can smooth short-term changes. Agricultural trees are included.")
-        for year in sorted(paths):
-            data = _tcd(paths[year], grid)
-            frames.append(_frame(writer, base, grid, "canopy", data, year, title, "%", COVER, source, str(year)))
-    else:
-        title, url = "Tree cover estimate", SU
-        source = "Su et al. (2025) · GEDI and Sentinel · Iberian tree coverage ratio"
-        note = ("Annual crown cover modelled at 10 m from Sentinel-1 radar and Sentinel-2 optical imagery. "
-                "Su et al. trained a U-Net model on GEDI laser observations. Values clipped to 0–100%. "
-                "Low cover, orchards and scrub can be confused. The model shares inputs with greenness. "
-                "Compare with aerial photos. For Copernicus Tree Cover Density, save a Copernicus Data Space "
-                "access token in %LOCALAPPDATA%/Algarroba/copernicus-token.txt and update structure.")
-        for year in sorted(TREE_IDS):
-            if cached_only and not list((root / FOLDER / "su").glob(f"{year}-*/cover.tif")):
-                continue
-            path = su_coverage(root, grid, year, progress)
-            progress(stage="Rendering tree cover", done=len(frames), total=len(TREE_IDS), detail=str(year))
-            with gdal.Open(str(path)) as src:
-                data = src.ReadAsArray()
-            frames.append(_frame(writer, base, grid, "canopy", data, year, title, "%", COVER,
-                                 f"{source} · doi:10.5281/zenodo.{TREE_IDS[year]}", str(year)))
+    # Keep the original baseline and the regional model on the same source
+    # for every overlapping year. Never drop 2017 when the first pair arrives.
+    title = "Tree cover estimate"
+    su = "Su et al. (2025) · GEDI and Sentinel · Iberian tree coverage ratio"
+    clms = "Copernicus Tree Cover Density"
+    for year in sorted(TREE_IDS):
+        if cached_only and not any((root / FOLDER / "su").glob(f"{year}-*/cover.tif")):
+            continue
+        path = su_coverage(root, grid, year, progress)
+        progress(stage="Rendering tree cover", done=len(frames), total=len(TREE_IDS), detail=str(year))
+        with gdal.Open(str(path)) as src:
+            data = src.ReadAsArray()
+        frame = _frame(writer, base, grid, "canopy", data, year, title, "%", COVER,
+                       f"{su} · doi:10.5281/zenodo.{TREE_IDS[year]}", str(year))
+        frames.append(dict(frame, sourceUrl=SU))
+    have_su = bool(frames)
+    for year in sorted(paths):
+        if year <= max(TREE_IDS):
+            continue
+        data = _tcd(paths[year], grid)
+        frame = _frame(writer, base, grid, "canopy", data, year, title, "%", COVER, clms, str(year))
+        frames.append(dict(frame, sourceUrl=CLMS, canopySource=clms))
     if not frames:
         return None
+    have_clms = any(f.get("canopySource") == clms for f in frames)
+    source = " + ".join(name for name, present in [(su, have_su), (clms, have_clms)] if present)
+    url = SU if have_su else CLMS
+    note = ("Annual estimates of crown cover at 10 m. Su et al. use Sentinel radar and optical imagery "
+            "with GEDI laser observations for 2017–2021. Orchards, scrub and sparse trees can be confused. ")
+    note += ("Later years use Copernicus Tree Cover Density. Changes across sources can reflect the model."
+             if have_clms else "Later years require Copernicus Tree Cover Density or a new height survey.")
     return layer("eco-canopy", title, GROUP_VEGETATION, "event", frames, source, url,
                  note=note + " The midyear marker represents a full year. Avoid using the fire year as a baseline.",
                  resolution=10, unit="%", legend=ramp_legend(COVER, "%"))

@@ -34,6 +34,17 @@ test("tree model retains its published mainland grid and excludes old surveys ou
   }
 });
 
+test("a later mainland cover survey extends the 10 m timeline only once the map is published", () => {
+  for (const id of ["eco-score", "eco-support", "eco-hatch", "eco-canopy"]) {
+    const later = { ...mainland, year:2024, captured:"2024-12-31", canopySource:"Copernicus Tree Cover Density" };
+    const [layer] = regionalManifest({ layers:[{id,regionalTree:true,frames:[original,mainland,later],kind:"event"}],
+      eco:{treeYears:[2022,2024]}, regional:{municipalities:[town(0)]} }).layers;
+    assert.deepEqual(timeline(layer,{}).map(row=>row.frame), [mainland,later]);
+    assert.equal(timeline(layer,{}, {years:["2022"]}).length, 0);
+    assert.equal(timeline(layer,{}, {years:["2024"]})[0].frame.canopySource, later.canopySource);
+  }
+});
+
 test("historical scores and support keep their own coverage and only their actual years", () => {
   for (const id of ["eco-history-score","eco-history-support"]) {
     const frames = [2008,2010].map(year => ({

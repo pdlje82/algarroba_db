@@ -58,6 +58,26 @@ test("tree score and its quality open the same editor without changing unrelated
   ]}),[2014,2019,2020]);
 });
 
+test("the 10 m editor distinguishes saved surveys from published scores and historical-only years", () => {
+  const manifest = {eco:{treeYears:[2024,2022,2022], history:{years:[2023]}}, layers:[
+    {id:model.id, frames:[{year:2021}]},
+    {id:"eco-height", frames:[{year:2014},{year:2020}]},
+    {id:"eco-canopy", frames:[{year:2017},{year:2021}]},
+    {id:"eco-summer", frames:[{year:2026}]},
+  ]};
+  assert.deepEqual(previewYears(model, manifest), [2014,2017,2020,2021,2022,2024]);
+  assert.deepEqual(previewYears(historical, manifest), [2023]);
+  assert.equal(treeCoverage(manifest, model.id, 2026), null);
+  const preview = treeCoverage(manifest, model.id, 2024);
+  assert.ok(preview.previewOnly);
+  assert.match(preview.label, /No saved 10 m score/);
+  manifest.layers[0].frames.push({year:2024, regionalTree:true, coverage:80,
+    treeCoverage:{canopy:80}, canopySource:"Copernicus Tree Cover Density"});
+  const published = treeCoverage(manifest, "eco-support", 2024);
+  assert.ok(!published.previewOnly);
+  assert.match(published.detail, /Tree cover 80%.*Copernicus Tree Cover Density/);
+});
+
 test("the browser reproduces raw 2020 probe inputs, contributions and support", () => {
   const {score,quality,rows} = evaluate(model,draft,cells);
   assert.equal(round(score),63.3);

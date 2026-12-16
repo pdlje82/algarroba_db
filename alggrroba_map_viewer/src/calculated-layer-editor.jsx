@@ -266,7 +266,7 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
       <button type="button" className="eco-primary" disabled={!valid || !compatible || !token || !year}
         onClick={() => prepare(layer.job,draft.weights,draft.requireAll)}>Recalculate map</button>
     </header>
-    {coverage && <div className="calc-coverage"><span>Saved map</span>
+    {coverage && <div className="calc-coverage"><span>{coverage.previewOnly ? "Preview" : "Saved map"}</span>
       <TreeCoverage info={coverage} chooseLayer={chooseLayer}/>
       {coverage.earlyHeight && (!draft.weights.height || (draft.requireAll && draft.weights.canopy > 0)) ?
         <small className="eco-caution">To score 2014, enable height and allow missing canopy.</small> :

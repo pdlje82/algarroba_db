@@ -4,6 +4,7 @@ Use only published Andarax rasters, approved vegetation blocks with current
 source fingerprints, and saved survey crops. Neither reader downloads maps.
 """
 from collections import defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
@@ -16,7 +17,7 @@ from osgeo import gdal
 from archive import read_manifest
 from eco_api import PRODUCTS
 from eco_structure_crops import FOLDER, TREE_IDS
-from geodata import raster_bounds
+from geodata import ANALYSIS_CRS, raster_bounds
 from regional_dynamics import read_status
 from regional_fire_data import regional_fire_status
 from regional_runtime import APPROVED, products
@@ -24,8 +25,10 @@ from regional_structure import ROOT
 from regional_survey_status import MOSAIC
 from regional_tree_mask import footprint, read_mask
 from regional_vegetation import _published
+from tree_cover_catalog import additional_canopy
 
 SHARED = ROOT / "shared"
+TCD_SOURCE = "Copernicus Tree Cover Density"
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,10 @@ class Patch:
     bounds: tuple
     cell: int
     files: tuple
+
+
+class TreeCoverMosaic(Patch):
+    """Two original European tiles, read as one aligned annual canopy band."""
 
 
 def _stamp(path):
@@ -141,7 +148,7 @@ def _survey_files(root, year):
                 yield "height", Patch((x, y - 1280, x + 1280, y), 10, (path,))
 
 
-def source_list(root, year):
+def source_list(root, year, *, additional=None):
     """Resolve the same dated inputs for preview and full-resolution preparation."""
     root = Path(root).resolve()
     paths = [root / name for name in ("andarax.sqlite", PRODUCTS["structure"], PRODUCTS["dynamics"])]
@@ -150,7 +157,9 @@ def source_list(root, year):
     inputs = defaultdict(list)
     for key, patch in years.get(year, {}).items():
         inputs[key].append(patch)
-    regional = year in TREE_IDS or (year == 2014 and (root / MOSAIC).is_file())
+    if additional is None:
+        additional = additional_canopy(root)
+    regional = year in TREE_IDS or year in additional or (year == 2014 and (root / MOSAIC).is_file())
     if not regional or not (root / "regional/municipalities.geojson").is_file() or not (root / SHARED).is_dir():
         from ndvi_monthly import approved_grid
         grid = approved_grid({"boundary": boundary})
@@ -158,7 +167,15 @@ def source_list(root, year):
     bounds, geometry = footprint(root)
     for key, patch in _survey_files(root, year):
         inputs[key].append(patch)
-    dynamics = _vegetation(root, read_status(root)["revision"], regional_fire_status(root).get("revision"))
+    if year in additional:
+        # Use the same raw pair and transformation throughout the mainland, even
+        # where an older Andarax-only canopy crop exists. Keep historical inputs separate.
+        from eco_structure import _validate_tcd
+        paths = tuple(additional[year])
+        _validate_tcd(paths)
+        inputs["canopy"] = [TreeCoverMosaic(bounds, 10, paths)]
+    years = (2014, *TREE_IDS, *sorted(additional))
+    dynamics = _vegetation(root, read_status(root)["revision"], regional_fire_status(root).get("revision"), years)
     for key, patches in dynamics.get(year, {}).items():
         inputs[key].extend(patches)
 
@@ -170,7 +187,24 @@ def source_list(root, year):
                     raise ValueError("Invalid regional input path.")
                 digest.update(str((key, path.relative_to(root), _stamp(path))).encode())
     return dict(scope="regional", bounds=bounds, geometry=geometry, inputs=dict(inputs), revision=digest.hexdigest()[:24],
+                canopySource=TCD_SOURCE if year in additional else None,
                 maskKey=(root, _stamp(root / "regional/municipalities.geojson")))
+
+
+@contextmanager
+def _dataset(patch, path):
+    if not isinstance(patch, TreeCoverMosaic):
+        with gdal.Open(str(path), gdal.GA_ReadOnly) as ds:
+            yield ds
+        return
+    # Both virtual datasets stay alive while GDAL reads only the needed pixels.
+    # An exact transform keeps point samples independent of window boundaries.
+    west, south, east, north = patch.bounds
+    with gdal.BuildVRT("", list(map(str, patch.files)), strict=True, srcNodata=255, VRTNodata=255) as mosaic:
+        with gdal.Warp("", mosaic, format="VRT", dstSRS=f"EPSG:{ANALYSIS_CRS}", outputBounds=patch.bounds,
+                       width=(east-west)//10, height=(north-south)//10, resampleAlg="near",
+                       errorThreshold=0, dstNodata=255) as aligned:
+            yield aligned
 
 
 def _read(patch, x, y):
@@ -181,7 +215,7 @@ def _read(patch, x, y):
     width, height = int(cols.max()) - left + 1, int(rows.max()) - top + 1
 
     def read(path):
-        with gdal.Open(str(path), gdal.GA_ReadOnly) as ds:
+        with _dataset(patch, path) as ds:
             if (ds.RasterXSize * patch.cell != east - west or ds.RasterYSize * patch.cell != north - south
                     or ds.GetSpatialRef().GetAuthorityCode(None) != "25830"
                     or ds.GetGeoTransform() != (west, patch.cell, 0, north, 0, -patch.cell)):
@@ -207,6 +241,9 @@ def _read(patch, x, y):
             return values
 
     first = read(patch.files[0])
+    if isinstance(patch, TreeCoverMosaic):
+        first[(first < 0) | (first > 100)] = np.nan  # 254 unclassified, 255 missing. Zero is observed.
+        return first
     if len(patch.files) == 1:
         return first
     annual = np.stack([read(path) for path in patch.files[1:]])
