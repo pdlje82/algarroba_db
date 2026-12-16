@@ -8,10 +8,10 @@ import math
 from pathlib import Path
 
 
-def preview(root, body):
+def preview(root, body, *, historical=False):
     from eco_pixels import _request
 
-    if type(body.get("year")) is not int or not 1900 <= body["year"] <= 2100:
+    if type(body.get("year")) is not int or not (2008 if historical else 1900) <= body["year"] <= 2100:
         raise ValueError("Choose a tree observation year.")
     key = "point" if "point" in body else "bounds"
     coordinates = body.get(key)
@@ -21,7 +21,7 @@ def preview(root, body):
                    for v, limit in zip(coordinates, (180, 90, 180, 90)))
             or (key == "bounds" and (coordinates[0] >= coordinates[2] or coordinates[1] >= coordinates[3]))):
         raise ValueError("Select a single probe or a valid map extent.")
-    return _request("tree-preview", str(Path(root).resolve()), body)
+    return _request("history-preview" if historical else "tree-preview", str(Path(root).resolve()), body)
 
 
 def _locations(body, bounds, projection):

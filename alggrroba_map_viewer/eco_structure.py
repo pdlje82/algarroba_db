@@ -47,9 +47,12 @@ def _tcd_files(directory):
     return {year: list(tiles.values()) for year, tiles in files.items() if len(tiles) == 2}
 
 
-def _download_tcd(root, base, progress, cached_only=False):
+def _download_tcd(root, base, progress, cached_only=False, *, historical=False):
     """Use only the official CDSE HTTPS alternate. Credentials stay outside the archive."""
     directory = root / FOLDER / "copernicus"
+    if historical:
+        # A historical import must not switch the detailed model's preferred source.
+        directory = directory / "history"
     directory.mkdir(exist_ok=True, parents=True)
     if cached_only:
         return _tcd_files(directory)
@@ -57,17 +60,26 @@ def _download_tcd(root, base, progress, cached_only=False):
     token = (os.environ.get("CDSE_ACCESS_TOKEN") or
              (token_path.read_text(encoding="utf-8-sig") if token_path.is_file() else "")).strip()
     if not token:
+        if historical:
+            raise ValueError(f"Copernicus access requires a current token in {token_path}.")
         return _tcd_files(directory)
     if not re.fullmatch(r"[a-zA-Z0-9._~+/=-]+", token):
         raise ValueError("Supply the raw Copernicus access token on one line.")
     content = json.loads(fetch(STAC, {"bbox": ",".join(map(str, base["bounds"])), "limit": 100}))
     items = content["features"]
+    if historical:
+        items = [r for r in items if (match := TCD_FILENAME.fullmatch(r["id"] + ".tif"))
+                 and match[2] in ("E31N16", "E32N16")]
+        if not items:
+            raise ValueError("No matching Copernicus tree-cover tiles are currently available.")
     for i, record in enumerate(items, 1):
         name = record["id"] + ".tif"
         match = TCD_FILENAME.fullmatch(name)
         if not match or match[2] not in ("E31N16", "E32N16"):
             continue
         target = directory / name
+        if historical and (directory.parent / name).is_file():
+            continue
         asset = record["assets"]["data"]
         link = asset["alternate"]["https"]["href"]
         parsed = urlparse(link)

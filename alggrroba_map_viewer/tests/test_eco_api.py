@@ -13,7 +13,8 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import eco_api as api
-from archive import ArchiveWriter, preparation_lock, write_record
+import eco_worker
+from archive import ArchiveWriter, preparation_active, preparation_lock, write_record
 from server import MapServer, TRANSPARENT
 
 
@@ -150,6 +151,91 @@ class EcoTests(unittest.TestCase):
         self.assertEqual(self.request("preview", options)["downloadBytes"], 0)
         self.worker.assert_not_called()
 
+    def test_historical_tree_preview_has_a_separate_protected_reader(self):
+        body = {"year": 2008, "bounds": [-3.1, 36.7, -2.0, 37.2]}
+        with patch("eco_pixels._request", return_value={"inputs": {"height": [None]}}) as read:
+            self.request("history-preview", body, 403, token=False)
+            for change in ({"year": 2007}, {"year": "2008"}, {"path": "file.tif"},
+                           {"point": [-2.7, 37.]}, {"bounds": [-2.1, 37., -3., 37.2]}):
+                self.request("history-preview", {**body, **change}, 400)
+            read.assert_not_called()
+            self.assertEqual(self.request("history-preview", body)["inputs"], {"height": [None]})
+            read.assert_called_once_with("history-preview", str(self.root), body)
+        self.worker.assert_not_called()
+
+    def test_historical_tree_preparation_is_isolated_local_and_can_run_during_monthly_download(self):
+        (self.root / "andarax.sqlite").touch()
+        body = {"jobs": ["history"], "weights": {**api.DEFAULTS, "canopy": 0}, "requireAll": True}
+        self.assertIn("boundaries", self.request("preview", body)["blocked"])
+        region = self.root / "regional"
+        region.mkdir()
+        write_record(region / "municipalities.geojson", {"features": []})
+        for invalid in ({"jobs": ["trees", "history"]}, {"jobs": ["structure", "history"]},
+                        {"requireAll": 1}, {"weights": {**body["weights"], "height": 0}}):
+            self.request("preview", {**body, **invalid}, 400)
+        with patch("historical_tree.available_years", return_value=[]) as years:
+            self.assertIn("No year", self.request("preview", body)["blocked"])
+            years.assert_called_once_with(self.root, weights=body["weights"], require_all=True)
+            years.return_value = [2010, 2020]
+            plan = self.request("preview", body)
+            self.assertNotIn("blocked", plan)
+            self.assertTrue(plan["treeRegional"])
+            self.assertEqual(plan["downloadBytes"], 0)
+            self.assertEqual(plan["treeYears"], [2010, 2020])
+        self.worker.assert_not_called()
+        (self.root / api.PRODUCTS["dynamics"]).touch()
+        with (preparation_lock(self.root / "andarax.ndvi-monthly-fused.sqlite"),
+              preparation_lock(self.root / api.PRODUCTS["trees"]),
+              patch("historical_tree.build") as build):
+            build.side_effect = lambda *a, **k: self.assertTrue(preparation_active(self.root / api.PRODUCTS["history"]))
+            result = eco_worker.prepare(self.root, body)
+            self.assertEqual(result["state"], "complete")
+            self.assertEqual(result["jobs"], ["history"])
+            build.assert_called_once()
+            self.assertEqual(build.call_args.args[:2], (self.root, body["weights"]))
+            self.assertTrue(build.call_args.kwargs["require_all"])
+        self.assertFalse((self.root / api.PRODUCTS["structure"]).exists())
+        self.assertFalse((self.data / "samples.json").exists())
+
+    def test_historical_download_requires_explicit_choice_and_separate_access(self):
+        (self.root / "andarax.sqlite").touch()
+        (self.root / "regional").mkdir()
+        (self.root / "regional/municipalities.geojson").touch()
+        payload = dict(jobs=["history"], includeCopernicus=True)
+        with patch("archive.profile_directory", return_value=self.root / "app"), patch.dict("os.environ", CDSE_ACCESS_TOKEN=""):
+            self.assertIn("copernicus-token.txt", self.request("preview", payload)["blocked"])
+            self.request("preview", dict(payload, jobs=["trees"]),400)
+            self.request("preview", dict(payload, includeCopernicus=1),400)
+            (self.root / "copernicus-token.txt").write_text("fixture")
+            plan = self.request("preview",payload)
+            self.assertNotIn("blocked", plan)
+            self.assertGreater(plan["downloadBytes"],0)
+        self.worker.assert_not_called()
+
+    def test_historical_tree_status_exposes_download_progress_and_detects_new_inputs(self):
+        source = self.root / "regional/structure/historical/csic.json"
+        source.parent.mkdir(parents=True)
+        write_record(source, dict(state="running", done=2, total=9, detail="Reading 2009", inputs={"internal": 1}))
+        for name in ("gpw-2008", "glad-2008", "gfcc-2010", "gfcc-dated-2009", "gfcc-2015", "clms-2012"):
+            (source.parent / (name + ".tif")).touch()
+        with preparation_lock(source), preparation_lock(source.parent / "gpw"):
+            transfers = self.request("status")["historySources"]
+            self.assertEqual(transfers["csic"],
+                             dict(state="running", done=2, total=9, detail="Reading 2009"))
+            self.assertEqual(transfers["gpw"]["state"], "running")
+            self.assertEqual(transfers["gpw"]["done"], 1)
+            self.assertEqual(transfers["glad"]["done"], 1)
+            self.assertEqual(transfers["gfcc"]["done"], 2)
+            self.assertEqual(transfers["gfcc"]["state"], "complete")
+            self.assertIn("2012", transfers["clms"]["detail"])
+        with (patch("eco_api.product", side_effect=lambda root, key: {"sourceRevision": "saved"} if key == "history" else {}),
+              patch("historical_tree.revision", return_value="new")):
+            status = self.request("status")
+        self.assertEqual(status["historySources"]["csic"]["state"], "paused")
+        self.assertEqual(status["historySources"]["gpw"]["state"], "paused")
+        self.assertEqual(next(p["state"] for p in status["sources"] if p["id"] == "history"), "outdated")
+        self.assertGreaterEqual(status["usedBytes"], source.stat().st_size)
+
     def test_start_passes_the_previewed_request_to_worker_and_writes_completion(self):
         (self.root / "andarax.sqlite").touch()
         request = {"jobs": ["rain", "rain"]}
@@ -219,6 +305,7 @@ class EcoTests(unittest.TestCase):
             "dynamics": {"revision": "d", "fires": {"fire": {"series": [row]}}},
             "structure": {"revision": "s-new"}, "rain": {"revision": "r"},
             "trees": {"revision": "t", "boundary": "previous"},
+            "history": {"revision": "h", "boundary": "previous"},
         }
         report = {"revisions": {"dynamics": "d", "structure": "s-old", "rain": "r"},
                   "fires": {"fire": {"2020-07": {"rain": 0, "height": 4.2, "canopy": 80}}}}
@@ -227,6 +314,48 @@ class EcoTests(unittest.TestCase):
             api.attach(self.root, manifest)
         self.assertEqual(row, {"date": "2020-07", "rain": 0})
         self.assertNotIn("trees", manifest["eco"]["revisions"])
+        self.assertNotIn("history", manifest["eco"]["revisions"])
+        self.assertIn("eco-history-score", [entry["id"] for entry in manifest["layerCatalog"]])
+
+    def test_history_and_detailed_maps_have_separate_settings_tiles_probes_and_exports(self):
+        target = self.root / api.PRODUCTS["history"]
+        settings = {**api.DEFAULTS, "height": 0}
+        (self.root / "values").mkdir()
+        for name, keys in [("andarax.sqlite", ["map"]), (api.PRODUCTS["trees"], ["eco-score"]),
+                           (target.name, ["eco-history-score", "eco-history-support"])]:
+            layers = []
+            with ArchiveWriter(self.root / name) as writer:
+                for key in keys:
+                    asset = key + "-2008-sample"
+                    path = "values/" + asset + ".tif"
+                    (self.root / path).write_bytes(key.encode())
+                    frame = dict(asset=asset, values={"path": path}, captured="2008-12-31", year=2008)
+                    if name == target.name:
+                        frame.update(regionalTree=True, regionalTile=asset)
+                    layers.append(dict(id=key, title=key, frames=[frame]))
+                    with writer.write_asset(asset, frame) as add:
+                        add([(7, 62, 49, "image/png", key.encode())])
+                writer.publish(dict(title="Area", base=keys[0], boundary={}, bounds=[-3, 36, -2, 37],
+                                    revision=keys[0], coverage=[], start="2008-01-01", end="2008-12-31",
+                                    layers=layers, weights=settings if name == target.name else api.DEFAULTS,
+                                    requireAll=name == target.name))
+        origin = self.origin + "/api/archives/andarax"
+        with patch("historical_tree.available_years", return_value=[2008, 2010]), urlopen(origin, timeout=4) as response:
+            opened = json.load(response)
+        self.assertEqual(opened["eco"]["history"], dict(weights=settings, requireAll=True, years=[2008, 2010]))
+        self.assertEqual(opened["eco"]["weights"], api.DEFAULTS)
+        self.assertFalse(opened["eco"]["requireAll"])
+        self.assertEqual(opened["eco"]["revisions"], dict(trees="eco-score", history="eco-history-score"))
+        for key in ("eco-score", "eco-history-score", "eco-history-support"):
+            asset = key + "-2008-sample"
+            with urlopen(origin + "/tiles/test/" + asset + "/7/62/49", timeout=4) as response:
+                self.assertEqual(response.read(), key.encode())
+            with urlopen(origin + "/values/" + key + "/" + asset, timeout=4) as response:
+                self.assertEqual(response.read(), key.encode())
+            with patch("eco_pixels._single", return_value={"values": [25]}) as read:
+                result = self.request("pixels", dict(layer=key, asset=asset, lon=-2.7, lat=37, compact=True))
+                self.assertEqual(result["layer"], key)
+                self.assertEqual(Path(read.call_args.args[0]).name, asset + ".tif")
 
     def test_eco_maps_are_served_with_tiles_and_analysis_values(self):
         for filename, key in [("andarax.sqlite", "map"), (api.PRODUCTS["dynamics"], "eco-sensitivity")]:

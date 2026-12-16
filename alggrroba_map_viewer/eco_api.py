@@ -8,21 +8,26 @@ import subprocess
 from threading import Lock, Thread
 
 import analysis_progress
-from calculated_layers import TREE
+from calculated_layers import HISTORY, TREE
 from archive import preparation_active, preparation_lock, read_manifest, read_record, write_record, PreparationBusy
+from historical_tree_sources import FOLDER as HISTORY_INPUTS, GFCC_YEARS, GLAD_YEARS, GPW_YEARS
+from import_products import GROUP_VEGETATION
 
 LIMIT = 50_000_000_000
 DATA = Path("sources/andarax/eco")
 DEFAULTS = TREE.spec["defaults"]
 PRODUCTS = {"dynamics": "andarax.eco.sqlite", "rain": "andarax.eco-rain.sqlite",
-            "structure": "andarax.eco-structure.sqlite", "trees": "andarax.eco-trees.sqlite"}
+            "structure": "andarax.eco-structure.sqlite", "trees": "andarax.eco-trees.sqlite",
+            "history": "andarax.eco-history.sqlite"}
 NAMES = {"dynamics": "Regional vegetation and fire trends", "rain": "PTI-grid rainfall",
-         "structure": "Canopy and pilot vegetation height", "trees": "Tree evidence and sample review"}
+         "structure": "Canopy and pilot vegetation height", "trees": "Tree evidence and sample review",
+         "history": "Historical tree evidence · 30 m"}
 LAYERS = {
     "dynamics": "annual summer winter amplitude contrast median stability trend quality sensitivity controls recovery",
     "rain": ("rain rain-anomaly rain-annual rain-hydro rain-winter rain-spring rain-summer "
              "rain-autumn rain-custom rain-trend rain-confidence rain-difference"),
-    "structure": "height canopy orchards", "trees": "score support hatch discrepancy"
+    "structure": "height canopy orchards", "trees": "score support hatch discrepancy",
+    "history": "history-score history-support"
 }
 LAYER_DB = {"eco-" + name: PRODUCTS[job] for job, names in LAYERS.items() for name in names.split()}
 PILOTS = ("alhama-2014-03-25", "terque-2019-07-13")
@@ -63,6 +68,36 @@ def tree_region(root):
                        if k in canopy}}
 
 
+def history_sources(root):
+    """Report downloads separately from local map builds. Never return file paths or URLs."""
+    folder = root / HISTORY_INPUTS
+    result = {}
+    csic = read_record(folder / "csic.json")
+    if csic:
+        if csic.get("state") in ("running", "retrying") and not preparation_active(folder / "csic"):
+            csic.update(state="paused", detail="CSIC transfer paused. Saved maps remain available.")
+        if "://" in csic.get("detail", ""):
+            csic["detail"] = "Could not read the CSIC forest maps. Check the connection and retry."
+        result["csic"] = {k: csic[k] for k in ("state", "done", "total", "detail") if k in csic}
+    if not folder.is_dir():
+        return result
+    files = {path.name for path in folder.iterdir()}
+    for key, lock, years, note in (
+            ("glad", "source-glad", GLAD_YEARS, "Annual modelled canopy height across Europe."),
+            ("gfcc", "source-gfcc", GFCC_YEARS, "NASA tree cover references for 2010 and 2015."),
+            ("gpw", "gpw", GPW_YEARS, "Global Pasture Watch models median vegetation height, including shrubs.")):
+        count = sum(f"{key}-{y}.tif" in files for y in years)
+        if not count and lock + ".lock" not in files:
+            continue
+        state = "complete" if count == len(years) else "running" if preparation_active(folder / lock) else "paused"
+        result[key] = dict(state=state, done=count, total=len(years), detail=note)
+    periods = sorted(f[5:9] for f in files if f.startswith("clms-") and f.endswith(".tif")
+                     and len(f) == 13 and f[5:9].isdigit())
+    if periods:
+        result["clms"] = dict(state="saved", detail="Copernicus Tree Cover Density · " + ", ".join(periods))
+    return result
+
+
 def _tree_layers(manifest, record):
     """Replace matching dates only in the display catalogue. Keep original analysis grids intact."""
     by_id = {layer["id"]: layer for layer in manifest["layers"]}
@@ -77,8 +112,11 @@ def _tree_layers(manifest, record):
 
 
 def attach(root, manifest):
+    from historical_tree import available_years
+
     revisions = {}
     eco = {"fires": {}, "weights": DEFAULTS, "requireAll": False, "treeRegional": False, "pilots": list(PILOTS)}
+    eco["history"] = dict(weights=HISTORY.spec["defaults"], requireAll=False, years=available_years(root))
     for job in PRODUCTS:
         record = product(root, job)
         if not record or record["boundary"] != manifest["boundary"]:
@@ -93,8 +131,13 @@ def attach(root, manifest):
             if record.get("regionalTree", {}).get("layers"):
                 _tree_layers(manifest, record)
                 eco["treeRegional"] = True
+        if job == "history":
+            eco["history"].update(weights=record["weights"], requireAll=record.get("requireAll", False))
         if job == "rain":
             eco["rain"] = record.get("rain", {})
+    if "history" not in revisions:
+        manifest.setdefault("layerCatalog", []).append(
+            dict(id="eco-history-score", title=NAMES["history"], group=GROUP_VEGETATION))
     report = read_record(root / DATA / "summaries.json")
     if revisions.get("dynamics") == report.get("revisions", {}).get("dynamics"):
         for fire_id, values in report.get("fires", {}).items():
@@ -112,6 +155,7 @@ def attach(root, manifest):
 def usage(root):
     folders = [root / DATA, root / "sources/weather/andarax/pti", root / "sources/andarax/eco-structure"]
     folders.append(root / "regional/structure/shared")
+    folders.append(root / HISTORY_INPUTS)
     folders.extend(root / "values" / Path(name).stem for name in PRODUCTS.values())
     paths = [p for p in root.glob("andarax.eco*") if p.is_file()]
     for folder in folders:
@@ -127,9 +171,9 @@ def usage(root):
     return total
 
 
-def weights(payload):
-    values = payload.get("weights", DEFAULTS)
-    if (not isinstance(values, dict) or set(values) != set(DEFAULTS)
+def weights(payload, defaults=DEFAULTS):
+    values = payload.get("weights", defaults)
+    if (not isinstance(values, dict) or set(values) != set(defaults)
             or any(type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 100 for v in values.values())
             or not sum(values.values())):
         raise ValueError("Choose at least one indicator and use weights between 0 and 100.")
@@ -159,6 +203,11 @@ def selection(root, payload):
     if not isinstance(jobs, list) or not jobs or any(not isinstance(j, str) or j not in PRODUCTS for j in jobs):
         raise ValueError("Select one or more analysis products.")
     selected = set(jobs)
+    defaults = DEFAULTS
+    if "history" in selected:
+        if len(selected) != 1 or payload.get("area") is not None:
+            raise ValueError("Prepare historical tree evidence separately for the approved mainland.")
+        defaults = HISTORY.spec["defaults"]
     if "trees" in jobs:
         selected.update(job for job in ("dynamics", "structure") if not (root / PRODUCTS[job]).is_file())
     area = payload.get("area")
@@ -169,9 +218,13 @@ def selection(root, payload):
         if region["type"] == "Point":
             raise ValueError("Choose an area with a mapped perimeter.")
         area = {"type": "Feature", "geometry": region, "properties": {}, "id": str(area.get("id", ""))[:100]}
-    result = {"jobs": [j for j in PRODUCTS if j in selected], "weights": weights(payload), "area": area}
+    result = {"jobs": [j for j in PRODUCTS if j in selected], "weights": weights(payload, defaults), "area": area}
+    if "includeCopernicus" in payload:
+        if selected != {"history"} or not isinstance(payload["includeCopernicus"], bool):
+            raise ValueError("Select Copernicus only for the historical tree product.")
+        result["includeCopernicus"] = payload["includeCopernicus"]
     if "requireAll" in payload:
-        if not isinstance(payload["requireAll"], bool) or "trees" not in selected:
+        if not isinstance(payload["requireAll"], bool) or not selected.intersection({"trees", "history"}):
             raise ValueError("Choose whether tree evidence requires every selected input.")
         result["requireAll"] = payload["requireAll"]
     if "rain" in payload:
@@ -202,10 +255,13 @@ def preview(root, payload):
     used = usage(root)
     # Conservative allowances including replacement copies, in decimal MB.
     costs = {"dynamics": (0, 2200, 1200), "rain": (60, 200, 150),
-             "structure": (17000, 24000, 15000), "trees": (0, 2300, 1800)}
+             "structure": (17000, 24000, 15000), "trees": (0, 2300, 1800),
+             "history": (0, 1500, 1200)}
     regional = tree_region(root) if "trees" in request["jobs"] else {}
     if regional:
         costs["trees"] = (0, 3600, 5500)
+    if request.get("includeCopernicus"):
+        costs["history"] = (300, 1800, 1800)
     if "rain" in request:
         costs["rain"] = (0, 100, 20)
     steps, download, working, retained = [], 0, 0, 0
@@ -235,6 +291,26 @@ def preview(root, payload):
         plan["blocked"] = "This selection could exceed the 50 GB analysis allowance. Choose fewer products."
     elif shutil.disk_usage(root).free < (working + retained)*10**6 + 2*10**9:
         plan["blocked"] = "Free space for the new maps and temporary processing files."
+    elif "history" in request["jobs"]:
+        from historical_tree import available_years
+        strict = request.get("requireAll", False)
+        plan["treeRegional"] = True
+        steps.append("Combine saved structural observations and greenness on the 30 m mainland grid. "
+                     "The 10 m model and its review samples stay unchanged.")
+        if not (root / "regional/municipalities.geojson").is_file():
+            plan["blocked"] = "Prepare the approved municipal boundaries first."
+        else:
+            plan["treeYears"] = available_years(root, weights=request["weights"], require_all=strict)
+            if request.get("includeCopernicus"):
+                from archive import profile_directory
+                path = profile_directory().parent / "copernicus-token.txt"
+                plan["steps"].append("Download Copernicus tree cover from 2018 onward for the mainland. "
+                                     "Reuse saved tiles, then check available years again.")
+                if not os.environ.get("CDSE_ACCESS_TOKEN") and not (path.is_file() and path.stat().st_size):
+                    plan["blocked"] = f"Save a Copernicus Data Space access token in {path} and retry. NASA credentials are separate."
+            elif not plan["treeYears"]:
+                plan["blocked"] = (NO_COMMON_YEAR if strict else
+                                   "No saved historical years have the selected tree cover or height data.")
     elif request.get("requireAll") and not {"dynamics", "structure"}.intersection(request["jobs"]):
         # A requested source rebuild can change the set of available years.
         sources = tree_sources(product(root, "dynamics"), product(root, "structure"))
@@ -253,6 +329,8 @@ def preview(root, payload):
 
 
 def status(root):
+    from historical_tree import available_years, revision
+
     info = read_record(root / DATA / "status.json")
     if info.get("state") == "running" and not active(root):
         info.update(state="failed", detail="Preparation was interrupted. Retry to reuse finished work.")
@@ -264,13 +342,17 @@ def status(root):
         state = "ready" if item else "missing"
         if key == "trees" and item and any(revisions[k] != v for k, v in item.get("inputs", {}).items()):
             state, detail = "outdated", "Source maps have changed. Rebuild tree evidence."
+        if key == "history" and item and item.get("sourceRevision") != revision(root):
+            state, detail = "outdated", "Saved inputs changed. Recalculate historical tree evidence to include them."
         if key == "dynamics" and item:
             monthly = root / "andarax.ndvi-monthly-fused.sqlite"
             if monthly.exists() and item.get("sourceRevision") != read_manifest(monthly)["revision"]:
                 state, detail = "outdated", "Monthly maps have changed. Update dynamics."
-        sources.append(dict(name=NAMES[key], state=state, detail=detail or "Prepare this product to see it on the map."))
+        sources.append(dict(id=key, name=NAMES[key], state=state,
+                            detail=detail or "Prepare this product to see it on the map."))
     return {"state": "idle", "done": 0, "total": 0, **info, "usedBytes": usage(root), "limitBytes": LIMIT,
-            "sources": sources, "treeSources": tree_region(root)}
+            "sources": sources, "treeSources": tree_region(root),
+            "historyYears": available_years(root), "historySources": history_sources(root)}
 
 
 def samples(root):
@@ -383,14 +465,16 @@ def start(root, body):
         try:
             worker(root, "prepare", request)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            write_record(path, {"state": "failed", "stage": "Analysis paused", "detail": str(error)})
+            write_record(path, {"state": "failed", "jobs": request["jobs"],
+                                "stage": "Analysis paused", "detail": str(error)})
         finally:
             with _LOCK:
                 _RUNS.pop(root, None)
     with _LOCK:
         if active(root):
             raise PreparationBusy("An analysis is already running.")
-        write_record(path, {"state": "running", "stage": "Starting analysis", "detail": plan["steps"][0]})
+        write_record(path, {"state": "running", "jobs": request["jobs"],
+                            "stage": "Starting analysis", "detail": plan["steps"][0]})
         _RUNS[root] = Thread(target=launch, daemon=True)
         _RUNS[root].start()
     return status(root)

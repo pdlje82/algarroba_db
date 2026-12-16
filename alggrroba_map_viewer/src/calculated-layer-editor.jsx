@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, number, readPreferences, storePreferences } from "./eco.js";
-import { evaluate, paletteTable, previewRaster, previewYears, readModel, scaled, validModel } from "./calculated-layers.js";
+import { evaluate, inputColors as accents, paletteTable, previewRaster, previewYears, readModel, scaled, validModel } from "./calculated-layers.js";
 import { noteLocation } from "./location-labels.js";
+import { terms } from "./terms.jsx";
 import "./calculated-layer-editor.css";
 
 const emptyInputs = {};
@@ -186,8 +187,6 @@ function Options({items}) {
   return items.map(({id,name}) => <option key={id} value={id}>{name}</option>);
 }
 
-const accents = ["#6adfc0","#7bbbf5","#efd38b","#b5a2ff","#f49989"];
-
 export function CalculatedLayerEditor({definition:layer, session, manifest, notes, player, selection, currentDate,
     layerId, chooseLayer, token, prepare, sourceStatus}) {
   const published = useMemo(() => layer.published(manifest),[layer,manifest]);
@@ -237,7 +236,8 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
   const error = location.error || source.error;
   const ready = !!location.grid;
   const coordinates = point && point.map(v => v.toFixed(5)).join(", ");
-  const warning = !valid ? layer.inputRule : !ready ? "" :
+  const warning = !year ? "No local survey years are available. Load the survey data and reload the archive." :
+    !valid ? layer.inputRule : !ready ? "" :
     result.missingAnchor ? layer.inputRule :
     result.score === null ? "A selected input is missing here. Strict mode leaves this cell blank." :
     enabled.length !== available.length ? "Missing inputs have been excluded. The remaining weights are rescaled here." : "";
@@ -260,7 +260,7 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
         {probes.map(note => <option key={note.id} value={note.id}>{noteLocation(note).label}</option>)}
       </select>
       <button type="button" aria-label="Refresh preview inputs" title="Read the latest downloaded inputs" onClick={() => retry(n=>n+1)}>↻</button>
-      <button type="button" className="eco-primary" disabled={!valid || !compatible || !token}
+      <button type="button" className="eco-primary" disabled={!valid || !compatible || !token || !year}
         onClick={() => prepare(layer.job,draft.weights,draft.requireAll)}>Recalculate map</button>
     </header>
     {!compatible ? <p className="eco-caution" role="alert">This window is running an older server. Launch the viewer again to use the regional editor. Downloads can continue.</p> :
@@ -298,7 +298,7 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
       </form>
     </article>
     <aside className="calc-result">
-      <div className="calc-title"><strong>Live preview</strong><small>{ready ? available.length+" of "+enabled.length+" inputs here" : "Reading inputs…"}</small></div>
+      <div className="calc-title"><strong>Live preview</strong><small>{ready ? available.length+" of "+enabled.length+" inputs here" : year ? "Reading inputs…" : "No local inputs"}</small></div>
       <div className="calc-numbers">
         <div><span>Score</span> <b data-testid="model-score">{fmt(result.score)}</b><span> / 100</span></div>
         <div><span>Quality</span> <b>{fmt(result.quality)}</b><span> / 100</span></div>
@@ -308,6 +308,9 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
           style={{width:points+"%",background:accents[i%accents.length]}}/>)}
       </div>
       {warning && <small className="eco-caution">{warning}</small>}
+      {location.grid?.proxyHeight && <small className="eco-caution">
+        {terms("GPW")} median height only at this location. The estimate can include shrubs and gives weaker evidence for trees.
+      </small>}
       <div className="calc-options">
         <select aria-label="Preview output" value={quality ? "quality" : "score"} onChange={e=>setQuality(e.target.value==="quality")}>
           <option value="score">Score</option><option value="quality">Quality</option>
@@ -324,6 +327,9 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
       </div>
       <div className="calc-ramp">0 <span style={{background:"linear-gradient(90deg,"+(quality ? layer.qualityPalette : layer.palette)
         .map(([stop,color])=>color+" "+stop+"%").join(",")+")"}}/> 100</div>
+      {preview?.historySources && <small><b>{year} preview sources</b> · {location.grid?.historySources?.length
+        ? <>At this point · {terms(location.grid.historySources.join(" · "))}</>
+        : <>In view · {terms(preview.historySources.join(" · ") || "No sampled inputs")}</>}</small>}
       <small>{preview ? layer.scope(preview.scope)+" · North up · " : ""}Sampled preview. The main map keeps its published values until you load the rebuilt maps.</small>
     </aside>
     {sourceStatus}

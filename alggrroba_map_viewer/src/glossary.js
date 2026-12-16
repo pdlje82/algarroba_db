@@ -25,6 +25,24 @@ define("HLS", "Harmonized Landsat and Sentinel-2",
   "NASA aligns both satellite families on a 30 m grid and adjusts their reflectance so observations are easier to compare.", harmonization);
 define("NASA", "National Aeronautics and Space Administration",
   "The US space agency produces harmonized satellite imagery and provides access through Earthdata.", "https://www.nasa.gov/about/");
+define("GFCC", "Global Forest Cover Change",
+  "NASA estimates tree canopy cover from Landsat imagery collected around each reference year.",
+  "https://developers.google.com/earth-engine/datasets/catalog/NASA_MEASURES_GFCC_TC_v3");
+define("TCD", "Tree Cover Density",
+  "Copernicus estimates the share of ground covered by tree crowns in each cell for a given reference period.",
+  "https://land.copernicus.eu/en/products/high-resolution-layer-forests-and-tree-cover?tab=tree_cover_density");
+define("GPW", "Global Pasture Watch",
+  "The model estimates median vegetation height within a 30 m cell. Shrubs can contribute, so height alone offers weaker evidence for trees.",
+  "https://doi.org/10.1038/s41597-025-05739-6");
+define("UMD", "University of Maryland",
+  "Researchers at this university map historical tree height in Europe using Landsat imagery and laser survey data.",
+  "https://doi.org/10.1016/j.rse.2023.113797");
+define("GLAD", "Global Land Analysis and Discovery",
+  "The University of Maryland group models tree canopy height from Landsat observations calibrated with laser surveys.",
+  "https://doi.org/10.1016/j.rse.2023.113797");
+define("LiDAR", "Light Detection and Ranging",
+  "Laser pulses measure the distance to vegetation and the ground. Their difference gives an estimate of height.",
+  "https://pnoa.ign.es/pnoa-lidar/modelo-digital-de-superficie-normalizado");
 define("LP DAAC", "Land Processes Distributed Active Archive Center",
   "The NASA Earthdata archive that distributes land observations, including the harmonized Landsat and Sentinel-2 data used here.",
   "https://www.earthdata.nasa.gov/centers/lp-daac");
@@ -90,7 +108,7 @@ define("AL20", "Alpujarra–Sierra Nevada Almeriense",
 define("AEMET", "Agencia Estatal de Meteorología",
   "Spain’s national weather service operates the Rágol weather station.", "https://www.aemet.es/es/conocenos/quienes_somos");
 define("CSIC", "Consejo Superior de Investigaciones Científicas",
-  "The Spanish National Research Council provides climate datasets for the Iberian Peninsula.", "https://www.csic.es/es/el-csic");
+  "The Spanish National Research Council provides climate and forest datasets for the Iberian Peninsula.", "https://www.csic.es/es/el-csic");
 define("PTI", "Plataforma Temática Interdisciplinar",
   "The climate research initiative brings together researchers working on climate data and services.",
   "https://www.csic.es/es/actualidad-del-csic/aemet-y-csic-desarrollan-una-nueva-plataforma-de-consulta-y-analisis-de-informacion-climatica", ["PTI-Clima"]);

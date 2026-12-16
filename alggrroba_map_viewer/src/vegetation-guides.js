@@ -7,6 +7,9 @@ const threeYears = "The viewer uses three consecutive annual NDVI medians ending
 const fireData = "Observed monthly NDVI, mapped fire perimeters and local terrain. The viewer also uses pre-fire land use when available.";
 const treeData = "Dated crown cover, laser survey heights and indicators of summer greenness, seasonal fluctuation and three-year variability.";
 const treeInputs = "The model scales the selected indicators to a common range for each year. Nine 10 m cells share one 30 m greenness value.";
+const historicalData = "The 30 m model can use CSIC forest estimates, local cover and LiDAR surveys, GLAD canopy height, NASA GFCC or Copernicus TCD cover, GPW median vegetation height and indicators from monthly NDVI.";
+const historicalInputs = "CSIC estimates cover and height from Landsat and laser data. Gaps use local averages where at least five of nine 10 m cells are available. GLAD can supply missing tree heights. Cover maps use their scene years or labelled reference periods. Where both canopy inputs are missing, GPW supplies modelled median vegetation height. Shrubs can contribute to that estimate.";
+const supportCalculation = "The available share of selected weight is multiplied by one minus the weighted standard deviation of the scaled inputs, then expressed on a 0–100 scale.";
 
 function guide(source, preprocessing, processing, use, compare) {
   return { source, preprocessing, processing, use, compare };
@@ -105,9 +108,21 @@ const vegetation = {
   ),
   "eco-support": guide(
     treeData, treeInputs,
-    "The available share of selected weight is multiplied by one minus the weighted standard deviation of the scaled inputs, then expressed on a 0–100 scale.",
+    supportCalculation,
     "Check whether the tree score draws on enough evidence and whether its indicators agree. High support alone cannot establish accuracy.",
     "Tree evidence score ranks possible tree cover. Hatching flags support below 70 points.",
+  ),
+  "eco-history-score": guide(
+    historicalData, historicalInputs,
+    "The score combines selected inputs for each reference year from 2008. Each cell needs tree cover or height. Gaps stay blank across years. Available weights rescale unless you require all selected inputs.",
+    "Explore historical tree evidence from 0 to 100. Blank areas lack enough data. A higher score can reflect a change in sources or coverage.",
+    "Check historical evidence quality and compare the same cells with similar sources. Gaps in early Landsat scenes can create stripes where the available inputs change. Compare with the Structure only preset to check the influence of greenness. A reference period can span a wildfire.",
+  ),
+  "eco-history-support": guide(
+    historicalData, historicalInputs,
+    supportCalculation,
+    "Check how much of the selected evidence is available and how closely the inputs agree. High support alone cannot establish accuracy.",
+    "Read alongside the 30 m historical score. Forest estimates and NDVI can share Landsat inputs. Agreement between them provides limited independent evidence.",
   ),
   "eco-hatch": guide(
     "Evidence quality for the same year as the tree evidence score.", treeInputs,

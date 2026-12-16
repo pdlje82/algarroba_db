@@ -55,3 +55,4 @@ class WeightedLayer:
 
 
 TREE = WeightedLayer(DEFINITIONS["eco-score"])
+HISTORY = WeightedLayer(DEFINITIONS["eco-history-score"])

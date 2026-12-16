@@ -17,6 +17,9 @@
   white-space: nowrap;
 }
 .tree-source-status summary:hover { color: #c1efff; }
+.eco-preparation .tree-source-status { margin-top: 10px; }
+.eco-preparation .tree-source-status summary { white-space: normal; }
+.eco-preparation .tree-source-status summary span { display: block; margin: 2px 0; }
 .tree-source-status summary span + span,
 .tree-source-status progress + span { margin-left: 12px; }
 .tree-source-status progress { width: 76px; height: 7px; margin-left: 8px; accent-color: var(--aqua); }

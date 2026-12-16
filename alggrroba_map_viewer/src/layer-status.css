@@ -131,6 +131,16 @@
 }
 .layer-history-bar span { position: absolute; top: 0; height: 100%; min-width: 1px; border-radius: inherit; background: #79cdb8; }
 .layer-history-summary { color: #b2c9bd; font-size: 10px; margin: 4px 0 0; }
+.history-coverage {
+  margin: 9px 0; padding: 9px 11px; border: 1px solid #345463; border-radius: 9px;
+  background: #152b33; color: #cde2ec; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.history-coverage p { margin: 6px 0; line-height: 1.4; }
+.history-coverage .history-proxy { padding: 6px 8px; border-left: 2px solid #d5ab62; background: #312e25; color: #ffda98; font-size: 11px; }
+.history-coverage small { display: block; margin-top: 6px; color: #acc9d3; line-height: 1.4; }
+.history-coverage-row { display: grid; align-items: center; grid-template-columns: 134px 1fr 54px; gap: 6px; padding: 2px 0; font-size: 11px; }
+.history-coverage-row progress { width: 100%; height: 7px; }
+.history-coverage-row span:last-child { text-align: right; }
 .layer-status-update { border: 1px solid #536459; border-inline-start-width: 3px; border-radius: 7px; margin-top: 9px; padding: 6px 8px; }
 .layer-status-update[data-tone="warning"] { border-color: #927544; background: #3a3225; }
 .layer-status-update[data-tone="failed"] { border-color: #986159; background: #432e2b; }

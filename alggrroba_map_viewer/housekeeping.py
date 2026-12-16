@@ -154,7 +154,8 @@ def _compact_if_needed(db, target):
 def prune_analysis(db, target):
     """Only generated rasters and tiles from the ecology renderers."""
     import eco_api
-    if target.name not in (eco_api.PRODUCTS["rain"], eco_api.PRODUCTS["trees"], eco_api.PRODUCTS["structure"]):
+    if target.name not in (eco_api.PRODUCTS["rain"], eco_api.PRODUCTS["trees"],
+                           eco_api.PRODUCTS["structure"], eco_api.PRODUCTS["history"]):
         return
     try:
         with db:
@@ -194,7 +195,7 @@ def prune_analysis(db, target):
 def after_publish(db, target):
     """Prune cache records first so a build can never reuse a removed raster."""
     if target.stem not in PRODUCTS:
-        if target.stem in ("andarax.eco-rain", "andarax.eco-trees", "andarax.eco-structure"):
+        if target.stem in ("andarax.eco-rain", "andarax.eco-trees", "andarax.eco-structure", "andarax.eco-history"):
             prune_analysis(db, target)
         return
     try:

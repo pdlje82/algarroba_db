@@ -23,7 +23,7 @@ def prepare(root, request):
             last_check = time.monotonic()
             if usage(root) >= LIMIT:
                 raise ValueError("Reached the 50 GB analysis allowance. Preparation paused.")
-        write_record(status, {"state":"running", **fields})
+        write_record(status, {"state":"running", "jobs": options["jobs"], **fields})
 
     with preparation_lock(directory / "building"):
         area = options.get("area")
@@ -43,14 +43,22 @@ def prepare(root, request):
             elif job == "structure":
                 from eco_structure import build_structure
                 build_structure(root, progress, areas=[area] if area else None)
-            elif job == "trees":
-                from eco_trees import build
+            elif job in ("trees", "history"):
+                if job == "history":
+                    from historical_tree import build
+                    if options.get("includeCopernicus"):
+                        from eco_structure import _download_tcd
+                        from historical_tree_epochs import copernicus, _grid
+                        _download_tcd(root, {"bounds": _grid(root)[2]}, progress, historical=True)
+                        copernicus(root, progress)
+                else:
+                    from eco_trees import build
                 with preparation_lock(root/PRODUCTS[job]):
                     build(root, options["weights"], progress, require_all=options.get("requireAll", False))
-        if (root / PRODUCTS["dynamics"]).is_file() and set(options["jobs"]) - {"trees"}:
+        if (root / PRODUCTS["dynamics"]).is_file() and set(options["jobs"]) - {"trees", "history"}:
             from eco_inspect import summarize
             summarize(root, progress)
-        result = {"state":"complete", "stage":"Analysis ready", "done":1, "total":1,
+        result = {"state":"complete", "jobs": options["jobs"], "stage":"Analysis ready", "done":1, "total":1,
                   "detail":"Reload the archive to view the prepared maps."}
         write_record(status, result)
         return result

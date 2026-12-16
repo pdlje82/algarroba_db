@@ -17,7 +17,7 @@ import { TimelineInterval, allYears } from "./timeline-interval.jsx";
 import { MapPlayer, mapSymbolColors } from "./map-player.js";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import {
-  entryTitle, frameDescription, hasSatelliteGaps, isPlayableEntry, isSparseLandsatFrame,
+  coveragePercent, entryTitle, frameDescription, hasSatelliteGaps, isPlayableEntry, isSparseLandsatFrame,
   MIN_LANDSAT_PLAYBACK_COVERAGE, nextPlayableIndex, niceDate, timeline, upcomingFrames,
 } from "./timeline.js";
 import { useWildfires, WildfireMapLabel, WildfirePanel, WildfireToggle } from "./wildfires.jsx";
@@ -231,6 +231,10 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
             ))}
           </ul>
         )}
+        {entry?.frame?.historySources?.length > 0 && <p><strong>{entry.frame.year} sources</strong><br />
+          {terms(entry.frame.historySources.join(" · "))}</p>}
+        {entry?.frame?.proxyCoverage > 0 && <p>Median height only · {coveragePercent(entry.frame.proxyCoverage)} of mainland.
+          These cells rely on modelled vegetation height, which can include shrubs.</p>}
         <p>{terms(layer.note)}</p>
         {layer.gapFill && <GapQuality policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />}
         {layer.ndviSeries && !layer.outside && <>
@@ -250,7 +254,8 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
           <a href="https://element84.com/geospatial/introducing-earth-search-v1-new-datasets-now-available/" target="_blank" rel="noreferrer">Copernicus Sentinel-2 ↗</a>
           {" · "}
           <a href={sourceUrl} target="_blank" rel="noreferrer">{hintTerms("NASA HLS")} ↗</a>
-        </p> : <a href={sourceUrl} target="_blank" rel="noreferrer">{hintTerms(entry?.frame?.dataSource || layer.source)} ↗</a>}
+        </p> : <a href={sourceUrl} target="_blank" rel="noreferrer">{hintTerms(entry?.frame?.historySources
+          ? "CSIC forest catalogue" : entry?.frame?.dataSource || layer.source)} ↗</a>}
         {hlsAccess && <p>{terms("HLS")} downloads for this build via <a href={hlsAccess.url} target="_blank" rel="noreferrer">{hintTerms(hlsAccess.name)} ↗</a></p>}
       </>}
       {references.map((reference) => <p key={reference.id}>{terms(reference.title)} <a href={reference.sourceUrl}
@@ -925,6 +930,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [analyzeProbes, analyzeNote]);
 
   function prepare(job, weights, requireAll = false) {
+    if (!weights) setEditorId(null);
     setPreparation({ jobs: job ? [job] : ["dynamics", "rain", "structure", "trees"], weights, requireAll });
     showPanel("prepare");
   }
@@ -954,7 +960,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     if (next === "fires") return selectEvent(eventId);
     setPanel("");
     if (selection.startsWith("fire:")) setSelection("");
-    const choices = next === "trees" ? ["eco-score", "eco-canopy", "eco-height", "eco-summer", monthlyId] : [monthlyId];
+    const choices = next === "trees" ? ["eco-score", "eco-history-score", "eco-canopy", "eco-height", "eco-summer", monthlyId] : [monthlyId];
     chooseLayer(choices.find(id => analysisLayers.some(l => l.id === id)) ?? manifest.defaultLayer);
   }
 
@@ -1145,6 +1151,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                 <strong data-testid="display-date">{terms(shown)}</strong>
                 <div className="capture-note" data-testid="capture-note">{terms(layer.dynamicsScope && entry?.frame
                   ? [layer.title, dynamicsFrameText(layer,entry.frame)].join(" · ")
+                  : entry?.frame?.historySources
+                  ? [layer.title, coveragePercent(entry.frame.coverage) + " scored",
+                      entry.frame.proxyCoverage > 0 && coveragePercent(entry.frame.proxyCoverage) + " median height only",
+                      entry.frame.selectedInputs > 1 && entry.frame.singleInputCoverage > 0 &&
+                        coveragePercent(entry.frame.singleInputCoverage) + " one input only"].filter(Boolean).join(" · ")
                   : layer.id.startsWith("eco-") && entry?.frame
                   ? [layer.title, Number.isFinite(entry.frame.coverage) && entry.frame.coverage.toFixed(1) + "% coverage"].filter(Boolean).join(" · ")
                   : frameDescription(entry, layer))}</div>

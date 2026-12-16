@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LayerList } from "./layer-guide.jsx";
 import { details, filterCatalogue, jobForLayer, pilots, tasks } from "./eco.js";
+import { coveragePercent } from "./timeline.js";
 import { DynamicsInventory, DynamicsProgress } from "./dynamics-coverage.jsx";
 
 const paths = {
@@ -31,7 +32,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const items = useMemo(() => new Map(groups.flatMap(([, layers]) => layers.map(item => [item.id, item]))), [groups]);
   const inTask = useMemo(() => {
     const rows = tasks[task].map(([group, ids]) => [group, ids.map(id => items.get(id))
-      .filter(item => item?.frames?.length || item?.dynamicsScope)]);
+      .filter(item => item?.frames?.length || item?.dynamicsScope || item?.id === "eco-history-score")]);
     if (task !== "explore") rows.unshift(["Regional vegetation", [...items.values()].filter(item =>
       item.product === "structure" && item.regional && (task !== "fires" || !item.fire || item.fire === eventId))]);
     if (!rows.some(([, layers]) => layers.some(item => item.id === selected)) &&
@@ -72,6 +73,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
         <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={props.activeFrame}/> :
         <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
         items.get(selected)?.outside ? "Prepared regional dates only" :
+        props.activeFrame?.historySources ? props.activeFrame.year + " · " + coveragePercent(props.activeFrame.coverage) + " of mainland scored" :
         props.activeFrame?.regionalTree ? "Tree model · saved mainland inputs" :
         props.activeFrame?.regionalTile ? "Original archive + additional blocks" : "Original archive only on this date"}</small>}
       <DynamicsProgress status={dynamicsStatus ?? manifest.regional.dynamics} selected={!!items.get(selected)?.dynamicsScope}/>
@@ -157,6 +159,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
           })}
         </div>}
         {selected === "eco-score" && <p className="eco-pending">Open the layer details and choose Edit model to explore the score or review samples.</p>}
+        {selected?.startsWith("eco-history-") && <p className="eco-pending">Blank cells lack enough evidence. Check each year’s sources in the layer details before comparing fires.</p>}
       </>}
       {task === "explore" ? <>
         <LayerList {...layerProps} groups={inTask.filter(([g]) => g === "Landscape" || g === "Also showing")} />

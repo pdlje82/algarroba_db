@@ -1,6 +1,8 @@
 import { defaults } from "./eco.js";
 import specifications from "./calculated-layer-specs.json" with { type: "json" };
 
+export const inputColors = ["#6adfc0","#7bbbf5","#efd38b","#b5a2ff","#f49989"];
+
 // A layer owns the source contract, eligibility rules, calibration and output
 // style. The editor only deals with selections, named settings and preview cells.
 export const treeEvidence = {
@@ -21,12 +23,28 @@ export const treeEvidence = {
   ],
 };
 
-const definitions = [treeEvidence];
+export const historicalTreeEvidence = {
+  id: "eco-history-score", ...specifications["eco-history-score"],
+  endpoint: "history-preview", storage: "algarroba.history-models.v1",
+  inputRule: "Select tree cover or height. A cell needs one of these selected inputs for the reference year.",
+  caution: "The historical score ranks evidence for trees on a 30 m grid. It cannot establish the probability of a tree or measure recovery on its own.",
+  method: "Satellite models can share Landsat inputs with NDVI. Different sources or survey periods can mimic change. A reference period spanning a fire can mix pre-fire and post-fire conditions. Where tree cover and height are both missing, modelled median vegetation height can include shrubs. Requiring all five inputs excludes those cells.",
+  scope: () => "Approved mainland · 30 m",
+  published: manifest => readModel(historicalTreeEvidence, manifest.eco?.history),
+  supported: manifest => !!manifest.eco?.history,
+  years: manifest => manifest.eco?.history?.years || [],
+  presets: treeEvidence.presets,
+};
+
+const definitions = [treeEvidence, historicalTreeEvidence];
 export function calculationFor(id) {
   return definitions.find(layer => layer.id === id || layer.related?.includes(id));
 }
 
 export function previewYears(layer, manifest) {
+  // An independent archive can contain earlier sources than the display layers,
+  // and a strict published model can omit years that a different draft can use.
+  if (layer.years) return [...new Set(layer.years(manifest).map(Number).filter(Number.isInteger))].sort((a,b) => a-b);
   const anchors = layer.inputs.filter(item => item.anchor);
   const ids = new Set([layer.id, ...(anchors.length ? anchors : layer.inputs).map(item => item.layer)]);
   const dates = manifest.layers.filter(item => ids.has(item.id)).flatMap(item =>

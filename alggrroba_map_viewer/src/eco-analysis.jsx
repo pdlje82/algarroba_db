@@ -1,15 +1,14 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
 import { api, jobs, modelWeights, number, size } from "./eco.js";
-import { calculationFor, treeEvidence } from "./calculated-layers.js";
+import { calculationFor, historicalTreeEvidence, treeEvidence } from "./calculated-layers.js";
 import { CalculatedLayerEditor } from "./calculated-layer-editor.jsx";
-import { TreeSourceStatus } from "./tree-source-status.jsx";
+import { HistoricalSourceStatus, TreeSourceStatus } from "./tree-source-status.jsx";
 import { Inspector } from "./eco-chart.jsx";
 import { RegionalPreparation } from "./regional-preparation.jsx";
 import { noteLocation } from "./location-labels.js";
 
 const panels = { overview: "Overview", indicators: "Indicators", model: "Edit model", review: "Review samples", prepare: "Preparation" };
-const criteria = Object.fromEntries(treeEvidence.inputs.map(input => [input.key, input.title]));
 
 const coverTypes = { tree: "Natural tree", orchard: "Cultivated tree", shrub: "Shrub", herb: "Herbaceous",
   bare: "Bare or sparse", mixed: "Mixed", uncertain: "Uncertain" };
@@ -105,6 +104,11 @@ function Review({ token, player }) {
 
 function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const [selected, setSelected] = useState(preparation?.jobs ?? Object.keys(jobs));
+  // The historical model has an independent archive. Only its editor can
+  // request this job, and its weights must never reach the 10 m model.
+  const historical = selected.includes(historicalTreeEvidence.job);
+  const [includeCopernicus, setIncludeCopernicus] = useState(false);
+  const model = historical ? historicalTreeEvidence : treeEvidence;
   const [area, setArea] = useState("");
   const [preview, setPreview] = useState(null);
   const [status, setStatus] = useState(null);
@@ -116,11 +120,13 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
     item.geometry.type !== "Point" && (!manifest.regional || manifest.eco?.fires?.[item.id]))];
   const feature = places.find(item => String(item.id) === area);
   const running = ["running", "starting", "busy"].includes(status?.state);
+  const sameProduct = Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical;
   const body = { jobs: selected,
+    ...(historical && includeCopernicus && {includeCopernicus: true}),
     ...(selected.includes("structure") && feature && { area: { type: "Feature", id: feature.id, geometry: feature.geometry, properties: { name: feature.properties.name } } }),
-    ...(selected.includes("trees") && (preparation?.weights
+    ...(selected.includes(model.job) && (preparation?.jobs?.includes(model.job) && preparation.weights
       ? {weights: preparation.weights, requireAll: preparation.requireAll}
-      : treeEvidence.published(manifest))) };
+      : model.published(manifest))) };
   const key = JSON.stringify(body);
 
   useEffect(() => {
@@ -157,7 +163,19 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
     finally { setBusy(false); }
   }
   return <section className="eco-preparation">
-    <fieldset disabled={running || busy}>
+    {historical ? <fieldset>
+      <legend>Historical tree evidence · 30 m</legend>
+      <p>Prepare the score and quality maps for all eligible years across the approved mainland.</p>
+      <label>Tree cover sources
+        <select value={includeCopernicus ? "cdse" : "local"} disabled={running || busy}
+          onChange={event => setIncludeCopernicus(event.target.value === "cdse")}>
+          <option value="local">Use saved inputs only</option>
+          <option value="cdse">Also download Copernicus cover from 2018</option>
+        </select>
+      </label>
+      <small>The 10 m maps and their settings stay unchanged.</small>
+      <HistoricalSourceStatus status={status} />
+    </fieldset> : <fieldset disabled={running || busy}>
       <legend>What to prepare</legend>
       {manifest.regional && <p className="eco-caution">{preview?.treeRegional
         ? "Tree evidence includes saved mainland inputs. Other products here cover the original Andarax study."
@@ -175,20 +193,23 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
               [item.properties.start, item.properties.name].filter(Boolean).join(" · ")}</option>)}
         </select>
       </label>
-    </fieldset>
+      {manifest.eco?.history && <small>To recalculate historical scores, open the 30 m layer in Vegetation and choose Edit model.</small>}
+    </fieldset>}
     <div>
       {error && <p className="eco-caution" role="alert">{error} <button onClick={() => setAttempt(i => i + 1)}>Retry</button></p>}
-      {running || status?.state === "failed" || status?.state === "complete" ? <div className="eco-progress" data-state={status.state}>
+      {running || (sameProduct && ["failed", "complete"].includes(status?.state)) ? <div className="eco-progress" data-state={status.state}>
+        {!sameProduct && <small>Another preparation is running</small>}
         <strong>{status.stage || status.state}</strong>
         <p>{status.detail}</p>
         {running && <progress aria-label="Analysis preparation" max={status.total || 1} value={status.total ? status.done : undefined} />}
-        {!running && status.state === "complete" && <button className="eco-primary" onClick={() => loadMaps([])}>Load results</button>}
+        {!running && status.state === "complete" && <button className="eco-primary" onClick={() => loadMaps(historical ? [model.id] : [])}>Load results</button>}
       </div> : null}
       {!running && (!selected.length ? <p>Select at least one product.</p> : !preview && !error ? <p>Checking dependencies and storage…</p>
         : preview && <>
           <strong>Preparation preview</strong>
           <ol>{preview.steps?.map((step, index) => <li key={index}>{step}</li>)}</ol>
-          {body.weights && <p>Experiment · {Object.entries(modelWeights(body.weights)).map(([k, v]) => criteria[k] + " " + number(v, 1) + "%").join(" · ")}</p>}
+          {body.weights && <p>Experiment · {Object.entries(modelWeights(body.weights)).map(([k, v]) =>
+            model.inputs.find(input => input.key === k).title + " " + number(v, 1) + "%").join(" · ")}</p>}
           {body.weights && <p>{body.requireAll ? "All selected inputs required at each pixel" : "Rescale over available inputs"}
             {preview.treeYears?.length > 0 && " · Matching years "+preview.treeYears.join(", ")}</p>}
           {preview.blocked && <p className="eco-caution">{preview.blocked}</p>}
@@ -199,7 +220,8 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
     <div>
       <strong>Additional storage · {size(preview?.usedBytes ?? status?.usedBytes)} of {size(preview?.limitBytes ?? status?.limitBytes)}</strong>
       {preview && <p>Planning allowances · Download {size(preview.downloadBytes)} · Working space {size(preview.workingBytes)} · Retained {size(preview.retainedBytes)}. Cached inputs can reduce these amounts.</p>}
-      {status?.sources?.map((source, i) => <p key={i}><b>{source.name}</b> · {source.state} {source.detail}</p>)}
+      {status?.sources?.filter(source => !historical || source.id === model.job).map((source, i) =>
+        <p key={i}><b>{source.name}</b> · {source.state} {source.detail}</p>)}
       <small>Existing observations and results are reused where possible. Original NDVI updates remain in Map import.</small>
     </div>
   </section>;
@@ -248,14 +270,19 @@ export function AnalysisDock(props) {
       {Object.entries(panels).filter(([id]) => !["model","review"].includes(id) ||
         (definition && (id === "model" || definition.review) && ["model","review","prepare"].includes(panel)))
         .map(([id, title]) => <button key={id} type="button"
-        aria-pressed={id === panel} onClick={() => showPanel(id)}>{title}</button>)}
+        aria-pressed={id === panel} onClick={() => {
+          if (id === "prepare" && panel !== "prepare") {
+            if (panel === "model" && definition) props.prepare(definition.job, draft.draft?.weights, draft.draft?.requireAll);
+            else props.prepare();
+          } else showPanel(id);
+        }}>{title}</button>)}
       {props.manifest.regional && <button type="button" aria-pressed={panel === "regional"}
         onClick={() => showPanel("regional")}>Regional data</button>}
       <button aria-label="Close analysis" onClick={() => showPanel("")}>×</button>
     </div>
     <div className="eco-content" key={panel === "indicators" ? "overview" : panel}>
       {panel === "model" && definition ? <CalculatedLayerEditor key={definition.id} {...props} token={token} definition={definition} session={draft}
-        sourceStatus={definition === treeEvidence && <TreeSourceStatus token={token} />} /> : panel === "review" ? <Review {...props} token={token} />
+        sourceStatus={<TreeSourceStatus token={token} historical={definition === historicalTreeEvidence} />} /> : panel === "review" ? <Review {...props} token={token} />
         : panel === "regional" ? <RegionalPreparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : panel === "prepare" ? <Preparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : <Inspector {...props} token={token} />}

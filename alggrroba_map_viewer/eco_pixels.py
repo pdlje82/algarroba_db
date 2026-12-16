@@ -484,8 +484,11 @@ if __name__ == "__main__":
     for message in sys.stdin.buffer:
         try:
             args = json.loads(message)
-            if args[0] == "tree-preview":
-                from eco_tree_preview import sample
+            if args[0] in ("tree-preview", "history-preview"):
+                if args[0] == "history-preview":
+                    from historical_tree import sample
+                else:
+                    from eco_tree_preview import sample
                 result = sample(args[1], args[2], _projection(25830), _stamp)
             else:
                 inspect = _inspect_many if len(args) == 5 else _inspect

@@ -9,7 +9,8 @@ import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
 import { MapImports } from "./map-imports.jsx";
 import { LayerActions } from "./layer-actions.jsx";
 import { DynamicsGuide } from "./dynamics-coverage.jsx";
-import { calculationFor } from "./calculated-layers.js";
+import { calculationFor, historicalTreeEvidence, inputColors } from "./calculated-layers.js";
+import { coveragePercent } from "./timeline.js";
 import "./layer-status.css";
 
 const wildfireLayer = { id: "wildfires", title: "Wildfires" };
@@ -103,6 +104,36 @@ function LayerUpdate({ update }) {
   </div>;
 }
 
+function HistoricalCoverage({ frame, active }) {
+  if (!frame) return <p className="layer-help-meta">Open Edit model to preview saved years and prepare the 30 m maps.</p>;
+  return <section className="history-coverage" aria-label="Historical input coverage">
+    <div className="layer-history-heading">
+      <strong>{frame.year} · {active ? "Displayed year" : "Latest saved year"}</strong>
+      <span>{coveragePercent(frame.coverage)} of mainland scored</span>
+    </div>
+    <p>{terms(frame.historySources?.join(" · ") || frame.dataSource)}</p>
+    {frame.selectedInputs > 1 && <p>
+      <strong>{coveragePercent(frame.completeInputCoverage)}</strong> of the mainland has all {frame.selectedInputs} selected inputs.
+      {frame.singleInputCoverage > 0 && <> One input alone determines the score across <strong>{coveragePercent(frame.singleInputCoverage)}</strong> of the mainland.</>}
+    </p>}
+    {frame.proxyCoverage > 0 && <p className="history-proxy">
+      <b>Median height only · {coveragePercent(frame.proxyCoverage)} of mainland</b><br/>
+      In these scored cells {terms("GPW")} estimates median vegetation height, including shrubs.
+      This gives weaker evidence for trees. Requiring all five inputs excludes these cells.
+    </p>}
+    <small>Available inputs across the mainland, before weighting</small>
+    {historicalTreeEvidence.inputs.map(({key, title}, index) => {
+      const value = frame.treeCoverage?.[key];
+      return Number.isFinite(value) && <div key={key} className="history-coverage-row">
+        <span>{title}</span>
+        <progress value={value} max={100} aria-label={title + " coverage"} style={{accentColor: inputColors[index]}} />
+        <span>{coveragePercent(value)}</span>
+      </div>;
+    })}
+    <small>Coverage and raster downloads refer to all approved mainland municipalities.</small>
+  </section>;
+}
+
 function ProcessingGuide({ item, activeFrame, guide }) {
   const scenes = activeFrame?.sourceIds?.filter((scene) => typeof scene === "string" && !scene.includes("/"));
   return <details className="layer-processing">
@@ -125,7 +156,7 @@ function ProcessingGuide({ item, activeFrame, guide }) {
       The exported raster covers the study footprint, which can extend beyond the active municipalities.
       {item.scope?.excludedHa > 0 && " The survey excludes " + item.scope.excludedHa + " ha outside its coverage."}
     </p>}
-    {activeFrame?.dataSource && <p className="layer-help-meta">
+    {activeFrame?.dataSource && !activeFrame.historySources && <p className="layer-help-meta">
       {terms([activeFrame.survey, activeFrame.dataSource].filter(Boolean).join(" · "))}
     </p>}
     {scenes?.length > 0 && <p className="layer-help-meta">Displayed source scenes {terms(scenes.join(", "))}</p>}
@@ -234,8 +265,10 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
           </svg> Edit model</button>
         <span>Inspect inputs, adjust weights and preview the result.</span>
       </div>}
-      {item.regionalTree && <p className="layer-help-meta">
-        {activeFrame?.regionalTree ? "Coverage "+activeFrame.coverage.toLocaleString("en-GB",{maximumFractionDigits:2})+"% of the approved mainland. Raster downloads include all approved mainland municipalities." :
+      {calculation === historicalTreeEvidence ?
+        <HistoricalCoverage frame={activeFrame?.historySources ? activeFrame : item.frames?.at(-1)} active={!!activeFrame?.historySources} /> :
+        item.regionalTree && <p className="layer-help-meta">
+        {activeFrame?.regionalTree ? "Coverage "+coveragePercent(activeFrame.coverage)+" of the approved mainland. Raster downloads include all approved mainland municipalities." :
           activeFrame ? "Original Andarax study only." : "Regional maps cover available mainland inputs. Earlier surveys cover the original study only."}
       </p>}
       {item.dynamicsScope && <DynamicsGuide layer={item} frame={activeFrame} />}

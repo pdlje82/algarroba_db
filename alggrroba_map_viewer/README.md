@@ -959,6 +959,75 @@ after preparing municipal boundaries. Use `height` or `canopy` in place of
 The source stores canopy in compressed Iberian rows, so transfers can be
 much larger than the saved strips.
 
+### Historical tree evidence from 2008
+
+Open **Vegetation → Historical assessment · 30 m**. The historical score and
+its quality map have their own annual timeline, editor settings and archive
+(`andarax.eco-history.sqlite`). Editing, saving and recalculating here leaves
+the 10 m score, its settings and review samples alone. Both models start with
+the same five scales and weights. Check **Edit model** to compare presets or
+inspect a saved probe. The preview uses the latest saved inputs. Use
+**Recalculate map → Confirm and prepare → Load results** after acquiring new
+inputs or extending regional greenness. Unchanged years are reused.
+
+The map uses the 30 m ETRS89 / UTM zone 30N grid across all approved mainland
+municipalities. The island of Alborán is outside the survey. Each year uses
+at most one cover and one height value per cell, in this order.
+
+1. [CSIC forest maps](https://bosques.csic.es/) provide modelled canopy
+   cover and mean height over part of Andalucía. The initial local catalogue
+   covers 2008–2011 and 2014–2023. [Tanase and colleagues](https://doi.org/10.1016/j.rse.2025.115196)
+   describe the Landsat and airborne laser modelling approach.
+2. Saved Iberian canopy and local laser observations supplement gaps. A 30 m
+   average requires at least five valid 10 m cells out of nine. The 2014
+   laser survey extends into January 2015 and postdates the Alhama fire.
+3. [European GLAD height](https://doi.org/10.1016/j.rse.2023.113797)
+   supplies annual canopy estimates through 2021. Modelled zero height
+   does not establish that a site is treeless. For missing cover, use
+   [Copernicus Tree Cover Density](https://land.copernicus.eu/en/products/high-resolution-layer-forests-and-tree-cover)
+   if available, then [NASA GFCC](https://doi.org/10.5067/MEaSUREs/GFCC/GFCC30TC.003).
+   The NASA 2010 composite is split by source date into 2009–2011. The 2015
+   reference product lacks those dates. A multi-year reference period can
+   span a fire. No earlier or later score is copied into a gap.
+4. Only when both tree-specific inputs are absent, [Global Pasture Watch](https://doi.org/10.1038/s41597-025-05739-6)
+   contributes estimated median vegetation height through 2022. Shrubs can
+   raise this measure. The layer shows the share of the mainland using it.
+
+Greenness uses the saved annual summer and fluctuation maps and three-year
+stability, with the same wildfire exclusions as the detailed layer. At least
+one selected structural input must be available. Weights rescale locally.
+The experimental score ranks evidence for trees. The quality layer describes
+input availability and agreement. Neither is a probability. Several sources
+use Landsat and may share errors. Check the coverage breakdown for each year.
+Missing Landsat scan lines, changes in the sources and a growing monthly
+archive can affect comparisons. The **Structure only** preset removes the
+additional greenness indicators. **Require all selected inputs** with all five
+selected excludes median-height fallback and any cell missing an indicator.
+
+For a new archive, run these resumable commands from the viewer directory
+after preparing municipal boundaries. Use QGIS Python and the same map data
+directory as the viewer. NASA uses the existing Earthdata token.
+
+```powershell
+python-qgis-ltr.bat -B historical_tree_sources.py
+python-qgis-ltr.bat -B historical_tree_epochs.py
+```
+
+Regional inputs are kept in `regional/structure/historical`. The first
+command accepts `--source csic` or `--source gpw`. The second accepts
+`--source glad`, `--source gfcc` or `--source clms`. The last option imports
+official unzipped European equal-area Tree Cover Density GeoTIFFs from
+`sources/andarax/eco-structure/copernicus` in the map archive. Use the
+20 m E30N10 product for 2012 and 2015, or both 10 m E31N16 and E32N16 tiles
+for annual products from 2018. Unclassified cells remain blank.
+
+For a direct annual Copernicus download, save a current Copernicus Data Space
+access token on one line in `%LOCALAPPDATA%\Algarroba\copernicus-token.txt`.
+In the 30 m editor choose **Recalculate map → Tree cover sources → Also
+download Copernicus cover from 2018**. Confirm the preview. This reuses
+existing files and keeps new tiles in the separate `copernicus/history`
+subfolder. The default **Use saved inputs only** makes no network requests.
+
 For developers, `src/calculated-layer-specs.json` defines the shared input
 scales, eligibility, weights and palettes. `calculated_layers.WeightedLayer`
 applies them to numerical grids. Register each product adapter in

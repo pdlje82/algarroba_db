@@ -144,3 +144,35 @@ class HousekeepingTests(unittest.TestCase):
             space.return_value.free = 4 * 1024**3
             _compact_if_needed(db, self.target)
             db.execute.assert_any_call("VACUUM")
+
+    def test_historical_tree_refresh_preserves_detailed_maps_and_raw_crops(self):
+        from eco_api import PRODUCTS
+        target = self.root / PRODUCTS["history"]
+        detailed = self.root / PRODUCTS["trees"]
+        raw = self.root / "regional/structure/historical/csic-canopy-2008.tif"
+        raw.parent.mkdir(parents=True)
+        raw.write_bytes(b"canopy")
+        detailed.write_bytes(b"10 m map")
+        folder = self.root / "values" / target.stem
+        folder.mkdir(parents=True)
+        generated = []
+        for digit in ("a", "b"):
+            asset = "eco-history-score-2008-" + digit * 16
+            path = folder / (asset + "-" + digit * 16 + ".tif")
+            path.touch()
+            generated.append(path)
+            frame = {"asset": asset, "values": {"path": path.relative_to(self.root).as_posix()}}
+            with ArchiveWriter(target, append=target.exists()) as writer:
+                with writer.write_asset(asset, frame) as add:
+                    add([(7, 62, 49, "image/png", b"test")])
+                writer.publish({
+                    "title": "Historical", "base": "eco-history-score", "bounds": [], "boundary": {},
+                    "coverage": [], "start": "2008-01-01", "end": "2008-12-31", "revision": digit,
+                    "layers": [{"id": "eco-history-score", "frames": [frame]}],
+                })
+        self.assertFalse(generated[0].exists())
+        self.assertTrue(generated[1].exists())
+        self.assertEqual(raw.read_bytes(), b"canopy")
+        self.assertEqual(detailed.read_bytes(), b"10 m map")
+        with closing(sqlite3.connect(target)) as db:
+            self.assertEqual(db.execute("SELECT id FROM assets").fetchall(), [(asset,)])

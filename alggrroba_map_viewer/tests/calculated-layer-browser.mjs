@@ -6,9 +6,10 @@ import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
+import { evaluate, historicalTreeEvidence, readModel } from "../src/calculated-layers.js";
 
 const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? "../.venv/Scripts/python.exe" : "python");
-const reads = ["/api/eco/pixels", "/api/eco/tree-preview", "/api/eco/preview"];
+const reads = ["/api/eco/pixels", "/api/eco/tree-preview", "/api/eco/history-preview", "/api/eco/preview"];
 const point = [-2.5902414, 36.937647];
 const fixture = [
   "import server, regional_runtime",
@@ -122,6 +123,46 @@ try {
   await edit();
   await button("Delete", editor).click();
   assert.equal(await control("Model configuration").getByRole("option", { name: "No height" }).count(), 0);
+  const manifest = await fetch(home + "/api/archives/andarax").then(r => r.json());
+  const years = manifest.eco.history?.years;
+  if (years?.length) {
+    const published = manifest.layers.find(l => l.id === historicalTreeEvidence.id);
+    const historyLayer = published || manifest.layerCatalog.find(l => l.id === historicalTreeEvidence.id);
+    if (published) await button(historyLayer.title).click();
+    await button("Pin " + historyLayer.title + " details").click();
+    const dialog = page.getByRole("dialog");
+    if (published) {
+      const coverage = dialog.getByRole("region", {name:"Historical input coverage"});
+      await coverage.waitFor();
+      assert.equal(await coverage.getByRole("progressbar").count(), 5);
+      await page.screenshot({path:"test-results/historical-tree-popup.png"});
+    }
+    await button("Edit model", dialog).click();
+    await editor.getByText(historicalTreeEvidence.title, {exact:true}).waitFor();
+    assert.equal(await button("Review samples", dock).count(), 0);
+    const year = Math.min(...years);
+    await button("Reset", editor).click();
+    await control("Preview year").selectOption(String(year));
+    const sample = page.waitForResponse(r => r.url().endsWith("/api/eco/history-preview") && r.ok() &&
+      r.request().postDataJSON().year === year && r.request().postDataJSON().point?.every((v,i) => v === point[i]));
+    await control("Preview location").selectOption({label:"Plantabosques · Probe"});
+    const preview = await (await sample).json();
+    const expected = evaluate(historicalTreeEvidence, readModel(historicalTreeEvidence), preview.inputs);
+    await score(expected.score === null ? "—" : expected.score.toFixed(1));
+    await editor.getByText(year + " preview sources", {exact:true}).waitFor();
+    await page.screenshot({path:"test-results/historical-tree-editor.png"});
+    await control("Vegetation height weight").fill("41");
+    await control("Experiment name").fill("Historical settings");
+    await button("Save", editor).click();
+    await button("Recalculate map", editor).click();
+    await dock.getByText("Preparation preview", {exact:true}).waitFor();
+    assert.deepEqual(plans.at(-1).jobs, ["history"]);
+    assert.equal(plans.at(-1).weights.height, 41);
+    assert.equal(await dock.locator(".eco-preparation input[type=checkbox]").count(), 0);
+    await edit();
+    assert.equal(await control("Model configuration").getByRole("option", {name:"Historical settings"}).count(), 0);
+    console.log("Verified separate historical settings, " + year + " probe and read-only 30 m preparation preview.");
+  }
   assert.deepEqual(errors, []);
   console.log("Verified real 2020 tree inputs, live weights, strict saved settings, review and read-only rebuild preview.");
 } catch (error) {

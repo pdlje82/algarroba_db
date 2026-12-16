@@ -243,6 +243,11 @@ export function wildfireSources(events) {
 
 function sourceRows(item, manifest, job, output, importStatus) {
   const ready = hasMaps(item);
+  if (item.id.startsWith("eco-history-")) {
+    // The historical layer has per-year sources and coverage, shown in its
+    // own card. A single generic provider row would imply uniform coverage.
+    return {sourceSummary: "Saved regional inputs", inputs: []};
+  }
   if (item.dynamicsScope) {
     const months = manifest.layers.find(l => l.id === "ndvi-monthly-fused")?.frames?.length;
     const source = { name: "Monthly NDVI", provider: "USGS Landsat, Copernicus Sentinel-2 and NASA HLS" };
@@ -337,7 +342,7 @@ export function layerStatus(item, manifest, status) {
   const ready = hasMaps(item) || item.id === "wildfires" && Boolean(manifest.wildfires?.available);
   const badge = item.dynamicsScope ? dynamicsBadge(item) : update?.badge || (ready
     ? mark(item.group === "Reference maps" ? "Cached" : "Ready", "ready")
-    : mark(SERIES[item.id] ? "Build pending" : "Not imported"));
+    : mark(SERIES[item.id] || item.id.startsWith("eco-history-") ? "Build pending" : "Not imported"));
   return {
     ready,
     badge,

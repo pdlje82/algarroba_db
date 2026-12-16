@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calculationFor, evaluate, paletteTable, previewRaster, previewYears,
-  readModel, scaled, treeEvidence as model, validModel } from "../src/calculated-layers.js";
+  readModel, scaled, treeEvidence as model, historicalTreeEvidence as historical, validModel } from "../src/calculated-layers.js";
+import { jobs, jobForLayer, tasks } from "../src/eco.js";
+import { guideFor } from "../src/layer-descriptions.js";
+import { layerStatus } from "../src/layer-status.js";
 
 const draft = readModel(model);
 const cells = {
@@ -35,6 +38,45 @@ test("the browser reproduces raw 2020 probe inputs, contributions and support", 
   assert.equal(round(revised.quality),84.2);
   assert.equal(revised.rows[1].points,null);
   assert.equal(draft.weights.height,30);
+});
+
+test("the historical editor has independent sources, settings and preparation", () => {
+  const manifest = {
+    eco: { weights:{...model.defaults, canopy:5}, requireAll:true, treeRegional:true,
+      history:{weights:{...historical.defaults, canopy:65}, requireAll:false, years:[2011,2008,2011,2023]} },
+    layers:[{id:"eco-height",frames:[{year:2014}]}, {id:"eco-history-score",frames:[{year:2023}]}],
+  };
+  for (const id of ["eco-history-score","eco-history-support"]) {
+    assert.ok(tasks.trees.some(([, ids]) => ids.includes(id)));
+    assert.equal(calculationFor(id), historical);
+    assert.equal(jobForLayer(id), "history");
+    const guide = guideFor({id});
+    assert.match(guide.source, /CSIC/);
+    assert.match(guide.preprocessing, /shrubs/i);
+    assert.match(guide.compare, /30 m|reference period/);
+  }
+  assert.equal(layerStatus({id:historical.id},manifest).badge.label, "Build pending");
+  assert.equal(jobs.history, undefined, "General preparation must leave the historical model alone");
+  assert.equal(historical.endpoint, "history-preview");
+  assert.notEqual(historical.storage, model.storage);
+  assert.equal(historical.supported(manifest), true);
+  assert.equal(historical.supported({eco:{treeRegional:true}}), false);
+  assert.deepEqual(historical.published(manifest), {weights:manifest.eco.history.weights, requireAll:false});
+  assert.deepEqual(model.published(manifest), {weights:manifest.eco.weights, requireAll:true});
+  assert.deepEqual(previewYears(historical,manifest), [2008,2011,2023]);
+  assert.deepEqual(previewYears(model,manifest), [2014]);
+});
+
+test("historical median vegetation height is limited evidence and missing values stay blank", () => {
+  const config = readModel(historical);
+  const inputs = {height:[3.5, null, 0], canopy:[null, null, null]};
+  const proxy = evaluate(historical, config, inputs);
+  assert.equal(proxy.score, 50);
+  assert.equal(proxy.quality, 30);
+  assert.equal(evaluate(historical, {...config, requireAll:true}, inputs).score, null);
+  assert.equal(evaluate(historical, config, inputs, 1).score, null);
+  assert.equal(evaluate(historical, config, inputs, 2).score, 0);
+  assert.equal(evaluate(historical, config, {summer:[0.6]}).score, null);
 });
 
 test("zero is a measurement, missing inputs are rescaled, and structural gaps stay blank", () => {

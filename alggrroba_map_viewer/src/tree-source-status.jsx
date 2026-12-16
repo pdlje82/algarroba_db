@@ -1,8 +1,34 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./eco.js";
+import { terms } from "./terms.jsx";
 import "./tree-source-status.css";
 
-export function TreeSourceStatus({token}) {
+export function HistoricalSourceStatus({status}) {
+  if (!status) return null;
+  const years = status.historyYears || [];
+  const transfers = Object.entries(status.historySources || {});
+  const score = status.sources?.find(item => item.id === "history");
+  const problem = state => ["failed", "paused", "retrying"].includes(state);
+  return <details className="tree-source-status">
+    <summary>
+      {score?.state === "outdated" && <span data-warning="true">Inputs changed</span>}
+      <span>{years.length} {years.length === 1 ? "year" : "years"} with local inputs</span>
+      {transfers.map(([id, source]) => <span key={id} data-warning={problem(source.state)}>
+        {id.toUpperCase()} · {source.state} {source.total > 0 && source.done + "/" + source.total}
+        {["running", "retrying"].includes(source.state) && <progress aria-label={id.toUpperCase() + " maps"}
+          max={source.total || 1} value={source.total ? source.done : undefined} />}
+      </span>)}
+    </summary>
+    <div>
+      <b>Saved years</b> · {years.join(", ") || "none yet"}.
+      {transfers.map(([id, source]) => source.detail &&
+        <div key={id} data-warning={problem(source.state)}>{terms(id.toUpperCase() + " · " + source.detail)}</div>)}
+      <div>Downloads run separately. Reload the archive to preview newly available years. Recalculate to use the latest inputs in the 30 m maps.</div>
+    </div>
+  </details>;
+}
+
+export function TreeSourceStatus({token, historical}) {
   const [sources, setSources] = useState(null);
   const [unavailable, setUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -22,7 +48,7 @@ export function TreeSourceStatus({token}) {
       try {
         const status = await api("status", null, null, signal);
         if (signal.aborted) return;
-        setSources(status.treeSources || {});
+        setSources(historical ? status : status.treeSources || {});
         setUnavailable(false);
       } catch {
         if (!signal.aborted) setUnavailable(true);
@@ -31,9 +57,10 @@ export function TreeSourceStatus({token}) {
     }
     poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, []);
+  }, [historical]);
 
   if (unavailable) return <small className="eco-caution" role="status">Regional input status unavailable. Checking again shortly.</small>;
+  if (historical) return <HistoricalSourceStatus status={sources} />;
   if (!sources?.canopy) return null;
   const { canopy, heightDownloading, heightReady, heightTiles = 0 } = sources;
   const years = [...(canopy.years || [])].sort();

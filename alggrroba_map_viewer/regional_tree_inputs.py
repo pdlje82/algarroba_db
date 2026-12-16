@@ -79,8 +79,8 @@ def _original(root, editions):
     return base["bounds"], base["boundary"], years
 
 
-@lru_cache(maxsize=1)
-def _vegetation(root, revision, fire_revision):
+@lru_cache(maxsize=2)
+def _vegetation(root, revision, fire_revision, years=tuple(TREE_IDS)):
     """Reuse the display's validity checks for every monthly-derived block."""
     catalog = defaultdict(lambda: defaultdict(list))
     medians = {}
@@ -90,9 +90,9 @@ def _vegetation(root, revision, fire_revision):
         if key not in ("eco-summer", "eco-amplitude", "eco-annual", "eco-median"):
             continue
         if key == "eco-annual":
-            if year + 2 < min(TREE_IDS) or year > max(TREE_IDS):
+            if year + 2 < min(years) or year > max(years):
                 continue
-        elif year not in TREE_IDS:
+        elif year not in years:
             continue
         patch = _published_patch(db.parent, frame)
         if not patch:
@@ -209,10 +209,12 @@ def _read(patch, x, y):
     return np.where(np.isfinite(first), annual.std(axis=0), np.nan)
 
 
-def read_window(sources, bounds, mask=None):
-    """Read one output tile on the 10 m grid, preferring published values."""
+def read_window(sources, bounds, mask=None, *, cell=10):
+    """Read aligned 10 m or 30 m cells, preferring published values."""
     west, south, east, north = map(int, bounds)
     if mask is None:
+        if cell != 10:
+            raise ValueError("Supply the study mask for the requested grid.")
         mask = read_mask(sources["geometry"], bounds)
     output = {}
     for key, patches in sources["inputs"].items():
@@ -223,11 +225,11 @@ def read_window(sources, bounds, mask=None):
             right, bottom = min(e, east), max(s, south)
             if right <= left or top <= bottom:
                 continue
-            region = np.s_[(north-top)//10:(north-bottom)//10, (left-west)//10:(right-west)//10]
+            region = np.s_[(north-top)//cell:(north-bottom)//cell, (left-west)//cell:(right-west)//cell]
             use = mask[region] & ~np.isfinite(values[region])
             if use.any():
-                x = np.arange(left, right, 10)
-                y = np.arange(top, bottom, -10)[:, None]
+                x = np.arange(left, right, cell)
+                y = np.arange(top, bottom, -cell)[:, None]
                 np.copyto(values[region], _read(patch, x, y), where=use)
         output[key] = values
     return output

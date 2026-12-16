@@ -6,6 +6,14 @@ const iso = (time) => new Date(time).toISOString().slice(0, 10);
 
 export const MIN_LANDSAT_PLAYBACK_COVERAGE = 70;
 
+// Keep small but real gaps visible when a regional map is almost complete.
+export function coveragePercent(value) {
+  if (!Number.isFinite(value)) return "—";
+  if (value > 0 && value < 0.01) return "<0.01%";
+  if (value > 99.99 && value < 100) return ">99.99%";
+  return value.toLocaleString("en-GB", {maximumFractionDigits: 2}) + "%";
+}
+
 export function slots(start, end) {
   const result = [];
   let from = toTime(start);
@@ -154,7 +162,7 @@ export function frameDescription(entry, layer) {
   if (entry.status === "weather-gap") return "Weather values are unavailable for this interval";
   if (entry.status === "gap") return "Awaiting the first usable capture";
   const { frame } = entry;
-  if (frame.regionalTree) return frame.label + " · " + frame.coverage.toFixed(1) + "% of approved mainland";
+  if (frame.regionalTree) return frame.label + " · " + coveragePercent(frame.coverage) + " of approved mainland";
   if (layer.dynamicsScope) return dynamicsFrameText(layer, frame);
   if (layer.archiveScope && layer.kind === "satellite") {
     return [frame.periodStart && niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd),

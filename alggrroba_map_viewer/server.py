@@ -51,7 +51,7 @@ from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/30"
+VIEWER_SERVER = "AlgarrobaMapViewer/31"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -509,9 +509,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def analysis(self, action, body):
         root = self.server.archives
-        if action == "tree-preview":
+        if action in ("tree-preview", "history-preview"):
             from eco_tree_preview import preview
-            return preview(root, body)
+            return preview(root, body, historical=action == "history-preview")
         if action == "regional-plan":
             return regional_jobs.plan(root, body)
         if action == "regional-start":
@@ -529,7 +529,8 @@ class Handler(BaseHTTPRequestHandler):
         series_source = SERIES_ENDPOINTS.get(self.path)
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
         analysis = self.path in {"/api/eco/" + a for a in (
-            "preview", "tree-preview", "tree-canopy-resume", "start", "label", "inspect", "daily-rain", "rain-events", "pixels", "surface",
+            "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
+            "daily-rain", "rain-events", "pixels", "surface",
             "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True

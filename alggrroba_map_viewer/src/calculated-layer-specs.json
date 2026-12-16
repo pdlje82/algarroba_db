@@ -18,5 +18,25 @@
     ],
     "palette": [[0,"#654633"], [20,"#c49b58"], [40,"#e3d78b"], [60,"#8abd68"], [80,"#1b8153"], [100,"#073c38"]],
     "qualityPalette": [[0,"#703a32"], [35,"#d49853"], [60,"#d5d9bb"], [85,"#57c6c6"], [100,"#13719a"]]
+  },
+  "eco-history-score": {
+    "job": "history",
+    "title": "Historical tree evidence",
+    "related": ["eco-history-support"],
+    "defaults": { "canopy": 45, "height": 30, "summer": 10, "amplitude": 10, "stability": 5 },
+    "inputs": [
+      { "key": "canopy", "title": "Tree cover", "layer": "eco-canopy", "unit": "%", "digits": 1, "scale": [0, 100], "anchor": true,
+        "help": "Estimated crown cover in each 30 m cell. A zero is a measurement. A blank means no estimate." },
+      { "key": "height", "title": "Vegetation height", "layer": "eco-height", "unit": "m", "digits": 2, "scale": [1, 6], "anchor": true,
+        "help": "CSIC forest height, then local laser surveys or GLAD estimates. Only where both tree inputs are missing, Global Pasture Watch supplies median vegetation height, which can include shrubs." },
+      { "key": "summer", "title": "Summer persistence", "layer": "eco-summer", "unit": "NDVI", "digits": 3, "scale": [0.15, 0.60],
+        "help": "Higher dry-season greenness adds evidence. Irrigated vegetation may also stay green." },
+      { "key": "amplitude", "title": "Seasonal fluctuation", "layer": "eco-amplitude", "unit": "NDVI", "digits": 3, "scale": [0.5, 0],
+        "help": "Smaller differences between the 90th and 10th percentiles of monthly greenness add evidence." },
+      { "key": "stability", "title": "Multi-year stability", "layer": "eco-stability", "unit": "NDVI", "digits": 4, "scale": [0.1, 0],
+        "help": "A smaller standard deviation of three consecutive annual medians adds evidence. Fire windows are excluded." }
+    ],
+    "palette": [[0,"#654633"], [20,"#c49b58"], [40,"#e3d78b"], [60,"#8abd68"], [80,"#1b8153"], [100,"#073c38"]],
+    "qualityPalette": [[0,"#703a32"], [35,"#d49853"], [60,"#d5d9bb"], [85,"#57c6c6"], [100,"#13719a"]]
   }
 }

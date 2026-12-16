@@ -10,7 +10,8 @@ export const tasks = {
     ["Rainfall", ["eco-rain", "eco-rain-annual", "eco-rain-trend", "eco-rain-relative", "eco-rain-difference", "eco-rain-share"]],
   ],
   trees: [
-    ["Tree assessment", ["eco-score", "eco-support"]],
+    ["Tree assessment · 10 m", ["eco-score", "eco-support"]],
+    ["Historical assessment · 30 m", ["eco-history-score", "eco-history-support"]],
     ["Indicators", ["eco-canopy", "eco-height", "eco-summer", "eco-amplitude", "eco-stability"]],
     ["Context", ["eco-orchards", "land-cover", "al20-pnoa-current", monthlyId]],
   ],
@@ -23,9 +24,10 @@ export const jobs = {
   dynamics: "Vegetation & fire histories",
   structure: "Canopy & height surveys",
   rain: "Rainfall totals, trends & comparisons",
-  trees: "Tree evidence",
+  trees: "Tree evidence · 10 m",
 };
 export function jobForLayer(id) {
+  if (["eco-history-score", "eco-history-support"].includes(id)) return "history";
   if (["eco-score", "eco-discrepancy", "eco-support"].includes(id)) return "trees";
   if (["eco-height", "eco-orchards", "eco-canopy"].includes(id)) return "structure";
   return id.startsWith("eco-rain") ? "rain" : "dynamics";

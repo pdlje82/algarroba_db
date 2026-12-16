@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { regionalManifest } from "../src/regional.js";
-import { timeline } from "../src/timeline.js";
+import { coveragePercent, timeline } from "../src/timeline.js";
+
+test("small mainland gaps and sparse inputs remain distinguishable from full and zero coverage", () => {
+  assert.deepEqual([0, 0.0004, 17.628, 99.999, 100].map(coveragePercent), ["0%", "<0.01%", "17.63%", ">99.99%", "100%"]);
+});
 
 const town = (overlap, proposed = true) => ({
   area: 10, overlap, proposed,
@@ -27,5 +31,20 @@ test("tree model retains its published mainland grid and excludes old surveys ou
     assert.equal(preview.kind, undefined);
     assert.deepEqual(preview.frames, []);
     assert.deepEqual(layer.frames, [original, mainland]);
+  }
+});
+
+test("historical scores and support keep their own coverage and only their actual years", () => {
+  for (const id of ["eco-history-score","eco-history-support"]) {
+    const frames = [2008,2010].map(year => ({
+      ...mainland, year, captured:year+"-12-31", periodStart:year+"-01-01", periodEnd:year+"-12-31",
+      historySources:["CSIC","Global Pasture Watch"], treeCoverage:{canopy:16,height:82}, proxyCoverage:66,
+    }));
+    const [layer] = regionalManifest({layers:[{id,regionalTree:true,frames,kind:"event",note:"Input"}],
+      regional:{municipalities:[town(0)]}}).layers;
+    assert.deepEqual(layer.coverage, [["2008-01-01","2008-12-31"],["2010-01-01","2010-12-31"]]);
+    assert.equal(layer.partialArea,true);
+    assert.deepEqual(timeline(layer,{}).map(row=>row.frame), frames);
+    assert.equal(timeline(layer,{}, {years:["2009"]}).length, 0);
   }
 });
