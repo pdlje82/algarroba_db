@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, number, readPreferences, storePreferences } from "./eco.js";
-import { evaluate, inputColors as accents, paletteTable, previewRaster, previewYears, readModel, scaled, validModel } from "./calculated-layers.js";
+import { evaluate, inputColors as accents, paletteTable, previewRaster, previewYears, readModel, scaled, treeCoverage, validModel } from "./calculated-layers.js";
+import { TreeCoverage } from "./tree-coverage.jsx";
 import { noteLocation } from "./location-labels.js";
 import { terms } from "./terms.jsx";
 import "./calculated-layer-editor.css";
@@ -112,7 +113,7 @@ function InputRow({row, layer, grid, pending, edit, restore, color}) {
     <label title={tip}>
       <input type="checkbox" checked={weight>0} aria-label={title} onChange={event => edit(key,event.target.checked ? restore : 0)} />
       <span className="calc-thumb"><Raster grid={grid} values={values} palette={layer.palette} label={title+" scaled evidence"} /></span>
-      <span>{title}<small><i />{state} · {scale[0]} → {scale[1]} {unit}</small></span>
+      <span>{title}<small><i />{state === "Missing" ? "Missing here" : state} · {scale[0]} → {scale[1]} {unit}</small></span>
     </label>
     <label className="calc-slider" title="The percentage is your share of the selected weights. The slider sets the relative weight from 0 to 100.">
       <input type="range" min="0" max="100" step="1" value={weight} aria-label={title+" weight"}
@@ -195,7 +196,10 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
   const valid = validModel(layer,draft);
   const years = useMemo(() => previewYears(layer,manifest),[layer,manifest]);
   const currentYear = Number(currentDate?.slice(0,4));
-  const [year,setYear] = useState(() => session.year ?? (years.includes(currentYear) ? currentYear : years.at(-1)));
+  const onModel = layerId === layer.id || layer.related?.includes(layerId);
+  const [year,setYear] = useState(() => onModel && years.includes(currentYear) ? currentYear :
+    session.year ?? (years.includes(currentYear) ? currentYear : years.at(-1)));
+  const coverage = treeCoverage(manifest, layer.id, year);
   const [place,setPlace] = useState(session.place ?? (selection?.startsWith("note:") ? selection.slice(5) : ""));
   const [compare,setCompare] = useState(session.compare ?? null);
   const [quality,setQuality] = useState(session.quality ?? false);
@@ -218,7 +222,6 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
   },[configs,compare,layer]);
   const other = reference && evaluate(layer,reference.config,inputs);
   const lastYear = useRef(currentYear);
-  const onModel = layerId === layer.id || layer.related?.includes(layerId);
   useEffect(() => {
     if (onModel && lastYear.current !== currentYear && years.includes(currentYear)) {
       setYear(currentYear);
@@ -263,6 +266,8 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
       <button type="button" className="eco-primary" disabled={!valid || !compatible || !token || !year}
         onClick={() => prepare(layer.job,draft.weights,draft.requireAll)}>Recalculate map</button>
     </header>
+    {coverage && <div className="calc-coverage"><span>Saved map</span>
+      <TreeCoverage info={coverage} chooseLayer={chooseLayer}/></div>}
     {!compatible ? <p className="eco-caution" role="alert">This window is running an older server. Launch the viewer again to use the regional editor. Downloads can continue.</p> :
       error ? <p className="eco-caution" role="alert">{error} <button type="button" onClick={() => retry(n=>n+1)}>Retry</button></p> : null}
     <article className="calc-inputs">
@@ -280,7 +285,7 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
         <label title="Keep the input mix consistent across years. A missing selected input leaves a blank cell.">
           <input type="checkbox" checked={draft.requireAll} aria-label="Require all selected inputs"
             onChange={e=>model.setStrict(e.target.checked)}/>Require all selected inputs</label>
-        <span>{draft.requireAll ? "Same inputs every year · gaps stay blank" : "Rescale over available inputs"}</span>
+        <span>{draft.requireAll ? "Same inputs every year · gaps stay blank" : "Rescale where selected tree cover or height is available"}</span>
       </div>
       <details className="calc-help">
         <summary>How the calculation works</summary>

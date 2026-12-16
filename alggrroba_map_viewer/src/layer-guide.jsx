@@ -36,7 +36,7 @@ function LayerRowText({ item, status }) {
       {additional > 0 && !item.dynamicsScope.complete ?
         <span className="layer-row-through">{additional} {additional === 1 ? "map" : "maps"} extended</span>
         : missing > 0 ? <span className="layer-row-missing">{missing.toLocaleString("en-GB")} missing</span>
-        : through && <span className="layer-row-through">Through {through}</span>}
+        : through && !status.frameBadge && <span className="layer-row-through">Through {through}</span>}
     </span>
   </span>;
 }
@@ -269,6 +269,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
         <HistoricalCoverage frame={activeFrame?.historySources ? activeFrame : item.frames?.at(-1)} active={!!activeFrame?.historySources} /> :
         item.regionalTree && <p className="layer-help-meta">
         {activeFrame?.regionalTree ? "Coverage "+coveragePercent(activeFrame.coverage)+" of the approved mainland. Raster downloads include all approved mainland municipalities." :
+          activeFrame?.year === 2014 ? "2014 uses local laser heights around the two pilot fires and selected areas. No 10 m tree cover is available for that year." :
           activeFrame ? "Original Andarax study only." : "Regional maps cover available mainland inputs. Earlier surveys cover the original study only."}
       </p>}
       {item.dynamicsScope && <DynamicsGuide layer={item} frame={activeFrame} />}
@@ -335,6 +336,17 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
     };
   }, [groups, showWildfires, events, manifest, importStatus, terrain.status, terrain.error]);
   const openItem = detail && itemsById.get(detail.id);
+
+  function displayStatus(item) {
+    const status = statuses.get(item.id);
+    if (item.id !== selected || !item.regionalTree || !activeFrame?.year ||
+        !["Ready", "Partial area", "Original area"].includes(status.badge?.label)) return status;
+    const { year, regionalTree, coverage } = activeFrame;
+    const scope = regionalTree ? coveragePercent(coverage) + " mainland" :
+      year === 2014 ? "Pilot areas" : "Original area";
+    return { ...status, badge: { tone: regionalTree && coverage === 100 ? "ready" : "muted",
+      label: year + " · " + scope }, frameBadge: true };
+  }
 
   useEffect(() => {
     // Filtering out the open layer releases the other lists.
@@ -469,7 +481,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
       <section key={group} className="layer-group">
         <h3>{group}</h3>
         {items.map((item) => {
-          const status = statuses.get(item.id);
+          const status = displayStatus(item);
           const reference = references[item.id];
           const isSelected = reference ? reference.enabled : selected === item.id;
           const description = [status.sourceSummary, status.badge?.label, statusDate(status.history?.through) && "Saved through " + statusDate(status.history.through)]
@@ -499,7 +511,7 @@ export function LayerList({ groups, selected, activeFrame, chooseLayer, referenc
         })}
       </section>
     ))}
-    {openItem && <LayerGuide key={openItem.id} detail={detail} item={openItem} status={statuses.get(openItem.id)}
+    {openItem && <LayerGuide key={openItem.id} detail={detail} item={openItem} status={displayStatus(openItem)}
       guide={guideFor(openItem, manifest, archiveId)}
       id={id} activeFrame={selected === openItem.id ? activeFrame : null}
       active={openItem.id === "wildfires" ? wildfires?.active : references[openItem.id]?.enabled ?? (selected === openItem.id)}

@@ -136,4 +136,41 @@ class RegionalTreeTests(unittest.TestCase):
         frames = next(l["frames"] for l in last["regionalTree"]["layers"] if l["id"] == "eco-score")
         self.assertEqual([f["year"] for f in frames], [2019, 2020])
         self.assertEqual(frames[1]["coverage"], 100)
+        # A second publication runs automatic cleanup. Original and mainland
+        # frames live in different catalogues in this same database.
+        with closing(readonly(self.target)) as db:
+            for layer in [*last["layers"], *last["regionalTree"]["layers"]]:
+                for entry in layer["frames"]:
+                    self.assertTrue((self.root / entry["values"]["path"]).is_file(), entry["asset"])
+                    self.assertIsNotNone(db.execute("SELECT id FROM assets WHERE id=?", (entry["asset"],)).fetchone())
+            self.assertIsNone(db.execute("SELECT id FROM assets WHERE id=?", (frame["asset"],)).fetchone())
+            self.assertIsNotNone(db.execute("SELECT 1 FROM tiles WHERE asset=? LIMIT 1", (frames[1]["asset"],)).fetchone())
+        self.assertFalse((self.root / frame["values"]["path"]).exists())
         self.assertFalse(list(self.root.glob("tree-work-*")))
+
+    def test_repair_unchanged_year_with_missing_regional_display_asset_or_values(self):
+        eco_trees.build(self.root, self.weights, Mock())
+        first = read_manifest(self.target)
+        layers = {l["id"]: l["frames"] for l in first["regionalTree"]["layers"]}
+        asset = layers["eco-score"][0]["asset"]
+        missing = self.root / layers["eco-height"][0]["values"]["path"]
+        with ArchiveWriter(self.target, append=True) as writer:
+            with writer.db:
+                writer.db.execute("DELETE FROM tiles WHERE asset=?", (asset,))
+                writer.db.execute("DELETE FROM assets WHERE id=?", (asset,))
+        self.assertFalse(eco_trees._intact(self.target, first))
+        missing.unlink()
+        eco_trees.build(self.root, self.weights, Mock())
+        self.assertTrue(eco_trees._intact(self.target, first))
+        self.assertEqual(read_manifest(self.target)["revision"], first["revision"])
+        with closing(readonly(self.target)) as db:
+            self.assertIsNotNone(db.execute("SELECT 1 FROM tiles WHERE asset=? LIMIT 1", (asset,)).fetchone())
+
+    def test_invalid_mainland_publication_cannot_replace_the_last_working_maps(self):
+        eco_trees.build(self.root, self.weights, Mock())
+        broken = read_manifest(self.target)
+        broken["regionalTree"]["layers"][0]["frames"][0]["asset"] = "missing"
+        with ArchiveWriter(self.target, append=True) as writer:
+            with self.assertRaisesRegex(ValueError, "missing asset"):
+                writer.publish(broken)
+        self.assertTrue(eco_trees._intact(self.target, read_manifest(self.target)))

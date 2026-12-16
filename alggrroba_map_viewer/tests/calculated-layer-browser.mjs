@@ -75,6 +75,21 @@ try {
 
   await page.goto(home + "/?area=andarax");
   await edit();
+  const manifest = await fetch(home + "/api/archives/andarax").then(r => r.json());
+  if (manifest.layers.find(l => l.id === historicalTreeEvidence.id)?.frames.some(f => f.year === 2014) &&
+      manifest.layers.find(l => l.id === "eco-score")?.frames.some(f => f.year === 2020 && f.regionalTree)) {
+    await control("Preview year").selectOption("2014");
+    const sidebar = page.locator(".regional-coverage");
+    await sidebar.getByText("2014 · 10 m pilot areas").waitFor();
+    assert.match(await editor.locator(".tree-coverage").innerText(), /Reweighting cannot extend/);
+    await button("View 2014 · 30 m", editor).click();
+    await editor.getByText(historicalTreeEvidence.title, {exact:true}).waitFor();
+    await sidebar.getByText(/2014 · .* of mainland scored/).waitFor();
+    await button("View 2020 · 10 m", sidebar).click();
+    await editor.getByText("Tree evidence", {exact:true}).waitFor();
+    await sidebar.getByText(/2020 · .* of mainland scored/).waitFor();
+    await editor.getByText(/2020 · .* of mainland scored/).waitFor();
+  }
   await button("Reset", editor).click();
   await atProbe();
   await score("63.3");
@@ -123,7 +138,6 @@ try {
   await edit();
   await button("Delete", editor).click();
   assert.equal(await control("Model configuration").getByRole("option", { name: "No height" }).count(), 0);
-  const manifest = await fetch(home + "/api/archives/andarax").then(r => r.json());
   const years = manifest.eco.history?.years;
   if (years?.length) {
     const published = manifest.layers.find(l => l.id === historicalTreeEvidence.id);

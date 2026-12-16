@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LayerList } from "./layer-guide.jsx";
 import { details, filterCatalogue, jobForLayer, pilots, tasks } from "./eco.js";
 import { coveragePercent } from "./timeline.js";
+import { treeCoverage } from "./calculated-layers.js";
+import { TreeCoverage } from "./tree-coverage.jsx";
 import { DynamicsInventory, DynamicsProgress } from "./dynamics-coverage.jsx";
 
 const paths = {
@@ -29,6 +31,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
   const search = useRef(null);
   const openGuide = useRef(null);
   const { groups, selected, wildfires, chooseLayer, manifest, dynamicsStatus } = props;
+  const tree = treeCoverage(manifest, selected, props.activeFrame?.year);
   const items = useMemo(() => new Map(groups.flatMap(([, layers]) => layers.map(item => [item.id, item]))), [groups]);
   const inTask = useMemo(() => {
     const rows = tasks[task].map(([group, ids]) => [group, ids.map(id => items.get(id))
@@ -69,7 +72,7 @@ export function TaskSidebar({ task, changeTask, showPanel, prepare, eventId, sel
     </div>
     {manifest.regional && <div className="regional-coverage">
       <strong>{manifest.regional.ids.length} active · {fire.features.length} {fire.features.length === 1 ? "fire" : "fires"}</strong>
-      {items.get(selected)?.dynamicsScope ?
+      {tree ? <TreeCoverage info={tree} chooseLayer={chooseLayer}/> : items.get(selected)?.dynamicsScope ?
         <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={props.activeFrame}/> :
         <small>{items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
         items.get(selected)?.outside ? "Prepared regional dates only" :

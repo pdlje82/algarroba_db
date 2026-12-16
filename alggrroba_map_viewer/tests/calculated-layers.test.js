@@ -1,12 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculationFor, evaluate, paletteTable, previewRaster, previewYears,
+import { calculationFor, evaluate, paletteTable, previewRaster, previewYears, treeCoverage,
   readModel, scaled, treeEvidence as model, historicalTreeEvidence as historical, validModel } from "../src/calculated-layers.js";
 import { jobs, jobForLayer, tasks } from "../src/eco.js";
 import { guideFor } from "../src/layer-descriptions.js";
 import { layerStatus } from "../src/layer-status.js";
 
 const draft = readModel(model);
+test("tree coverage distinguishes the local laser survey from published mainland frames", () => {
+  const local = {year:2014, captured:"2014-12-31"};
+  const wide = {year:2020, captured:"2020-12-31", regionalTree:true, coverage:99.1,
+    treeCoverage:{canopy:99.1,height:76.4}};
+  const layers = [{id:model.id, frames:[local,wide]}, {id:"eco-height", frames:[{...local, coverage:7.03}]}];
+  const pilot = treeCoverage({layers}, model.id, 2014);
+  assert.match(pilot.detail, /7.03% of the original Andarax/);
+  assert.deepEqual(pilot.links.map(l => l.date), ["2020-12-31"]);
+  layers.push({id:historical.id, frames:[{...wide,...local}]});
+  assert.deepEqual(treeCoverage({layers}, "eco-support", 2014).links.map(l => l.id), [model.id, historical.id]);
+  const region = treeCoverage({layers}, model.id, 2020);
+  assert.match(region.label, /99.1% of mainland/);
+  assert.match(region.detail, /Height 76.4%/);
+  assert.deepEqual(region.links, []);
+  assert.equal(treeCoverage({layers}, historical.id, 2014).links[0].id, model.id);
+  assert.equal(treeCoverage({layers}, "eco-summer", 2014), null);
+});
 const cells = {
   canopy:[37.7189826965332, 0, null], height:[10.928999900817871, null, null],
   summer:[.4418894052505493, null, .35], amplitude:[.23552662134170532, null, .12],

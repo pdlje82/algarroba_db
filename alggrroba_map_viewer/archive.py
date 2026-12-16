@@ -155,6 +155,12 @@ def preparation_active(target):
         return True
 
 
+def published_layers(manifest):
+    """Include mainland tree maps stored alongside the original study grids."""
+    yield from manifest["layers"]
+    yield from manifest.get("regionalTree", {}).get("layers", [])
+
+
 def read_manifest(path):
     with closing(readonly(path)) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
@@ -241,7 +247,7 @@ class ArchiveWriter:
 
     def publish(self, manifest, *, verify=True):
         assets = {row[0] for row in self.db.execute("SELECT id FROM assets")}
-        for layer in manifest["layers"]:
+        for layer in published_layers(manifest):
             for frame in layer["frames"]:
                 if frame["asset"] not in assets:
                     raise ValueError(f"{layer['id']} refers to missing asset {frame['asset']}.")

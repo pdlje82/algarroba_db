@@ -232,7 +232,9 @@ export function AnalysisDock(props) {
   const definition = calculationFor(props.editorId);
   // Preserve unsaved adjustments while checking the preparation plan or sample photos.
   const editing = ["model","review","prepare"].includes(panel);
-  const draft = React.useMemo(() => ({}), [definition, editing, props.manifest]);
+  const drafts = React.useMemo(() => ({ [treeEvidence.id]: {}, [historicalTreeEvidence.id]: {} }),
+    [editing, props.manifest]);
+  const draft = drafts[definition?.id];
   const { status, loadMaps } = useContext(MapImports);
   const token = status?.token;
   const [height, setHeight] = useState(null);

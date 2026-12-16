@@ -162,7 +162,8 @@ def build(writer, snapshots, weights, require_all, score_note, progress, previou
         fingerprints[str(year)] = stamp
         if saved.get("years", {}).get(str(year)) == stamp:
             rows = [(item["id"][4:], f) for item in saved["layers"] for f in item["frames"] if f["year"] == year]
-            if all((root / frame["values"]["path"]).is_file() for _, frame in rows):
+            if all((root / frame["values"]["path"]).is_file() and writer.asset(frame["asset"])
+                   for _, frame in rows):
                 for key, frame in rows:
                     frames[key].append(frame)
                 continue

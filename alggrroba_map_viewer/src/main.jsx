@@ -29,6 +29,7 @@ import { Icon, TaskSidebar } from "./eco-sidebar.jsx";
 import { GadorOverlays, useGador } from "./gador-overlays.jsx";
 import { restorationColors } from "./restoration-map.js";
 import { AnalysisDock } from "./eco-analysis.jsx";
+import { calculationFor } from "./calculated-layers.js";
 import "./eco.css";
 import { RainSelector } from "./rain-selector.jsx";
 import { initialClimate, liveRainLayers, rainSetting } from "./rain-live.js";
@@ -849,6 +850,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }
 
   function chooseLayer(id, targetDate) {
+    const calculation = calculationFor(id);
+    if (panel === "model" && calculation) setEditorId(calculation.id);
     if (fireMode) changeFireMode(null);
     if (id === compareLayerId) setCompareLayerId(layerId);
     if (targetDate && id === layerId && !fireMode) {

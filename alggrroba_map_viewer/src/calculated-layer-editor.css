@@ -13,6 +13,16 @@
 }
 .calc-editor :is(header,.calc-controls,.calc-save) { flex-wrap:wrap; }
 .calc-editor .calc-head,.calc-editor > p,.calc-editor > small { grid-column:1/-1; }
+.tree-coverage { display:grid; gap:4px; font-size:12px; }
+.tree-coverage > div, .calc-coverage, .calc-coverage .tree-coverage {
+  display:flex; flex-wrap:wrap; gap:5px; align-items:center;
+}
+.calc-coverage { grid-column:1/-1; background:#132b32; border-radius:8px; padding:5px 9px; color:#bcd8d7; }
+.calc-coverage .tree-coverage { flex:1; gap:8px; min-width:220px; }
+.calc-coverage .tree-coverage small { flex:1 1 270px; }
+.tree-coverage b { color:#b7edff; }
+.tree-coverage small { font-size:11px; line-height:1.35; }
+.eco-workspace .tree-coverage button { min-height:24px; padding:3px 6px; font-size:11px; color:var(--sky); }
 .calc-head strong {font-size:14px; letter-spacing:-.02em; margin-right:4px;}
 .calc-head label { color:#b7cec8; }
 .calc-editor .calc-head select {max-width:198px}

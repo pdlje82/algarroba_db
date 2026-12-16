@@ -154,6 +154,7 @@ def _compact_if_needed(db, target):
 def prune_analysis(db, target):
     """Only generated rasters and tiles from the ecology renderers."""
     import eco_api
+    from archive import published_layers
     if target.name not in (eco_api.PRODUCTS["rain"], eco_api.PRODUCTS["trees"],
                            eco_api.PRODUCTS["structure"], eco_api.PRODUCTS["history"]):
         return
@@ -165,10 +166,22 @@ def prune_analysis(db, target):
             live, files = set(), set()
             if not doc.get("layers") or db.execute("SELECT 1 FROM progress LIMIT 1").fetchone():
                 return
+            mainland = doc.get("regionalTree", {}).get("layers", [])
+            mainland_ids = {entry["id"] for entry in mainland if entry["frames"]}
+            # The mainland canopy and height copies belong to the tree
+            # archive even though the original surveys live in structure.
+            if mainland and (target.name != eco_api.PRODUCTS["trees"] or
+                             any(not item.get("regionalTree") or not item["frames"] for item in mainland)):
+                return
             for layer in doc["layers"]:
-                if eco_api.LAYER_DB.get(layer["id"]) != target.name or not layer["frames"]:
+                if eco_api.LAYER_DB.get(layer["id"]) != target.name:
                     return
+                if not layer["frames"] and layer["id"] not in mainland_ids:
+                    return
+            for layer in published_layers(doc):
                 for frame in layer["frames"]:
+                    if eco_api.asset_archive(frame["asset"]) != target.name:
+                        return
                     live.add(frame["asset"])
                     path = _local_file(target.parent, frame["values"]["path"])
                     if path.parent != folder:

@@ -1,4 +1,5 @@
 """Interpretable, uncalibrated tree evidence. No forecast or temporal carry-forward."""
+from contextlib import closing
 from hashlib import sha256
 import json
 import numpy as np
@@ -6,7 +7,7 @@ from osgeo import osr, gdal
 
 from alhama import layer
 from calculated_layers import TREE
-from archive import ArchiveWriter, read_manifest, write_record
+from archive import ArchiveWriter, published_layers, read_manifest, readonly, write_record
 from eco_api import DATA, DEFAULTS, NO_COMMON_YEAR, PRODUCTS, common_tree_years, product, tree_region, tree_sources
 from geodata import NODATA, make_raster, pack_raster, ramp_legend, crs, keep_values
 from ndvi_monthly import approved_grid
@@ -161,6 +162,14 @@ def _pattern(writer, base, grid, layers, year, support):
     layers["hatch"]["frames"].append(frame)
 
 
+def _intact(target, current):
+    """Rebuild if either the numeric raster or its display asset was lost."""
+    with closing(readonly(target)) as db:
+        assets = {row[0] for row in db.execute("SELECT id FROM assets")}
+    return all(frame["asset"] in assets and (target.parent / frame["values"]["path"]).is_file()
+               for layer in published_layers(current) for frame in layer["frames"])
+
+
 def build(root, weights, progress, *, require_all=False):
     base = read_manifest(root/"andarax.sqlite")
     grid = approved_grid(base)
@@ -183,9 +192,7 @@ def build(root, weights, progress, *, require_all=False):
     folder = root/DATA
     folder.mkdir(parents=True,exist_ok=True)
     if (current.get("revision") == revision and (not review_model or (folder/"samples.json").is_file())
-            and all((root / frame["values"]["path"]).is_file()
-                    for item in [*current["layers"], *current.get("regionalTree", {}).get("layers", [])]
-                    for frame in item["frames"])):
+            and _intact(target, current)):
         progress(stage="Reused tree evidence",done=1,total=1)
         return
     sources = tree_sources(dynamics, structure)
@@ -256,15 +263,6 @@ def build(root, weights, progress, *, require_all=False):
                         "base":"eco-score","start":f"{min(score_years)}-01-01","end":f"{max(score_years)}-12-31",
                         "revision":revision,"inputs":inputs,"layers":list(layers.values()),"coverage":[],
                         "weights":weights,"requireAll":require_all,"method":method,"regionalTree":regional})
-        if snapshots and writer.append:
-            # Superseded, content-addressed derivatives only. Raw inputs and samples stay separate.
-            import sqlite3
-            from eco_dynamics import _prune
-            keep = {**layers, **{item["id"]: item for item in regional["layers"]}}
-            try:
-                _prune(writer, keep, root, {}, {})
-            except (OSError, sqlite3.Error, ValueError, KeyError) as error:
-                print(f"Tree cache cleanup deferred. {error}", flush=True)
     if sample_set:
         write_record(folder/"samples.json",sample_set)
     progress(stage="Tree evidence ready",done=len(years),total=len(years))

@@ -1,4 +1,5 @@
 import { defaults } from "./eco.js";
+import { coveragePercent } from "./timeline.js";
 import specifications from "./calculated-layer-specs.json" with { type: "json" };
 
 export const inputColors = ["#6adfc0","#7bbbf5","#efd38b","#b5a2ff","#f49989"];
@@ -39,6 +40,45 @@ export const historicalTreeEvidence = {
 const definitions = [treeEvidence, historicalTreeEvidence];
 export function calculationFor(id) {
   return definitions.find(layer => layer.id === id || layer.related?.includes(id));
+}
+
+// Coverage belongs to one published frame. A missing cursor reading says
+// nothing about the rest of the map, and a draft can use different weights.
+export function treeCoverage(manifest, id, year) {
+  const definition = calculationFor(id);
+  if (!definition || !year) return null;
+  const frame = (key, y) => manifest.layers.find(l => l.id === key)?.frames?.find(
+    f => Number(f.year || f.captured?.slice(0,4)) === y);
+  const historical = definition === historicalTreeEvidence;
+  const map = frame(definition.id, year);
+  const height = frame("eco-height", year);
+  const pilot = !historical && year === 2014 && !map?.regionalTree &&
+    height && !height.regionalTree && !frame("eco-canopy", year);
+  const links = [];
+  function offer(model, y, resolution) {
+    const target = frame(model.id, y);
+    if (target?.regionalTree && target.coverage > 0) {
+      links.push({ id: model.id, date: target.captured, label: y + " · " + resolution + " m",
+        coverage: coveragePercent(target.coverage) });
+    }
+  }
+  if (pilot || (historical && year !== 2020)) offer(treeEvidence, 2020, 10);
+  if (historical) offer(treeEvidence, year, 10);
+  else offer(historicalTreeEvidence, year, 30);
+  if (pilot) return {
+    label: "2014 · 10 m pilot areas",
+    detail: "No 10 m tree cover in 2014. Laser height around pilot fires and selected sites covers " +
+      (Number.isFinite(height.coverage) ? coveragePercent(height.coverage) + " of the original Andarax study" : "selected sites") +
+      ". Reweighting cannot extend that footprint.",
+    links,
+  };
+  if (!map?.regionalTree || !Number.isFinite(map.coverage)) return null;
+  return {
+    label: year + " · " + coveragePercent(map.coverage) + " of mainland scored",
+    detail: ["canopy","height"].map((key,i) => (i ? "Height " : "Tree cover ") +
+      (Number.isFinite(map.treeCoverage?.[key]) ? coveragePercent(map.treeCoverage[key]) : "unavailable")).join(" · "),
+    links,
+  };
 }
 
 export function previewYears(layer, manifest) {

@@ -15,7 +15,7 @@ import subprocess
 import sys
 import threading
 
-from archive import TOKEN, read_manifest
+from archive import TOKEN, published_layers, read_manifest
 from ndvi_extras import ARCHIVE as EXTRA, PREFIX as EXTRA_PREFIX
 from ndvi_series import archive_name, source_for_asset
 from wildfire_data import archive_for_asset
@@ -53,7 +53,7 @@ def _frames(path, stamp):
     """Keep the minimal lookup table, not full manifests or open SQLite handles."""
     table = {}
     manifest = read_manifest(path)
-    for entry in [*manifest["layers"], *manifest.get("regionalTree", {}).get("layers", [])]:
+    for entry in published_layers(manifest):
         layer = entry["id"]
         if layer in DISPLAY_ONLY:
             continue
