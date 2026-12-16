@@ -130,6 +130,8 @@ export class TerrainView {
   update({ dem, osm, overlay, settings, showContext, reduced }) {
     const map = this.map;
     const enabled = Boolean(settings.enabled && dem);
+    const shade = enabled ? settings.shading : settings.shading2D;
+    const intensity = enabled ? settings.intensity : settings.intensity2D;
     if (this.revision && this.revision !== dem?.revision) {
       if (map.getTerrain()) map.setTerrain(null);
       for (const id of ["terrain-light", "terrain-relief", "terrain-dem"]) {
@@ -138,7 +140,7 @@ export class TerrainView {
       }
       this.release();
     }
-    if (!this.revision && dem && (enabled || showContext)) this.install(dem);
+    if (!this.revision && dem && (enabled || showContext || shade)) this.install(dem);
     if (enabled !== this.enabled) {
       if (!enabled) this.look = { pitch: map.getPitch(), bearing: map.getBearing() };
       this.interactions(enabled);
@@ -156,9 +158,10 @@ export class TerrainView {
       if (entering) map.jumpTo(this.look);
     }
     if (this.revision) {
-      const shade = enabled && settings.shading;
       visibility(map, "terrain-light", shade);
-      if (shade) map.setPaintProperty("terrain-light", "hillshade-exaggeration", settings.intensity);
+      if (shade && map.getPaintProperty("terrain-light", "hillshade-exaggeration") !== intensity) {
+        map.setPaintProperty("terrain-light", "hillshade-exaggeration", intensity);
+      }
       visibility(map, "terrain-relief", showContext);
       visibility(map, "outside-study", true);
     } else visibility(map, "outside-study", !!map.getSource("municipalities") || !showContext);

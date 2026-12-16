@@ -3,10 +3,11 @@ import "./terrain-controls.css";
 import { terms } from "./terms.jsx";
 import { DEFAULT_FOCAL_LENGTH, MIN_FOCAL_LENGTH, MAX_FOCAL_LENGTH } from "./camera-lens.js";
 
-export const TERRAIN_DEFAULTS = {
-  focalLength: DEFAULT_FOCAL_LENGTH,
-  enabled: false, exaggeration: 1, shading: false, intensity: 0.35, quality: "smooth",
+const defaults2D = { shading2D: true, intensity2D: 0.35 };
+const defaults3D = {
+  focalLength: DEFAULT_FOCAL_LENGTH, exaggeration: 1, shading: false, intensity: 0.35, quality: "smooth",
 };
+export const TERRAIN_DEFAULTS = { enabled: false, ...defaults2D, ...defaults3D };
 
 function MapStatus({ map, running, children }) {
   const date = map?.preparedAt && new Date(map.preparedAt).toLocaleDateString("en-GB", { dateStyle: "medium" });
@@ -67,31 +68,38 @@ function TerrainPreparation({ status, action, busy, error, prepareRegional }) {
 }
 
 function TerrainSettings({ settings, change }) {
-  const { exaggeration, shading, intensity, quality } = settings;
-  return <section className="terrain-settings" aria-label="3D display">
-    <label>
-      <span className="terrain-row">Vertical exaggeration <strong>{exaggeration.toFixed(1)}×</strong></span>
-      <input type="range" min="1" max="3" step="0.1" value={exaggeration} aria-label="Vertical exaggeration"
-        aria-valuetext={`${exaggeration} times`} onChange={(event) => change({ exaggeration: Number(event.target.value) })} />
-    </label>
-    <p>1× preserves true proportions. Exaggeration only changes the view.</p>
+  const { enabled, exaggeration, quality } = settings;
+  const shadeKey = enabled ? "shading" : "shading2D";
+  const intensityKey = enabled ? "intensity" : "intensity2D";
+  const shading = settings[shadeKey], intensity = settings[intensityKey];
+  return <section className="terrain-settings" aria-label={enabled ? "3D display" : "2D display"}>
+    {enabled && <>
+      <label>
+        <span className="terrain-row">Vertical exaggeration <strong>{exaggeration.toFixed(1)}×</strong></span>
+        <input type="range" min="1" max="3" step="0.1" value={exaggeration} aria-label="Vertical exaggeration"
+          aria-valuetext={`${exaggeration} times`} onChange={(event) => change({ exaggeration: Number(event.target.value) })} />
+      </label>
+      <p>1× preserves true proportions. Exaggeration only changes the view.</p>
+    </>}
     <label className="terrain-row">Terrain shading
-      <input type="checkbox" role="switch" checked={shading} onChange={(event) => change({ shading: event.target.checked })} />
+      <input type="checkbox" role="switch" checked={shading} onChange={event => change({ [shadeKey]: event.target.checked })} />
     </label>
     {shading && <label>
       <span className="terrain-row">Shading intensity <strong>{Math.round(intensity * 100)}%</strong></span>
       <input type="range" min="0" max="1" step="0.05" value={intensity} aria-label="Shading intensity"
-        aria-valuetext={`${Math.round(intensity * 100)}%`} onChange={(event) => change({ intensity: Number(event.target.value) })} />
+        aria-valuetext={`${Math.round(intensity * 100)}%`} onChange={event => change({ [intensityKey]: Number(event.target.value) })} />
     </label>}
-    <p>Leave shading off to read the original map colours.</p>
-    <span>3D playback quality</span>
-    <div className="terrain-segment" role="group" aria-label="3D playback quality">
-      {["smooth", "detail"].map((item) => <button key={item} type="button" aria-pressed={quality === item}
-        onClick={() => change({ quality: item })}>{item === "smooth" ? "Smooth playback" : "Maximum detail"}</button>)}
-    </div>
-    <p>{quality === "smooth" ? "Adjusts detail during playback and restores it on pause." : "Keeps full detail, even if playback slows down."}</p>
-    <button type="button" className="terrain-reset" onClick={() => change({ ...TERRAIN_DEFAULTS, enabled: settings.enabled })}>
-      Reset terrain settings
+    <p>Turn shading off to see the original colours. Probe values stay the same.</p>
+    {enabled && <>
+      <span>3D playback quality</span>
+      <div className="terrain-segment" role="group" aria-label="3D playback quality">
+        {["smooth", "detail"].map((item) => <button key={item} type="button" aria-pressed={quality === item}
+          onClick={() => change({ quality: item })}>{item === "smooth" ? "Smooth playback" : "Maximum detail"}</button>)}
+      </div>
+      <p>{quality === "smooth" ? "Adjusts detail during playback and restores it on pause." : "Keeps full detail, even if playback slows down."}</p>
+    </>}
+    <button type="button" className="terrain-reset" onClick={() => change(enabled ? defaults3D : defaults2D)}>
+      Reset {enabled ? "3D" : "2D"} terrain settings
     </button>
   </section>;
 }
@@ -159,10 +167,10 @@ export function TerrainToolbar({ settings, change, status, action, busy, error, 
     </button>
     {open && <div id={panelId} role="region" aria-label="Terrain settings" className="terrain-panel">
       <div className="terrain-row">
-        <strong>3D terrain</strong>
+        <strong>{settings.enabled ? "3D" : "2D"} terrain</strong>
         <button type="button" aria-label="Close terrain settings" onClick={closeMenu}>×</button>
       </div>
-      {!status?.dem && <p>Prepare the landscape once to view every map and date in 3D. Your saved imagery stays on this computer.</p>}
+      {!status?.dem && <p>Prepare the landscape once for 2D shading and 3D views. Your saved imagery stays on this computer.</p>}
       {status?.dem && !settings.enabled && <button className="terrain-primary" type="button" onClick={() => switchMode(true)}>
         View in 3D
       </button>}

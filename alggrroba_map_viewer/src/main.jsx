@@ -461,7 +461,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const dem = terrainError ? null : terrain.status?.dem;
   const osm = terrain.status?.osm;
   const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
-  const showTerrainCredit = terrainAvailable && dem && (in3D || showContext);
+  const showTerrainCredit = terrainAvailable && dem && (in3D || terrain.settings.shading2D || showContext);
   const lensProps = {
     focalLength: terrain.settings.focalLength,
     onLensChange: focalLength => terrain.change({ focalLength }),
@@ -551,7 +551,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               if (fireId) fireInteraction.current.select(fireId);
             },
             onError: setError,
-            onTerrainError: message => setTerrainError("Returned to 2D. " + message),
+            onTerrainError: (message, was3D = true) => setTerrainError((was3D ? "Returned to 2D. " : "") + message),
           });
         } catch (reason) {
           if (/webgl|web gl/i.test(reason.message)) {

@@ -260,12 +260,14 @@ try {
   assert.deepEqual(await page.locator(".viewer > .error, .terrain-error, .app-message[role=alert]").allTextContents(), []);
   await page.reload();
   assert.equal(await button("2D").getAttribute("aria-pressed"), "true");
+  await button("3D").click();
   await button("Terrain").click();
   assert.equal(await button("Maximum detail").getAttribute("aria-pressed"), "true");
   assert.equal(await shade.isChecked(), true);
   assert.equal(await page.getByRole("slider", { name: "Vertical exaggeration" }).inputValue(), "1.1");
   assert.deepEqual(failures, []);
   await button("Close terrain settings").click();
+  await button("2D").click();
   // A tiny perimeter needs a large jump in terrain detail. Check that the
   // selected fire stays centred at both ends of the tilt control after zooming.
   if ((await manifest).wildfires?.available && layer.frames.some(item => item.captured >= "2023-11-28")) {

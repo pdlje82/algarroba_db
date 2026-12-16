@@ -138,7 +138,7 @@ export class MapPlayer {
     const preview = manifest.boundaryPreview;
     const southSlope = preview?.southSlope;
     const clipped = manifest.contextMap;
-    this.observationBefore = overlays[0]?.id ?? (preview ? "draft-area" : clipped ? "outside-study" : "study-outline");
+    this.observationAnchor = overlays[0]?.id ?? (preview ? "draft-area" : clipped ? "outside-study" : "study-outline");
     const map = new maplibregl.Map({
       container: node,
       ...(camera ?? { bounds: manifest.bounds, fitBoundsOptions: { padding: 62, duration: 0 } }),
@@ -235,7 +235,7 @@ export class MapPlayer {
       const source = event.sourceId ?? event.source?.id;
       const error = event.error || new Error("A map tile failed to load.");
       if (source === "terrain-dem" || source === "terrain-light" || source === "terrain-relief") {
-        this.onTerrainError("A local elevation tile could not be loaded. Open Terrain to repair the saved tiles.");
+        this.onTerrainError("A local elevation tile could not be loaded. Open Terrain to repair the saved tiles.", this.terrain?.enabled);
         return;
       }
       const observation = [...this.observations.values()].find((item) => item.id === source);
@@ -251,6 +251,12 @@ export class MapPlayer {
       ...(this.terrain?.enabled && { elevation: this.map.getCenterElevation() }) };
   }
 
+  get observationBefore() {
+    // Even an archive without reference layers must keep new frames below the shading.
+    return this.observationAnchor === "outside-study" && this.map.getLayer("terrain-light")
+      ? "terrain-light" : this.observationAnchor;
+  }
+
   setTerrain(options) {
     if (!this.terrain) return;
     this.terrainOptions = options;
@@ -263,7 +269,7 @@ export class MapPlayer {
         this.updatingTerrain = false;
       }
     }).catch(error => {
-      if (!this.closed) this.onTerrainError(error.message);
+      if (!this.closed) this.onTerrainError(error.message, options.settings.enabled);
     });
   }
 

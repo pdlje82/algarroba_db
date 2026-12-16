@@ -49,12 +49,15 @@ try {
     };
     const copy = document.createElement("canvas");
     const ctx = copy.getContext("2d", { willReadFrequently: true });
-    window.coverage = () => {
+    window.mapPixels = () => {
       const map = document.querySelector("canvas.maplibregl-canvas");
       copy.width = map.width;
       copy.height = map.height;
       ctx.drawImage(map, 0, 0);
-      const rgba = ctx.getImageData(0, 0, copy.width, copy.height).data;
+      return ctx.getImageData(0, 0, copy.width, copy.height).data;
+    };
+    window.coverage = () => {
+      const rgba = window.mapPixels();
       const result = new Uint8Array(rgba.length / 4);
       for (let i = 0; i < rgba.length; i += 4) {
         const sea = Math.abs(rgba[i] - 24) <= 2 && Math.abs(rgba[i+1] - 91) <= 2 && Math.abs(rgba[i+2] - 132) <= 2;
@@ -69,6 +72,9 @@ try {
   await page.locator(".sidebar").getByRole("button", { name: "Rainfall trend", exact: true }).click();
   await page.mouse.move(1, 1);
   const choice = page.getByLabel("Rainfall map", { exact: true });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const shade = page.getByRole("switch", { name: "Terrain shading" });
+  const strength = page.getByRole("slider", { name: "Shading intensity" });
   for (const [view, layer] of [["2D", "eco-rain-annual"], ["3D", "eco-rain-trend"]]) {
     await context.uncheck();
     await choice.selectOption(layer);
@@ -77,6 +83,32 @@ try {
     await page.waitForLoadState("networkidle");
     await page.waitForFunction(() => window.coverage().reduce((a, b) => a + b) > 120000);
     await sleep(1800);
+    await button("Terrain").click();
+    if (view === "2D") {
+      assert.equal(await shade.isChecked(), true, "2D shading starts on");
+      assert.equal(await strength.inputValue(), "0.35");
+      await page.evaluate(() => { window.shaded = window.mapPixels(); });
+      await shade.uncheck();
+      await page.waitForFunction(() => {
+        const after = window.mapPixels();
+        let changed = 0;
+        for (let i = 1; i < after.length; i += 4) {
+          if (Math.abs(window.shaded[i] - after[i]) > 3) changed++;
+        }
+        return changed > 5000;
+      });
+      assert.equal(await strength.count(), 0);
+      await shade.check();
+      await strength.fill("0.5");
+      await shade.uncheck();
+    } else {
+      assert.equal(await shade.isChecked(), false, "3D has its own shading default");
+      await shade.check();
+      assert.equal(await strength.inputValue(), "0.35");
+      await shade.uncheck();
+    }
+    await button("Close terrain settings").click();
+    await sleep(500);
     await page.evaluate(() => { window.baseline = window.coverage(); });
     await context.check();
     await page.waitForLoadState("networkidle");
@@ -103,6 +135,15 @@ try {
     assert.ok(counts.lost < counts.active * .005, "Surroundings hid part of the active map");
     if (view === "3D") assert.ok(await page.getByLabel("3D navigation").isVisible());
   }
+  await button("2D").click();
+  await page.reload();
+  await button("Terrain").click();
+  await shade.waitFor();
+  assert.equal(await shade.isChecked(), false, "2D switch survives reload");
+  await shade.check();
+  assert.equal(await strength.inputValue(), "0.5", "2D intensity survives both mode changes and reload");
+  await button("Reset 2D terrain settings").click();
+  assert.equal(await strength.inputValue(), "0.35");
   assert.deepEqual(errors, []);
   await page.close();
 } finally {

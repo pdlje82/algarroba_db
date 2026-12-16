@@ -13,7 +13,10 @@ function initialSettings() {
         Number.isFinite(saved.intensity) && saved.intensity >= 0 && saved.intensity <= 1 &&
         typeof saved.shading === "boolean" && ["smooth", "detail"].includes(saved.quality)) {
       const focalLength = validFocalLength(saved.focalLength) ? saved.focalLength : TERRAIN_DEFAULTS.focalLength;
-      return { ...saved, focalLength, enabled: saved.enabled === true };
+      const shading2D = saved.shading2D !== false;
+      const intensity2D = Number.isFinite(saved.intensity2D) && saved.intensity2D >= 0 && saved.intensity2D <= 1
+        ? saved.intensity2D : TERRAIN_DEFAULTS.intensity2D;
+      return { ...saved, focalLength, shading2D, intensity2D, enabled: saved.enabled === true };
     }
   } catch { /* Local preferences are optional. */ }
   return TERRAIN_DEFAULTS;

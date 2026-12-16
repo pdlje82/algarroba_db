@@ -489,7 +489,10 @@ a 20 m grid outside. One terrain surface serves all dates. A historical
 photo shows the same terrain model as today's map. It cannot reveal past
 changes in elevation or add detail to the source image.
 
-Use **1×** and leave **Terrain shading** off to read the original map colours.
+In **2D → Terrain**, **Terrain shading** starts on at 35% when a local elevation
+map is available. Adjust the intensity or turn it off to read the original map
+colours. The viewer remembers 2D and 3D shading separately. The surrounding
+map has its own relief. In 3D, use **1×** for true terrain proportions.
 Shading and vertical exaggeration affect the display only. Analysis downloads
 keep their source values, and ROI areas remain horizontal map areas.
 **Smooth playback** reduces display detail at 5 fps and above and restores it
