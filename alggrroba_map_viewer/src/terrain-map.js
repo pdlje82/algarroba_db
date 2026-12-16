@@ -129,7 +129,7 @@ export class TerrainView {
     this.map.setVerticalFieldOfView(fov, { lensOnly: true });
   }
 
-  update({ dem, osm, overlay, settings, showContext, reduced }) {
+  update({ dem, osm, overlay, settings, showContext, reduced, imageryEnabled }) {
     const map = this.map;
     const enabled = Boolean(settings.enabled && dem);
     const shade = enabled ? settings.shading : settings.shading2D;
@@ -166,7 +166,10 @@ export class TerrainView {
       }
       visibility(map, "terrain-relief", showContext);
       visibility(map, "outside-study", true);
-    } else visibility(map, "outside-study", !!map.getSource("municipalities") || !showContext);
+    } else {
+      // Unlike local tiles, the online imagery covers a rectangle beyond the study outline.
+      visibility(map, "outside-study", imageryEnabled || !!map.getSource("municipalities") || !showContext);
+    }
     setOsm(map, osm, Boolean((dem || osm?.municipal) && showContext), overlay, "study-outline", this.selection);
     if (Boolean(reduced) !== Boolean(this.reduced)) {
       this.reduced = Boolean(reduced);

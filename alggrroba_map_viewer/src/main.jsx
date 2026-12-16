@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { terms, hintTerms } from "./terms.jsx";
 import { termTitle } from "./glossary.js";
@@ -13,9 +13,10 @@ import { TerrainToolbar, TerrainNavigation } from "./TerrainControls.jsx";
 import { CameraPositions } from "./CameraPositions.jsx";
 import { useTerrain } from "./use-terrain.js";
 import { osmReference } from "./terrain-osm.js";
+import { imageryReference } from "./online-imagery.js";
 import { TimelineInterval, allYears } from "./timeline-interval.jsx";
 import { MapPlayer, mapSymbolColors } from "./map-player.js";
-import { RasterPreview } from "./raster-preview.jsx";
+import { ImageryPreview, RasterPreview } from "./raster-preview.jsx";
 import { MAX_LIVE_FPS, MAX_PLAYBACK_FPS, playCachedTimeline } from "./playback-cache.js";
 import {
   coveragePercent, entryTitle, frameDescription, hasSatelliteGaps, isPlayableEntry, isSparseLandsatFrame,
@@ -75,7 +76,7 @@ function vegetationOrder({ id }) {
 
 function layerGroups(manifest, archiveId) {
   const listed = [...(manifest.layerCatalog ?? []), ...manifest.layers];
-  if (archiveId === "andarax" && manifest.contextMap) listed.push(osmReference);
+  if (archiveId === "andarax" && manifest.contextMap) listed.push(imageryReference, osmReference);
   const layers = new Map(listed.map((item) => [item.id, item]));
   const groups = new Map();
   for (const layer of layers.values()) {
@@ -388,8 +389,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const resume = ecology && preferred === session.layerId && !imported;
   const lastCamera = useRef(session.camera);
   const savedState = useRef({});
-  const references = useMemo(() => manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
-    .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base)), [manifest]);
+  const references = useMemo(() => {
+    const local = manifest.layers.filter((layer) => layer.group === "Reference maps" && layer.frames.length)
+      .sort((a, b) => Number(b.id === manifest.base) - Number(a.id === manifest.base));
+    // Keep cartographic detail and labels above the photography.
+    return terrainAvailable ? [imageryReference, ...local] : local;
+  }, [manifest, terrainAvailable]);
   const [layerId, setLayerId] = useState(() => {
     const data = layers.filter((item) => item.group !== "Reference maps" && item.id !== "eco-hatch" && item.frames?.length);
     return data.find((item) => item.id === preferred)?.id ?? data[0]?.id;
@@ -397,8 +402,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [rasterSettings, setRasterSettings] = useState(() => {
     const initiallyVisible = references.find((item) => item.id === preferred)?.id ?? (layerId ? null : manifest.base);
     return Object.fromEntries(references.map(({ id }) =>
-      [id, session.rasters?.[id] ?? { enabled: id === initiallyVisible, opacity: layerId ? 35 : 100 }]));
+      [id, session.rasters?.[id] ?? { enabled: id === initiallyVisible, opacity: layerId && id !== imageryReference.id ? 35 : 100 }]));
   });
+  const imagery = rasterSettings[imageryReference.id];
+  const imageryEnabled = Boolean(imagery?.enabled && imagery.opacity > 0);
+  const [imageryFailed, setImageryFailed] = useState(false);
+  const onImageryError = useCallback(() => {
+    setImageryFailed(true);
+    setRasterSettings(current => ({ ...current, [imageryReference.id]: { ...current[imageryReference.id], enabled: false } }));
+  }, []);
   const overlay = terrainAvailable ? terrain.osmPreferences.settings : null;
   const referenceSettings = overlay ? { ...rasterSettings, osm: overlay } : rasterSettings;
   const [cadenceChoice, setCadenceChoice] = useState(resume ? session.cadence ?? null : null);
@@ -461,7 +473,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const dem = terrainError ? null : terrain.status?.dem;
   const osm = terrain.status?.osm;
   const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
-  const showTerrainCredit = terrainAvailable && dem && (in3D || terrain.settings.shading2D || showContext);
+  const showTerrainCredit = !still && terrainAvailable && dem && (in3D || terrain.settings.shading2D || showContext);
   const lensProps = {
     focalLength: terrain.settings.focalLength,
     onLensChange: focalLength => terrain.change({ focalLength }),
@@ -551,6 +563,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               if (fireId) fireInteraction.current.select(fireId);
             },
             onError: setError,
+            onImageryError,
             onTerrainError: (message, was3D = true) => setTerrainError((was3D ? "Returned to 2D. " : "") + message),
           });
         } catch (reason) {
@@ -574,7 +587,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       };
     }
     return { main: pane("main", setMainMap), left: pane("left", setLeftMap) };
-  }, [archiveId, manifest, references, cameras]);
+  }, [archiveId, manifest, references, cameras, onImageryError]);
 
   const lastTimelineLayer = useRef(null);
   useEffect(() => {
@@ -602,10 +615,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   useEffect(() => {
     for (const player of [mainMap, leftMap]) {
-      if (terrainAvailable) player?.setTerrain({ settings: terrain.settings, dem, osm, overlay, showContext, reduced });
+      if (terrainAvailable) player?.setTerrain({ settings: terrain.settings, dem, osm, overlay, showContext, reduced, imageryEnabled });
       else player?.setShowContext(showContext);
     }
-  }, [showContext, mainMap, leftMap, terrainAvailable, terrain.settings, dem, osm, overlay, reduced]);
+  }, [showContext, mainMap, leftMap, terrainAvailable, terrain.settings, dem, osm, overlay, reduced, imageryEnabled]);
 
   const scoreVisible = !fireFrame && (layerId === "eco-score" || comparisonLayer?.id === "eco-score");
   const hatchFor = (id, frame) => hatch && scoreVisible && id === "eco-score" && frame &&
@@ -649,8 +662,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   restorationClick.current = gador.pick;
   const restorationNote = gador.active && !gador.settings.follow && gador.shown > 0 &&
     <div className="gador-all-dates">Gádor overlays · all dates</div>;
-  const showOsmCredit = (terrainAvailable && ((showContext && (dem || osm?.municipal)) || (overlay.enabled && osm?.studyOverlay))) ||
-    (ecology && gador.settings.restoration);
+  const imageryNote = imageryEnabled &&
+    <span className="map-date-label">Online imagery · mixed dates, fixed during playback</span>;
+  const showOsmCredit = !still && ((terrainAvailable && ((showContext && (dem || osm?.municipal)) || (overlay.enabled && osm?.studyOverlay))) ||
+    (ecology && gador.settings.restoration));
   function showPlaybackFires(item) {
     if (!mainMap || !fire.available) return;
     firePresentation.current = { series, item };
@@ -879,6 +894,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   function updateReference(id, change) {
     if (id === "osm") return terrain.osmPreferences.change(change);
+    if (id === imageryReference.id && change.enabled) setImageryFailed(false);
     setRasterSettings((current) => ({ ...current, [id]: { ...current[id], ...change } }));
   }
 
@@ -1081,7 +1097,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       <main className="viewer">
         {still ? <div className="preview-notice" role="status">
           <span><b>Map preview</b> · WebGL is unavailable in this browser. Choose a layer and date to see its
-            saved map. Playback, overlays, map tools and 3D require WebGL.</span>
+            saved map. Playback, local overlays, map tools and 3D require WebGL.</span>
           <button onClick={() => { setWanted(Math.max(0, position)); setStill(false); }}>Retry interactive map</button>
         </div> : <MapToolbar bookmarks={manifest.bookmarks} fit={() => mainMap?.fit()}
           terrain={terrainAvailable && <TerrainToolbar {...regionalTerrain} error={terrainError || terrain.error}
@@ -1168,6 +1184,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                   </label>
                   {pinnedVisible && <div className="capture-note">Showing {referenceLabel(pinnedVisible)}</div>}
                 </>}
+                {imageryNote}
                 {restorationNote}
               </MapDatePanel>
             </section>
@@ -1175,9 +1192,16 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <section className="map-panel" aria-label="Playback map">
             {still ? <RasterPreview archive={archiveId} manifest={manifest} frame={mainSource.frame} showDataAge={showDataAge} />
               : <MapPane ariaLabel="Map" attach={attach.main} />}
+            {still && imageryEnabled && <ImageryPreview manifest={manifest} opacity={imagery.opacity} onError={onImageryError} />}
             {!still && terrainCompare && <div className="slope-badge south">South-facing · SW / S / SE</div>}
             {in3D && mainMap && <Navigation player={mainMap} {...lensProps} />}
-            {!still && (showTerrainCredit || showOsmCredit) && <div className="terrain-credit">
+            {(imageryEnabled || showTerrainCredit || showOsmCredit) && <div className="terrain-credit">
+              {imageryEnabled && <>
+                <a href={imageryReference.sourceUrl} target="_blank" rel="noreferrer">{imageryReference.source}</a>
+                {" · "}<a href="https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN_eng.pdf"
+                  target="_blank" rel="noreferrer">CC BY 4.0 scne.es</a>
+                {(showTerrainCredit || showOsmCredit) && <br />}
+              </>}
               {showTerrainCredit && terms("IGN / CNIG · MDT05")}
               {showTerrainCredit && showOsmCredit && " · "}
               {showOsmCredit && <a href={osmReference.sourceUrl} target="_blank" rel="noreferrer">{osmReference.source}</a>}
@@ -1199,6 +1223,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                   : frameDescription(entry, layer))}</div>
                 <GapMapKey policy={layer.gapFill} quality={entry?.frame?.gapQuality} showDataAge={showDataAge} />
               </>}
+              {imageryNote}
               {restorationNote}
             </MapDatePanel>
             {cacheProgress && <div className="map-status" role="status">
@@ -1220,6 +1245,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           prepare={prepare} preparation={preparation} />}
         {fire.labels.error && <div className="error" role="alert">{fire.labels.error} <button onClick={fire.labels.retry}>Retry</button></div>}
         {terrainError && <div className="error" role="alert">{terms(terrainError)} <button onClick={() => setTerrainError("")}>Dismiss</button></div>}
+        {imageryFailed && <div className="error" role="alert">
+          Online imagery switched off. Check your connection or try the IGN service again later.{" "}
+          <button onClick={() => updateReference(imageryReference.id, { enabled: true })}>Retry imagery</button>{" "}
+          <button onClick={() => setImageryFailed(false)}>Dismiss</button>
+        </div>}
         {error && <div className="error" role="alert">{terms(error)} <button onClick={() => {
           if (fireFrames) changeFireMode(null);
           else seek(wanted ?? Math.max(position, 0));

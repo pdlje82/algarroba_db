@@ -1,6 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { stillView, drawFrame } from "./playback-cache.js";
 import { tileUrl } from "./map-player.js";
+import { imageryZoom, previewImageryUrl } from "./online-imagery.js";
+
+// Keep the photographic reference independent of date changes and the local playback cache.
+export function ImageryPreview({ manifest, opacity, onError }) {
+  const canvas = useRef(null);
+  const view = useMemo(() => stillView(manifest.bounds, manifest.boundary), [manifest]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const context = canvas.current.getContext("2d");
+    context.save();
+    if (view.path) context.clip(new Path2D(view.path), "evenodd");
+    drawFrame(context, view, imageryZoom, previewImageryUrl, controller.signal, "default").catch(() => {
+      if (!controller.signal.aborted) onError();
+    });
+    return () => { controller.abort(); context.restore(); };
+  }, [view, onError]);
+  return <canvas className="raster-preview" aria-label="Online satellite imagery" ref={canvas}
+    width={view.width} height={view.height} style={{ opacity: opacity / 100 }} />;
+}
 
 // Only mounted when the browser cannot create a WebGL context. This is a
 // north-up still of the selected layer, without terrain or interactive tools.

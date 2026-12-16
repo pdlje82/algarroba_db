@@ -310,7 +310,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
       {item.regionalNdvi && <RegionalNdviGuide scope={item.regionalNdvi} frame={activeFrame}
         regionalPreparation={regionalPreparation} dismiss={dismiss} />}
       <ProcessingGuide item={item} activeFrame={activeFrame} guide={guide} />
-      {calculation ? null : prepareEco && (item.id.startsWith("eco-") || item.regional)
+      {calculation || item.kind === "online" ? null : prepareEco && (item.id.startsWith("eco-") || item.regional)
         ? <button className="eco-primary" type="button" onClick={() => { dismiss(); prepareEco(item.id); }}>
           {item.dynamicsScope ? "Check regional monthly NDVI" : "Review preparation"}</button>
         : item.id === "osm"
@@ -337,7 +337,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
           </LayerHint>
         </>}
       </div>}
-      {!item.dynamicsScope && <MapHistory history={status.history} />}
+      {!item.dynamicsScope && item.kind !== "online" && <MapHistory history={status.history} />}
       {imports?.status?.ndviSeries?.[status.jobId]?.state !== "running" && <LayerUpdate update={status.update} />}
     </div>, document.body);
 }

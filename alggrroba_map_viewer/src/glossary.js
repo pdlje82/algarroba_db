@@ -72,8 +72,11 @@ define("Fmask", "Function of mask",
   "A classification algorithm used to flag clouds, cloud shadows, snow and water in satellite images.", harmonization, ["FMASK"]);
 
 // Reference maps, terrain and environmental surveys
+define("RGB", "Red, green and blue",
+  "Three colour channels form a visible image. Colours in a published mosaic may be adjusted for clarity.",
+  "https://pnt.ign.es/visualizadores-y-servicios-web");
 define("IGN", "Instituto Geográfico Nacional",
-  "Spain’s national mapping agency supplies topographic maps and elevation data.", "https://www.ign.es/");
+  "Spain’s national mapping agency supplies topographic maps, imagery and elevation data.", "https://www.ign.es/");
 define("CNIG", "Centro Nacional de Información Geográfica",
   "Spain’s national geographic information centre distributes official maps and geospatial data.", "https://www.cnig.es/");
 define("MTN25", "Mapa Topográfico Nacional 1:25,000",

@@ -5,6 +5,7 @@ import { visibleFires } from "./wildfire-timeline.js";
 import { WildfireCallouts } from "./wildfire-callouts.js";
 import { RestorationMap } from "./restoration-map.js";
 import { TerrainView } from "./terrain-map.js";
+import { imageryReference, imagerySource } from "./online-imagery.js";
 
 const backgroundColor = "#1c2623";
 const tileGrid = "{z}/{x}/{y}";
@@ -106,15 +107,15 @@ function tileSource(frame, url) {
   };
 }
 
-function raster(id, source, opacity) {
+function raster(id, source, opacity, resampling = "nearest") {
   return {
     id, source, type: "raster",
-    paint: { "raster-opacity": opacity, "raster-fade-duration": 0, "raster-resampling": "nearest" },
+    paint: { "raster-opacity": opacity, "raster-fade-duration": 0, "raster-resampling": resampling },
   };
 }
 
 export class MapPlayer {
-  constructor(node, archiveId, manifest, { camera, references, onMove, onViewportChange, onPoint, onError, onTerrainError }) {
+  constructor(node, archiveId, manifest, { camera, references, onMove, onViewportChange, onPoint, onError, onTerrainError, onImageryError }) {
     this.archiveId = archiveId;
     this.manifest = manifest;
     this.opacity = 0.96;
@@ -130,9 +131,10 @@ export class MapPlayer {
     this.viewport = 0;
     this.closed = false;
     const hatch = manifest.layers.find(layer => layer.id === "eco-hatch" && layer.frames?.length);
-    const overlays = (hatch ? [hatch, ...references] : references).map(({ id, frames: [frame] }) => ({
+    const overlays = (hatch ? [hatch, ...references] : references).map(({ id, frames: [frame] = [] }) => ({
       id: "reference-" + id, layer: id, frame,
-      url: tileUrl(archiveId, manifest.revision, frame, tileGrid, false),
+      source: id === imageryReference.id ? imagerySource(manifest.bounds)
+        : tileSource(frame, tileUrl(archiveId, manifest.revision, frame, tileGrid, false)),
     }));
     this.overlays = overlays;
     const preview = manifest.boundaryPreview;
@@ -155,7 +157,7 @@ export class MapPlayer {
         version: 8,
         transition: { duration: 0, delay: 0 },
         sources: {
-          ...Object.fromEntries(overlays.map(({ id, frame, url }) => [id, tileSource(frame, url)])),
+          ...Object.fromEntries(overlays.map(({ id, source }) => [id, source])),
           study: { type: "geojson", data: { type: "Feature", properties: {}, geometry: manifest.boundary }, attribution: "IGN / CNIG" },
           ...(manifest.regional && { municipalities: { type: "geojson", data: { type: "FeatureCollection",
             features: manifest.regional.municipalities.map(({ geometry, name }) => ({ type: "Feature", properties: { name }, geometry })) } } }),
@@ -169,7 +171,9 @@ export class MapPlayer {
           { id: "background", type: "background", paint: { "background-color": backgroundColor } },
           ...(manifest.regional ? [{ id: "selection-base", type: "fill", source: "study",
             paint: { "fill-color": "#34605e", "fill-opacity": .47 } }] : []),
-          ...overlays.map(({ id }) => ({ ...raster(id, id, 0), layout: { visibility: "none" } })),
+          ...overlays.map(({ id, layer }) => ({
+            ...raster(id, id, 0, layer === imageryReference.id ? "linear" : "nearest"), layout: { visibility: "none" },
+          })),
           ...(preview ? [
             { id: "draft-area", type: "fill", source: "study", paint: { "fill-color": "#dfad4b", "fill-opacity": 0.16 } },
             ...(southSlope ? [{ id: "draft-slopes", type: "fill", source: "slopes",
@@ -233,6 +237,13 @@ export class MapPlayer {
     });
     map.on("error", (event) => {
       const source = event.sourceId ?? event.source?.id;
+      if (source === "reference-" + imageryReference.id) {
+        if (!this.closed && !this.imageryFailed && map.getLayoutProperty(source, "visibility") === "visible") {
+          this.imageryFailed = true;
+          onImageryError();
+        }
+        return;
+      }
       const error = event.error || new Error("A map tile failed to load.");
       if (source === "terrain-dem" || source === "terrain-light" || source === "terrain-relief") {
         this.onTerrainError("A local elevation tile could not be loaded. Open Terrain to repair the saved tiles.", this.terrain?.enabled);
@@ -413,12 +424,17 @@ export class MapPlayer {
       for (const overlay of this.overlays) {
         const { id, layer } = overlay;
         const setting = layer === "eco-hatch" ? { enabled: !!hatch, opacity: 100 } : settings[layer];
+        const visible = setting?.enabled && setting.opacity > 0;
+        if (layer === imageryReference.id && this.imageryFailed && visible) {
+          this.imageryFailed = false;
+          this.map.getSource(id).setTiles(overlay.source.tiles);
+        }
         if (layer === "eco-hatch" && hatch && overlay.frame !== hatch) {
           this.map.getSource(id).setTiles([tileUrl(this.archiveId, this.manifest.revision, hatch, tileGrid, false)]);
           overlay.frame = hatch;
         }
-        this.map.setLayoutProperty(id, "visibility", setting?.enabled ? "visible" : "none");
-        if (setting?.enabled) this.map.setPaintProperty(id, "raster-opacity", setting.opacity / 100);
+        this.map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+        if (visible) this.map.setPaintProperty(id, "raster-opacity", setting.opacity / 100);
       }
     });
   }

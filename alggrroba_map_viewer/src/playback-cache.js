@@ -61,10 +61,10 @@ function frameRequest(asset) {
   return location.origin + "/playback-cache/" + encodeURIComponent(asset);
 }
 
-export async function drawFrame(context, view, frame, tileUrl, signal) {
+export async function drawFrame(context, view, frame, tileUrl, signal, cache = "force-cache") {
   context.imageSmoothingEnabled = false;
   await Promise.all(viewportTiles(view, frame).map(async ({ z, x, y, destination }) => {
-    const response = await fetch(tileUrl(frame, z, x, y), { cache: "force-cache", signal });
+    const response = await fetch(tileUrl(frame, z, x, y), { cache, signal });
     if (!response.ok) throw new Error("A map tile could not be cached. Retry playback.");
     const bitmap = await createImageBitmap(await response.blob());
     try {

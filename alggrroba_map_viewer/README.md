@@ -31,7 +31,8 @@ If the browser cannot start WebGL, **Map preview** shows the selected
 layer's saved tiles in a north-up still. Use the date slider, year buttons
 or step arrows. Imports and calculations remain available. **Retry
 interactive map** returns to the full viewer when graphics support is
-available. Playback, overlays, map tools and 3D need the interactive view.
+available. Online imagery works in the preview. Playback, local overlays,
+map tools and 3D need the interactive view.
 
 During a satellite import, **Capture dates** plays the available observations across
 years. Choose **Twice weekly** to inspect individual calendar slots. Use
@@ -473,6 +474,20 @@ group column. Check cell counts, altitude and coverage before interpreting
 a difference. The two sides can differ in vegetation and altitude as well
 as orientation. The × beside the filter resets both views.
 
+## Online colour imagery
+
+Under **Reference maps**, switch on **Satellite RGB · online**. Spain’s
+[IGN / CNIG service](https://pnt.ign.es/visualizadores-y-servicios-web)
+shows a Sentinel-2 overview and detailed PNOA aerial photos at close zooms.
+The imagery is the latest published mosaic. Acquisition dates vary across
+the map and stay independent of the timeline. Pin the layer details to
+adjust opacity. Probes and analysis keep using the selected data layer.
+
+The switch starts off. The viewer remembers it and the opacity in this
+browser. When enabled, the browser requests tiles for the viewed area
+directly from IGN. No key or archive import is required. If a tile fails,
+the viewer switches off the overlay and offers **Retry imagery**.
+
 ## Explore Alpujarra–Andarax in 3D
 
 Select **3D** beside **Places**. If the terrain is missing, choose **Prepare
@@ -480,7 +495,8 @@ Select **3D** beside **Places**. If the terrain is missing, choose **Prepare
 It uses the same QGIS installation as map preparation and needs about 3 GB
 of free space during a first build. You can keep using the flat map while it
 runs. Elevation becomes available before OpenStreetMap finishes. Satellite
-imports run independently, and changing the view never downloads imagery.
+imports run independently. Only the optional online reference requests
+new imagery as you move the camera.
 
 Drag to pan, right-drag to rotate and tilt, and scroll to zoom. On touch
 screens, use two fingers to tilt, rotate or zoom. Drag the compass ring or

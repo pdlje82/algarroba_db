@@ -39,6 +39,13 @@ const guides = {
     "Zoom in to trace local paths, ravines and contour lines around places such as Serbalillo and Terque.",
     "The standard topographic map provides a regional overview. OpenStreetMap lets you select individual features over satellite imagery.",
   ),
+  "ign-imagery": description(
+    "Spain’s IGN / CNIG supplies the current Sentinel-2 and PNOA Máxima Actualidad mosaic.",
+    "IGN combines satellite scenes for the overview and uses terrain-corrected aerial photographs for close views. Capture dates vary by location and zoom.",
+    "Your browser requests visible tiles directly from IGN while the layer is on. No archive import is needed. Probes and analysis still use the underlying data layer.",
+    "See the latest published Sentinel-2 overview. Zoom in for detailed PNOA aerial photos. The imagery stays fixed as you move the timeline. Capture dates vary.",
+    "Reduce opacity to compare fields and tree crowns with NDVI. Use dated observations to study change over time.",
+  ),
   osm: description(
     "OpenStreetMap contributors, via the Geofabrik Andalucía extract.",
     "Contributors map settlement names, residential areas, transport routes and channels. Coverage varies by place.",

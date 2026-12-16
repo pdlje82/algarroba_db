@@ -337,6 +337,9 @@ export function osmStatus(terrain, error) {
 }
 
 export function layerStatus(item, manifest, status) {
+  if (item.kind === "online") return {
+    ready: true, badge: mark("Internet required", "muted"), sourceSummary: item.source, history: {}, inputs: [],
+  };
   const target = jobFor(item, status);
   const history = historyFor(item, target.job);
   if (item.id === "ndvi") history.sourceDates = captureDates(item);
