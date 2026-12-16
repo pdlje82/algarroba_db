@@ -99,7 +99,11 @@ export async function verifyWildfires(browser, origin, folder) {
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await notice.getByText(niceDate(terque.properties.start), { exact: false }).waitFor();
     await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
-    const initial = await playback.locator(".wildfire-leader").evaluate(line => line.getPointAtLength(0).x);
+    // More than one fire can be active across the expanded study region.
+    // Track this notice's own leader even after the pointer moves onto the map.
+    await notice.getByRole("button", { name: popupName, exact: true }).hover();
+    const leader = await playback.locator(".wildfire-leader.highlight[d]").elementHandle();
+    const initial = await leader.evaluate(line => line.getPointAtLength(0).x);
     const canvas = await playback.locator(".maplibregl-canvas").boundingBox();
     const x = canvas.x + canvas.width / 2;
     const y = canvas.y + canvas.height / 5;
@@ -107,7 +111,7 @@ export async function verifyWildfires(browser, origin, folder) {
     await page.mouse.down();
     await page.mouse.move(x - 60, y, { steps: 4 });
     await page.mouse.up();
-    await page.waitForFunction(left => document.querySelector(".wildfire-leader")?.getPointAtLength(0).x < left - 30, initial);
+    await page.waitForFunction(({line, left}) => line.getPointAtLength(0).x < left - 30, {line: leader, left: initial});
     await notice.waitFor({ state: "detached", timeout: 6000 });
     const duration = await page.evaluate(() => window.fireNoticeDuration);
     assert.ok(Math.abs(duration - noticeSeconds * 1000) < 800, "the notice expires on the configured timer");

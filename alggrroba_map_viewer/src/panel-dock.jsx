@@ -15,20 +15,28 @@ function mediaQuery(condition) {
 const portrait = mediaQuery("(orientation: portrait)");
 const narrow = mediaQuery("(max-width: 825px)");
 const short = mediaQuery("(orientation: landscape) and (max-height: 660px)");
+const tight = mediaQuery("(max-height: 960px)");
 
-export function usePanelDocks(saved, save) {
+export function usePanelDocks(saved, save, tool) {
   // When opposing panels would cover one another, expand just the last one used.
   const [front, setFront] = useState("layersDock");
   const vertical = useSyncExternalStore(portrait.subscribe, portrait.matches);
   const narrowScreen = useSyncExternalStore(narrow.subscribe, narrow.matches);
   const shortScreen = useSyncExternalStore(short.subscribe, short.matches);
+  const tightScreen = useSyncExternalStore(tight.subscribe, tight.matches);
+  // Temporarily free the top and bottom bands for a tool on a short screen.
+  // Reopening either panel is still possible and doesn't change its saved edge.
+  const [reopened, setReopened] = useState(null);
+  const compact = tightScreen && !!tool;
+  useEffect(() => setReopened(null), [compact, tool]);
   function panel(name, key, side, band) {
     const choice = [side, band].includes(saved[key]) ? saved[key] : "automatic";
     const dock = choice === "automatic" ? (vertical ? band : side) : choice;
-    const activate = () => setFront(key);
+    const activate = () => { setFront(key); if (compact) setReopened(key); };
     const handle = <DockHandle name={name} side={side} band={band} choice={choice}
       onChange={value => { activate(); save({ [key]: value }); }} />;
-    return { dock, handle, activate, front: front === key };
+    const folded = compact && reopened !== key && (dock === band || shortScreen);
+    return { dock, handle, activate, folded, front: front === key };
   }
   const layers = panel("map layers", "layersDock", "left", "top");
   const details = panel("layer details", "detailsDock", "right", "bottom");

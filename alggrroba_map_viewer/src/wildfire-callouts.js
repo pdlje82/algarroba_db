@@ -257,7 +257,7 @@ export class WildfireCallouts {
     }
     if (!items.length) return;
     const controlsHere = [...this.panel.querySelectorAll(controls),
-      ...this.panel.parentElement.querySelectorAll(".map-note-editor, .wildfire-panel")];
+      ...this.panel.parentElement.querySelectorAll(".map-note-editor")];
     const obstacles = controlsHere.map(node => {
       const rect = node.getBoundingClientRect();
       return { x: rect.left - left, y: rect.top - top, w: rect.width, h: rect.height };

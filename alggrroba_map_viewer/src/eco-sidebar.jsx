@@ -107,7 +107,7 @@ export function FieldLibrary(props) {
   const fields = useMemo(() => addWorkflows(fieldCatalogue(items, eventId),
     itemsById.has("wildfires"), itemsById.has("eco-rain-daily")), [items, itemsById, eventId]);
   const [saved, setSaved] = useState(() => readPreferences(libraryKey));
-  const { layers, details, single } = usePanelDocks(saved, save);
+  const { layers, details, single } = usePanelDocks(saved, save, props.tool);
   const [legacy] = useState(() => readPreferences(listsKey));
   const [saveError, setSaveError] = useState(false);
   const [query, setQuery] = useState("");
@@ -116,8 +116,8 @@ export function FieldLibrary(props) {
   const [customize, setCustomize] = useState(false);
   const [hideLayers, setCollapsed] = useState(() => window.matchMedia("(orientation: landscape) and (max-width: 960px)").matches);
   const [hideDetails, setClosed] = useState(() => window.matchMedia("(max-width: 610px), (orientation: landscape) and (max-width: 960px)").matches);
-  const collapsed = hideLayers || (single && details.front && !hideDetails);
-  const closed = hideDetails || (single && layers.front && !hideLayers);
+  const collapsed = hideLayers || layers.folded || (single && details.front && !hideDetails && !details.folded);
+  const closed = hideDetails || details.folded || (single && layers.front && !hideLayers && !layers.folded);
   const [pinned, setPinned] = useState(false);
   const [inspected, setInspected] = useState(selected);
   const [hover, setHover] = useState(null);
@@ -180,16 +180,10 @@ export function FieldLibrary(props) {
     setPinned(false);
     setHover(null);
   }
-  function scrollDetail(step) {
-    const el = panel.current;
-    const width = el.querySelector(".field-intro")?.offsetWidth || el.clientWidth;
-    el.scrollBy({ left: width * step, behavior: "smooth" });
-  }
   function openItem(i, toggle = true) {
     if (i.id === "spells") { analyze(DRY); return; }
     if (i.id === "study") {
       inspectLayer("wildfires");
-      requestAnimationFrame(() => panel.current?.querySelector(".eco-fire-select")?.scrollIntoView({ block: "nearest", inline: "nearest" }));
       return;
     }
     inspectLayer(i.id, !toggle || isOverlay(i));
@@ -377,12 +371,12 @@ export function FieldLibrary(props) {
         aria-expanded="false"><Icon name="info"/>Layer details</button></> : <>
         <div className="detail-scroll" ref={panel}>
         {current.id.startsWith("gador-") ? <GadorInspector key={current.id} {...header} model={gador} /> :
-        <FieldInspector key={current.id} {...header} status={status(current)}
+        <FieldInspector key={current.id} {...header} status={status(current)} eventId={eventId}
           activeFrame={selected === current.id ? activeFrame : null} active={visible(current)}
           reference={references[current.id]} updateReference={updateReference} terrain={terrain}
           manifest={manifest} imports={imports} prepareEco={prepareEco} wildfires={fire}
           regionalPreparation={regionalPreparation} editCalculation={id => showPanel("model", id)} analyze={analyze}>
-          {current.id === "wildfires" && <FireStudy fire={fire} day={fireDay} browseFires={fire.browse}
+          {current.id === "wildfires" && <FireStudy fire={fire} day={fireDay}
             eventId={eventId} selectEvent={selectEvent} zoom={zoom} compareFire={compareFire}
             regionalPreparation={regionalPreparation} manifest={manifest} chooseLayer={chooseLayer}
             items={itemsById} inspectLayer={inspectLayer}/>}
@@ -402,8 +396,6 @@ export function FieldLibrary(props) {
         </div>
         {details.dock === "bottom" && <div className="detail-navigation">
           {details.handle}
-          <button aria-label="Previous detail" onClick={() => scrollDetail(-1)}>‹</button>
-          <button aria-label="Next detail" onClick={() => scrollDetail(1)}>›</button>
           <button aria-label="Collapse details" onClick={closeDetails}>×</button>
         </div>}
       </>}

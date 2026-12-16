@@ -120,10 +120,12 @@ function InputRow({row, layer, grid, pending, edit, restore, color}) {
         aria-valuetext={weight + " relative weight, " + number(selected,1) + "% selected"} onChange={e => edit(key,Number(e.target.value))}/>
       <output>{number(selected,1)}%</output>
     </label>
-    <span title="Original observation at this location">{fmt(value,digits)}{Number.isFinite(value) && unit !== "NDVI" ? unit : ""}</span>
-    <span title={tip}>{z === null ? "—" : fmt(100*z)}</span>
-    <span title="Weight after excluding missing inputs">{effective ? number(effective,1)+"%" : "—"}</span>
-    <b title="Scaled value multiplied by the weight used here">{fmt(points)}</b>
+    <div className="calc-readings">
+      <span title="Original observation at this location"><small>Value</small> {fmt(value,digits)}{Number.isFinite(value) && unit !== "NDVI" ? unit : ""}</span>
+      <span title={tip}><small>Scaled</small> {z === null ? "—" : fmt(100*z)}</span>
+      <span title="Weight after excluding missing inputs"><small>Used</small> {effective ? number(effective,1)+"%" : "—"}</span>
+      <b title="Scaled value multiplied by the weight used here"><small>Points</small> {fmt(points)}</b>
+    </div>
   </div>;
 }
 
@@ -247,22 +249,26 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
   return <section className="calc-editor" aria-label="Layer editor">
     <header className="calc-head">
       <strong>{layer.title}</strong>
-      <select aria-label="Model configuration" value={choice} onChange={e => model.select(e.target.value)}>
-        <Options items={configs}/>
-      </select>
-      <button type="button" onClick={() => model.select("preset:0")}>Reset</button>
+      <div className="calc-control-pair">
+        <select aria-label="Model configuration" value={choice} onChange={e => model.select(e.target.value)}>
+          <Options items={configs}/>
+        </select>
+        <button type="button" onClick={() => model.select("preset:0")}>Reset</button>
+      </div>
       <span className="calc-spacer" />
       <label>Preview year
         <select aria-label="Preview year" value={year || ""} onChange={e => previewYear(Number(e.target.value))}>
           {years.map(y => <option key={y}>{y}</option>)}
         </select>
       </label>
-      <select value={probe ? place : ""} aria-label="Preview location" title={coordinates}
-        onChange={e => setPlace(e.target.value)}>
-        <option value="">Map cursor</option>
-        {probes.map(note => <option key={note.id} value={note.id}>{noteLocation(note).label}</option>)}
-      </select>
-      <button type="button" aria-label="Refresh preview inputs" title="Read the latest downloaded inputs" onClick={() => retry(n=>n+1)}>↻</button>
+      <div className="calc-control-pair">
+        <select value={probe ? place : ""} aria-label="Preview location" title={coordinates}
+          onChange={e => setPlace(e.target.value)}>
+          <option value="">Map cursor</option>
+          {probes.map(note => <option key={note.id} value={note.id}>{noteLocation(note).label}</option>)}
+        </select>
+        <button type="button" aria-label="Refresh preview inputs" title="Read the latest downloaded inputs" onClick={() => retry(n=>n+1)}>↻</button>
+      </div>
       <button type="button" className="eco-primary" disabled={!valid || !compatible || !token || !year}
         onClick={() => prepare(layer.job,draft.weights,draft.requireAll)}>Recalculate map</button>
     </header>
@@ -277,16 +283,12 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
     {!compatible ? <p className="eco-caution" role="alert">This window is running an older server. Launch the viewer again to use the regional editor. Downloads can continue.</p> :
       error ? <p className="eco-caution" role="alert">{error} <button type="button" onClick={() => retry(n=>n+1)}>Retry</button></p> : null}
     <article className="calc-inputs">
-      <div className="calc-scroll">
-        <div className="calc-table">
-          <div className="calc-row calc-labels">
-            <strong>Input layers</strong><span>Weight</span><span>Value</span><span title="Scaled to 0–100">Scaled</span>
-            <span title="Effective weight at this location">Used</span><span>Points</span>
-          </div>
-          {result.rows.map((row,i) => <InputRow key={row.input.key} row={row} layer={layer} grid={preview} pending={!ready}
-            edit={edit} restore={model.previous.current[row.input.key] || layer.defaults[row.input.key] || 1} color={accents[i%accents.length]}/>)}
-        </div>
+      <div className="calc-row calc-labels">
+        <strong>Input layers</strong><span>Weight</span><span>Value</span><span title="Scaled to 0–100">Scaled</span>
+        <span title="Effective weight at this location">Used</span><span>Points</span>
       </div>
+      {result.rows.map((row,i) => <InputRow key={row.input.key} row={row} layer={layer} grid={preview} pending={!ready}
+        edit={edit} restore={model.previous.current[row.input.key] || layer.defaults[row.input.key] || 1} color={accents[i%accents.length]}/>)}
       <div className="calc-controls">
         <label title="Keep the input mix consistent across years. A missing selected input leaves a blank cell.">
           <input type="checkbox" checked={draft.requireAll} aria-label="Require all selected inputs"

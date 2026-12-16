@@ -259,10 +259,18 @@ choose a position. The browser remembers each choice across restarts.
 Choose **Automatic** on either handle to follow the screen orientation.
 By default the panels sit beside the map in landscape and above and below
 it in portrait. Collapse either panel to enlarge the map. On very narrow
-screens, opening one side panel folds the other away. Swipe or use the
-arrows to read the next details in the bottom panel. On small screens,
+screens, opening one side panel folds the other away. The bottom panel
+fits its columns to the available width. Scroll down for additional
+details. On small screens,
 **•••** reveals the remaining map controls and **Dates & speed** opens
 the full timeline.
+
+**Edit model**, **Browse fires** and **Analyze** sit beside the layer name.
+They share one resizable panel below the map with preparation and regional
+data. Use the tabs, or the tool selector on a phone, to switch tools.
+Switching tools keeps your model draft until you close the panel or reload
+the archive. On short screens the top and bottom panels temporarily fold
+to make room. Reopen either by its title or close the tool to return.
 
 - Use **Compare layers** to align two maps and **Compare dates** for the
   same map at two dates. Check both dates. A nearby available survey may

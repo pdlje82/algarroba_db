@@ -8,7 +8,8 @@ import { Inspector } from "./eco-chart.jsx";
 import { RegionalPreparation } from "./regional-preparation.jsx";
 import { noteLocation } from "./location-labels.js";
 
-const panels = { overview: "Overview", indicators: "Indicators", model: "Edit model", review: "Review samples", prepare: "Preparation" };
+const panels = { overview: "Overview", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
+  review: "Review samples", prepare: "Preparation", regional: "Regional data" };
 
 const coverTypes = { tree: "Natural tree", orchard: "Cultivated tree", shrub: "Shrub", herb: "Herbaceous",
   bare: "Bare or sparse", mixed: "Mixed", uncertain: "Uncertain" };
@@ -331,10 +332,13 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
 export function AnalysisDock(props) {
   const { panel, showPanel, preparation } = props;
   const definition = calculationFor(props.editorId);
-  // Preserve unsaved adjustments while checking the preparation plan or sample photos.
-  const editing = ["model","review","prepare"].includes(panel);
+  const fires = panel === "fires";
+  const Dock = fires ? "aside" : "section";
+  const title = fires ? "Wildfire details" : "Analysis";
+  // Other tools can temporarily replace the model. Only closing the dock or
+  // loading a new archive ends the editing session.
   const drafts = React.useMemo(() => ({ [treeEvidence.id]: {}, [historicalTreeEvidence.id]: {} }),
-    [editing, props.manifest]);
+    [!!panel, props.manifest]);
   const draft = drafts[definition?.id];
   const { status, loadMaps } = useContext(MapImports);
   const token = status?.token;
@@ -343,14 +347,12 @@ export function AnalysisDock(props) {
   useEffect(() => {
     const handle = grabber.current;
     if (!handle) return;
-    // Reveal the analysis on short screens without shifting either side panel.
-    handle.parentElement.scrollIntoView({ block: "nearest", inline: "nearest" });
     const observer = new ResizeObserver(() => {
       handle.setAttribute("aria-valuenow", handle.parentElement.offsetHeight);
     });
     observer.observe(handle.parentElement);
     return () => observer.disconnect();
-  }, [!!panel]);
+  }, [!!panel, fires]);
   const [version, setVersion] = useState(0);
   const last = useRef(preparation);
   const resize = next => setHeight(Math.max(160, Math.min(window.innerHeight * .61, next)));
@@ -359,7 +361,25 @@ export function AnalysisDock(props) {
     last.current = preparation;
   }, [preparation]);
   if (!panel) return null;
-  return <section className="eco-dock" aria-label="Analysis" style={height ? { "--dock-height": height + "px" } : undefined}>
+  function available(id) {
+    if (id === "fires") return props.fire.available;
+    if (!props.ecology) return false;
+    if (id === "regional") return props.manifest.regional;
+    if (id === "model") return definition;
+    if (id === "review") return definition?.review;
+    return true;
+  }
+  function switchTool(id) {
+    if (id === panel) return;
+    if (id === "fires") props.fire.browse();
+    else if (id === "prepare") {
+      if (panel === "model" && definition) props.prepare(definition.job, draft.draft?.weights, draft.draft?.requireAll);
+      else props.prepare();
+    } else showPanel(id);
+  }
+  const tabs = Object.entries(panels).filter(([id]) => available(id));
+  return <Dock className="eco-dock" aria-label={title} data-tool={panel}
+    style={height ? { "--dock-height": height + "px" } : undefined}>
     <div className="eco-grabber" tabIndex={0} role="separator" aria-label="Resize analysis" aria-orientation="horizontal"
       ref={grabber} aria-valuemin={160} aria-valuemax={Math.ceil(window.innerHeight * .61)}
       onKeyDown={event => {
@@ -372,25 +392,19 @@ export function AnalysisDock(props) {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event.currentTarget.parentElement.getBoundingClientRect().bottom - event.clientY);
       }} />
     <div className="eco-dock-tabs">
-      {Object.entries(panels).filter(([id]) => !["model","review"].includes(id) ||
-        (definition && (id === "model" || definition.review) && ["model","review","prepare"].includes(panel)))
-        .map(([id, title]) => <button key={id} type="button"
-        aria-pressed={id === panel} onClick={() => {
-          if (id === "prepare" && panel !== "prepare") {
-            if (panel === "model" && definition) props.prepare(definition.job, draft.draft?.weights, draft.draft?.requireAll);
-            else props.prepare();
-          } else showPanel(id);
-        }}>{title}</button>)}
-      {props.manifest.regional && <button type="button" aria-pressed={panel === "regional"}
-        onClick={() => showPanel("regional")}>Regional data</button>}
-      <button aria-label="Close analysis" onClick={() => showPanel("")}>×</button>
+      {tabs.map(([id, name]) => <button key={id} type="button"
+        aria-pressed={id === panel} onClick={() => switchTool(id)}>{name}</button>)}
+      <select aria-label="Layer tool" value={panel} onChange={event => switchTool(event.target.value)}>
+        {tabs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select>
+      <button type="button" aria-label={"Close " + title.toLowerCase()} onClick={() => showPanel("")}>×</button>
     </div>
     <div className="eco-content" key={panel === "indicators" ? "overview" : panel}>
-      {panel === "model" && definition ? <CalculatedLayerEditor key={definition.id} {...props} token={token} definition={definition} session={draft}
+      {fires ? props.children : panel === "model" && definition ? <CalculatedLayerEditor key={definition.id} {...props} token={token} definition={definition} session={draft}
         sourceStatus={<TreeSourceStatus token={token} historical={definition === historicalTreeEvidence} />} /> : panel === "review" ? <Review {...props} token={token} />
         : panel === "regional" ? <RegionalPreparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : panel === "prepare" ? <Preparation key={version} {...props} token={token} loadMaps={loadMaps} />
         : <Inspector {...props} token={token} />}
     </div>
-  </section>;
+  </Dock>;
 }

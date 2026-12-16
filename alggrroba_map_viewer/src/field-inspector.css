@@ -92,15 +92,14 @@
 }
 .field-detail .field-note.warning { background: #322b21; border-color: #51412f; color: #ffdcad; }
 .field-detail .field-block > p + button { margin-top: 9px; }
-.field-detail .field-show-map { width: 100%; margin-top: 9px; }
 .field-detail .eco-pilots { margin-top: 5px; flex-wrap: wrap; }
 .field-detail .field-action, .field-detail .layer-primary, .field-detail .eco-primary {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 36px;
-  width: 100%;
+  min-height: 30px;
+  width: fit-content;
   background: var(--detail-aqua);
   color: #092a23;
   border: 1px solid var(--detail-aqua);
@@ -108,7 +107,7 @@
   border-radius: 8px;
 }
 .field-detail :is(.field-action, .layer-primary, .eco-primary):hover:not(:disabled) { background: #a4f6db; }
-.field-detail .layer-job-actions button { width: 100%; }
+.field-detail .layer-job-actions button { width: fit-content; }
 .field-detail .field-link {
   display: block;
   color: var(--detail-blue);
@@ -163,28 +162,71 @@
 .field-detail .osm-choices input:checked::before { transform: translateX(11px); background: #12362d; }
 .field-detail .reference-opacity { color: var(--detail-ink); border: 0; padding-bottom: 0; }
 
-/* The bottom band scrolls sideways. Long controls scroll within their column. */
+/* Keep the action with the layer name regardless of the inspector edge. */
+.field-heading { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.field-heading h2 { flex: 1; min-width: 0; font-size: 18px; text-wrap: balance; }
+.field-detail .field-heading .field-action {
+  flex: none;
+  width: auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.field-detail .field-crumb { margin: 6px 0 0; font-size: 11px; }
+.field-detail .field-caption { margin-top: 3px; }
+.field-detail .field-stack { min-width: 0; }
+.field-detail .field-commands:empty { display: none; }
+.field-detail .field-event-links .field-link + h3 { margin-top: 12px; }
+
+/* Short, responsive columns instead of a horizontally paged document. */
 .field-inspector[data-dock=bottom] {
+  .detail-scroll { container: inspector / inline-size; }
   .field-detail {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: min(315px, 85vw);
-    grid-template-rows: minmax(0, 1fr);
-    width: max-content;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
+    grid-auto-rows: 100%;
     height: 100%;
     padding: 0;
+    font-size: 12px;
+    line-height: 1.36;
   }
-  .field-detail .field-intro, .field-detail .field-block {
+  .field-detail > :is(.field-intro, .field-block, .field-stack) {
     display: block;
+    min-width: 0;
     border: 0;
     border-right: 1px solid var(--detail-line);
     margin: 0;
-    padding: 12px 15px;
+    padding: 9px 12px;
     overflow-y: auto;
-    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
   }
   .field-detail .field-intro { padding-top: 0; }
-  .field-detail h2 { font-size: 19px; }
-  .field-detail .field-detail-bar { padding-block: 4px; }
-  .field-detail .field-crumb { margin: 6px 0; }
+  .field-stack > .field-block:first-child,
+  .field-stack > .field-commands:empty + .field-block { margin: 0; padding: 0; border-top: 0; }
+  .field-detail .field-detail-bar { padding-block: 1px; }
+  .field-detail .field-heading { margin-top: 6px; }
+  .field-detail h2 { font-size: 16px; }
+  .field-detail h3 { margin-bottom: 5px; font-size: 13px; }
+  .field-detail .field-breakdown, .field-detail .field-facts { gap: 3px; }
+  .field-detail .field-bar { margin: 5px 0; }
+  .field-detail :is(p, dl) { margin-top: 5px; }
+  .field-detail .field-note { padding: 7px; }
+  .field-detail .field-measure strong, .field-detail .field-stats b { font-size: 17px; }
+  .field-detail .field-caption { font-size: 11px; }
+  .field-detail .field-link { min-height: 22px; margin-top: 3px; }
+  .field-detail .field-weights { height: 6px; }
+  .field-detail .field-crumb { margin-top: 4px; }
+  .field-detail .field-block:empty { display: none; }
+}
+@container inspector (width < 896px) {
+  /* Use a single vertical scroll area when all columns cannot sit side by side. */
+  .field-inspector[data-dock=bottom] {
+    .field-detail { grid-auto-rows: auto; height: auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+    .field-detail > :is(.field-intro, .field-block, .field-stack) {
+      overflow: visible;
+      border-bottom: 1px solid var(--detail-line);
+    }
+  }
 }

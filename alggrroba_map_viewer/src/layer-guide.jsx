@@ -361,7 +361,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
     </div>, document.body);
 }
 
-export function InspectorHeading({ field, title, kind, status, active, onClose, starred, onStar, actions, children, pinned, togglePin, moveHandle }) {
+export function InspectorHeading({ field, title, kind, status, active, onClose, starred, onStar, primary, actions, children, pinned, togglePin, moveHandle }) {
   const number = field?.number ? String(field.number).padStart(2, "0") : "";
   return <header className="field-intro" data-number={number}>
     <div className="field-detail-bar">
@@ -383,8 +383,11 @@ export function InspectorHeading({ field, title, kind, status, active, onClose, 
       </button>}
       <button type="button" aria-label="Close layer details" onClick={onClose}>×</button>
     </div>
+    <div className="field-heading">
+      <h2>{terms(title)}</h2>
+      {primary}
+    </div>
     {field && <div className="field-crumb">{number && number + " · "}{field.title}</div>}
-    <h2>{terms(title)}</h2>
     <div className="field-caption"><span>{terms(kind)}{active && " · On map"}</span><StatusMark status={status} pill /></div>
     {children && <p className="layer-description">{children}</p>}
     {actions}
@@ -409,7 +412,7 @@ function InspectorSources({ item, status, inViewer, guide, activeFrame }) {
   </section>;
 }
 
-export function FieldInspector({item, status, activeFrame, active, reference, updateReference, terrain, manifest, imports,
+export function FieldInspector({item, status, activeFrame, active, reference, updateReference, terrain, manifest, imports, eventId,
   prepareEco, regionalPreparation, editCalculation, field, onClose, starred, onStar, inspectLayer, children, analyze, wildfires, pinned, togglePin, moveHandle}) {
   const calculation = calculationFor(item.id);
   const guide = guideFor(item, manifest, "andarax");
@@ -423,9 +426,19 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
   const metric = status.ready && !!item.frames?.length && analyze && (
     item.id === "ndvi-monthly-fused" ? "Greenness" :
     item.id.startsWith("eco-rain") && item.regional && manifest.regional?.rainfall?.ready ? "Rainfall" : null);
+  function browseFires() {
+    if (wildfires.selected?.id !== eventId && wildfires.features.some(f => f.id === eventId)) wildfires.select(eventId);
+    else wildfires.browse();
+  }
+  const primary = calculation && editCalculation ?
+    <button className="field-action" type="button" onClick={() => editCalculation(calculation.id)}>Edit model</button> :
+    item.id === "wildfires" ?
+    <button className="field-action" type="button" disabled={!wildfires.available} onClick={browseFires}>Browse fires</button> :
+    metric ? <button className="field-action" type="button" onClick={() => analyze(metric)}
+      aria-label={"Open " + metric.toLowerCase() + " analysis"}>Analyze</button> : null;
   return <div className="field-detail" key={item.id}>
     <InspectorHeading {...{field, active, onClose, starred, onStar, pinned, togglePin, moveHandle}} title={item.title}
-      actions={item.id !== "wildfires" && children}
+      primary={primary} actions={item.id !== "wildfires" && children}
       kind={[kind, gridLabel(item.resolution)].filter(Boolean).join(" · ")} status={status.badge}>
       {terms(guide.use)}
     </InspectorHeading>
@@ -435,11 +448,10 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
       <p className="field-note">Reference maps stay fixed during playback. Probes read the main map underneath.</p>
     </section>}
     <FieldFacts {...{item, manifest, calculation, frame, wildfires, active}} />
-    {item.id === "wildfires" && children}
+    {item.id === "wildfires" && <div className="field-stack">{children}</div>}
+    <div className="field-stack">
     {calculation && <section className="field-block">
-      <h3>Edit the calculation</h3>
-      {editCalculation && <button className="field-action" type="button" onClick={() => editCalculation(calculation.id)}>
-        Edit model</button>}
+      <h3>Calculation &amp; updates</h3>
       <p>Preview the inputs and weights before recalculating. Load the results to see the new maps.</p>
       {calculation === treeEvidence && <>
         <p>{item.frames?.at(-1)?.year && <b>Latest saved year · {item.frames.at(-1).year}. </b>}
@@ -462,9 +474,6 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
         <h3>Use this layer</h3>
         <p>{metric === "Rainfall" ? "Compare rainfall across locations or slopes." :
           "Compare monthly greenness for the selected location or area."}</p>
-        <button type="button" className="field-action" onClick={() => analyze(metric)}>
-          Open {metric.toLowerCase()} analysis
-        </button>
       </>}
       {!calculation && item.id !== "osm" &&
         <PreparationActions {...{item, status, prepareEco, imports}} dismiss={onClose}/>}
@@ -472,6 +481,7 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
       <FieldLinks {...{item, inspectLayer, manifest}}/>
     </section>
     <InspectorSources {...{item, status, inViewer, guide, activeFrame}}/>
+    </div>
   </div>;
 }
 

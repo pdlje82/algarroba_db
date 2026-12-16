@@ -448,7 +448,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [pinned, setPinned] = useState(null);
   const [pinnedVisible, setPinnedVisible] = useState(null);
   const notes = useMapNotes();
-  const fire = useWildfires(manifest.wildfires, range.exact ? null : range.years, session.fires, manifest.regional?.ids);
+  const fire = useWildfires(manifest.wildfires, range.exact ? null : range.years, session.fires, manifest.regional?.ids,
+    panel === "fires", () => setPanel("fires"));
   const eventId = fire.open && fire.selected && fire.inSelection ? fire.selected.id : studyId;
   useEffect(() => {
     if (fire.open && fire.selected && fire.inSelection && fire.selected.id !== studyId) {
@@ -663,7 +664,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     leftMap?.setWildfireData(fire.features);
   }, [fire.features, mainMap, leftMap]);
 
-  const studyingFire = (panel && selection === "fire:" + eventId) || layer?.frames?.[0]?.fireId === eventId;
+  const studyingFire = (panel && panel !== "fires" && selection === "fire:" + eventId) || layer?.frames?.[0]?.fireId === eventId;
   const selectedFire = fire.open ? fire.selected?.id : studyingFire ? eventId : null;
   const fireDay = playableDay(entry, layer, manifest);
   const referenceFireDay = terrainCompare ? fireDay : pinnedVisible?.periodEnd ?? pinnedVisible?.captured;
@@ -881,11 +882,6 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     fire.select(id);
   }
 
-  function closeFire() {
-    if (fireMode) changeFireMode(null);
-    fire.close();
-  }
-
   function chooseLayer(id, targetDate) {
     const calculation = calculationFor(id);
     if (panel === "model" && calculation) setEditorId(calculation.id);
@@ -942,11 +938,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   });
 
   const showPanel = React.useCallback((id, modelId) => {
+    if (id !== "fires" && fireMode) changeFireMode(null);
     if (modelId) setEditorId(modelId);
     setPlaying(false);
     if (id === "overview") setSelection(previous => previous || "region");
     setPanel(id);
-  }, []);
+  }, [fireMode, fireMode && position]);
 
   function regionalPreparation(id, regionalJob) {
     setPreparation({ fire: id, regionalJob });
@@ -997,19 +994,17 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }
 
   function selectEvent(id, metric = "Greenness") {
-    if (!id) { setSelection("region"); setPanel(""); return; }
+    if (!id) { setSelection("region"); showPanel(""); return; }
     setMetricRequest({ metric });
     setStudyId(id);
     setSelection("fire:" + id);
     fire.toggle(true);
-    fire.close();
     const day = manifest.eco?.fires?.[id]?.start || fire.features.find(f => f.id === id)?.properties.start;
     if (analysisLayers.some(l => l.id === monthlyId && l.frames.some(f =>
       !l.outside || f.captured.slice(0,7) === day?.slice(0,7)))) chooseLayer(monthlyId, day);
     else if (analysisLayers.some(l => l.id === "eco-rain")) chooseLayer("eco-rain", day);
     else if (!analysisLayers.find(l => l.id === layerId)?.frames.some(f => f.fireId === id)) chooseLayer(manifest.defaultLayer);
-    setPlaying(false);
-    setPanel("overview");
+    showPanel("overview");
   }
 
 
@@ -1077,11 +1072,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   return (
     <div className={"workspace" + (ecology ? " eco-workspace" : "") + (panel ? " has-analysis" : "")}>
-        {ecology ? <FieldLibrary legend={legend} fireDay={fireDay} gador={gador} fireComparison={!!fireFrames}
+        {ecology ? <FieldLibrary legend={legend} tool={panel} fireDay={fireDay} gador={gador} fireComparison={!!fireFrames}
           analyze={metric => { setMetricRequest({ metric }); showPanel("overview"); }}
           preview={preview} groups={studyGroups} selected={layerId}
           regionalPreparation={regionalPreparation} dynamicsStatus={dynamicsStatus}
-          compareFire={() => { fire.select(eventId); changeFireMode("pair"); setPanel(""); }}
+          compareFire={() => { fire.select(eventId); changeFireMode("pair"); }}
           activeFrame={entry?.frame} chooseLayer={chooseLayer} references={referenceSettings} updateReference={updateReference}
           terrain={regionalTerrain} manifest={manifest} archiveId={archiveId} symbols={<MapSymbols manifest={manifest} gador />}
           eventId={eventId} selectEvent={selectEvent} zoom={feature => mainMap?.locateFeature(feature)} fire={fire}
@@ -1149,7 +1144,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
         {rain && <RainSelector manifest={manifest} layers={layers} layerId={layerId} chooseLayer={chooseLayer}
           climate={climate} update={next => { setPlaying(false); setClimate(next); }} />}
-        <div className={"maps" + (split ? " split" : "") + (fire.open ? " with-wildfire-panel" : "")}>
+        <div className={"maps" + (split ? " split" : "")}>
           {!still && <MapTools inspect={inspect} setInspect={setInspect} notes={notes} begin={beginNote}>
             {ecology && <button aria-label="Terrain filters" title="Terrain filters" ref={terrainAnchor}
               className="map-filter-toggle" aria-pressed={filtered || terrainCompare} aria-expanded={slopeMenu}
@@ -1236,17 +1231,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             </div>}
             {!cacheProgress && loading && <div className="map-status" role="status">{playing ? "Buffering the next map…" : "Loading map tiles"}</div>}
           </section>
-          <WildfirePanel fire={fire} prepareFire={regionalPreparation} rois={notes.saved.filter((note) => note.geometry.type === "Polygon")}
-            mode={fireMode} day={fireDay} setMode={changeFireMode} close={closeFire} select={selectFire}
-            selectOption={fire.selectOption} locate={(feature) => mainMap?.locateFeature(feature)} />
           <MapNoteEditor notes={notes} />
         </div>
-
-        {ecology && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest}
-          terrainFilter={terrainFilter} terrainCompare={terrainCompare}
-          selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}
-          selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}
-          prepare={prepare} preparation={preparation} />}
         {fire.labels.error && <div className="error" role="alert">{fire.labels.error} <button onClick={fire.labels.retry}>Retry</button></div>}
         {terrainError && <div className="error" role="alert">{terms(terrainError)} <button onClick={() => setTerrainError("")}>Dismiss</button></div>}
         {imageryFailed && <div className="error" role="alert">
@@ -1322,6 +1308,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           </section>
         )}
       </main>
+      {(ecology || fire.open) && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest}
+        terrainFilter={terrainFilter} terrainCompare={terrainCompare}
+        selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}
+        selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}
+        prepare={prepare} preparation={preparation} ecology={ecology}>
+        {fire.open && <WildfirePanel fire={fire} prepareFire={regionalPreparation} rois={notes.saved.filter(note => note.geometry.type === "Polygon")}
+          mode={fireMode} day={fireDay} setMode={changeFireMode} select={selectFire}
+          selectOption={fire.selectOption} locate={feature => mainMap?.locateFeature(feature)} />}
+      </AnalysisDock>}
     </div>
   );
 }

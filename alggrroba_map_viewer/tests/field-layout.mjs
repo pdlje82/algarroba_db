@@ -75,12 +75,8 @@ try {
     assert.ok(portrait ? layers.bottom <= view.top && view.bottom <= inspector.top :
       layers.right <= view.left && view.right <= inspector.left);
     assert.ok(area.height >= 140 && area.width >= 300 && timeline.bottom <= view.bottom + 1, JSON.stringify(rects));
-    if (portrait) {
-      await button("Next detail").click();
-      await page.waitForFunction(() => document.querySelector(".detail-scroll").scrollLeft > 20);
-      await button("Previous detail").click();
-      await page.waitForFunction(() => document.querySelector(".detail-scroll").scrollLeft < 1);
-    }
+    assert.ok(await page.locator(".detail-scroll").evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+      "Layer details must fit without horizontal paging at " + width);
     await button("Collapse map layers").click();
     await button(portrait ? "Collapse details" : "Close layer details").click();
     const expanded = await map.boundingBox();
@@ -97,6 +93,61 @@ try {
   await page.getByLabel("Chart metric", {exact:true}).waitFor();
   await page.waitForFunction(() => document.querySelector('[aria-label="Chart metric"]')?.value === "Longest dry spell");
   assert.equal(await date.textContent(), start);
+  await button("Close analysis").click();
+
+  const inspector = page.locator(".field-inspector");
+  const dock = page.locator(".eco-dock");
+  async function checkLayout(tool, width, height) {
+    await page.setViewportSize({width, height});
+    await page.locator('.eco-dock[data-tool="' + tool + '"]').waitFor();
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".eco-dock");
+      const map = document.querySelector(".maps").getBoundingClientRect();
+      const timeline = document.querySelector(".timeline")?.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const details = document.querySelector(".detail-scroll");
+      return box.bottom <= innerHeight && box.top >= (timeline ?? map).bottom - 1 &&
+        map.height > 60 && box.width > innerWidth * .9 &&
+        [el,details,...el.querySelectorAll(".eco-dock-tabs, .eco-content, .calc-row, .wildfire-panel")]
+          .every(n => !n || n.scrollWidth <= n.clientWidth + 1);
+    }, null, {timeout: 5000});
+    assert.equal(await dock.count(), 1);
+    assert.ok(await canvas.evaluate(el => el.isConnected));
+  }
+  async function inspect(id, name, action) {
+    await search.fill(name);
+    await library.locator('[data-layer-id="' + id + '"] .field-info').click();
+    const primary = inspector.getByRole("button", { name: action, exact: true });
+    await primary.waitFor();
+    assert.ok(await primary.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const pane = el.closest(".detail-scroll").getBoundingClientRect();
+      return box.left >= pane.left && box.top >= pane.top && box.right <= pane.right &&
+        box.bottom <= pane.bottom && box.width < 130;
+    }), action + " is compact and in view before scrolling");
+    await primary.click();
+  }
+  await page.setViewportSize({width:1080, height:1920});
+  await page.locator('.field-inspector[data-dock=bottom]').waitFor();
+  await inspect("eco-score", "Tree evidence score", "Edit model");
+  const draft = page.getByLabel("Experiment name", {exact:true});
+  await draft.fill("Keep while browsing");
+  for (const [w,h] of [[1080,1920],[1366,768],[390,844],[360,640],[844,390],[1440,900]])
+    await checkLayout("model",w,h);
+  if (archive.wildfires?.available) {
+    await inspect("wildfires", "Wildfires", "Browse fires");
+    await page.getByRole("complementary", {name:"Wildfire details"}).waitFor();
+    await checkLayout("fires",1440,900);
+    await checkLayout("fires",390,844);
+    await dock.getByLabel("Layer tool").selectOption("model");
+    await checkLayout("model",390,844);
+    assert.equal(await draft.inputValue(), "Keep while browsing");
+    await button("Close analysis").click();
+    await page.locator('.field-inspector[data-collapsed=false][data-dock=bottom]').waitFor();
+    await inspect("eco-score", "Tree evidence score", "Edit model");
+    assert.equal(await draft.inputValue(), "");
+  }
+  console.log("Compact actions and shared panel fit in landscape and portrait.");
   assert.deepEqual(errors, []);
 } finally {
   server.kill();

@@ -169,26 +169,18 @@ function StudyControls({ event, fire, manifest, items, zoom, selectEvent, compar
 }
 
 export function FireStudy({ fire, eventId, selectEvent, zoom, compareFire, regionalPreparation, manifest,
-  chooseLayer, items, inspectLayer, day, browseFires }) {
+  chooseLayer, items, inspectLayer, day }) {
   const event = fire.features.find(f => f.id === eventId);
-  function browse() {
-    // Opening the normal browser must not reactivate an earlier study.
-    if (event && fire.selected?.id !== event.id) fire.select(event.id);
-    else (browseFires || fire.browse)();
-  }
   const links = [
     ["eco-recovery", "Greenness recovery"], [monthlyId, "Monthly greenness"],
     ["eco-rain", "Monthly rainfall"], ["eco-rain-anomaly", "Rainfall anomaly"],
     ["eco-canopy", "Tree cover"], ["eco-height", "Vegetation height"],
   ].filter(([id]) => items.has(id));
   return <>
-    <section className="field-block field-fire">
-      <p className="event-meta">Fires follow the map date{day && " · Through " + niceDate(day)}</p>
-      <button type="button" className="field-action" disabled={!fire.available} onClick={browse}>Browse fires</button>
-      {fire.error && <p role="alert">{fire.error} <button type="button" onClick={fire.reload}>Retry catalogue</button></p>}
-    </section>
     <section className="field-block field-fire eco-fire-select">
       <h3>Recovery evidence</h3>
+      <p className="event-meta">Fires follow the map date{day && " · Through " + niceDate(day)}</p>
+      {fire.error && <p role="alert">{fire.error} <button type="button" onClick={fire.reload}>Retry catalogue</button></p>}
       {fire.features.length ? <label>Fire study
         <select aria-label="Fire study" value={event?.id ?? ""} onChange={e => selectEvent(e.target.value)}>
           {!event && <option disabled value="">Choose a wildfire</option>}
@@ -205,10 +197,8 @@ export function FireStudy({ fire, eventId, selectEvent, zoom, compareFire, regio
         <p>The Terque outline shows where the burn intersects three public forests. The Sacromonte point marks a hill. Treatment boundaries remain unknown.</p>
       </div>
       <Link id="gador-restoration" inspectLayer={inspectLayer}>Post-fire restoration</Link>
-    </section>
-    {links.length > 0 && <section className="field-block field-event-links">
-      <h3>Related layers</h3>
+      {links.length > 0 && <h3>Related layers</h3>}
       {links.map(([id,title]) => <Link key={id} id={id} inspectLayer={inspectLayer}>{title}</Link>)}
-    </section>}
+    </section>
   </>;
 }

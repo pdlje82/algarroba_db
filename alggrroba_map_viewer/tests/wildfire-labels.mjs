@@ -62,7 +62,11 @@ export async function verifyWildfireLabels(page, archiveOrigin) {
   await button("Play").click();
   await label.waitFor();
   await button("Pause").click();
-  const [flat] = await drag(315, 155);
+  // The tool panel takes height, no longer width. Save a deliberate horizontal
+  // offset that fits the full-width map and needs clamping on a narrow map.
+  const width = (await map.boundingBox()).width;
+  const target = Math.max((await label.boundingBox()).width / 2 + 25, width * .19);
+  const [flat] = await drag(target, (await tip()).y - 30);
   assert.equal(flat.id, id);
   assert.equal(flat.mode, "2d");
   assert.equal(await event.count(), 0, "dragging a timed notice does not open the panel");
@@ -85,7 +89,7 @@ export async function verifyWildfireLabels(page, archiveOrigin) {
   }, flat);
   await restored();
   // Narrow the map so the saved left offset no longer fits when the fire is centred.
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 960, height: 900 });
   await button("Zoom to perimeter").click();
   await page.waitForTimeout(500);
   await page.waitForFunction(() => {

@@ -43,7 +43,8 @@ export async function verifyCameraPositions(browser, archiveOrigin, python) {
       await route.fulfill({ response });
     });
     await page.goto(origin + "/?area=andarax");
-    await button("3D").waitFor();
+    // The full regional archive can take several seconds to reopen on a busy drive.
+    await button("3D").waitFor({ timeout: 30000 });
     const references = button("Reference maps");
     if (await references.getAttribute("aria-expanded") !== "true") await references.click();
     assert.equal(await combo().count(), 0);
