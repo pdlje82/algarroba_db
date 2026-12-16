@@ -13,6 +13,7 @@ from osgeo import gdal, ogr, osr
 import requests
 from shapely import from_wkb, make_valid, prepare, to_wkb
 
+from archive import preparation_lock
 from geodata import ANALYSIS_CRS, DISPLAY_CRS, crs, transform_geometry
 
 EXTRACT = "https://download.geofabrik.de/europe/spain/andalucia-latest.osm.pbf"
@@ -270,7 +271,11 @@ def build_osm(root: Path, folder: Path, boundary: dict, report, refresh: bool = 
               municipalities=None, current_extract=None):
     """Publish a complete study overlay and 20 km context together."""
     folder.mkdir(parents=True, exist_ok=True)
-    source = _download(root, report, refresh)
+    # Original and municipal overlays share the same resumable extract.
+    cache = root / "sources/andarax/terrain"
+    cache.mkdir(parents=True, exist_ok=True)
+    with preparation_lock(cache / "osm-source"):
+        source = _download(root, report, refresh)
     if source.name == current_extract:
         # Extract names include the verified Geofabrik checksum.
         report("Regional OpenStreetMap is up to date", 1, 1, source.name)

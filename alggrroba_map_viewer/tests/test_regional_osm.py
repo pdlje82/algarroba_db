@@ -10,7 +10,10 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from archive import write_record
+from archive import preparation_lock, read_record, write_record
+import eco_api
+import eco_worker
+import regional_jobs as jobs
 import regional_osm
 import terrain
 from test_terrain_osm import DATA
@@ -81,6 +84,48 @@ class RegionalOsmTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "incomplete"):
                     regional_osm.build(self.root, report, refresh=True)
             self.assertEqual(terrain.published(target,"osm"), meta)
+
+    def test_overlay_refresh_preserves_the_active_monthly_import_and_previous_tiles(self):
+        source = self.root / "regional" / "municipalities.geojson"
+        source.parent.mkdir()
+        write_record(source, {"features": [{"properties": {"id": code, "proposed": True},
+                                            "geometry": mapping(area)} for code, area in self.areas.items()]})
+        local = self.root / "fixture.osm"
+        local.write_text(DATA, encoding="utf-8")
+        request = {"jobs": ["regionalOsm"]}
+        self.assertIn("blocked", eco_api.preview(self.root, request))
+        with self.assertRaises(ValueError):
+            eco_api.selection(self.root, {**request, "url": "https://example.com"})
+        with self.assertRaises(ValueError):
+            eco_api.selection(self.root, {"jobs": ["regionalOsm", "trees"]})
+        state = dict(job="monthly", state="running", batchProgress={"ready": 595, "total": 1344})
+        write_record(self.root / jobs.STATUS, state)
+        with preparation_lock(self.root / jobs.LOCK), patch.object(osm, "_download", return_value=local) as get, \
+                patch("regional_jobs.shutil.disk_usage") as space:
+            space.return_value.free = jobs.RESERVE + 5_000_000_000
+            previous = regional_osm.build(self.root, lambda **kwargs: None)
+            self.assertEqual(jobs.status(self.root)["osmRefresh"]["state"], "idle")
+            self.assertNotIn("blocked", eco_api.preview(self.root, request))
+            with preparation_lock(regional_osm.current(self.root) / "osm-worker"):
+                self.assertIn("blocked", eco_api.preview(self.root, request))
+            self.assertIn("up to date", eco_worker.prepare(self.root, request)["stage"])
+            updated = self.root / "next.osm"
+            updated.write_text(DATA, encoding="utf-8")
+            def newer(root, report, refresh):
+                self.assertTrue(refresh)
+                self.assertEqual(jobs.status(root)["osmRefresh"]["state"], "running")
+                self.assertEqual(terrain.published(regional_osm.current(root), "osm"), previous)
+                return updated
+            get.side_effect = newer
+            self.assertEqual(eco_worker.prepare(self.root, request)["state"], "complete")
+            status = jobs.status(self.root)
+            self.assertEqual(status["osmRefresh"]["stage"], "OpenStreetMap updated")
+            self.assertEqual(status["batchProgress"], state["batchProgress"])
+            self.assertEqual(read_record(self.root / jobs.STATUS), state)
+            self.assertEqual(terrain.published(regional_osm.current(self.root), "osm")["extract"], updated.name)
+            space.return_value.free = jobs.RESERVE
+            with self.assertRaisesRegex(ValueError, "less than 50 GB"):
+                eco_worker.prepare(self.root, request)
 
     def test_invalid_key_does_not_change_fallback(self):
         (self.root / regional_osm.INDEX.parent).mkdir(parents=True)

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api, number, size } from "./eco.js";
 import { municipalityLocation } from "./location-labels.js";
 
@@ -25,24 +25,26 @@ function savedScope(region, status) {
   return status.ids.length === 1 ? status.ids[0] : null;
 }
 
-function repairPending(repair) {
-  return repair?.state === "running" || repair?.state === "busy";
+function taskPending(task) {
+  return task?.state === "running" || task?.state === "busy";
 }
 
-function LandsatRepair({ repair, token, refresh, disabled }) {
+// These jobs use the analysis worker and leave the regional import running.
+function IndependentUpdate({ job, task, token, refresh, disabled }) {
+  const osm = job === "regionalOsm";
   const [plan, setPlan] = useState(null);
   const [request, setRequest] = useState("");
   const [error, setError] = useState("");
-  const pending = repairPending(repair);
+  const pending = taskPending(task);
   useEffect(() => {
     if (pending) { setPlan(null); setError(""); }
   }, [pending]);
 
-  async function recover(action) {
+  async function prepare(action) {
     setRequest(action);
     setError("");
     try {
-      const result = await api(action, { jobs: ["landsatRepair"] }, token);
+      const result = await api(action, { jobs: [job] }, token);
       setPlan(action === "preview" ? result : null);
     } catch (e) {
       setPlan(null);
@@ -53,31 +55,35 @@ function LandsatRepair({ repair, token, refresh, disabled }) {
     }
   }
   const confirm = plan && !plan.blocked;
+  const title = osm ? "OpenStreetMap update" : "Landsat recovery";
+  const action = osm ? (confirm ? "Confirm OpenStreetMap update" : "Check OpenStreetMap update")
+    : (confirm ? "Recover Landsat files" : "Check missing Landsat files");
   return <div>
-    {!plan && repair.state !== "idle" && <div className="eco-progress" role="status" data-state={repair.state}>
-      <strong>{repair.stage || (repair.state === "busy" ? "Analysis busy" : "Landsat recovery · " + repair.state)}</strong>
-      {repair.detail && <p>{repair.detail}</p>}
-      {repair.state === "running" && <progress aria-label="Landsat file recovery"
-        max={repair.total || 1} value={repair.total ? repair.done || 0 : undefined} />}
-      {repair.total > 0 && <small>{number(repair.done || 0)} of {number(repair.total)} files checked</small>}
-      {repair.issues?.length > 0 && <details>
-        <summary>Recovery issues · {number(repair.issues.length)}</summary>
-        {repair.issues.map((issue, index) => <p key={index}>{issue}</p>)}
+    {!plan && task.state !== "idle" && <div className="eco-progress" role="status" data-state={task.state}>
+      <strong>{task.stage || (task.state === "busy" ? "Analysis busy" : title + " · " + task.state)}</strong>
+      {task.detail && <p>{task.detail}</p>}
+      {task.state === "running" && <progress aria-label={osm ? title : "Landsat file recovery"}
+        max={task.total || 1} value={task.total ? task.done || 0 : undefined} />}
+      {!osm && task.total > 0 && <small>{number(task.done || 0)} of {number(task.total)} files checked</small>}
+      {osm && task.state === "running" && task.total > 0 && <small>{number(100 * (task.done || 0) / task.total, 1)}% of this step</small>}
+      {task.issues?.length > 0 && <details>
+        <summary>Recovery issues · {number(task.issues.length)}</summary>
+        {task.issues.map((issue, index) => <p key={index}>{issue}</p>)}
       </details>}
     </div>}
     {plan && <>
       {plan.steps?.map(step => <p key={step}>{step}</p>)}
-      <p>Estimated download {size(plan.downloadBytes)} · Keep {size(plan.retainedBytes)}</p>
+      <p>Estimated download {size(plan.downloadBytes)} · Keep {size(plan.retainedBytes)}
+        {osm && Number.isFinite(plan.workingBytes) && " · Working space " + size(plan.workingBytes)}</p>
       {plan.blocked && <p className="eco-caution">{plan.blocked}</p>}
     </>}
     {error && <p className="eco-caution" role="alert">{error}</p>}
     {!pending && <button type="button" className={confirm ? "eco-primary" : undefined}
-      disabled={disabled || !!request || !token} onClick={() => recover(confirm ? "start" : "preview")}>
-      {request === "preview" ? "Checking files…" : request === "start" ? "Starting recovery…"
-        : confirm ? "Recover Landsat files" : "Check missing Landsat files"}
+      disabled={disabled || !!request || !token} onClick={() => prepare(confirm ? "start" : "preview")}>
+      {request === "preview" ? "Checking files…" : request === "start" ? (osm ? "Starting update…" : "Starting recovery…") : action}
     </button>}
     {plan && <button type="button" disabled={!!request} onClick={() => setPlan(null)}>Cancel</button>}
-    <p>Recovery saves missing Landsat crops. The monthly import checks them during its final retry or when you resume it.</p>
+    {!osm && <p>Recovery saves missing Landsat crops. The monthly import checks them during its final retry or when you resume it.</p>}
   </div>;
 }
 
@@ -93,7 +99,7 @@ function PendingBatches({ status, resume, restore, token, refresh, disabled }) {
       : "Choose Monthly NDVI and the same area to retry missing images. Completed batches stay saved."}</p>
     <p>Affected maps remain provisional until all source checks pass.</p>
     {restore && <button type="button" onClick={restore}>Select previous area</button>}
-    {status.landsatRepair && <LandsatRepair key={status.ids?.join(",")} repair={status.landsatRepair}
+    {status.landsatRepair && <IndependentUpdate key={status.ids?.join(",")} job="landsatRepair" task={status.landsatRepair}
       token={token} refresh={refresh} disabled={disabled} />}
     {pending.length > 0 && <details>
       <summary>View dates and errors{count > pending.length && ` · ${pending.length} of ${count}`}</summary>
@@ -183,6 +189,9 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
   const [attempt, retry] = useState(0);
   const [busy, setBusy] = useState(false);
   const running = status?.state === "running";
+  const osmControl = useRef(null);
+  const showOsm = Boolean(status?.osmRefresh);
+  const updatingOsm = job === "osm" && status?.osmRefresh?.state === "running";
   const detail = job === "hls" || job === "sentinel-2";
   const one = job === "structure" && !event;
   const local = detail || job === "monthly" || one;
@@ -205,6 +214,11 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
     setThrough(last.through);
   }
   useEffect(() => {
+    if (showOsm && preparation?.regionalJob === "osm") {
+      osmControl.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [showOsm, preparation?.regionalJob]);
+  useEffect(() => {
     if (!token || busy) return;
     const controller = new AbortController();
     let timer;
@@ -219,7 +233,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         } else if (next.state === "running" && ["hls", "sentinel-2"].includes(next.job)) {
           restoreDetail(next);
         }
-        if (next.state === "running" || repairPending(next.landsatRepair)) timer = setTimeout(poll, 1800);
+        if (next.state === "running" || taskPending(next.landsatRepair) || taskPending(next.osmRefresh)) timer = setTimeout(poll, 1800);
       }).catch(() => {
         if (controller.signal.aborted) return;
         setPollError("Progress unavailable. Retrying in 3 seconds. Downloads may still be running.");
@@ -230,7 +244,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
     return () => { controller.abort(); clearTimeout(timer); };
   }, [token, attempt, busy, region]);
   useEffect(() => {
-    if (!token || running || busy) return;
+    if (!token || running || busy || updatingOsm) return;
     setError("");
     setResult(null);
     const controller = new AbortController();
@@ -240,7 +254,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
       }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
     }, 140);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [key, token, running, attempt]);
+  }, [key, token, running, updatingOsm, attempt]);
   async function start() {
     setBusy(true);
     setError("");
@@ -252,27 +266,35 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
     finally { setBusy(false); }
   }
   return <section className="eco-preparation">
-    <fieldset disabled={busy || running}>
-      <legend>Prepare missing data</legend>
-      <label>Product<select aria-label="Regional product" value={job} onChange={e => setJob(e.target.value)}>
-        {event && <option value="comparison">Before and after · {event.properties.name}</option>}
-        {Object.entries(choices).map(([id,title]) => <option key={id} value={id}>{title}</option>)}
-      </select></label>
-      {local ? <label>Area<select aria-label="Preparation municipalities" value={area} onChange={e => setScope(e.target.value)}>
-        {!one && pilot && <option value="pilot">Pilot · Almería + Tabernas</option>}
-        {!one && <option value="active">All active · {region.ids.length}</option>}
-        {region.municipalities.map(m => <option key={m.id} value={m.id}>{municipalityLocation(m).label}</option>)}
-      </select></label> : <p>{event && ["comparison","structure"].includes(job) ? event.properties.start + " · " + event.properties.name :
-        "One shared product for all approved municipalities, including inactive ones."}</p>}
-      {detail && <>{[["From", first, setFirst], ["Through", through, setThrough]].map(([label, day, update]) =>
-        <label key={label}>{label}<input type="date" min="2017-01-01" value={day} onChange={e => update(e.target.value)} /></label>)}
-        <small>Up to 366 days. Reuses the dates in the original archive.</small></>}
-      {job === "monthly" && <p>Saved maps are checked first. When a provider fails, the viewer tries matching imagery elsewhere.
-        HLS before 2020 requires NASA Earthdata. Incomplete maps show observations only.</p>}
-      {job === "monthly" && region.dynamics && <p>The six vegetation layers update automatically from saved monthly maps.
-        Annual maps need a full calendar year. Gap sensitivity waits for gap filling and validation.</p>}
-      {["terrain", "osm"].includes(job) && <p>Includes a 20 km margin beyond the approved area. Changing the active municipalities reuses the saved maps.</p>}
-    </fieldset>
+    <div>
+      <fieldset disabled={busy || running} style={{ minWidth: 0 }}>
+        <legend>Prepare missing data</legend>
+        <label>Product<select aria-label="Regional product" value={job} onChange={e => setJob(e.target.value)}>
+          {event && <option value="comparison">Before and after · {event.properties.name}</option>}
+          {Object.entries(choices).map(([id,title]) => <option key={id} value={id}>{title}</option>)}
+        </select></label>
+        {local ? <label>Area<select aria-label="Preparation municipalities" value={area} onChange={e => setScope(e.target.value)}>
+          {!one && pilot && <option value="pilot">Pilot · Almería + Tabernas</option>}
+          {!one && <option value="active">All active · {region.ids.length}</option>}
+          {region.municipalities.map(m => <option key={m.id} value={m.id}>{municipalityLocation(m).label}</option>)}
+        </select></label> : <p>{event && ["comparison","structure"].includes(job) ? event.properties.start + " · " + event.properties.name :
+          "One shared product for all approved municipalities, including inactive ones."}</p>}
+        {detail && <>{[["From", first, setFirst], ["Through", through, setThrough]].map(([label, day, update]) =>
+          <label key={label}>{label}<input type="date" min="2017-01-01" value={day} onChange={e => update(e.target.value)} /></label>)}
+          <small>Up to 366 days. Reuses the dates in the original archive.</small></>}
+        {job === "monthly" && <p>Saved maps are checked first. When a provider fails, the viewer tries matching imagery elsewhere.
+          HLS before 2020 requires NASA Earthdata. Incomplete maps show observations only.</p>}
+        {job === "monthly" && region.dynamics && <p>The six vegetation layers update automatically from saved monthly maps.
+          Annual maps need a full calendar year. Gap sensitivity waits for gap filling and validation.</p>}
+        {["terrain", "osm"].includes(job) && <p>Includes a 20 km margin beyond the approved area. Changing the active municipalities reuses the saved maps.</p>}
+      </fieldset>
+      {showOsm && <fieldset ref={osmControl} style={{ minWidth: 0, marginTop: 8 }}>
+        <legend>OpenStreetMap</legend>
+        <IndependentUpdate job="regionalOsm" task={status.osmRefresh} token={token}
+          refresh={() => retry(i => i + 1)} disabled={busy || !!pollError} />
+        <small>Updates separately during satellite imports. Existing tiles stay visible until the new map is ready.</small>
+      </fieldset>}
+    </div>
     <div>
       {pollError && <p className="eco-caution" role="alert">{pollError}</p>}
       {error && <p className="eco-caution" role="alert">{error} <button onClick={() => retry(attempt+1)}>Retry</button></p>}
@@ -290,7 +312,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         {" "}<button type="button" onClick={() => restoreDetail(status)}>Use this interval and area</button></p>}
       {running && status?.job === "monthly" && !status.providers && <p>This run started before provider switching was available.
         The next run will reuse completed downloads.</p>}
-      {!running && plan && <>
+      {!running && !updatingOsm && plan && <>
         {plan.steps.map(step => <p key={step}>{step}</p>)}
         {plan.blocked && <p className="eco-caution">{plan.blocked}</p>}
         {changesLimit && <p className="eco-caution">Confirming also saves a {limitGB} GB allowance for all regional maps.
@@ -298,13 +320,13 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         <button className="eco-primary" onClick={start} disabled={!status || busy || !!plan.blocked || !!error || !!pollError}>
           {changesLimit ? "Save allowance and prepare" : resume ? "Confirm and resume" : "Confirm and prepare"}</button>
       </>}
-      {!plan && !running && !error && <p>Checking saved maps and disk space…</p>}
+      {!plan && !running && !updatingOsm && !error && <p>Checking saved maps and disk space…</p>}
     </div>
     <div>
       {status?.pendingCount > 0 && <PendingBatches status={status} resume={resume}
         token={token} refresh={() => retry(i => i + 1)} disabled={busy || !!pollError}
         restore={!running && !resume && previous && (() => { setJob("monthly"); setScope(previous); })} />}
-      {plan && !running && <><strong>Estimated additional storage</strong>
+      {plan && !running && !updatingOsm && <><strong>Estimated additional storage</strong>
         <p>Estimated download {size(plan.transfer)} · Keep {size(plan.retained)} · Working space {size(plan.working)}</p>
         {detail && <small>Transfer includes source bands before reuse. Disk estimates use the number of dates,
           grid size and saved maps. Check a short interval first. Actual sizes vary with cloud cover and compression.</small>}

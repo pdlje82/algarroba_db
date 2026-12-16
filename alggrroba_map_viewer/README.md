@@ -530,6 +530,10 @@ ODbL. Use **Terrain → Prepare regional terrain** for the approved area.
 This also builds missing OpenStreetMap tiles from the saved extract when
 available. **Terrain → Refresh OpenStreetMap** opens the storage estimate
 for updating the vector maps alone. Confirm to check for a newer snapshot.
+During a regional satellite import, open **Prepare missing data → Check
+OpenStreetMap update → Confirm OpenStreetMap update**. The imagery job
+keeps running. The viewer checks the Andalucía extract and replaces the
+street map only after the new tiles pass verification.
 Changing active municipalities reuses these maps without a new download.
 
 The coastline in `src/mediterranean.json` is derived from © OpenStreetMap

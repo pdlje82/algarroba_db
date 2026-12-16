@@ -157,14 +157,15 @@ def plan(root, body):
     if "terrain" in jobs:
         steps.append(("terrain", "IGN terrain · 3D and slope filters for the approved area", 3000, 6000, 3000))
     if "terrain" in jobs or "osm" in jobs:
-        from regional_osm import current
+        from regional_osm import current, TRANSFER_MB, RETAINED_MB, WORKING_MB
         from terrain import published
         folder = current(root)
         ready = bool(folder and published(folder, "osm"))
         if not ready or "osm" in jobs:
             parameters["refreshOsm"] = ready
             action = "Check Geofabrik for a newer Andalucía extract" if ready else "Reuse the saved Andalucía extract when available"
-            steps.append(("osm", f"OpenStreetMap · {action}. Build municipal details and surroundings.", 250, 150, 1000))
+            steps.append(("osm", f"OpenStreetMap · {action}. Build municipal details and surroundings.",
+                          TRANSFER_MB, RETAINED_MB, WORKING_MB))
     if "structure" in jobs:
         if not fire and len(ids) != 1:
             raise ValueError("Choose one municipality or one fire for a detailed vegetation study.")
@@ -221,7 +222,13 @@ def status(root):
         from regional_landsat_repair import status as repair_status
         state["landsatRepair"] = repair_status(root)
     if state.get("state") == "running" and root not in _running and not preparation_active(root / LOCK):
-        return dict(state, state="paused", detail="Preparation was interrupted. Run it again to reuse saved results.")
+        state.update(state="paused", detail="Preparation was interrupted. Run it again to reuse saved results.")
+    if state.get("job") in ("monthly", "hls", "sentinel-2"):
+        from regional_osm import current, refresh_status
+        if current(root):
+            overlay = refresh_status(root)
+            if state.get("state") == "running" or overlay.get("state") == "running":
+                state["osmRefresh"] = overlay
     return state or {"state": "idle"}
 
 

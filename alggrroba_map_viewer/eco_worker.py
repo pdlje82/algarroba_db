@@ -28,8 +28,10 @@ def prepare(root, request):
     with preparation_lock(directory / "building"):
         area = options.get("area")
         for job in options["jobs"]:
-            if job in ("fireComparisons", "landsatRepair", "historyInputs", "era5Inputs"):
-                if job == "era5Inputs":
+            if job in ("fireComparisons", "landsatRepair", "historyInputs", "era5Inputs", "regionalOsm"):
+                if job == "regionalOsm":
+                    from regional_osm import refresh as run
+                elif job == "era5Inputs":
                     from orbit_weather import run
                 elif job == "historyInputs":
                     from regional_history_refresh import run
