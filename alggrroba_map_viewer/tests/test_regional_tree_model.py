@@ -284,11 +284,16 @@ class RegionalTreeTests(unittest.TestCase):
         write_record(path, dict(revision="first", state="waiting"))
         self.assertNotIn("scoreUpdate", api.status(self.root)["treeSources"])
         write_record(path, dict(revision="next", state="waiting"))
-        self.assertIn("Regional inputs changed", api.status(self.root)["treeSources"]["scoreUpdate"])
+        self.assertNotIn("scoreUpdate", api.status(self.root)["treeSources"])
+        with patch("tree_vegetation.changed_years", return_value=["2020"]):
+            self.assertIn("Vegetation inputs changed for 2020", api.status(self.root)["treeSources"]["scoreUpdate"])
         with patch.object(model, "read_window", side_effect=AssertionError("Unchanged inputs")):
             eco_trees.build(self.root, weights, Mock())
         self.assertNotIn("scoreUpdate", api.status(self.root)["treeSources"])
         self.assertEqual(read_manifest(self.target)["revision"], first["revision"])
+        self.assertEqual(read_manifest(self.target)["regionalTree"]["vegetationCheck"]["revision"], "next")
+        self._copernicus_pair(2023, (3200000, 1650000))
+        self.assertIn("Regional inputs changed", api.status(self.root)["treeSources"]["scoreUpdate"])
 
     def test_partial_inputs_are_reported_and_failed_build_leaves_previous_publication(self):
         self.strip.unlink()

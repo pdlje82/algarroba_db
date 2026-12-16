@@ -182,10 +182,15 @@ def build(root, weights, progress, *, require_all=False):
     revision, snapshots = core_revision, {}
     if tree_region(root):
         from eco_api import mainland_tree_revision
+        from regional_dynamics import read_status
         from regional_tree_model import METHOD as regional_method, snapshot
+        from tree_vegetation import vegetation_record
         progress(stage="Checking saved mainland tree inputs", done=0, total=1)
-        checked = mainland_tree_revision(root, weights)
+        vegetation_revision = read_status(root).get("revision")
+        checked = mainland_tree_revision(root, weights, vegetation_revision)
         snapshots = snapshot(root)
+        checks = dict(checkedSources=checked,
+                      vegetationCheck=vegetation_record(root, vegetation_revision, snapshots, weights))
         stamps = [s["revision"] for s in snapshots.values()]
         revision = sha256(json.dumps([core_revision, regional_method, stamps]).encode()).hexdigest()[:16]
     review_model = weights == DEFAULTS and not require_all
@@ -197,8 +202,8 @@ def build(root, weights, progress, *, require_all=False):
             and _intact(target, current)):
         # A new vegetation release may only change years outside the survey.
         # Record the successful check without rewriting unchanged score tiles.
-        if snapshots and current["regionalTree"].get("checkedSources") != checked:
-            current["regionalTree"]["checkedSources"] = checked
+        if snapshots and any(current["regionalTree"].get(k) != v for k, v in checks.items()):
+            current["regionalTree"].update(checks)
             with ArchiveWriter(target, append=True) as writer:
                 writer.publish(current, verify=False)
         progress(stage="Reused tree evidence",done=1,total=1)
@@ -254,7 +259,7 @@ def build(root, weights, progress, *, require_all=False):
         if snapshots:
             from regional_tree_model import build as extend
             regional = extend(writer, snapshots, weights, require_all, note, progress, current)
-            regional["checkedSources"] = checked
+            regional.update(checks)
             for item in regional["layers"]:
                 # Preserve a valid original catalogue even if only regional cells qualify.
                 if item["id"] == "eco-score" and "score" not in layers:

@@ -73,7 +73,7 @@ def tree_region(root):
                        if k in canopy}}
 
 
-def mainland_tree_revision(root, weights):
+def mainland_tree_revision(root, weights, vegetation_revision=None):
     """Cheap check for published inputs arriving after a 10 m calculation.
 
     The GIS worker compares the actual per-year files before calculating.
@@ -95,7 +95,8 @@ def mainland_tree_revision(root, weights):
         except FileNotFoundError:
             continue
     if any(weights.get(key) for key in ("summer", "amplitude", "stability")):
-        stamps["vegetation"] = read_status(root).get("revision")
+        stamps["vegetation"] = (read_status(root).get("revision") if vegetation_revision is None
+                                else vegetation_revision)
     if weights.get("stability"):
         stamps["wildfires"] = regional_fire_status(root).get("revision")
     return signature(stamps)
@@ -429,6 +430,7 @@ def preview(root, payload):
 def status(root):
     from historical_tree import available_years, revision
     from regional_fire_batch import inventory as fire_inventory
+    from tree_vegetation import update_message
 
     info = read_record(root / DATA / "status.json")
     if info.get("state") == "running" and not active(root):
@@ -443,16 +445,26 @@ def status(root):
             state, detail = "outdated", "Source maps have changed. Rebuild tree evidence."
         if key == "trees" and item.get("regionalTree") and state == "ready":
             saved = item["regionalTree"].get("checkedSources")
-            if not saved or saved != mainland_tree_revision(root, item.get("weights", DEFAULTS)):
+            weights = item.get("weights", DEFAULTS)
+            check = item["regionalTree"].get("vegetationCheck", {})
+            # Keep the original vegetation revision fixed when checking structural
+            # sources. Compare newly published vegetation only for matching years.
+            if not saved or saved != mainland_tree_revision(root, weights, check.get("revision")):
                 state = "outdated"
                 detail = ("Regional inputs changed. " if saved else "Regional inputs need a check. ") + (
                     "Recalculate to include matching years. Unchanged maps are reused.")
+            elif message := update_message(root, check, weights):
+                state, detail = "outdated", message
         if key == "trees" and item and "2014" not in item.get("regionalTree", {}).get("years", {}):
             from regional_survey_status import status as first_survey
             if first_survey(root)["ready"]:
                 state, detail = "outdated", "Mainland 2014–15 heights are available. Recalculate tree evidence."
-        if key == "history" and item and item.get("sourceRevision") != revision(root):
-            state, detail = "outdated", "Saved inputs changed. Recalculate historical tree evidence to include them."
+        if key == "history" and item:
+            check = item.get("vegetationCheck", {})
+            if item.get("sourceRevision") != revision(root, check.get("revision")):
+                state, detail = "outdated", "Saved inputs changed. Recalculate historical tree evidence to include them."
+            elif message := update_message(root, check, item.get("weights", HISTORY.spec["defaults"])):
+                state, detail = "outdated", message
         if key == "dynamics" and item:
             monthly = root / "andarax.ndvi-monthly-fused.sqlite"
             if monthly.exists() and item.get("sourceRevision") != read_manifest(monthly)["revision"]:

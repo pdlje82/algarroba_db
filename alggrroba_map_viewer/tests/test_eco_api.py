@@ -281,6 +281,30 @@ class EcoTests(unittest.TestCase):
         self.assertEqual(next(p["state"] for p in status["sources"] if p["id"] == "history"), "outdated")
         self.assertGreaterEqual(status["usedBytes"], source.stat().st_size)
 
+    def test_only_matching_years_change_historical_tree_status(self):
+        from regional_dynamics import STATUS
+        import historical_tree
+        from tree_vegetation import vegetation_record
+        weights = historical_tree.DEFAULTS
+        (self.root / STATUS).parent.mkdir(parents=True, exist_ok=True)
+        write_record(self.root / STATUS, {"revision": "old"})
+        item = {"sourceRevision": historical_tree.revision(self.root), "weights": weights,
+                "vegetationCheck": vegetation_record(self.root, "old", [2010], weights)}
+
+        def result():
+            return next(s for s in api.status(self.root)["sources"] if s["id"] == "history")
+
+        write_record(self.root / STATUS, {"revision": "new"})
+        with patch("eco_api.product", side_effect=lambda root, key: item if key == "history" else {}):
+            self.assertEqual(result()["state"], "ready")
+            with patch("tree_vegetation.changed_years", return_value=["2010"]):
+                self.assertIn("2010", result()["detail"])
+                self.assertEqual(result()["state"], "outdated")
+            folder = self.root / historical_tree.FOLDER
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "glad-2010.tif").touch()
+            self.assertEqual(result()["state"], "outdated")
+
     def test_start_passes_the_previewed_request_to_worker_and_writes_completion(self):
         (self.root / "andarax.sqlite").touch()
         request = {"jobs": ["rain", "rain"]}

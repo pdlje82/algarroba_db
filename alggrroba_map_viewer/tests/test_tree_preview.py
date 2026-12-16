@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from archive import ArchiveWriter
 import eco_pixels
 import eco_tree_preview as preview
+import tree_vegetation
 from server import MapServer
 
 try:
@@ -175,8 +176,8 @@ class TreePreviewGrids(unittest.TestCase):
         median[1, 1] = NODATA
         spec = keep_values(db, "median", make_raster(self.grid["bounds"], median))
         records.append(("eco-median", {}, {"captured": "2020-12-31", "values": spec}, db, {}, {}))
-        with patch.object(inputs, "_published", return_value=records):
-            patches = inputs._vegetation(self.root, "fixture", "fires")[2020]["stability"]
+        with patch.object(tree_vegetation, "_published", return_value=records):
+            patches = tree_vegetation._vegetation(self.root, "fixture", "fires")[2020]["stability"]
         self.assertEqual(len(patches), 1)
         values = inputs._read(patches[0], np.array([self.west+30, self.west+60]), np.array([self.north-30]*2))
         self.assertTrue(np.isnan(values[0]))

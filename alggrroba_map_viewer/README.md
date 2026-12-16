@@ -990,6 +990,13 @@ growth, changing coverage and processing. The first survey postdates
 the Alhama fire. **Orchard context** identifies mapped olive, citrus and
 fruit cultivation in the 2007 REDIAM survey. It has no score weight.
 
+After recalculation, each tree model tracks regional vegetation changes by
+survey year. For example, new summer data from 2010 can affect the historical
+30 m score but leaves the 10 m surveys unchanged. The check includes the two
+preceding years when they contribute to three-year stability. Expand the input
+status to see which years need a refresh. Older builds use a broader check
+until the next recalculation.
+
 **Tree model** produces an experimental ranking on a 10 m grid. At least
 one selected structural measurement must exist in the year. A blank
 indicates insufficient evidence. The score cannot be read as a calibrated

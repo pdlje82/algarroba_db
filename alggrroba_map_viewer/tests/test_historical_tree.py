@@ -92,6 +92,7 @@ class Publication(unittest.TestCase):
         a,b = manifest["layers"]
         self.assertEqual((a["resolution"], b["resolution"]), (30,30))
         self.assertEqual([f["year"] for f in a["frames"]], [2008,2019])
+        self.assertEqual(sorted(manifest["vegetationCheck"]["years"]), ["2008", "2019"])
         self.assertEqual(a["frames"][0]["singleInputCoverage"],100)
         self.assertEqual(a["frames"][0]["completeInputCoverage"],0)
         projection = osr.CoordinateTransformation(crs(25830),crs(4326))

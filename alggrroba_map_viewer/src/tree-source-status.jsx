@@ -30,6 +30,7 @@ export function HistoricalSourceStatus({status}) {
       </span>)}
     </summary>
     <div>
+      {score?.state === "outdated" && score.detail && <div data-warning="true">{score.detail}</div>}
       <b>Saved years</b> · {years.join(", ") || "none yet"}.
       {transfers.map(([id, source]) => source.detail &&
         <div key={id} data-warning={problem(source.state)}>{terms(id.toUpperCase() + " · " + source.detail)}</div>)}

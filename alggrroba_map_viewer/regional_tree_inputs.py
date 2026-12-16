@@ -5,7 +5,6 @@ source fingerprints, and saved survey crops. Neither reader downloads maps.
 """
 from collections import defaultdict
 from contextlib import contextmanager
-from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
@@ -18,24 +17,14 @@ from archive import read_manifest
 from eco_api import PRODUCTS
 from eco_structure_crops import FOLDER, TREE_IDS
 from geodata import ANALYSIS_CRS, raster_bounds
-from regional_dynamics import read_status
-from regional_fire_data import regional_fire_status
-from regional_runtime import APPROVED, products
 from regional_structure import ROOT
 from regional_survey_status import MOSAIC
 from regional_tree_mask import footprint, read_mask
-from regional_vegetation import _published
+from tree_vegetation import Patch, _published_patch, published_vegetation
 from tree_cover_catalog import additional_canopy
 
 SHARED = ROOT / "shared"
 TCD_SOURCE = "Copernicus Tree Cover Density"
-
-
-@dataclass(frozen=True)
-class Patch:
-    bounds: tuple
-    cell: int
-    files: tuple
 
 
 class TreeCoverMosaic(Patch):
@@ -48,22 +37,6 @@ def _stamp(path):
         return info.st_mtime_ns, info.st_size
     except FileNotFoundError:
         return None
-
-
-def _published_patch(folder, frame):
-    spec = frame.get("values")
-    if not spec:
-        return None
-    path = (folder / spec["path"]).resolve()
-    if not path.is_relative_to(folder / "values") or path.suffix != ".tif":
-        raise ValueError("Invalid tree input map.")
-    if not path.is_file():
-        return None
-    x, size, rx, y, ry, dy = spec["transform"]
-    rows, cols = spec["shape"]
-    if size not in (10, 30) or rx or ry or dy != -size or x % 10 or y % 10:
-        raise ValueError("Tree evidence input is on another grid.")
-    return Patch((int(x), int(y + rows*dy), int(x + cols*size), int(y)), int(size), (path,))
 
 
 @lru_cache(maxsize=1)
@@ -85,40 +58,6 @@ def _original(root, editions):
                     if patch:
                         years[int(frame["captured"][:4])][key] = patch
     return base["bounds"], base["boundary"], years
-
-
-@lru_cache(maxsize=2)
-def _vegetation(root, revision, fire_revision, years=(2014, *TREE_IDS)):
-    """Reuse the display's validity checks for every monthly-derived block."""
-    catalog = defaultdict(lambda: defaultdict(list))
-    medians = {}
-    blocks = products(root, APPROVED)
-    for key, _, frame, db, _, _ in _published(root, blocks, fire_revision):
-        year = int(frame["captured"][:4])
-        if key not in ("eco-summer", "eco-amplitude", "eco-annual", "eco-median"):
-            continue
-        if key == "eco-annual":
-            if year + 2 < min(years) or year > max(years):
-                continue
-        elif year not in years:
-            continue
-        patch = _published_patch(db.parent, frame)
-        if not patch:
-            continue
-        if key in ("eco-summer", "eco-amplitude"):
-            catalog[year][key[4:]].append(patch)
-        else:
-            medians[db, year, key] = patch
-    # The published three-year median supplies the same wildfire and missing
-    # year exclusions used by the original three-year standard deviation.
-    for (db, year, key), mask in medians.items():
-        if key != "eco-median":
-            continue
-        annual = [medians.get((db, y, "eco-annual")) for y in range(year - 2, year + 1)]
-        if all(a and a.bounds == mask.bounds and a.cell == mask.cell for a in annual):
-            files = tuple(p.files[0] for p in [mask, *annual])
-            catalog[year]["stability"].append(Patch(mask.bounds, mask.cell, files))
-    return catalog
 
 
 def _local_bounds(path):
@@ -174,8 +113,7 @@ def source_list(root, year, *, additional=None):
         paths = tuple(additional[year])
         _validate_tcd(paths)
         inputs["canopy"] = [TreeCoverMosaic(bounds, 10, paths)]
-    years = (2014, *TREE_IDS, *sorted(additional))
-    dynamics = _vegetation(root, read_status(root)["revision"], regional_fire_status(root).get("revision"), years)
+    dynamics = published_vegetation(root)
     for key, patches in dynamics.get(year, {}).items():
         inputs[key].extend(patches)
 

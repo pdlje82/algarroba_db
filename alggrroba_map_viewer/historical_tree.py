@@ -84,7 +84,7 @@ def available_years(root, *, weights=None, require_all=False):
                   and not (require_all and weights["stability"] and year < 2010))
 
 
-def revision(root):
+def revision(root, vegetation_revision=None):
     """Use published vegetation revisions, never the active monthly job's heartbeat."""
     from eco_api import PRODUCTS
     watch = [root / OUTLINE, root / REGIONAL_FIRES, root / SHARED / "height-2020.tif"]
@@ -95,19 +95,21 @@ def revision(root):
         watch.extend([path, Path(str(path) + "-wal")])
     watch.extend(sorted((root / SHARED / "canopy").glob("20[0-9][0-9]")))
     watch.extend(p for _, _, p in _files(root))
-    return signature([METHOD, HISTORY.spec, read_status(root).get("revision"),
+    if vegetation_revision is None:
+        vegetation_revision = read_status(root).get("revision")
+    return signature([METHOD, HISTORY.spec, vegetation_revision,
                       [(p.relative_to(root).as_posix(), _stamp(p)) for p in watch]])
 
 
 def _index(root, years):
     from eco_api import PRODUCTS
-    from regional_fire_data import regional_fire_status
-    from regional_tree_inputs import _original, _survey_files, _vegetation, Patch
+    from regional_tree_inputs import _original, _survey_files
+    from tree_vegetation import Patch, published_vegetation
     from regional_tree_mask import footprint
     bounds, geometry = footprint(root)
     paths = [root / p for p in ("andarax.sqlite", PRODUCTS["structure"], PRODUCTS["dynamics"])]
     _, _, original = _original(root, tuple((_stamp(p), _stamp(Path(str(p)+"-wal"))) for p in paths))
-    vegetation = _vegetation(root, read_status(root).get("revision"), regional_fire_status(root).get("revision"), years)
+    vegetation = published_vegetation(root)
     catalog = {}
     files = {(year, kind): p for year, kind, p in _files(root)}
     for year in years:
@@ -349,15 +351,18 @@ def build(root, weights, progress, *, require_all=False):
     """Atomically publish both 30 m layers, reusing years with unchanged inputs."""
     from eco_api import PRODUCTS, product
     from geodata import cutline_mask
+    from tree_vegetation import vegetation_record
     root = Path(root).resolve()
     base = read_manifest(root / "andarax.sqlite")
     current = product(root, "history")
-    source_revision = revision(root)
+    vegetation_revision = read_status(root).get("revision")
+    source_revision = revision(root, vegetation_revision)
     years = tuple(available_years(root, weights=weights, require_all=require_all))
     if not years:
         raise ValueError("No compatible historical tree sources are saved for the selected inputs.")
     progress(stage="Checking the 30 m tree sources", done=0, total=len(years))
     snapshots = _index(root, years)
+    check = vegetation_record(root, vegetation_revision, years, weights)
     ref = snapshots[years[0]]["coarse"]
     bounds = ref["bounds"]
     west, south, east, north = bounds
@@ -389,5 +394,5 @@ def build(root, weights, progress, *, require_all=False):
                             boundary=base["boundary"], layers=layers, coverage=[],
                             start=published[0]["score"]["periodStart"], end=published[-1]["score"]["periodEnd"],
                             method=METHOD, weights=weights, requireAll=require_all, sourceRevision=source_revision,
-                            revision=signature(stamps), yearRevisions=stamps))
+                            revision=signature(stamps), yearRevisions=stamps, vegetationCheck=check))
     progress(stage="Historical tree evidence ready", done=len(years), total=len(years))
