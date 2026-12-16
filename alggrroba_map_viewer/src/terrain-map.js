@@ -1,5 +1,6 @@
 import maplibregl from "maplibre-gl";
 import { projectBoundary, paintBoundaryMask } from "./terrain-mask.js";
+import { mainlandBounds, mainlandGeometry } from "./mainland.js";
 import mediterranean from "./mediterranean.json";
 import { firstOsmLayer, setOsm } from "./terrain-osm.js";
 import { ORIGINAL_FOCAL_LENGTH, verticalFieldOfView } from "./camera-lens.js";
@@ -69,7 +70,7 @@ function bindContext(meta, boundary, selection) {
   const previous = contexts.get(key);
   if (previous) previous.users++;
   else contexts.set(key, { template: meta.tiles[0], users: 1,
-    extent: projectBoundary(meta.context), study: projectBoundary(boundary) });
+    extent: projectBoundary(mainlandGeometry(meta.context)), study: projectBoundary(boundary) });
   return key;
 }
 
@@ -95,7 +96,8 @@ export class TerrainView {
 
   install(dem) {
     const map = this.map;
-    const { tiles, bounds, tileSize, encoding, minZoom: minzoom, maxZoom: maxzoom } = dem;
+    const { tiles, tileSize, encoding, minZoom: minzoom, maxZoom: maxzoom } = dem;
+    const bounds = mainlandBounds(dem.bounds);
     const source = { type: "raster-dem", tiles, bounds, tileSize, encoding, minzoom, maxzoom };
     this.contextKey = bindContext(dem, this.boundary, this.selection);
     this.revision = dem.revision;

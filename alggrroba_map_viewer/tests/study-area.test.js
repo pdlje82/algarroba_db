@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { boundsOf, fitBounds, previewData, searchKey, selectionStats, zoomAt } from "../src/study-area.js";
+import { boundsOf, fitBounds, outlinePath, previewData, searchKey, selectionStats, zoomAt } from "../src/study-area.js";
 
 const source = JSON.parse(readFileSync(new URL("../src/study-boundaries.json", import.meta.url)));
 const data = previewData(source, { boundaryKey: source.boundaryKey, hasMonthly: true });
@@ -16,7 +16,10 @@ test("the complete municipalities include both provinces, neighbours and a 72-pl
   assert.equal(searchKey("  TREVÉLEZ "), "trevelez");
   assert.ok(data.items.every(item => item.bounds.every(Number.isFinite) && item.coverage >= 0 && item.coverage <= 1));
   assert.ok(boundsOf(proposal)[3] < 50000, "mainland framing");
-  assert.ok(data.items.find(item => item.name === "Almería").islandBounds[1] > 120000, "offshore polygon retained");
+  const raw = source.municipalities.find(item => item.name === "Almería");
+  const mainland = raw.polygons.filter(([ring]) => ring[0][1] > 4020000);
+  assert.ok(mainland.length && mainland.length < raw.polygons.length);
+  assert.equal(data.items.find(item => item.name === "Almería").path, outlinePath(mainland));
 });
 
 test("estimate costs only for land outside the matching monthly footprint", () => {

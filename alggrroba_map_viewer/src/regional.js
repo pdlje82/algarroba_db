@@ -2,6 +2,7 @@ import { intersection, union } from "polyclip-ts";
 import { cycles } from "./rain-choices.js";
 import { scopeDynamicsLayer } from "./regional-dynamics.js";
 import { ndviScope } from "./regional-ndvi.js";
+import { mainlandGeometry } from "./mainland.js";
 
 const iso = day => day.toISOString().slice(0, 10);
 const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -82,12 +83,10 @@ export function selectedNotes(collection, boundary) {
 export function regionalManifest(manifest) {
   const region = manifest.regional;
   if (!region?.municipalities?.length) return manifest;
-  const municipalities = region.municipalities;
+  const municipalities = region.municipalities.map(m => ({ ...m, geometry: mainlandGeometry(m.geometry) }));
   const outline = union(...municipalities.map(m => m.geometry.coordinates));
   const bounds = [180, 90, -180, -90];
-  let island;
   for (const [ring] of outline) for (const [x, y] of ring) {
-    if (y < 36) { island = [x, y]; continue; }
     bounds[0] = Math.min(bounds[0], x);
     bounds[1] = Math.min(bounds[1], y);
     bounds[2] = Math.max(bounds[2], x);
@@ -103,7 +102,7 @@ export function regionalManifest(manifest) {
         const partialArea = municipalities.some(m => m.proposed === false) ||
           frames.some(f => !f.regionalTree || f.coverage < 100);
         const note = "Regional maps use the saved inputs at the last tree calculation. " +
-          "Coverage and downloads refer to the full approved mainland. Alborán is outside the survey. " +
+          "Coverage and downloads refer to the full approved mainland. " +
           (frames.some(f => !f.regionalTree) ? "Earlier surveys cover the original study only. " : "");
         return { ...l, frames, kind: frames.length ? l.kind : undefined, partialArea,
           note: note + l.note, coverage: frames.map(f => [f.periodStart || f.captured, f.periodEnd || f.captured]) };
@@ -127,6 +126,6 @@ export function regionalManifest(manifest) {
     (region.rainfall?.ready ? " · Rain through " + region.rainfall.end : "") + extra;
   const fallback = outside && !layers.find(l => l.id === manifest.defaultLayer)?.frames?.length;
   return { ...manifest, bounds, subtitle, boundary: { type: "MultiPolygon", coordinates: outline },
-    bookmarks: [...(manifest.bookmarks || []), ...(island ? [{ label: "Isla de Alborán", position: island, zoom: 13 }] : [])],
+    regional: { ...region, municipalities },
     defaultLayer: fallback && region.rainfall?.ready ? "eco-rain" : manifest.defaultLayer, layers };
 }

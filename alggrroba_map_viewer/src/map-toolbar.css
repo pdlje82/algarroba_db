@@ -151,7 +151,35 @@
   background: #333d2e;
 }
 
-.map-toolbar-actions .map-notes-control > button::before {
+.map-toolbar-actions .map-notes-control {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.map-toolbar-actions .map-notes-control > button[aria-expanded] {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.map-toolbar-actions .map-notes-control > .map-notes-visibility {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start: 0;
+  min-width: 88px;
+  justify-content: center;
+  padding-inline: 8px;
+  color: #d3e6ba;
+  background: #273328;
+  font-size: 12px;
+}
+
+.map-toolbar-actions .map-notes-control > .map-notes-visibility[data-hidden="true"] {
+  color: #a4dff8;
+  border-color: #527883;
+  background: #203841;
+}
+
+.map-toolbar-actions .map-notes-control > button[aria-expanded]::before {
   width: 8px;
   height: 8px;
   margin-inline: 2px;

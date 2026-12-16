@@ -13,26 +13,32 @@
   padding: 4px 10px;
   font-weight: 550;
 }
-.interval-year-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.interval-pager { display: grid; gap: 4px; padding-left: 4px; }
-.interval-controls .interval-pager button { min-height: 30px; padding: 2px 6px; color: var(--cyan); }
+.interval-controls:has(.interval-years) { align-items: start; }
 .interval-years {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(38px, 1fr));
-  max-width: calc(70px * var(--year-count));
+  display: flex;
+  min-width: 0;
   gap: 4px;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  padding: 3px;
+  margin: -3px;
+  scroll-padding-inline: 3px;
 }
-/* Several decades of rainfall must leave room for both the map and chart. */
-.interval-years:has(> button:nth-child(31)) {
-  max-height: 68px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-color: #537970 transparent;
-  padding: 2px 4px;
+/* Keep the scroll handle distinct from the playback slider above. */
+.interval-years::-webkit-scrollbar { height: 12px; }
+.interval-years::-webkit-scrollbar-track { background: #101c19; border-radius: 6px; }
+.interval-years::-webkit-scrollbar-thumb {
+  border: 2px solid #101c19;
+  border-radius: 6px;
+  background: #659a92;
 }
-.interval-years:has(> button:nth-child(31)) button { min-height: 30px; }
+.interval-years::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+@supports not selector(::-webkit-scrollbar) {
+  .interval-years { scrollbar-color: #659a92 #101c19; }
+}
 .interval-years button {
+  flex: 1 0 46px;
+  max-width: 68px;
   padding-inline: 2px;
   border-color: #394d43;
   border-radius: 7px;
@@ -94,16 +100,12 @@
 .interval-selection label:hover { color: var(--accent); }
 .interval-hint { color: #a4bbb0; }
 
-/* Keep the longer monthly record in balanced rows at laptop widths. */
-@container (min-width: 950px) and (max-width: 1000px) {
-  .interval-years { grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 3px; }
-}
-@container (min-width: 420px) and (max-width: 949px) {
-  .interval-years:has(> button:nth-child(16)) { grid-template-columns: repeat(10, 1fr); }
-}
 @container (max-width: 620px) {
-  .interval-controls { grid-template-columns: 1fr auto; gap: 6px; }
+  .interval-controls { gap: 6px; }
+  .interval-controls:has(.range) { grid-template-columns: 1fr auto; }
+  .interval-controls > button { padding-inline: 6px; }
+  .interval-mode svg { display: none; }
   .interval-all { justify-self: start; }
-  .interval-year-picker, .interval-controls .range { grid-area: 2 / 1 / 3 / -1; }
+  .interval-controls .range { grid-area: 2 / 1 / 3 / -1; }
   .interval-hint { display: none; }
 }

@@ -54,13 +54,12 @@ try {
   await dialog.getByText("991.2 km²", { exact: true }).waitFor();
   await page.mouse.move(1, 1);
   await page.screenshot({path:"test-results/study-preview.png"});
-  await button("Isla de Alborán ↗").click();
-  await dialog.locator(".study-canvas svg").evaluate(svg => {
-    const box = svg.getBoundingClientRect();
-    const land = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    if (land?.dataset.name !== "Almería") throw Error("The island shortcut must reach Almería.");
+  assert.equal(await dialog.getByText(/Alborán/).count(), 0);
+  const south = await dialog.locator('path[data-name="Almería"]').evaluate(path => {
+    const box = path.getBBox();
+    return box.y + box.height;
   });
-  await button("Reset preview view").click();
+  assert.ok(south < 50000, "Almería's visible outline stops at the mainland coast");
   const almeria = check("Almería");
   await check("Monthly NDVI footprint").uncheck();
   await check("Names").uncheck();

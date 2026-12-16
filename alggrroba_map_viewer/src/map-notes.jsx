@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./probe-notes.css";
 import { noteLocation } from "./location-labels.js";
+import { readPreferences, storePreferences } from "./eco.js";
 
 const endpoint = "/api/map-notes";
+const visibilityKey = "algarroba.notes.visibility.v1";
 const emptyFeatures = [];
 const maxNameLength = 120;
 const noteSections = [
@@ -27,6 +29,7 @@ function suggestedName(kind, saved) {
 
 export function useMapNotes() {
   const [record, setRecord] = useState(null);
+  const [hidden, setHidden] = useState(() => readPreferences(visibilityKey).hidden === true);
   const [retry, setRetry] = useState(0);
   const [draft, setDraft] = useState(null);
   const [pending, setPending] = useState(null);
@@ -55,10 +58,13 @@ export function useMapNotes() {
   }, [editing, saving]);
 
   const saved = record?.notes.features ?? emptyFeatures;
+  // Only remove saved geometry from the map. Analysis keeps the full list and
+  // an in-progress drawing stays visible even when the overlay is hidden.
+  const displayed = hidden ? emptyFeatures : saved;
   const points = draft?.points ?? null;
   const marker = draft?.kind === "marker";
   const overlay = useMemo(() => {
-    const features = [...saved];
+    const features = [...displayed];
     if (points) {
       for (const point of points) {
         features.push({ type: "Feature", properties: { draft: true, marker },
@@ -70,7 +76,7 @@ export function useMapNotes() {
       }
     }
     return { type: "FeatureCollection", features };
-  }, [saved, points, marker]);
+  }, [displayed, points, marker]);
 
   async function save(change) {
     setPending(change);
@@ -92,6 +98,11 @@ export function useMapNotes() {
 
   return {
     ready: Boolean(record), probeBatch: !!record?.probeBatch, draft, drawing: points !== null, saving, error, saved, overlay,
+    hidden,
+    hideAll(value) {
+      setHidden(value);
+      storePreferences({ hidden: value }, visibilityKey);
+    },
     reload() { setError(""); setRetry(retry + 1); },
     begin(kind, note, location) {
       const originalName = note?.properties.name ?? null;
@@ -170,13 +181,28 @@ export function MapNotesMenu({ notes, begin, locate, analyze }) {
 
   function show(note) {
     setOpen(false);
+    if (notes.hidden) notes.hideAll(false);
     locate(note);
   }
 
   return <div className="map-notes-control" ref={container}>
     <button ref={trigger} aria-expanded={visible} aria-controls={visible ? "map-notes-menu" : undefined}
       disabled={editing} onClick={() => setOpen(!open)}>Probes &amp; Regions</button>
+    <button type="button" className="map-notes-visibility" data-hidden={notes.hidden}
+      title={notes.hidden ? "Show all saved probes and regions with their individual settings"
+        : "Hide all saved probes and regions and pause probe readings"}
+      onClick={() => notes.hideAll(!notes.hidden)}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2 12Q6 5 12 5T22 12Q18 19 12 19T2 12Z" />
+        <circle cx="12" cy="12" r="3" />
+        {notes.hidden && <path d="M3 3L21 21" />}
+      </svg>
+      {notes.hidden ? "Show all" : "Hide all"}
+    </button>
     {visible && <section id="map-notes-menu" className="map-notes-menu" aria-label="Probes & Regions">
+      {notes.hidden && <p className="probe-note-guide" role="status">Saved probes and regions are hidden. Readings are paused.
+        Choose Show all to restore your visibility settings.</p>}
       {notes.error && <p className="map-note-error" role="alert">{notes.error}</p>}
       {notes.ready ? noteSections.map(({ kind, type, title, add }) => {
         const items = notes.saved.filter((note) => note.geometry.type === type);

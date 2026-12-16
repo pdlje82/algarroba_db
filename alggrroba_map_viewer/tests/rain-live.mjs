@@ -19,12 +19,92 @@ const readOnly = [
 const server = spawn(python, ["-B", "-c", readOnly, "--port", "0"], {
   stdio: ["ignore", "pipe", "inherit"], windowsHide: true,
 });
+
+async function verifyYearStrip(page) {
+  const strip = page.getByRole("group", { name: "Playback years", exact: true });
+  const years = strip.getByRole("button");
+  const all = page.getByRole("group", { name: "Timeline interval" }).getByRole("button", { name: "All years" });
+  await years.first().waitFor();
+  await strip.scrollIntoViewIfNeeded();
+  const row = await strip.elementHandle();
+  const layout = await strip.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    const height = node.offsetHeight - node.clientHeight - node.clientTop - parseFloat(style.borderBottomWidth);
+    return {
+      rows: new Set([...node.querySelectorAll("button")].map(b => b.offsetTop)).size,
+      overflow: style.overflowX, width: node.clientWidth, content: node.scrollWidth, height,
+      left: box.left + node.clientLeft, barY: box.top + node.clientTop + node.clientHeight + height / 2,
+    };
+  });
+  const count = await years.count();
+  assert.ok(count >= 60, "the annual fixture has six decades of rainfall");
+  assert.equal(layout.rows, 1, "all years share one row");
+  assert.equal(layout.overflow, "auto");
+  assert.ok(layout.content > layout.width);
+  assert.equal(await page.locator(".interval-pager").count(), 0);
+
+  // Drag the native thumb from its starting position, clear of the end arrows.
+  assert.ok(layout.height > 0, "the horizontal scrollbar is available for dragging");
+  await strip.evaluate(node => { node.scrollLeft = 0; });
+  const thumb = (layout.width - 2 * layout.height) * layout.width / layout.content;
+  const start = layout.left + layout.height + thumb / 2;
+  await page.mouse.move(start, layout.barY);
+  await page.mouse.down();
+  await page.mouse.move(start + layout.width / 4, layout.barY, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForFunction(node => node.scrollLeft > 0, row);
+  await strip.hover();
+  const before = await strip.evaluate(node => node.scrollLeft);
+  await page.mouse.wheel(0, -180);
+  await page.waitForFunction(([node, from]) => node.scrollLeft < from, [row, before]);
+
+  await years.first().focus();
+  for (const [key, index] of [["End", count - 1], ["ArrowLeft", count - 2], ["Home", 0], ["ArrowRight", 1]]) {
+    await page.keyboard.press(key);
+    await page.waitForFunction(([node, i]) => {
+      const target = node.querySelectorAll("button")[i];
+      const rect = target.getBoundingClientRect(), box = node.getBoundingClientRect();
+      return document.activeElement === target && rect.left >= box.left - 1 && rect.right <= box.right + 1;
+    }, [row, index]);
+    assert.equal(await all.getAttribute("aria-pressed"), "true", key + " moves focus without selecting a year");
+  }
+  await page.keyboard.press("Enter");
+  assert.equal(await years.nth(1).getAttribute("aria-pressed"), "true");
+  const viewport = page.viewportSize();
+  await page.setViewportSize({width:860,height:900});
+  assert.equal(await years.evaluateAll(items => new Set(items.map(item => item.offsetTop)).size), 1);
+  assert.ok(await strip.evaluate(node => node.clientWidth < node.scrollWidth && node.scrollHeight === node.clientHeight));
+  const multiple = page.getByRole("checkbox", { name: "Select multiple" });
+  await multiple.check();
+  await years.last().click({modifiers:["Shift"]});
+  assert.equal(await strip.locator('[aria-pressed="true"]').count(), count-1);
+  await multiple.uncheck();
+  await years.last().click();
+  assert.equal(await strip.locator('[aria-pressed="true"]').count(), 1);
+  const interval = page.getByRole("group", { name: "Timeline interval" });
+  await interval.getByRole("button", {name:"Exact dates"}).click();
+  await interval.getByRole("button", {name:"Choose years"}).click();
+  assert.equal(await years.last().getAttribute("aria-pressed"), "true");
+  await expectVisible(years.last());
+  await all.click();
+  await page.setViewportSize(viewport);
+}
+
+async function expectVisible(button) {
+  assert.ok(await button.evaluate(item => {
+    const box = item.parentElement.getBoundingClientRect();
+    const rect = item.getBoundingClientRect();
+    return rect.left >= box.left - 1 && rect.right <= box.right + 1;
+  }), "the selected year stays in view after switching back from exact dates");
+}
+
 let browser, page;
 try {
   const ready = await Promise.race([once(server.stdout, "data"), sleep(10000, null, {ref:false})]);
   const home = String(ready).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
   assert.ok(home);
-  browser = await chromium.launch({ channel: "msedge", headless: true });
+  browser = await chromium.launch({ channel: "msedge", headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
   page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: output ? 1.5 : 1, serviceWorkers: "block" });
   page.setDefaultTimeout(15000);
   const errors = [], markers = {}, assets = new Set();
@@ -66,6 +146,7 @@ try {
   await page.getByLabel("Timeline position").press("Home");
   await page.locator('[aria-label="Timeline position"][aria-valuetext^="1961"]').waitFor();
   await capture("annual",".timeline",1600);
+  await verifyYearStrip(page);
   await select("trend");
   await summary.filter({hasText:"95% interval"}).waitFor();
   await capture("trend",".rain-key",1600);
@@ -132,6 +213,13 @@ try {
   await page?.screenshot({path:(output || "test-results")+"/error.png"});
   throw error;
 } finally {
-  server.kill();
-  await browser?.close();
+  try {
+    await Promise.race([browser?.close(), sleep(6000, null, {ref:false})]);
+    assert.ok(!browser?.isConnected());
+  } finally {
+    server.kill();
+    server.stdout.destroy();
+  }
 }
+// On Windows Edge may leave driver pipes open after the browser disconnects.
+setTimeout(() => process.exit(process.exitCode ?? 0), 1000).unref();

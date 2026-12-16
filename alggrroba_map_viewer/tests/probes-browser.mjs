@@ -30,6 +30,8 @@ const point = (id, name, coordinates) => ({
 });
 const original = {type:"FeatureCollection", features:[
   point("marker", "Terrace", [-2.572,36.955]), point("ridge", "Ridge", [-2.81,37.01]),
+  {type:"Feature", id:"roi", properties:{name:"Upper plot"}, geometry:{type:"Polygon",
+    coordinates:[[[-2.81,36.98],[-2.67,36.98],[-2.67,37.06],[-2.81,37.06],[-2.81,36.98]]]}},
 ]};
 const saved = async () => JSON.parse(await readFile(file, "utf8")).features;
 // Month and longitude distinguish the values of both dates and locations.
@@ -49,7 +51,7 @@ try {
   const [ready] = await once(server.stdout, "data", {signal:AbortSignal.timeout(15000)});
   const home = String(ready).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
   assert.ok(home);
-  browser = await chromium.launch({channel:"msedge",headless:true});
+  browser = await chromium.launch({channel:"msedge",headless:true,ignoreDefaultArgs:["--hide-scrollbars"]});
   page = await browser.newPage({viewport:{width:1540,height:940},serviceWorkers:"block"});
   page.setDefaultTimeout(20000);
   const errors = [], reads = [], history = [];
@@ -97,6 +99,7 @@ try {
   const expected = async (pane=main, day) => {
     day ??= await date();
     for (const {properties, geometry} of original.features) {
+      if (geometry.type !== "Point") continue;
       const n = amount(day,geometry.coordinates[0]);
       await value(properties.name,pane).filter({hasText:new RegExp("\\b"+n+"\\b")}).waitFor();
     }
@@ -117,6 +120,25 @@ try {
   await expected(left,first);
   await expected();
   await page.screenshot({path:"test-results/probes-compare.png"});
+  const visibility = page.locator(".map-notes-control");
+  await visibility.getByRole("button", {name:"Hide all", exact:true}).click();
+  await page.locator(".map-note-marker").first().waitFor({state:"detached"});
+  const pausedReads = reads.length;
+  for (let i=0; i<2; i++) {
+    const previous = await date();
+    await button("Next frame").click();
+    await advance(previous);
+  }
+  assert.equal(reads.length,pausedReads,"Hiding all probes stops measurements on both panes");
+  await page.screenshot({path:"test-results/probes-hidden.png"});
+  await button("Probes & Regions").click();
+  await button("Analyze Upper plot").waitFor();
+  await button("Analyze Terrace").waitFor();
+  await button("Probes & Regions").click();
+  assert.deepEqual(await saved(),original.features);
+  await visibility.getByRole("button", {name:"Show all", exact:true}).click();
+  await expected(left,first);
+  await expected();
   await button("Compare dates").click();
 
   await label("Terrace").locator(".saved-probe-name").click();
@@ -184,7 +206,12 @@ try {
   assert.ok((await updated).ok());
   await value("Ridge").waitFor({state:"hidden"});
   await symbol("Ridge").waitFor();
+  await visibility.getByRole("button", {name:"Hide all", exact:true}).click();
   await page.reload();
+  await visibility.getByRole("button", {name:"Show all", exact:true}).waitFor();
+  await timeline.waitFor();
+  assert.equal(await page.locator(".map-note-marker").count(),0);
+  await visibility.getByRole("button", {name:"Show all", exact:true}).click();
   await value("Terrace").filter({hasText:/\d/}).waitFor();
   await symbol("Ridge").waitFor();
   assert.equal(await symbol("Terrace").isVisible(),false);

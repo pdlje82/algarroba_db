@@ -32,7 +32,6 @@ export const StudyMap = forwardRef(function StudyMap({ data, ids, toggle, active
   const [showOutline, setShowOutline] = useState(true);
   const [labels, setLabels] = useState(true);
   const [home] = useState(() => boundsOf(selected.length ? selected : data.items));
-  const island = data.items.find(m => m.islandBounds);
   const all = useMemo(() => boundsOf(data.items), [data]);
   const ranked = useMemo(() => {
     const rank = item => anchors.includes(item.key) ? 1e5 - anchors.indexOf(item.key) : item.area;
@@ -129,7 +128,6 @@ export const StudyMap = forwardRef(function StudyMap({ data, ids, toggle, active
     </div>
     <div className="study-credit">
       <span>Drag to pan · Scroll to zoom</span>
-      {island && <button onClick={() => fit(island.islandBounds)} title="An offshore part of Almería municipality">Isla de Alborán ↗</button>}
       <a href={data.source} target="_blank" rel="noreferrer">Simplified boundaries © IGN/CNIG · {data.date}</a>
     </div>
   </section>;

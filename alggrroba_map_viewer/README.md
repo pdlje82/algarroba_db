@@ -14,6 +14,10 @@ npm.cmd run build
 
 Each timeline opens at the first available map in the selected interval.
 Play, step or drag the slider to explore later dates.
+The year buttons stay in one row between **All years** and **Exact dates**.
+Drag the scrollbar below the years or use the mouse wheel over them to
+see more years. When a year has focus, use the left and right arrow keys,
+Home or End to move, then Enter or Space to select.
 Click a year below the slider to show only that year. Each click replaces
 the previous selection. Turn on **Select multiple** to add or remove years
 by clicking them, or Shift-click to include the years in between. Turning
@@ -46,6 +50,13 @@ with their original names and locations. Both the pin and its measurement
 are on by default. The viewer restores names, locations and visibility from
 `map-notes.geojson` in the local map directory at startup.
 
+Use **Hide all** beside **Probes & Regions** to hide saved pins, readings
+and polygons in both map panes and pause automatic probe sampling.
+**Show all** restores each probe's symbol and measurement settings.
+The browser remembers this switch. Hidden locations remain available for
+analysis, and you can still see a new drawing while editing it.
+Choosing **Show** on an individual location turns the overlay back on.
+
 ## Choose the study area and prepare regional maps
 
 Open **Study area** in the header to review 119 whole municipalities in Almería
@@ -53,7 +64,8 @@ and Granada. The first view selects the 72 approved municipalities in green.
 Click a polygon or checkbox to toggle it. Search accepts names without accents.
 Use the magnifier beside a municipality to locate it, **Fit selection** to frame
 the mainland selection and **Show all** to review neighbouring municipalities.
-Almería includes Isla de Alborán. Its shortcut opens the offshore view.
+The map and the picker omit Isla de Alborán and its separate 20 km sea margin.
+Almería remains selectable. Area totals and downloads use the saved municipal boundaries.
 
 **Saved selections** lets you save, load, rename or delete named sets of checks.
 The last selection, including an empty one, is remembered automatically in
@@ -528,7 +540,7 @@ and 3D the selection keeps its own map and reference settings, even if an
 older terrain archive covers only part of it. The regional maps include
 the other approved municipalities and a 20 km margin around the full area.
 In both views the Mediterranean is blue. Its outline comes from the bundled
-OpenStreetMap coastline and preserves offshore islands. This display colour
+OpenStreetMap coastline and preserves the small islands near the coast. This display colour
 does not change elevation, rainfall, NDVI or their statistics.
 Watercourses appear only inside the outline. They include canals, drains
 and seasonal channels, so a blue line alone gives no evidence of flow.

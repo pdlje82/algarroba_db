@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { regionalManifest, rainfallLayers, selectedNotes } from "../src/regional.js";
 import { frameDescription, timeline } from "../src/timeline.js";
 import { ndviBadge, ndviScope } from "../src/regional-ndvi.js";
+import { mainlandGeometry } from "../src/mainland.js";
 
 const rect = (x,y) => [[[x,y],[x+1,y],[x+1,y+.5],[x,y+.5],[x,y]]];
 const town = (x, ...other) => ({ id: String(x), geometry: { type: "MultiPolygon",
@@ -59,13 +60,27 @@ test("a disjoint area shows only its prepared dates and masks saved notes withou
   assert.equal(notes.features.length,2);
 });
 
-test("Fit area excludes offshore polygons while map selection retains islands and removes internal seams", () => {
-  const manifest = { layers: [], regional: { municipalities: [town(-3,rect(-2,35)), town(-2)] } };
+test("Alborán is absent from both map outlines and Places without changing the saved selection", () => {
+  const manifest = { layers: [], bookmarks: [{label:"Terque"}],
+    regional: { municipalities: [town(-3,rect(-2,35),rect(-3,35.5)), town(-2)] } };
   const display = regionalManifest(manifest);
   assert.deepEqual(display.bounds, [-3,37,-1,37.5]);
-  assert.equal(display.boundary.coordinates.length, 2);
-  assert.equal(display.bookmarks.at(-1).label, "Isla de Alborán");
+  assert.equal(display.boundary.coordinates.length, 1);
+  assert.deepEqual(display.regional.municipalities, [town(-3), town(-2)]);
+  assert.deepEqual(display.bookmarks, [{label:"Terque"}]);
+  assert.equal(manifest.regional.municipalities[0].geometry.coordinates.length, 3);
   assert.equal(manifest.bounds, undefined);
+});
+
+test("remove the whole detached sea margin while retaining other coasts, islets and holes", () => {
+  const land = [...rect(-3,36.5), ...rect(-2.8,36.6)];
+  const nearCoast = rect(-1.9,36.6);
+  const margin = [[[-3.04,36.12],[-3.24,35.93],[-3.04,35.76],[-2.81,35.93],[-3.04,36.12]]];
+  const archive = { type: "MultiPolygon", coordinates: [margin, land, nearCoast] };
+  assert.deepEqual(mainlandGeometry(archive).coordinates, [land, nearCoast]);
+  assert.equal(archive.coordinates.length, 3);
+  const legacy = { type:"Polygon", coordinates:land };
+  assert.equal(mainlandGeometry(legacy), legacy);
 });
 
 test("daily, monthly, seasonal and static maps share the correct native rainfall date keys", () => {

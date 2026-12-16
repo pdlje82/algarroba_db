@@ -1,3 +1,5 @@
+import { mainlandPolygons } from "./mainland.js";
+
 // The preview is independent of the selected playback archive. Work in metres on
 // the IGN grid, translated near the viewport origin with north pointing up.
 export function searchKey(name) {
@@ -24,22 +26,18 @@ export function previewData(data, settings) {
   const match = data.boundaryKey === settings.boundaryKey;
   const coverageKnown = !settings.hasMonthly || match;
   const items = data.municipalities.map(({ polygons, center, ...item }) => {
-    // Almería also includes the distant Isla de Alborán. Keep it selectable
-    // and in area totals, but frame mainland polygons for everyday navigation.
-    const mainland = polygons.filter(([ring]) => ring[0][1] > 4020000);
-    const islands = polygons.filter(([ring]) => ring[0][1] <= 4020000);
+    const mainland = mainlandPolygons(polygons, true);
     const overlap = match && settings.hasMonthly ? Math.min(item.overlap, item.area) : 0;
     return {
-      ...item, overlap, center: xy(center), path: outlinePath(polygons),
+      ...item, overlap, center: xy(center), path: outlinePath(mainland),
       bounds: polygonBounds(mainland),
-      islandBounds: islands.length ? polygonBounds(islands) : null,
       key: searchKey(item.name),
       coverage: !coverageKnown ? null : overlap / item.area,
     };
   }).sort((a, b) => a.name.localeCompare(b.name, "es"));
   return {
     items, proposal: items.filter(item => item.proposed).map(item => item.id),
-    outline: match && settings.hasMonthly ? outlinePath(data.outline) : "",
+    outline: match && settings.hasMonthly ? outlinePath(mainlandPolygons(data.outline, true)) : "",
     coverageKnown, source: data.source, date: data.date,
   };
 }

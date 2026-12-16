@@ -55,12 +55,16 @@ test("the overlay can upgrade an older surroundings-only snapshot in place", () 
 
 test("surroundings and reference details use complementary municipal filters", () => {
   const { map, layers, visible } = fakeMap();
-  const meta = { revision: "region", municipal: true, studyOverlay: true, ids: ["a", "b"], tiles: ["both"] };
+  const meta = { revision: "region", municipal: true, studyOverlay: true, ids: ["a", "b"], tiles: ["both"],
+    bounds: [-3.54, 35.76, -1.64, 37.48] };
   const overlay = { ...osmDefaults, enabled: true };
   const selection = { ids: ["b"], key: "2" };
   const included = ["in", ["get", "nationalcode"], ["literal", ["b"]]];
   const show = (context, options, area) => setOsm(map, meta, context, options, "study-outline", area);
   show(true, overlay, selection);
+  const south = map.getSource("terrain-osm").bounds[1];
+  assert.ok(south > 36.12 && south < 36.5, "avoid fetching offshore labels without affecting the coast");
+  assert.equal(meta.bounds[1], 35.76);
   assert.equal(firstOsmLayer(map), "terrain-osm-settlements");
   assert.deepEqual(layers.get("terrain-osm-main-neighbour").filter, ["!", included]);
   assert.deepEqual(layers.get("terrain-osm-study-water").filter, included);

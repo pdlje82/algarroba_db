@@ -1,3 +1,5 @@
+import { mainlandBounds } from "./mainland.js";
+
 // The same offline vector tiles contain separate layers for the study area
 // and the surrounding 20 km ring. Each map pane uses a single vector source.
 export const osmReference = {
@@ -133,7 +135,7 @@ export function setOsm(map, meta, context, overlay, beforeId, selection) {
     const label = ({ id }) => addLabel(map, id);
     map.on("styleimagemissing", label);
     map.addSource(source, {
-      type: "vector", tiles: meta.tiles, bounds: meta.bounds,
+      type: "vector", tiles: meta.tiles, bounds: mainlandBounds(meta.bounds),
       minzoom: meta.minZoom, maxzoom: meta.maxZoom,
     });
     const layers = layersFor(meta, selection);

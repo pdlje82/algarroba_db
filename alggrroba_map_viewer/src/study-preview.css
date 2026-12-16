@@ -112,7 +112,6 @@ body:has(.study-preview[open]) { overflow: hidden; }
 .study-map-key span::before { content: ""; display: inline-block; vertical-align: -1px; border-radius: 3px; width: 10px; height: 10px; margin-right: 6px; background: #216952; border: 1px solid #80d5aa; }
 .study-map-key span + span::before { background: #2a3d39; border-color: #799189; }
 .study-credit { font-size: 11px; color: var(--faint); }
-.study-credit button { min-height: 22px; font-size: 11px; color: var(--cyan); border: none; background: transparent; padding: 2px 4px; }
 .study-credit a { margin-left: auto; color: var(--faint); }
 .study-totals {
   display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 9px;

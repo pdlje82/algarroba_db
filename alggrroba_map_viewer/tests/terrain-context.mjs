@@ -136,6 +136,13 @@ try {
     if (view === "3D") assert.ok(await page.getByLabel("3D navigation").isVisible());
   }
   await button("2D").click();
+  // Use the real cached DEM and a test camera centred on Alborán.
+  await page.unroute(endpoint);
+  await page.route(home + "/api/archives/andarax", async route => {
+    const manifest = await (await route.fetch()).json();
+    manifest.bookmarks.push({ label: "Offshore check", position: [-3.035, 35.94], zoom: 8 });
+    await route.fulfill({ json: manifest });
+  });
   await page.reload();
   await button("Terrain").click();
   await shade.waitFor();
@@ -144,6 +151,27 @@ try {
   assert.equal(await strength.inputValue(), "0.5", "2D intensity survives both mode changes and reload");
   await button("Reset 2D terrain settings").click();
   assert.equal(await strength.inputValue(), "0.35");
+  await button("Close terrain settings").click();
+  await context.check();
+  await page.locator(".map-toolbar-places summary").click();
+  assert.equal(await page.locator(".map-toolbar-place-list").getByText(/Alborán/).count(), 0);
+  await button("Offshore check").click();
+  for (const view of ["2D", "3D"]) {
+    if (view === "3D") await button("3D").click();
+    await sleep(900);
+    await page.waitForLoadState("networkidle");
+    const clear = await page.evaluate(() => {
+      const pixels = window.coverage();
+      const { width, height } = document.querySelector("canvas.maplibregl-canvas");
+      for (let y = -40; y <= 40; y++) {
+        const centre = (Math.floor(height/2)+y)*width + Math.floor(width/2);
+        if (pixels.subarray(centre-40, centre+41).some(Boolean)) return false;
+      }
+      return true;
+    });
+    assert.ok(clear, view + " should have no island or sea disc");
+    console.log(view, "offshore area clear");
+  }
   assert.deepEqual(errors, []);
   await page.close();
 } finally {
