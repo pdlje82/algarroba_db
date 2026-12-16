@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { niceDate } from "../src/timeline.js";
 import { browseFires, revealField } from "./field-navigation.mjs";
 
 export const labelEndpoint = "/api/archives/andarax/wildfire-labels";
@@ -11,12 +12,20 @@ export async function verifyWildfireLabels(page, archiveOrigin) {
   const id = "alhama-2014-03-25";
   const button = name => page.getByRole("button", { name, exact: true });
   const event = page.getByRole("combobox", { name: "Wildfire event" });
-  const label = page.locator(".wildfire-notice button");
   const map = page.getByRole("region", { name: "Playback map" });
-  const tip = () => map.locator(".wildfire-leader[d]").evaluate(line => {
-    const { x, y } = line.getPointAtLength(0);
-    return { x, y };
-  });
+  const catalogue = await fetch(archiveOrigin + "/api/archives/andarax/wildfires").then(r => r.json());
+  const fire = catalogue.features.find(feature => feature.id === id);
+  assert.ok(fire, "the Alhama study fire is available");
+  const label = map.getByRole("button", { name: "Open wildfire " + fire.properties.name, exact: true })
+    .filter({ hasText: niceDate(fire.properties.start) });
+  async function tip() {
+    // Several events can be onscreen in one month. Hovering identifies this one's leader.
+    await label.hover();
+    return map.locator(".wildfire-leader.highlight[d]").evaluate(line => {
+      const { x, y } = line.getPointAtLength(0);
+      return { x, y };
+    });
+  }
   async function save(action) {
     const [response] = await Promise.all([
       page.waitForResponse(r => new URL(r.url()).pathname === labelEndpoint && r.request().method() === "POST"),
@@ -75,6 +84,8 @@ export async function verifyWildfireLabels(page, archiveOrigin) {
       card.top + card.height / 2 - pane.top - anchor.y - dy) < 3;
   }, flat);
   await restored();
+  // Narrow the map so the saved left offset no longer fits when the fire is centred.
+  await page.setViewportSize({ width: 1280, height: 900 });
   await button("Zoom to perimeter").click();
   await page.waitForTimeout(500);
   await page.waitForFunction(() => {
@@ -83,6 +94,7 @@ export async function verifyWildfireLabels(page, archiveOrigin) {
     return Math.abs(card.left - pane.left - 10) < 2 && card.right <= pane.right &&
       card.top >= pane.top && card.bottom <= pane.bottom;
   });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await button("Fit area").click();
   await page.waitForTimeout(350);
   await restored();
@@ -98,7 +110,8 @@ export async function verifyWildfireLabels(page, archiveOrigin) {
   await button("3D").click();
   await page.getByLabel("Map tilt", { exact: true }).waitFor();
   await page.waitForLoadState("networkidle");
-  const both = await drag(390, 105);
+  // Stay clear of the 3D compass and lens controls on the right.
+  const both = await drag((await map.boundingBox()).width * .4, 105);
   assert.deepEqual(both.find(item => item.mode === "2d"), flat);
   assert.equal(both.find(item => item.mode === "3d").id, id);
   await button("2D").click();
