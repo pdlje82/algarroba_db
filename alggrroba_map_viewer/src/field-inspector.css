@@ -163,8 +163,8 @@
 .field-detail .osm-choices input:checked::before { transform: translateX(11px); background: #12362d; }
 .field-detail .reference-opacity { color: var(--detail-ink); border: 0; padding-bottom: 0; }
 
-/* The portrait band scrolls sideways. Long controls scroll within their column. */
-@media (orientation: portrait) {
+/* The bottom band scrolls sideways. Long controls scroll within their column. */
+.field-inspector[data-dock=bottom] {
   .field-detail {
     display: grid;
     grid-auto-flow: column;

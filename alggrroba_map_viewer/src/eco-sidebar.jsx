@@ -12,6 +12,7 @@ import { fieldCatalogue, matchesLayer, migrateLibrary } from "./field-library.js
 import { FireStudy, GadorInspector, gadorLayers } from "./field-events.jsx";
 import { osmDetails, osmDefaults } from "./terrain-osm.js";
 import { hintTerms } from "./terms.jsx";
+import { usePanelDocks } from "./panel-dock.jsx";
 
 const libraryKey = "algarroba.field-library.v1";
 const listsKey = "algarroba.layer-lists.v1";
@@ -106,14 +107,17 @@ export function FieldLibrary(props) {
   const fields = useMemo(() => addWorkflows(fieldCatalogue(items, eventId),
     itemsById.has("wildfires"), itemsById.has("eco-rain-daily")), [items, itemsById, eventId]);
   const [saved, setSaved] = useState(() => readPreferences(libraryKey));
+  const { layers, details, single } = usePanelDocks(saved, save);
   const [legacy] = useState(() => readPreferences(listsKey));
   const [saveError, setSaveError] = useState(false);
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("");
   const [availability, setAvailability] = useState("");
   const [customize, setCustomize] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => window.matchMedia("(orientation: landscape) and (max-width: 960px)").matches);
-  const [closed, setClosed] = useState(() => window.matchMedia("(max-width: 610px), (orientation: landscape) and (max-width: 960px)").matches);
+  const [hideLayers, setCollapsed] = useState(() => window.matchMedia("(orientation: landscape) and (max-width: 960px)").matches);
+  const [hideDetails, setClosed] = useState(() => window.matchMedia("(max-width: 610px), (orientation: landscape) and (max-width: 960px)").matches);
+  const collapsed = hideLayers || (single && details.front && !hideDetails);
+  const closed = hideDetails || (single && layers.front && !hideLayers);
   const [pinned, setPinned] = useState(false);
   const [inspected, setInspected] = useState(selected);
   const [hover, setHover] = useState(null);
@@ -166,6 +170,7 @@ export function FieldLibrary(props) {
     setHover(null);
     setPinned(pin);
     setInspected(id);
+    details.activate();
     setClosed(false);
     panel.current?.scrollTo(0, 0);
   }
@@ -223,7 +228,7 @@ export function FieldLibrary(props) {
     panel.current?.scrollTo(0, 0);
   }, [current?.id]);
   function previewItem(i, event) {
-    if (closed || pinned || event.pointerType !== "mouse" || customize || workflows.includes(i)) return;
+    if (closed || pinned || single || event.pointerType !== "mouse" || customize || workflows.includes(i)) return;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setHover(i.id), 480);
   }
@@ -294,6 +299,7 @@ export function FieldLibrary(props) {
     </section>;
   }
   const header = current && {
+    moveHandle: details.dock === "right" && details.handle,
     field: branchFor(fields, current.id).field, item: current,
     starred: included.has(current.id), onStar: () => star(current.id), inspectLayer,
     onClose: closeDetails, pinned, togglePin: () => inspectLayer(current.id, !pinned),
@@ -303,16 +309,17 @@ export function FieldLibrary(props) {
     ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id));
   const openAnalysis = () => showPanel("overview");
   return <>
-    <aside className="sidebar field-library" aria-label="Map layers" data-collapsed={collapsed}>
-      {collapsed ? <button className="field-reopen" onClick={() => setCollapsed(false)} aria-expanded="false">
-        <Icon name="layers" />Map layers</button> : <>
+    <aside className="sidebar field-library" aria-label="Map layers" data-collapsed={collapsed} data-dock={layers.dock}>
+      {collapsed ? <>{layers.handle}<button className="field-reopen" onClick={() => { layers.activate(); setCollapsed(false); }} aria-expanded="false">
+        <Icon name="layers" />Map layers</button></> : <>
         <div className="library-top">
           <div className="library-heading">
-            <button title="Collapse map layers" aria-label="Collapse map layers" onClick={() => setCollapsed(true)}><Icon name="panel"/></button>
+            {layers.handle}
             <h2>Map layers</h2>
             <button aria-pressed={customize} onClick={() => setCustomize(!customize)}>
               <Icon name="tune"/>{customize ? "Done" : "Customize"}
             </button>
+            <button title="Collapse map layers" aria-label="Collapse map layers" onClick={() => setCollapsed(true)}><Icon name="panel"/></button>
           </div>
           <label className="field-search">
             <Icon name="search" />
@@ -363,11 +370,11 @@ export function FieldLibrary(props) {
         </div>
       </>}
     </aside>
-    <aside className="field-inspector" id="layer-inspector" aria-label="Layer details"
+    <aside className="field-inspector" id="layer-inspector" aria-label="Layer details" data-dock={details.dock}
       data-collapsed={closed || !current} onPointerEnter={() => clearTimeout(timer.current)}
       onPointerLeave={leave} onPointerDown={() => { if (hover) { setInspected(hover); setHover(null); } }}>
-      {closed || !current ? <button className="field-reopen" onClick={() => inspectLayer(selected)}
-        aria-expanded="false"><Icon name="info"/>Layer details</button> : <>
+      {closed || !current ? <>{details.handle}<button className="field-reopen" onClick={() => inspectLayer(selected)}
+        aria-expanded="false"><Icon name="info"/>Layer details</button></> : <>
         <div className="detail-scroll" ref={panel}>
         {current.id.startsWith("gador-") ? <GadorInspector key={current.id} {...header} model={gador} /> :
         <FieldInspector key={current.id} {...header} status={status(current)}
@@ -393,11 +400,12 @@ export function FieldLibrary(props) {
           </div>}
         </FieldInspector>}
         </div>
-        <div className="detail-navigation">
+        {details.dock === "bottom" && <div className="detail-navigation">
+          {details.handle}
           <button aria-label="Previous detail" onClick={() => scrollDetail(-1)}>‹</button>
           <button aria-label="Next detail" onClick={() => scrollDetail(1)}>›</button>
           <button aria-label="Collapse details" onClick={closeDetails}>×</button>
-        </div>
+        </div>}
       </>}
     </aside>
   </>;

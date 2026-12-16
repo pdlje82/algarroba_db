@@ -62,6 +62,9 @@ try {
   for (const [width, height] of [[1920,1080], [1080,1920], [1366,768], [720,1280], [390,844], [360,640], [844,390]]) {
     await page.setViewportSize({width, height});
     const portrait = height > width;
+    // Wait for the browser to deliver the orientation change before measuring the grid.
+    await page.locator('.field-library[data-dock="' + (portrait ? 'top' : 'left') + '"]').waitFor();
+    await page.locator('.field-inspector[data-dock="' + (portrait ? 'bottom' : 'right') + '"]').waitFor();
     const rects = await page.evaluate(() => {
       const box = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
       return {layers:box(".field-library"), view:box(".viewer"), inspector:box(".field-inspector"),

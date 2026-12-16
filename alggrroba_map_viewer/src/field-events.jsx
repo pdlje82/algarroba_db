@@ -51,7 +51,7 @@ function RecordList({ records, model }) {
   </>;
 }
 
-export function GadorInspector({ item, model, field, onClose, starred, onStar, inspectLayer, pinned, togglePin }) {
+export function GadorInspector({ item, model, field, onClose, starred, onStar, inspectLayer, pinned, togglePin, moveHandle }) {
   const { settings, change, setOpen } = model;
   // Browsing loads the clipped catalogue without enabling an overlay or moving the map.
   useEffect(() => {
@@ -70,7 +70,7 @@ export function GadorInspector({ item, model, field, onClose, starred, onStar, i
     shown ? {tone:"ready", label:shown + " shown"} :
     {tone:"muted", label:later ? "Later dates" : "Outside selection"};
   return <div className="field-detail">
-    <InspectorHeading {...{field, onClose, starred, onStar, status, pinned, togglePin}} title={item.title}
+    <InspectorHeading {...{field, onClose, starred, onStar, status, pinned, togglePin, moveHandle}} title={item.title}
       kind="Sierra de Gádor · Overlay" active={shown > 0}>{item.note}</InspectorHeading>
     <section className="field-block field-gador">
       <h3>Map display</h3>

@@ -42,6 +42,7 @@ import { SlopeMenu, splitTerrain, useSurface, useSlopeOverlay } from "./slope-fi
 import { allTerrain, restricted } from "./landscape.js";
 import "./map-tools.css";
 import "./field-layout.css";
+import "./panel-dock.css";
 import { StudyPreview } from "./study-preview.jsx";
 import { regionalManifest, selectedNotes } from "./regional.js";
 import { dynamicsFrameText } from "./regional-dynamics.js";

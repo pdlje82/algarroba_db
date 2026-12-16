@@ -361,10 +361,11 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
     </div>, document.body);
 }
 
-export function InspectorHeading({ field, title, kind, status, active, onClose, starred, onStar, actions, children, pinned, togglePin }) {
+export function InspectorHeading({ field, title, kind, status, active, onClose, starred, onStar, actions, children, pinned, togglePin, moveHandle }) {
   const number = field?.number ? String(field.number).padStart(2, "0") : "";
   return <header className="field-intro" data-number={number}>
     <div className="field-detail-bar">
+      {moveHandle}
       <span>Layer details</span>
       {togglePin && <button type="button" aria-pressed={pinned} onClick={togglePin} className="field-pin"
         aria-label="Pin layer details" title={pinned ? "Allow hover previews" : "Keep these details open while browsing"}>
@@ -409,7 +410,7 @@ function InspectorSources({ item, status, inViewer, guide, activeFrame }) {
 }
 
 export function FieldInspector({item, status, activeFrame, active, reference, updateReference, terrain, manifest, imports,
-  prepareEco, regionalPreparation, editCalculation, field, onClose, starred, onStar, inspectLayer, children, analyze, wildfires, pinned, togglePin}) {
+  prepareEco, regionalPreparation, editCalculation, field, onClose, starred, onStar, inspectLayer, children, analyze, wildfires, pinned, togglePin, moveHandle}) {
   const calculation = calculationFor(item.id);
   const guide = guideFor(item, manifest, "andarax");
   const observations = item.regionalMoisture ?? item.regionalNdvi;
@@ -423,7 +424,7 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
     item.id === "ndvi-monthly-fused" ? "Greenness" :
     item.id.startsWith("eco-rain") && item.regional && manifest.regional?.rainfall?.ready ? "Rainfall" : null);
   return <div className="field-detail" key={item.id}>
-    <InspectorHeading {...{field, active, onClose, starred, onStar, pinned, togglePin}} title={item.title}
+    <InspectorHeading {...{field, active, onClose, starred, onStar, pinned, togglePin, moveHandle}} title={item.title}
       actions={item.id !== "wildfires" && children}
       kind={[kind, gridLabel(item.resolution)].filter(Boolean).join(" · ")} status={status.badge}>
       {terms(guide.use)}

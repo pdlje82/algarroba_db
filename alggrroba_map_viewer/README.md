@@ -250,9 +250,17 @@ Inspect a tree score or its quality layer to open **Edit model**.
 **Review samples** is available in that editor. Look below the tree for
 municipality coverage, map symbols and **Legend, sources & downloads**.
 
-In landscape, collapse the left library or close the right details panel to
-enlarge the map. In portrait, the library moves above the map and the details
-below. Swipe or use the arrows to read the next details. On small screens,
+Drag the six-dot handle on **Map layers** to the left or top edge. Move
+**Layer details** independently to the right or bottom edge. Release on
+the highlighted edge to dock the panel. Press Escape or drop in the centre
+to cancel. You can also click, tap or press Enter on either handle and
+choose a position. The browser remembers each choice across restarts.
+
+Choose **Automatic** on either handle to follow the screen orientation.
+By default the panels sit beside the map in landscape and above and below
+it in portrait. Collapse either panel to enlarge the map. On very narrow
+screens, opening one side panel folds the other away. Swipe or use the
+arrows to read the next details in the bottom panel. On small screens,
 **•••** reveals the remaining map controls and **Dates & speed** opens
 the full timeline.
 
