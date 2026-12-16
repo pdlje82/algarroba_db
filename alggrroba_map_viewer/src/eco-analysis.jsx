@@ -125,12 +125,15 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const fireBatch = manifest.regional && status?.fireBatch?.total > 0 ? status.fireBatch : null;
   const heightOnly = separateJob === "height2014";
   const firesOnly = !!fireBatch && separateJob === "fireComparisons";
+  const canRefreshRain = manifest.regional && status?.regionalRain;
+  const regionalRainOnly = !!canRefreshRain && separateJob === "regionalRain";
   const sameProduct = !status?.jobs?.includes("landsatRepair") &&
+    Boolean(status?.jobs?.includes("regionalRain")) === regionalRainOnly &&
     Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical &&
     Boolean(status?.jobs?.includes("height2014")) === heightOnly &&
     Boolean(status?.jobs?.includes("fireComparisons")) === firesOnly;
   // These jobs run on their own. Keep the regular selections and model draft intact.
-  const body = heightOnly || firesOnly ? { jobs: [separateJob] } : { jobs: selected,
+  const body = heightOnly || firesOnly || regionalRainOnly ? { jobs: [separateJob] } : { jobs: selected,
     ...(historical && includeCopernicus && {includeCopernicus: true}),
     ...(selected.includes("structure") && feature && { area: { type: "Feature", id: feature.id, geometry: feature.geometry, properties: { name: feature.properties.name } } }),
     ...(selected.includes(model.job) && (preparation?.jobs?.includes(model.job) && preparation.weights
@@ -142,8 +145,10 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   useEffect(() => {
     if (!historical && running && fireBatch && status.jobs?.includes("fireComparisons")) {
       setSeparateJob("fireComparisons");
+    } else if (!historical && running && canRefreshRain && status.jobs?.includes("regionalRain")) {
+      setSeparateJob("regionalRain");
     }
-  }, [historical, running, fireBatch, status]);
+  }, [historical, running, fireBatch, canRefreshRain, status]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -205,7 +210,16 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
           Wildfire comparisons only · all approved municipalities</label>
         <small>{number(fireBatch.ready)} of {number(fireBatch.total)} ready · {number(fireBatch.remaining)} remaining</small>
       </>}
-      {firesOnly ? <>
+      {canRefreshRain && <>
+        <label><input type="checkbox" checked={regionalRainOnly}
+          onChange={event => setSeparateJob(event.target.checked ? "regionalRain" : null)} />
+          Rainfall only · all approved municipalities</label>
+        <small>{manifest.regional.rainfall?.end ? "Saved through " + manifest.regional.rainfall.end : "Daily records from 1961"} · Can run during satellite imports</small>
+      </>}
+      {regionalRainOnly ? <>
+        <p>Update daily rainfall and all derived rainfall maps for the full region, including inactive municipalities.
+          The current selection and satellite downloads stay unchanged.</p>
+      </> : firesOnly ? <>
         <p>Prepare before and after maps for every dated fire perimeter across all approved municipalities,
           including inactive ones. Fires mapped only as points are excluded.</p>
         <p>{number(fireBatch.reused)} original comparisons already cover the full fire perimeter.
@@ -261,14 +275,14 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
           {preview.blocked && <p className="eco-caution">{preview.blocked}</p>}
           <button type="button" className="eco-primary" onClick={start}
             disabled={busy || !token || !!preview.blocked || !status}>
-            {firesOnly ? "Confirm fire comparisons" : heightOnly ? "Confirm height download" : "Confirm and prepare"}</button>
+            {regionalRainOnly ? "Refresh regional rainfall" : firesOnly ? "Confirm fire comparisons" : heightOnly ? "Confirm height download" : "Confirm and prepare"}</button>
         </>)}
     </div>
     <div>
-      {firesOnly ? (preview && <strong>Regional storage · {size(preview.usedBytes)} of {size(preview.limitBytes)}</strong>)
+      {firesOnly || regionalRainOnly ? (preview && <strong>Regional storage · {size(preview.usedBytes)} of {size(preview.limitBytes)}</strong>)
         : <strong>Additional storage · {size(preview?.usedBytes ?? status?.usedBytes)} of {size(preview?.limitBytes ?? status?.limitBytes)}</strong>}
       {preview && <p>Planning allowances · Download {size(preview.downloadBytes)} · Working space {size(preview.workingBytes)} · Retained {size(preview.retainedBytes)}. Cached inputs can reduce these amounts.</p>}
-      {firesOnly ? <>
+      {regionalRainOnly ? <p>Choose Load results when finished. Annual maps use complete years only.</p> : firesOnly ? <>
         {sameProduct && status?.fireIssues?.length > 0 && <details className="eco-caution">
           <summary>Missing comparisons and errors · {number(status.fireIssues.length)}</summary>
           {status.fireIssues.map(({name, detail}, index) => <p key={index}><b>{name}</b> · {detail}</p>)}

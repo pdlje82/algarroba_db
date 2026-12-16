@@ -50,6 +50,49 @@ class RegionalRainTests(unittest.TestCase):
         with closing(sqlite3.connect(self.target)) as db:
             build._publish(db, self.shapes, self.daily, self.weights, self.meta, lambda **f: None)
 
+    def test_analysis_refresh_is_independent_of_the_regional_publisher(self):
+        from archive import preparation_lock, write_record
+        from eco_api import preview, selection
+        from eco_worker import prepare
+        from regional_jobs import LOCK, STATUS
+        body = {"jobs": ["regionalRain"]}
+        for extra in ({"ids": ["A"]}, {"jobs": ["regionalRain", "rain"]}, {"rain": {}}):
+            self.assertRaises(ValueError, selection, self.root, body | extra)
+        with patch("regional_jobs.space", return_value={"used": 5, "limit": 20, "blocked": None}) as space:
+            self.assertIn("blocked", preview(self.root, body))
+            write_record(self.root / "regional/municipalities.geojson", {})
+            write_record(self.root / STATUS, {"state": "running", "job": "monthly"})
+            old = (self.root / STATUS).read_bytes()
+            with preparation_lock(self.target):
+                self.assertIn("already running", preview(self.root, body)["blocked"])
+            with preparation_lock(self.root / LOCK), patch.object(build, "observations", return_value=(
+                    self.shapes, self.daily, self.weights, self.meta)):
+                self.assertNotIn("blocked", preview(self.root, body))
+                result = prepare(self.root, body)
+                self.assertEqual(result["state"], "complete")
+                self.assertIn("2 municipalities through 2008-03-03", result["detail"])
+                self.assertEqual(read.status(self.root)["monthlyEnd"], "2008-02-29")
+                self.assertEqual(old, (self.root / STATUS).read_bytes())
+            space.return_value["blocked"] = "Out of space"
+            self.assertEqual(preview(self.root, body)["blocked"], "Out of space")
+            with self.assertRaisesRegex(ValueError, "Out of space"):
+                prepare(self.root, body)
+
+    def test_rain_refresh_keeps_the_existing_release_on_missing_municipalities(self):
+        self.publish()
+        old = self.target.read_bytes()
+        with patch("regional_jobs.space", return_value={"blocked": None}), patch.object(
+                build, "observations", return_value=(None, None, None, dict(self.meta, ids=["B"]))):
+            with self.assertRaisesRegex(ValueError, "omits saved"):
+                build.build(self.root, lambda **fields: None)
+        self.assertEqual(old, self.target.read_bytes())
+
+    def test_rain_refresh_waits_for_windows_reader(self):
+        with patch.object(Path, "replace", side_effect=[PermissionError(), None]) as replace, \
+                patch.object(build.time, "sleep"):
+            build._replace_rain(self.target.with_suffix(".partial"), self.target)
+        self.assertEqual(replace.call_count, 2)
+
     def test_complete_periods_and_surface_weighting(self):
         self.assertFalse(read.status(self.root)["ready"])
         self.publish()

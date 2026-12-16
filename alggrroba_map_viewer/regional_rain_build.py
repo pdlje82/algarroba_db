@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import shutil
 import sqlite3
+import time
 import zlib
 
 import numpy as np
@@ -331,6 +332,19 @@ def _append(db, frames, support, weights, info, progress, digest):
     db.commit()
 
 
+def _replace_rain(pending, target):
+    # Windows readers can briefly hold the previous database open during a
+    # probe or an analysis. Never delete it to make room for the replacement.
+    for attempt in range(8):
+        try:
+            pending.replace(target)
+            return
+        except PermissionError:
+            if attempt == 7:
+                raise
+            time.sleep(min(.05 * 2**attempt, 1))
+
+
 def update_periods(root, request, progress):
     """Recalculate local changes and trends without invoking the download pipeline."""
     from contextlib import closing
@@ -360,7 +374,7 @@ def update_periods(root, request, progress):
                 info.update(customComparison=True, receivedBytes=0)
                 _append(db, _changes(monthly, info, settings), support, weights, info, progress,
                         sha256(info["revision"].encode()))
-            pending.replace(target)
+            _replace_rain(pending, target)
         finally:
             pending.unlink(missing_ok=True)
     progress(stage="Municipal rainfall analysis ready", done=13, total=13)
@@ -416,12 +430,14 @@ def build(root, progress, *, local_only=False):
     target = root / ARCHIVE
     target.parent.mkdir(parents=True, exist_ok=True)
     with preparation_lock(target):
-        from regional_jobs import space
-        budget = space(root, 300_000_000)
+        from regional_jobs import RAIN_STEP, space
+        budget = space(root, sum(RAIN_STEP[3:]) * 10**6)
         if budget["blocked"]:
             raise ValueError(budget["blocked"])
         municipalities, daily, weights, info = observations(root, progress, local_only)
         previous = status(root)
+        if set(previous["ids"]) - set(info["ids"]):
+            raise ValueError("The new rainfall grid omits saved municipalities. The existing record was kept.")
         if previous.get("end", "") > info["end"] or previous.get("start", info["start"]) < info["start"]:
             raise ValueError("PTI-grid has fewer dates than the saved release. The existing record was kept.")
         request = None
@@ -436,7 +452,7 @@ def build(root, progress, *, local_only=False):
             _publish(db, municipalities, daily, weights, info, progress, request)
         finally:
             db.close()
-        pending.replace(target)
+        _replace_rain(pending, target)
         progress(stage="Municipal rainfall ready", done=13, total=13,
                  detail=f"{len(municipalities)} municipalities through {info['end']}")
     return info

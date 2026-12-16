@@ -18,18 +18,33 @@ GB = 1_000_000_000
 LIMITS = (100, 150, 200, 250, 300, 350, 400, 450, 500, 750, 1000, 1500, 2000, 3000, 4000)
 STATUS = FOLDER / "preparation.json"
 LOCK = FOLDER / "job"
+# Annual subsets, indexed archive and working copy. Shared with the independent
+# refresh that reads existing municipal boundaries while other imports run.
+RAIN_STEP = ("rain", "PTI-grid daily and monthly rainfall since 1961 · all approved municipalities",
+             160, 220, 80)
 _guard = threading.Lock()
 _running = set()
 
 
 def _folder_bytes(folder):
     total = 0
-    for directory, _, names in os.walk(folder):
-        for name in names:
-            try:
-                total += (Path(directory) / name).stat().st_size
-            except FileNotFoundError:
-                pass
+    pending = [folder]
+    while pending:
+        try:
+            entries = os.scandir(pending.pop())
+        except FileNotFoundError:
+            continue
+        # Windows provides sizes in the directory listing. Avoid opening a
+        # separate handle for each of the hundreds of thousands of raw crops.
+        with entries:
+            for entry in entries:
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(entry.path)
+                    elif entry.is_file(follow_symlinks=False):
+                        total += entry.stat(follow_symlinks=False).st_size
+                except FileNotFoundError:
+                    continue  # Another publisher replaced a temporary file.
     return total
 
 
@@ -169,10 +184,7 @@ def plan(root, body):
             steps.append((product, ("NASA HLS · three days" if product == "hls" else "Sentinel-2 · 10 m") +
                           f" · {interval}", volume, retained, 3000))
     if "rain" in jobs:
-        # Up to 66 annual mainland and island subsets (~2.2 MB/year) plus
-        # the indexed archive. Already downloaded subsets are read locally.
-        steps.append(("rain", "PTI-grid daily and monthly rainfall since 1961 · all approved municipalities",
-                      160, 220, 80))
+        steps.append(RAIN_STEP)
     if "catalogue" in jobs:
         steps.append(("catalogue", "Refresh all approved wildfire perimeters", 100, 60, 100))
     if "comparison" in jobs:
@@ -288,7 +300,11 @@ def execute(root, request):
             budget = space(root, request["working"] if allocating else min(1_000_000_000, request["working"]))
             if budget["blocked"]:
                 raise ValueError(budget["blocked"])
-            checked_at = now
+            # Time the interval from completion. Otherwise a slow scan can
+            # force another full scan on every progress event.
+            checked_at = now = time.monotonic()
+        elif shutil.disk_usage(root).free - min(GB, request["working"]) < RESERVE:
+            raise ValueError("This job would leave less than 50 GB free on the archive drive.")
         with writes:
             # Ordinary image and map progress updates must not erase pending work.
             summary.update({key: event[key] for key in ("pendingCount", "pending", "recoveredCount", "batchProgress")

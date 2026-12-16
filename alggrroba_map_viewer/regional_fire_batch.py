@@ -28,7 +28,7 @@ def _published(path, stamp):
 def _records(path):
     try:
         info = path.stat()
-        return _published(path, (info.st_mtime_ns, info.st_size))
+        return _published(path, (info.st_ino, info.st_mtime_ns, info.st_size))
     except FileNotFoundError:
         return {}
 
@@ -159,6 +159,9 @@ def run(root, progress):
             except (OSError, RuntimeError, HTTPException, ValueError) as error:
                 providers.check_storage(error)
                 issues.append(dict(id=event.id, name=f"{event.start} · {event.name}", detail=_issue(error)))
+        # A same-size replacement can share a timestamp with the previous
+        # release. Read the actual saved comparisons before reporting success.
+        _published.cache_clear()
         current, _ = inventory(root)
         ready = current["ready"]
         return dict(state="partial" if ready < total else "complete", jobs=[JOB],

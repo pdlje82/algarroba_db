@@ -19,7 +19,7 @@ def prepare(root, request):
 
     def progress(**fields):
         nonlocal last_check
-        if options["jobs"] not in (["fireComparisons"], ["landsatRepair"]) and time.monotonic() - last_check > 5:
+        if options["jobs"] not in (["fireComparisons"], ["landsatRepair"], ["regionalRain"]) and time.monotonic() - last_check > 5:
             last_check = time.monotonic()
             if usage(root) >= LIMIT:
                 raise ValueError("Reached the 50 GB analysis allowance. Preparation paused.")
@@ -37,6 +37,20 @@ def prepare(root, request):
                 write_record(status, result)
                 return result
             progress(stage="Preparing " + job, done=0, total=1)
+            if job == "regionalRain":
+                # The rainfall archive has its own exclusive lock. Do not start
+                # another regional publisher or touch its monthly job record.
+                from regional_rain_build import build
+                info = build(root, progress)
+                offline = info.get("offline")
+                result = dict(state="partial" if offline else "complete", jobs=[job],
+                              stage="Using saved rainfall" if offline else "Municipal rainfall ready",
+                              done=1, total=1,
+                              detail=f"{len(info['ids'])} municipalities through {info['end']}. " +
+                                     ("Could not check the latest release. Retry when connected." if offline else
+                                      "Load results to see the updated maps."))
+                write_record(status, result)
+                return result
             if job == "height2014":
                 from regional_tree_survey import download
                 report = download(root, progress)

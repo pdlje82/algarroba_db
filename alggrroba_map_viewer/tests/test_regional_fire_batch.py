@@ -1,5 +1,6 @@
 """Observed-only regional comparison batches use isolated event archives."""
 import json
+import os
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -95,6 +96,21 @@ class FireBatchTests(unittest.TestCase):
         self.assertTrue(any("121 s" in update["detail"] and update["done"] == 2 for update in updates))
         self.assertEqual(result["state"], "complete")
         self.assertEqual(result["fireIssues"], [])
+
+    def test_new_comparison_can_have_same_size_and_timestamp(self):
+        path = self.root / EVENTS / event_key("later") / "pair.sqlite"
+        before = path.stat()
+
+        def simulate(root, key, report):
+            self.publish(key)
+            if key == "later":
+                self.assertEqual(path.stat().st_size, before.st_size)
+                os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+
+        with patch("regional_fire_comparison.build", side_effect=simulate):
+            result = prepare(self.root, self.body)
+        self.assertEqual(result["state"], "complete")
+        self.assertEqual(batch.inventory(self.root)[0]["ready"], 4)
 
     def test_persistent_or_excessive_cooldown_does_not_skip_other_fires(self):
         for delay, tries in [(60, 3), (900, 1)]:

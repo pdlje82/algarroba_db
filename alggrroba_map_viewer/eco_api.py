@@ -202,7 +202,7 @@ def geometry(shape):
 
 def selection(root, payload):
     jobs = payload.get("jobs")
-    if jobs in (["height2014"], ["fireComparisons"], ["landsatRepair"]) and set(payload) == {"jobs"}:
+    if jobs in (["height2014"], ["fireComparisons"], ["landsatRepair"], ["regionalRain"]) and set(payload) == {"jobs"}:
         # A standalone acquisition. Never accept a client-supplied extent or
         # silently apply model changes while retrieving a survey.
         return {"jobs": jobs}
@@ -258,6 +258,22 @@ NO_COMMON_YEAR = ("No year contains every selected tree indicator. Deselect a mi
 
 def preview(root, payload):
     request = selection(root, payload)
+    if request["jobs"] == ["regionalRain"]:
+        from regional_jobs import RAIN_STEP, space
+        from regional_rain import ARCHIVE
+        _, label, transfer, retained, working = RAIN_STEP
+        budget = space(root, (retained + working) * 10**6)
+        plan = dict(steps=[label, "Reuse saved dates and download only missing areas and days.",
+                           "Rebuild totals, trends and seasonal changes with your saved comparison periods."],
+                    downloadBytes=transfer * 10**6, retainedBytes=retained * 10**6, workingBytes=working * 10**6,
+                    usedBytes=budget["used"], limitBytes=budget["limit"])
+        if not (root / "regional/municipalities.geojson").is_file():
+            plan["blocked"] = "Prepare the approved municipal boundaries in Regional data first."
+        elif preparation_active(root / ARCHIVE):
+            plan["blocked"] = "A municipal rainfall update is already running."
+        elif budget["blocked"]:
+            plan["blocked"] = budget["blocked"]
+        return plan
     if request["jobs"] == ["landsatRepair"]:
         from regional_landsat_repair import preview as repair_plan
         return repair_plan(root)
@@ -388,6 +404,7 @@ def status(root):
                             detail=detail or "Prepare this product to see it on the map."))
     return {"state": "idle", "done": 0, "total": 0, **info, "usedBytes": usage(root), "limitBytes": LIMIT,
             "sources": sources, "treeSources": tree_region(root), "fireBatch": fire_inventory(root)[0],
+            "regionalRain": (root / "regional/municipalities.geojson").is_file(),
             "historyYears": available_years(root), "historySources": history_sources(root)}
 
 

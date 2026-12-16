@@ -150,6 +150,36 @@ class RegionTest(unittest.TestCase):
         with patch("regional_boundaries.prepare"), patch("regional_ndvi.build", side_effect=simulate):
             self.assertRaisesRegex(ValueError, "50 GB", jobs.execute, self.root, request)
 
+    def test_usage_counts_nested_files_and_tolerates_missing_folders(self):
+        area = self.root / jobs.FOLDER
+        self.assertEqual(jobs._folder_bytes(area / "missing"), 0)
+        (area / "one/two").mkdir(parents=True)
+        (area / "one/two/a").write_bytes(b"one")
+        (area / "one/two/b").write_bytes(b"two")
+        (area / "top").write_bytes(b"three")
+        self.assertEqual(jobs.usage(self.root), 11)
+
+    def test_slow_scan_does_not_repeat_and_free_space_is_checked_between_scans(self):
+        request = jobs.plan(self.root, self.pilot)
+        clock = [10.]
+        original = jobs.space
+
+        def slow_scan(*args, **kwargs):
+            clock[0] += 5
+            return original(*args, **kwargs)
+
+        def simulate(root, ids, report):
+            report(stage="Processing")
+            report(stage="Rendering")
+            self.usage.return_value.free = jobs.RESERVE
+            report(stage="Saving maps")
+
+        with patch("regional_boundaries.prepare"), patch("regional_ndvi.build", side_effect=simulate), \
+                patch.object(jobs.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(jobs, "space", side_effect=slow_scan) as check:
+            self.assertRaisesRegex(ValueError, "50 GB", jobs.execute, self.root, request)
+        self.assertEqual(check.call_count, 2)  # initial estimate and first event
+
     def test_retries_preserve_scope_and_pending_state_until_a_successful_retry(self):
         request = jobs.plan(self.root, self.pilot)
         def simulate(root, ids, progress):
