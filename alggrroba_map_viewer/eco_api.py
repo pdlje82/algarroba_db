@@ -202,7 +202,7 @@ def geometry(shape):
 
 def selection(root, payload):
     jobs = payload.get("jobs")
-    if jobs in (["height2014"], ["fireComparisons"]) and set(payload) == {"jobs"}:
+    if jobs in (["height2014"], ["fireComparisons"], ["landsatRepair"]) and set(payload) == {"jobs"}:
         # A standalone acquisition. Never accept a client-supplied extent or
         # silently apply model changes while retrieving a survey.
         return {"jobs": jobs}
@@ -258,6 +258,9 @@ NO_COMMON_YEAR = ("No year contains every selected tree indicator. Deselect a mi
 
 def preview(root, payload):
     request = selection(root, payload)
+    if request["jobs"] == ["landsatRepair"]:
+        from regional_landsat_repair import preview as repair_plan
+        return repair_plan(root)
     if request["jobs"] == ["fireComparisons"]:
         from regional_fire_batch import preview as fire_plan
         return fire_plan(root)

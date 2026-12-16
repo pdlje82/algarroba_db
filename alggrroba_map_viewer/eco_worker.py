@@ -19,7 +19,7 @@ def prepare(root, request):
 
     def progress(**fields):
         nonlocal last_check
-        if options["jobs"] != ["fireComparisons"] and time.monotonic() - last_check > 5:
+        if options["jobs"] not in (["fireComparisons"], ["landsatRepair"]) and time.monotonic() - last_check > 5:
             last_check = time.monotonic()
             if usage(root) >= LIMIT:
                 raise ValueError("Reached the 50 GB analysis allowance. Preparation paused.")
@@ -28,8 +28,11 @@ def prepare(root, request):
     with preparation_lock(directory / "building"):
         area = options.get("area")
         for job in options["jobs"]:
-            if job == "fireComparisons":
-                from regional_fire_batch import run
+            if job in ("fireComparisons", "landsatRepair"):
+                if job == "landsatRepair":
+                    from regional_landsat_repair import run
+                else:
+                    from regional_fire_batch import run
                 result = run(root, progress)
                 write_record(status, result)
                 return result

@@ -201,6 +201,13 @@ def status(root):
             if attempt == 3:
                 raise
             time.sleep(.04)
+    pending = state.get("pending", [])
+    # Catalogue-only failures have no individual crops to retrieve. The
+    # progress file may omit details beyond its first ten pending batches.
+    if state.get("job") == "monthly" and state.get("pendingCount", 0) and (
+            state["pendingCount"] > len(pending) or any(row.get("scenes") for row in pending)):
+        from regional_landsat_repair import status as repair_status
+        state["landsatRepair"] = repair_status(root)
     if state.get("state") == "running" and root not in _running and not preparation_active(root / LOCK):
         return dict(state, state="paused", detail="Preparation was interrupted. Run it again to reuse saved results.")
     return state or {"state": "idle"}

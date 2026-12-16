@@ -25,7 +25,63 @@ function savedScope(region, status) {
   return status.ids.length === 1 ? status.ids[0] : null;
 }
 
-function PendingBatches({ status, resume, restore }) {
+function repairPending(repair) {
+  return repair?.state === "running" || repair?.state === "busy";
+}
+
+function LandsatRepair({ repair, token, refresh, disabled }) {
+  const [plan, setPlan] = useState(null);
+  const [request, setRequest] = useState("");
+  const [error, setError] = useState("");
+  const pending = repairPending(repair);
+  useEffect(() => {
+    if (pending) { setPlan(null); setError(""); }
+  }, [pending]);
+
+  async function recover(action) {
+    setRequest(action);
+    setError("");
+    try {
+      const result = await api(action, { jobs: ["landsatRepair"] }, token);
+      setPlan(action === "preview" ? result : null);
+    } catch (e) {
+      setPlan(null);
+      setError(e.message);
+    } finally {
+      setRequest("");
+      if (action === "start") refresh();
+    }
+  }
+  const confirm = plan && !plan.blocked;
+  return <div>
+    {!plan && repair.state !== "idle" && <div className="eco-progress" role="status" data-state={repair.state}>
+      <strong>{repair.stage || (repair.state === "busy" ? "Analysis busy" : "Landsat recovery · " + repair.state)}</strong>
+      {repair.detail && <p>{repair.detail}</p>}
+      {repair.state === "running" && <progress aria-label="Landsat file recovery"
+        max={repair.total || 1} value={repair.total ? repair.done || 0 : undefined} />}
+      {repair.total > 0 && <small>{number(repair.done || 0)} of {number(repair.total)} files checked</small>}
+      {repair.issues?.length > 0 && <details>
+        <summary>Recovery issues · {number(repair.issues.length)}</summary>
+        {repair.issues.map((issue, index) => <p key={index}>{issue}</p>)}
+      </details>}
+    </div>}
+    {plan && <>
+      {plan.steps?.map(step => <p key={step}>{step}</p>)}
+      <p>Estimated download {size(plan.downloadBytes)} · Keep {size(plan.retainedBytes)}</p>
+      {plan.blocked && <p className="eco-caution">{plan.blocked}</p>}
+    </>}
+    {error && <p className="eco-caution" role="alert">{error}</p>}
+    {!pending && <button type="button" className={confirm ? "eco-primary" : undefined}
+      disabled={disabled || !!request || !token} onClick={() => recover(confirm ? "start" : "preview")}>
+      {request === "preview" ? "Checking files…" : request === "start" ? "Starting recovery…"
+        : confirm ? "Recover Landsat files" : "Check missing Landsat files"}
+    </button>}
+    {plan && <button type="button" disabled={!!request} onClick={() => setPlan(null)}>Cancel</button>}
+    <p>Recovery saves missing Landsat crops. The monthly import checks them during its final retry or when you resume it.</p>
+  </div>;
+}
+
+function PendingBatches({ status, resume, restore, token, refresh, disabled }) {
   const { pendingCount: count, pending = [] } = status;
   return <div className="regional-pending">
     <strong role="status">Monthly NDVI · {count} {count === 1 ? "batch" : "batches"} pending</strong>
@@ -37,6 +93,8 @@ function PendingBatches({ status, resume, restore }) {
       : "Choose Monthly NDVI and the same area to retry missing images. Completed batches stay saved."}</p>
     <p>Affected maps remain provisional until all source checks pass.</p>
     {restore && <button type="button" onClick={restore}>Select previous area</button>}
+    {status.landsatRepair && <LandsatRepair key={status.ids?.join(",")} repair={status.landsatRepair}
+      token={token} refresh={refresh} disabled={disabled} />}
     {pending.length > 0 && <details>
       <summary>View dates and errors{count > pending.length && ` · ${pending.length} of ${count}`}</summary>
       <ul>{pending.map(({ municipality, block, first, last, reason, scenes }) =>
@@ -161,7 +219,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         } else if (next.state === "running" && ["hls", "sentinel-2"].includes(next.job)) {
           restoreDetail(next);
         }
-        if (next.state === "running") timer = setTimeout(poll, 1800);
+        if (next.state === "running" || repairPending(next.landsatRepair)) timer = setTimeout(poll, 1800);
       }).catch(() => {
         if (controller.signal.aborted) return;
         setPollError("Progress unavailable. Retrying in 3 seconds. Downloads may still be running.");
@@ -244,6 +302,7 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
     </div>
     <div>
       {status?.pendingCount > 0 && <PendingBatches status={status} resume={resume}
+        token={token} refresh={() => retry(i => i + 1)} disabled={busy || !!pollError}
         restore={!running && !resume && previous && (() => { setJob("monthly"); setScope(previous); })} />}
       {plan && !running && <><strong>Estimated additional storage</strong>
         <p>Estimated download {size(plan.transfer)} · Keep {size(plan.retained)} · Working space {size(plan.working)}</p>

@@ -125,7 +125,8 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
   const fireBatch = manifest.regional && status?.fireBatch?.total > 0 ? status.fireBatch : null;
   const heightOnly = separateJob === "height2014";
   const firesOnly = !!fireBatch && separateJob === "fireComparisons";
-  const sameProduct = Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical &&
+  const sameProduct = !status?.jobs?.includes("landsatRepair") &&
+    Boolean(status?.jobs?.includes(historicalTreeEvidence.job)) === historical &&
     Boolean(status?.jobs?.includes("height2014")) === heightOnly &&
     Boolean(status?.jobs?.includes("fireComparisons")) === firesOnly;
   // These jobs run on their own. Keep the regular selections and model draft intact.
