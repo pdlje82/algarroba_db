@@ -141,7 +141,7 @@ def _vertical(weather, refs, ratios, z):
     return t+dt, np.minimum(t+dt, d+dd), dt, extra != 0, inversion, liquid, air
 
 
-def classify(weather, cells, refs, ratios):
+def classify(weather, cells, refs, ratios, *, diagnostics=False):
     """Weather includes one preceding hour for the moving-air test."""
     t, d, adjustment, extra, inversion, liquid, air = _vertical(weather, refs, ratios, cells["height"])
     prev, t, d = t[:, :-1], t[:, 1:], d[:, 1:]
@@ -178,8 +178,12 @@ def classify(weather, cells, refs, ratios):
     flags[lift >= .2] |= LIFT
     flags[(lift > 0) & (speed >= .5)] |= WINDWARD
     rh = 100 * np.minimum(1, np.exp(17.625 * (d / (243.04+d) - t / (243.04+t))))
-    return dict(flags=flags, humidity=rh, spread=diff, speed=speed, direction=direction, cloud=low,
-                adjustment=adjustment[:, 1:], liquid=liquid[:, 1:])
+    output = dict(flags=flags, humidity=rh, spread=diff, speed=speed, direction=direction, cloud=low,
+                  adjustment=adjustment[:, 1:], liquid=liquid[:, 1:])
+    if diagnostics:
+        output.update(temperature=t, dewpoint=d, previous=prev, total_cloud=cloud,
+                      solar=solar, lift=lift, east=u, north=v)
+    return output
 
 
 def select(flags, kind):

@@ -1,0 +1,147 @@
+/* Local historical fog studies */
+.fog-tools button.fog-local-link { background:#173942; color:#aff4ff; border-color:#397481; }
+@media (max-width:740px), (max-height:550px) {
+  .fog-tools .rain-row .fog-local-link {display:none}
+  .fog-tools .fog-short {gap:3px; flex-wrap:wrap}
+  .fog-tools .fog-short button {flex:1 0 auto; padding:4px; font-size:11px}
+}
+.lf-dialog, .lf-panel {
+  color-scheme:dark; color:#e7f2ef; font:12px/1.45 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+.lf-dialog {
+  width:min(820px,96vw); max-width:96vw; max-height:min(94dvh,940px); margin:auto; padding:0;
+  background:#101f24; border:1px solid #416069; border-radius:17px; overflow:hidden;
+  box-shadow:0 25px 100px #0009;
+}
+.lf-dialog[open] {display:flex; flex-direction:column}
+.lf-dialog::backdrop {background:#061010a8}
+.lf-dialog button,.lf-dialog :is(select,input),.lf-panel input[type=date] {
+  color:#e5f4f3; font:inherit; border:1px solid #36545b; background:#162c33; min-height:32px;
+  max-width:100%; min-width:0; border-radius:7px; padding:5px 9px;
+}
+.lf-dialog button {cursor:pointer; font-weight:550}
+.lf-dialog button:disabled {opacity:.55; cursor:default}
+.lf-dialog button:hover:enabled {border-color:#85d4d0}
+.lf-dialog button[aria-pressed=true] {border-color:#59c8b3; color:#a0f4e0; background:#14433f}
+.lf-dialog :focus-visible {outline:2px solid #92def0; outline-offset:2px}
+.lf-dialog small {font-size:11px; color:#aac3c7; display:block}
+.lf-top,.lf-actions,.lf-row,.lf-empty {display:flex; align-items:center; gap:11px}
+.lf-top,.lf-actions {padding:15px 20px; background:#14272c}
+.lf-top {border-bottom:1px solid #284149}
+.lf-top svg,.lf-empty svg {color:#81d1f6; flex:none}
+.lf-top small {color:#89d4df; font-size:10px; font-weight:700; letter-spacing:.11em}
+.lf-top h2 {margin:2px 0 0; font-size:20px; line-height:1.2; letter-spacing:-.03em}
+.lf-top button {margin-left:auto; font-size:20px; line-height:1; width:32px; border-radius:50%}
+.lf-scroll {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; padding:18px 20px;
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+}
+.lf-form {display:flex; flex-direction:column; gap:14px}
+.lf-form fieldset {border:0; margin:0; padding:0; min-width:0}
+.lf-form legend,.lf-dialog h3,.lf-panel h3 {margin:0 0 7px; padding:0; font-size:13px; font-weight:650; color:#edf9f7}
+.lf-form fieldset>select {width:100%; font-size:13px}
+.lf-form small {margin-top:5px}
+.lf-grid,.lf-segments {display:flex; gap:5px}
+.lf-grid button,.lf-segments button {flex:1; padding-inline:4px; white-space:normal}
+.lf-grid button {display:flex; gap:2px 8px; align-items:center; justify-content:center; flex-wrap:wrap; padding-block:11px}
+.lf-grid button b {font-size:16px}
+.lf-grid button span {font-size:11px}
+.lf-dates {display:grid; gap:6px; margin-top:10px}
+.lf-time {display:flex; align-items:center; flex-wrap:wrap; gap:2px 10px}
+.lf-time>span {flex:1; min-width:94px; color:#c2d6d9}
+.lf-time>div {display:flex; flex-wrap:wrap; gap:5px}
+.lf-time :is(input,select) {box-sizing:border-box; padding:4px 6px}
+.lf-time small {flex-basis:100%; margin-top:0; text-align:right; color:#95d9cf}
+.lf-steps {background:#0d191e; border:1px solid #2d474e; border-radius:12px; padding:14px}
+.lf-steps h3 {color:#a7e8eb; margin-bottom:12px}
+.lf-flow>div {display:grid; grid-template-columns:23px 1fr; gap:9px; position:relative; padding-bottom:11px}
+.lf-flow>div:last-child {padding-bottom:0}
+.lf-flow>div:not(:last-child)::before {content:""; position:absolute; width:1px; background:#315b63; top:22px; bottom:0; left:11px}
+.lf-flow i {border-radius:50%; width:23px; height:23px; display:grid; place-items:center; background:#173d46; color:#9fe4f8; font:600 11px system-ui}
+.lf-flow>div:last-child i {background:#1c4942; color:#83f0d0}
+.lf-flow strong {color:#78e1c2}
+.lf-flow p {margin:2px 0; color:#b8cdd0; font-size:11.5px}
+.lf-note {margin-top:10px; color:#e9cf9d; padding-top:9px; border-top:1px solid #314448; font-size:11px}
+.lf-method {grid-column:1/-1; border-top:1px solid #314a50; padding:9px 0 0}
+.lf-method summary {cursor:pointer; font-weight:600; color:#94dcf4}
+.lf-rules {color:#c7d9da; line-height:1.55}
+.lf-rules ul {padding-left:19px}
+.lf-method a,.lf-panel a {color:#93dcfa}
+.lf-actions {border-top:1px solid #284149}
+.lf-actions>div {flex:1; min-width:0}
+.lf-actions [role=alert],.lf-panel [role=alert] {display:block; color:#ffb6a4}
+.lf-actions button.lf-primary {color:#102b27; background:#7ce6ca; padding:8px 17px; font-weight:700; font-size:13px}
+.lf-actions button.lf-primary:hover:enabled {background:#9df2dc}
+@media (max-width:705px) {
+  .lf-scroll {grid-template-columns:minmax(0,1fr); gap:12px; padding:13px}
+  .lf-top,.lf-actions {padding:12px; gap:9px}
+  .lf-actions {flex-wrap:wrap}
+  .lf-actions>div {flex:1 0 100%}
+  .lf-actions {justify-content:flex-end}
+  .lf-actions button.lf-primary {padding:7px 10px}
+  .lf-top small {letter-spacing:.04em}
+}
+@media (max-height:470px) {
+  .lf-top,.lf-actions {padding:5px 10px}
+  .lf-top small {display:none}
+  .lf-top h2 {font-size:16px}
+}
+.eco-dock[data-tool="fogLocal"] {--dock-height:clamp(320px,50dvh,540px)}
+.eco-dock[data-tool="fogLocal"] .eco-content {padding:7px 12px 10px}
+.lf-panel {display:grid; grid-template-columns:minmax(0,1fr); gap:8px}
+.lf-panel .lf-row {gap:5px 8px; flex-wrap:wrap}
+.lf-panel .lf-header select {flex:0 1 420px; min-width:0; max-width:100%; text-overflow:ellipsis}
+.lf-panel .lf-header small {margin-left:auto}
+.eco-workspace .eco-dock .lf-panel button,.eco-dock .lf-panel :is(input[type=date],select) {min-height:27px; padding:3px 7px; font-size:11.5px}
+.lf-running,.lf-empty {padding:10px; border:1px solid #356568; background:#162f32; border-radius:9px}
+.lf-running progress {flex:1; min-width:90px; max-width:100%; accent-color:#79dacc}
+.lf-empty p {margin:2px 0 0}
+.lf-stats {display:flex; flex-wrap:wrap; gap:5px}
+.lf-stats>div {flex:1 0 115px; padding:5px 10px; background:#122722; border:1px solid #33534b; border-radius:8px}
+.lf-stats>div:last-child {flex:1 0 auto; max-width:100%}
+.lf-stats b {display:block; font-size:13px; font-weight:600}
+.lf-stats>div:first-child b {color:#89eed6}
+.lf-stats>div:nth-child(3) b {color:#ffd69e}
+.lf-body {display:grid; grid-template-columns:minmax(205px,.9fr) minmax(185px,.65fr) minmax(0,2fr); gap:9px}
+.lf-body[data-single=true] {grid-template-columns:minmax(205px,1.3fr) minmax(185px,.8fr) minmax(0,1fr)}
+.lf-body>section,.lf-interpret {min-width:0; border:1px solid #33534b; border-radius:9px; background:#10211f; padding:9px}
+.lf-raster {display:flex; flex-direction:column; gap:4px; text-align:center}
+.lf-image {position:relative; min-height:132px; flex:1; border-radius:6px; background:#071317; overflow:hidden}
+.lf-pan {position:absolute; inset:0; touch-action:none; cursor:grab; display:grid; place-items:center}
+.lf-pan:active {cursor:grabbing}
+.lf-pan img {position:absolute; height:100%; width:100%; object-fit:contain; image-rendering:pixelated; pointer-events:none}
+.lf-north {position:absolute; left:7px; top:6px; font-size:11px; color:#d5e7ee; background:#0a1f23d9; padding:2px 6px; border-radius:4px; pointer-events:none}
+.lf-zoom {display:flex; gap:4px; position:absolute; bottom:5px; right:5px}
+.eco-workspace .eco-dock .lf-zoom button {font-size:12px; min-width:25px; padding:0 4px; min-height:24px; color:#d2f3ed; background:#102626eb}
+.lf-map-key {display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:11px; color:#c9e0df}
+.lf-map-key label {display:inline-flex; align-items:center; gap:4px; cursor:pointer}
+.lf-map-key input {margin:0}
+.lf-map-key i {flex:1; min-width:36px; height:8px; border-radius:3px; background:linear-gradient(to right,#16334a,#58ebd1)}
+.lf-map-key i[data-hour=true] {background:linear-gradient(to right,#16334a 50%,#58ebd1 50%)}
+.lf-breakdown {display:flex; flex-direction:column; gap:5px}
+.eco-workspace .eco-dock .lf-breakdown button {
+  position:relative; display:flex; flex:1; justify-content:space-between; align-items:center; flex-wrap:wrap;
+  padding:4px 7px 6px; font-size:11.5px; overflow:hidden; background:#142e2b; color:#d4ebe4;
+}
+.eco-workspace .eco-dock .lf-breakdown button[aria-pressed=true] {border-color:#68d8c6; background:#20453e; color:#a2ffe4}
+.lf-breakdown i {position:absolute; inset:auto auto 0 0; height:3px; background:#5de7c6}
+.lf-panel .ft-plot {--fp-site:#6edfc8}
+.lf-panel .ft-plot strong {color:#a7efe0}
+.lf-panel .ft-plot svg {height:clamp(136px,calc(var(--dock-height) - 308px),320px)}
+.lf-exports small {margin-right:auto}
+.lf-panel .lf-method {padding-top:7px}
+.lf-data {display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:14px}
+.lf-data table {width:100%; border-collapse:collapse; text-align:right}
+.lf-data :is(th,td) {padding:3px; border-bottom:1px solid #354c45}
+.lf-data th:first-child {text-align:left}
+@container (width < 940px) {
+  .lf-body,.lf-body[data-single=true] {grid-template-columns:1.3fr 1fr}
+  .lf-body>.ft-plot,.lf-interpret {grid-column:1/-1}
+}
+@container (width < 590px) {
+  .lf-body,.lf-body[data-single=true],.lf-data {grid-template-columns:minmax(0,1fr)}
+  .lf-stats>div:last-child {flex-basis:100%}
+  .lf-panel .lf-header small {margin-left:0}
+  .lf-image {min-height:175px}
+}

@@ -402,6 +402,15 @@ class Handler(BaseHTTPRequestHandler):
             import regional_base
             self.json(200, regional_base.status(self.server.archives))
             return
+        if path.startswith("/api/eco/fog-local/"):
+            import fog_local
+            try:
+                content, mime = fog_local.asset(self.server.archives, path)
+            except (OSError, ValueError):
+                self.json(404, {"error": "Local fog result unavailable."})
+                return
+            self.respond(200, content, mime)
+            return
         if path == "/api/eco/fog-status":
             import fog
             self.json(200, fog.status(self.server.archives))
@@ -562,6 +571,9 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("site-aerial-plan", "site-aerial-start", "site-aerial-status"):
             import site_aerial
             return site_aerial.request(root, action, body)
+        if action.startswith("fog-local-"):
+            import fog_local
+            return fog_local.request(root, action, body)
         if action in ("fog-plan", "fog-build", "fog-cancel"):
             import fog_jobs
             return fog_jobs.request(root, action, body)
@@ -593,6 +605,7 @@ class Handler(BaseHTTPRequestHandler):
             "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
             "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "fog-timeline", "atmosphere-profile", "base-start",
             "site-aerial-plan", "site-aerial-start", "site-aerial-status",
+            "fog-local-plan", "fog-local-start", "fog-local-status", "fog-local-cancel",
             "fog-plan", "fog-build", "fog-cancel", "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True

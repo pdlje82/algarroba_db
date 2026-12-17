@@ -108,6 +108,7 @@ export function FogGuide({item, prepare}) {
       <h3>{outlook ? "Next 48 hours" : "CERRA history · " + publishedFogRange(status)}</h3>
       {status.partial && <p>Partial history · {status.months} of 60 months mapped. Monthly, daily and hourly views use the published dates. Annual comparisons unlock after all 60 months are ready.</p>}
       <p>{region ? "30 m terrain in the saved region and its surroundings. Only cells inside the polygon enter the statistics." : "Regional terrain averaged over about 490 m. Choose a saved polygon for 30 m terrain."}</p>
+      <p>Use <b>Local analysis</b> for one historical hour or a batch in a saved polygon. Compare 30 m terrain with experimental 5 m terrain using the same CERRA weather.</p>
       <p>{outlook ? "Select Agreement to compare both models at the same place and hour. Choose an individual model for its air, wind and terrain maps. Refresh manually before a visit." : status.ready ? "Open Fog profile for a timeline of the study area, saved regions or probes. Select Hour of day and a season to find the most favourable time. Site comparison adds wind and ecology charts." : "Open the preparation menu above the map to check progress or calculate all four fog maps together. The map stays blank until this area has a verified CERRA history."}</p>
       {!outlook && !status.ready && status.referenceReady && <p>To see the older, coarser estimates while you wait, choose ERA5 · reference in Historical weather source.</p>}
     </section>}
@@ -163,7 +164,7 @@ const perspectives = {annual:"Annual cycle",daily:"Daily cycle",history:"Histori
 const aggregation = {annual:{month:"Monthly",season:"Seasonal",year:"Annual",custom:"Custom period"},
   history:{hour:"Hourly",day:"Daily",month:"Monthly",year:"Annual"}};
 const groups = [["Fog characteristics",["frequency","duration","dominant"]],["Atmosphere",["humidity","spread","speed","direction","cloud"]],["Terrain",["cold","exposure","lift","immersion"]]];
-export function FogTools({layer, settings, update, chooseLayer, profile, publish, regions, seek, position, locate}) {
+export function FogTools({layer, settings, update, chooseLayer, profile, local, publish, regions, seek, position, locate}) {
   const {type,quantity:q,model,view:s,status} = layer.fog;
   const partial = s.source === "cerra" && status.partial;
   const explorer = useExplorer(s, type, regions, publish);
@@ -171,6 +172,7 @@ export function FogTools({layer, settings, update, chooseLayer, profile, publish
   const choices = s.source === "legacy" ? groups : [...groups, ["Vertical profile",["support","adjustment","inversion",...(outlook ? [] : ["liquid"])]]];
   const [learn, setLearn] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const localButton = <button type="button" className="fog-local-link" title="Calculate historical fog for a saved region at 30 m or 5 m" onClick={local}>Local analysis</button>;
   const fixed = staticFog(s);
   function change(values) {
     const next = {...s,...values};
@@ -199,6 +201,7 @@ export function FogTools({layer, settings, update, chooseLayer, profile, publish
       <button aria-expanded={expanded} type="button" onClick={()=>setExpanded(!expanded)}>
         {expanded ? "Close settings" : quantities[q][0] + (outlook ? " · 48 h" : fixed ? "" : " · " + perspectives[s.perspective]) + " ▾"}</button>
       {!outlook && layer.fog.status.ready && <button type="button" onClick={profile}>Fog profile</button>}
+      {localButton}
     </div>
     <FogExplorer settings={s} {...{change, explorer, regions, position, seek}}/>
     <div className="rain-row">
@@ -236,6 +239,7 @@ export function FogTools({layer, settings, update, chooseLayer, profile, publish
           value={s[key]} onChange={e=>change({[key]:+e.target.value})}/></label>)}
       <button type="button" aria-expanded={learn} onClick={()=>setLearn(!learn)}>Guide</button>
       {!outlook && layer.fog.status.ready && <button type="button" className="fog-profile-link" onClick={profile}>Fog profile</button>}
+      {localButton}
     </div>
     {learn && <div className="fog-tips">
       <button aria-label="Close fog guide" onClick={()=>setLearn(false)}>×</button>

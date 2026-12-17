@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Algarroba Landscape Viewer | Layer and analysis matrix</title>
+<style>
+@page {size:420mm 594mm;margin:0}
+* {box-sizing:border-box}
+:root {
+  --ink:#112f30; --slate:#405b59; --green:#087254; --sea:#12647e;
+  --brick:#a1432a; --earth:#8a601e; --dark:#0a3334; --mint:#8fe0bc;
+  --paper:#fdfbf5; --line:#c7d4ca; --pale:#e7f2eb; --gold:#ffe098;
+}
+html,body,h1,h2,h3,p,section,figure {margin:0}
+body {
+  font:22px/1.32 "Segoe UI",Arial,sans-serif;
+  color:var(--ink); background:#ddd; font-variant-numeric:tabular-nums;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.sheet {
+  width:1600px; height:2263px; margin:auto; background:var(--paper);
+  display:grid; grid-template-rows:245px 93px 1579px 255px 91px;
+}
+@media print{
+  html,body {width:100%;height:100%;background:var(--paper)}
+  .sheet {position:fixed;left:0;top:0;transform-origin:top left;transform:scale(.993)}
+}
+section, footer {padding:0 66px}
+h1,h2 {font-family:Georgia,"Times New Roman",serif;font-weight:normal;line-height:1.1;letter-spacing:-.04em}
+h2 {font-size:45px}
+h3,b,strong,.route {font-family:"Segoe UI Semibold","Segoe UI",Arial,sans-serif;font-weight:600}
+h3 {font-size:26px;line-height:1.14;letter-spacing:-.02em}
+.smallcaps {font-size:17px;font-weight:700;letter-spacing:2.1px;text-transform:uppercase;line-height:1.2}
+.arrow {display:inline-block;margin:0 .06em;vertical-align:1px;color:var(--green)}
+svg {display:block;flex-shrink:0}
+header {display:flex;align-items:center;justify-content:space-between;background:var(--dark);padding:0 53px 0 66px;color:var(--paper)}
+header .title {width:1110px}
+.brand {display:flex;align-items:center;gap:17px;margin-bottom:14px;color:var(--mint)}
+.brand .line {width:1px;height:20px;background:#568882}
+.brand b {font-weight:600;font-size:28px;letter-spacing:-.04em;color:white}
+h1 {font-size:73px}
+h1 i {font-size:.92em;color:var(--gold)}
+header p {margin-top:13px;font-size:27px;color:#dcf4ea;line-height:1.34;letter-spacing:-.01em}
+
+.key {display:flex;align-items:center;justify-content:space-between;font-size:19.5px}
+.key div {display:flex;align-items:center;gap:11px}
+.tag {display:inline-flex;align-items:center;gap:7px;font:600 19px/1.2 "Segoe UI Semibold","Segoe UI";color:var(--fg);background:var(--bg);border-radius:8px;padding:7px 12px}
+.Value{--fg:#075e4b;--bg:#ddf1e7}
+.Visual{--fg:#80531d;--bg:#f6e8d0}
+.Boundary{--fg:#87402b;--bg:#f4e3db}
+.Score{--fg:#51496f;--bg:#e9e4f1}
+.Model{--fg:#17607b;--bg:#d9eef4}
+table {border-spacing:0;border-collapse:collapse;table-layout:fixed;width:1468px;margin:auto;font-size:21px;line-height:1.24}
+th,td {padding:0 12px;text-align:left;vertical-align:middle;border:0}
+thead tr {background:var(--dark);height:64px;color:#fff}
+thead th {font-size:17px;text-transform:uppercase;letter-spacing:1.6px}
+.group th {background:var(--bg);color:var(--fg)}
+.group div {display:flex;align-items:center;justify-content:space-between;height:49px;padding:0 4px}
+.group strong {font-size:24px;letter-spacing:-.02em}
+.group i {font-size:20px;font-weight:400;font-family:Georgia,serif}
+.earth {--bg:#f4ead6;--fg:#795522}
+.green {--bg:#dcefe4;--fg:#12614c}
+.sea {--bg:#daedf0;--fg:#165e6b}
+.line {height:74px;border-bottom:1px solid #c8d6cf}
+.line th:first-child {font-weight:400}
+.line th b {font-size:22.5px;line-height:1.2;letter-spacing:-.018em}
+.line th small {display:block;font-size:19.5px;color:var(--slate);margin-top:2px}
+.line td:nth-child(3) {color:var(--slate)}
+.line td:nth-child(4) {color:#116653}
+.line td+td,.line th+td {border-left:1px solid #dae1d9}
+.line td:last-child {letter-spacing:-.012em;padding-right:6px}
+.controls {background:#0b3c43;color:white}
+.controls h2 {margin-top:22px;font-size:40px}
+.cols {display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:33px;margin-top:18px;border-top:1px solid #467074;padding-top:15px}
+.cols h3 {color:var(--gold);font-size:23px;margin-bottom:7px}
+.cols p {font-size:20.5px;color:#e5f6ef;line-height:1.31}
+footer {display:flex;align-items:center;justify-content:space-between;color:var(--slate);font-size:20px;line-height:1.35}
+footer b {color:var(--ink)}
+footer .smallcaps {color:var(--green);font-size:16px}
+</style>
+</head>
+<body>
+<main class="sheet">
+<header>
+  <div class="title">
+    <div class="brand">
+      <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+        <g transform="rotate(-8,24,24)" fill="none" stroke="#90d5b9" stroke-width="1.8">
+          <rect x="3" y="3" width="42" height="42" rx="10"/><path d="M12 18l24 -6M12 26l21 -5M12 34l17 -4" stroke-linecap="round"/>
+        </g>
+      </svg><b>Algarroba</b><span class="line"></span><span class="smallcaps">Landscape viewer</span>
+    </div>
+
+    <h1>What can I analyse?</h1>
+    <p>Match the layer to its reading, time scale and analysis tools.</p>
+  </div>
+  <svg width="365" height="222" viewBox="0 0 365 222" role="img" aria-label="Stack of map layers with one common sample location">
+    <g fill="none" stroke="#77a099" stroke-dasharray="4 5"><path d="M37 60V152M183 9V100M330 60V152M183 111V203"/></g>
+    <g stroke-width="2.1" stroke-linejoin="round">
+      <path d="M37 152L183 100L330 152L183 204Z" fill="#326b62" stroke="#a2d0b1"/>
+      <path d="M100 174Q140 160 185 173T268 174M75 165Q120 145 185 160T294 165" fill="none" stroke="#a2d0b1"/>
+      <path d="M37 106L183 54L330 106L183 158Z" fill="#1e6876" stroke="#9cd2df"/>
+      <path d="M78 120L107 103L150 113L199 99L230 134L254 133M163 151L166 111" fill="none" stroke="#9cd2df"/>
+      <path d="M37 60L183 8L330 60L183 112Z" fill="#a2dcc1" stroke="#d3f0da"/>
+      <path d="M74 47L220 99M110 34L257 86M147 21L293 73M220 21L74 73M257 34L110 86M293 47L147 99" stroke="#549b83"/>
+      <path d="M183 60L220 47L257 60L220 73Z" fill="#ffe098" stroke="#395f50"/>
+      <path d="M220 60V170" stroke="#ffe098" stroke-dasharray="4 4"/>
+    </g>
+    <g fill="#ffe098" stroke="#0a3334" stroke-width="2"><circle cx="220" cy="106" r="5.6"/><circle cx="220" cy="152" r="5.6"/><circle cx="220" cy="60" r="5.6"/></g>
+  </svg>
+</header>
+<section class="key"><div><span class="tag Value">Value</span>A number in the active cell</div><div><span class="tag Visual">Visual</span>Colours or imagery</div><div><span class="tag Boundary">Boundary</span>An area to analyse</div><div><span class="tag Score">Score</span>Weighted evidence</div><div><span class="tag Model">Model</span>Estimated conditions</div></section>
+<table aria-label="Layer capabilities by data source">
+  <colgroup><col style="width:335px"><col style="width:142px"><col style="width:154px"><col style="width:306px"><col style="width:531px"></colgroup>
+  <thead><tr><th>Layer or input</th><th>Reading</th><th>Timing</th><th>Tool or analysis</th><th>How to use it</th></tr></thead>
+  <tbody class="earth">
+<tr class="group"><th colspan="5" scope="rowgroup"><div><strong>Maps, overlays & boundaries</strong><i>What defines the place?</i></div></th></tr>
+<tr class="line"><th scope="row"><b>Terrain</b><small>Elevation, slope and aspect</small></th><td><span class="tag Value">Value</span></td><td>Static</td><td><strong>Filters<br>Elevation profile</strong></td><td>Filter by height and slope direction. Group rain or greenness by elevation band.</td></tr>
+<tr class="line"><th scope="row"><b>Soils and land cover</b><small>Soil types and land use</small></th><td><span class="tag Visual">Visual</span></td><td>Static or<br>survey years</td><td><strong>Compare layers<br>Compare dates</strong></td><td>Read the class colours in the legend. Compare land cover only for surveyed years.</td></tr>
+<tr class="line"><th scope="row"><b>Reference maps</b><small>IGN, imagery and OpenStreetMap</small></th><td><span class="tag Visual">Visual</span></td><td>Fixed overlay</td><td><strong>Layer details</strong></td><td>Adjust opacity or toggle map details. A probe reads the main layer underneath.</td></tr>
+<tr class="line"><th scope="row"><b>Site photography</b><small>1956–57 or recent mosaic</small></th><td><span class="tag Visual">Visual</span></td><td>Fixed photo</td><td><strong>Probes &amp; Regions<br>→ Photos</strong></td><td>Choose a probe radius or a saved polygon. View the photo over a map and vary its opacity.</td></tr>
+<tr class="line"><th scope="row"><b>Area boundaries</b><small>Regions and municipalities</small></th><td><span class="tag Boundary">Boundary</span></td><td>Selection</td><td><strong>Overview<br>→ Compare groups</strong></td><td>Compare areas with rain or greenness data. A municipality can extend beyond its village.</td></tr>
+<tr class="line"><th scope="row"><b>Wildfire perimeters</b><small>Dated burn outlines</small></th><td><span class="tag Boundary">Boundary</span></td><td>Fire dates</td><td><strong>Wildfires<br>→ Fire study</strong></td><td>Compare pre-fire and post-fire greenness. Detailed fires can use matched unburned sites.</td></tr>
+<tr class="line"><th scope="row"><b>Planting and restoration</b><small>Sierra de Gádor records</small></th><td><span class="tag Visual">Visual</span></td><td>Record dates</td><td><strong>Layer details<br>→ Follow map date</strong></td><td>Distinguish documented sites from outlines reconstructed from historical evidence.</td></tr>
+</tbody>
+<tbody class="green">
+<tr class="group"><th colspan="5" scope="rowgroup"><div><strong>Observations & histories</strong><i>What changed over time?</i></div></th></tr>
+<tr class="line"><th scope="row"><b>Satellite indices</b><small>Sentinel-2 and NASA HLS</small></th><td><span class="tag Value">Value</span></td><td>Captures or<br>3-day periods</td><td><strong>Compare dates</strong></td><td>Check clear dates and gaps. NDVI describes greenness. NDMI indicates vegetation moisture.</td></tr>
+<tr class="line"><th scope="row"><b>Monthly greenness</b><small>Combined NDVI since 2008</small></th><td><span class="tag Value">Value</span></td><td>Monthly</td><td><strong>Overview → Greenness<br>Compare groups</strong></td><td>Compare annual or seasonal trends. Include estimates to test the effect of filling gaps.</td></tr>
+<tr class="line"><th scope="row"><b>Rainfall</b><small>Daily PTI-grid totals</small></th><td><span class="tag Value">Value</span></td><td>Daily to<br>annual</td><td><strong>Rainfall events<br>Dry spells</strong></td><td>Compare wet-spell counts, rain per spell and the longest run below a rainfall threshold.</td></tr>
+<tr class="line"><th scope="row"><b>Rainfall comparisons</b><small>Selected months and years</small></th><td><span class="tag Value">Value</span></td><td>Period<br>summary</td><td><strong>Months &amp; years</strong></td><td>Trend gives change per decade. Change compares the means of two periods.</td></tr>
+<tr class="line"><th scope="row"><b>Weather archives</b><small>PTI-grid and ERA5-Land</small></th><td><span class="tag Value">Value</span></td><td>Daily or<br>grouped days</td><td><strong>Inspect pixels<br>Compare layers</strong></td><td>Compare rain totals or temperature extremes for the same dates. Check each grid’s resolution.</td></tr>
+<tr class="line"><th scope="row"><b>Canopy and height</b><small>Tree cover and vegetation height</small></th><td><span class="tag Value">Value</span></td><td>Survey dates<br>or years</td><td><strong>Overview<br>→ Canopy or Height</strong></td><td>Check whether a rise in greenness coincides with taller vegetation or more crown cover.</td></tr>
+</tbody>
+<tbody class="sea">
+<tr class="group"><th colspan="5" scope="rowgroup"><div><strong>Calculated layers & forecasts</strong><i>What does the model support?</i></div></th></tr>
+<tr class="line"><th scope="row"><b>Vegetation dynamics</b><small>Seasonal and annual NDVI</small></th><td><span class="tag Value">Value</span></td><td>Annual or<br>multi-year</td><td><strong>Indicators<br>Gap sensitivity</strong></td><td>Check seasonal variation. Gap sensitivity shows how estimates alter the annual median.</td></tr>
+<tr class="line"><th scope="row"><b>Tree evidence</b><small>10 m and historical 30 m</small></th><td><span class="tag Score">Score</span></td><td>Evidence<br>years</td><td><strong>Edit model</strong></td><td>Adjust weights. Read the score with its quality map. High scores alone cannot confirm trees.</td></tr>
+<tr class="line"><th scope="row"><b>Weather and microclimate</b><small>CERRA and local terrain</small></th><td><span class="tag Value">Value</span></td><td>Hourly to<br>monthly</td><td><strong>Profile → Heights<br>Time series · Ecology</strong></td><td>Compare locations or heights. At a probe or ROI, relate weather to NDVI, NDMI or rainfall.</td></tr>
+<tr class="line"><th scope="row"><b>Historical fog potential</b><small>CERRA, 2021–2025</small></th><td><span class="tag Model">Model</span></td><td>Available<br>months</td><td><strong>Fog timeline<br>Local analysis</strong></td><td>Chart favourable hours by day, season or time of day. Refine terrain in a saved region.</td></tr>
+<tr class="line"><th scope="row"><b>Fog forecast</b><small>Two weather models</small></th><td><span class="tag Model">Model</span></td><td>48 hours</td><td><strong>Get 48 h forecast<br>→ Agreement</strong></td><td>Find hours when both models favour fog in the same cells of a saved region.</td></tr>
+</tbody>
+</table>
+<section class="controls">
+  <h2>Using the map controls</h2>
+  <div class="cols">
+    <article><h3>One point · Inspect pixels</h3><p>Click to lock a reading, then change the map or date. Save a probe to revisit it. Probe values update during playback up to four frames per second.</p></article>
+    <article><h3>Two maps · Compare layers</h3><p>Align two prepared maps or choose Compare dates for two frames of one layer. Check both dates. A sparse survey may skip several years.</p></article>
+    <article><h3>Saved ROI · Local analysis</h3><p>For historical fog, choose 30 m or experimental 5 m terrain. Run one hour or a batch of available hours. Both use 5.5 km weather data. Export CSV or GeoTIFF.</p></article>
+  </div>
+</section>
+<footer><div><b>Open analysis → Overview</b> shows the metrics supported by the selected place. An ROI is a saved region of interest.<br>Check <b>Layer details</b> for sources, units and coverage. Missing data can leave gaps in the history.</div><div class="smallcaps">Alpujarra–Andarax</div></footer>
+</main>
+</body>
+</html>

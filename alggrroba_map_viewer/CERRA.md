@@ -97,6 +97,76 @@ Check coverage before interpreting differences. Two series changing
 together can reflect the seasons or elevation, even when neither causes
 the other.
 
+## Local fog in a saved polygon
+
+Open a fog layer under **02 · Water, moisture & local climate** and select
+**Local analysis**. Draw a polygon in **Probes & Regions** first. Start with
+**30 m** and **One hour**. Check the equivalent Madrid time and choose
+**Run analysis**. Look under **Local fog** in the analysis panel for saved
+results. Choose **Try 5 m** to repeat the same window and change the terrain.
+
+**Date range** includes both UTC endpoints. **All available** stops at the
+last hour in the contiguous saved CERRA archive. The first run can start
+as soon as the first month is ready, even during a regional import.
+To include new months, select **All available** again. Completed full
+months with identical terrain, model and weather are reused. Stopping a
+local calculation leaves regional weather preparation running. The work
+uses a separate folder under `regional/fog/local`.
+
+### What changes with the grid
+
+Both resolutions use the same hourly weather, height profiles and three
+fog screens as the regional CERRA calculation. The active municipalities
+and saved polygon select cell centres. The geographic extent can therefore
+differ slightly between grids. A small polygon may contain no 30 m centre.
+Limits are 100,000 selected cells and a bounding rectangle of two million
+cells. At 5 m the selected area is at most about 2.5 square kilometres.
+At 30 m it is about 90 square kilometres.
+
+* **30 m** uses the viewer's regional analysis terrain. A centred gradient
+  spans 60 m. Regional and local terrain inputs remain fixed across dates.
+* **5 m** reads the original [IGN MDT05 heights](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-terreno-mdt05-primera-cobertura)
+  already saved with the regional terrain. A least-squares plane over 5 by
+  5 samples estimates slope and aspect over 25 m to reduce sensitivity to
+  height rounding. If original coverage is missing, prepare the regional
+  terrain. The viewer will never enlarge the 30 m grid to fill missing heights.
+* Both estimate cold-air pooling and openness in eight directions using
+  terrain up to 2 km away. The weather model still has a 5.5 km grid.
+  A sharp boundary can result from crossing a model threshold. The 5 m
+  output represents experimental terrain sensitivity. It cannot resolve
+  wind around individual trees, visibility or fog-water collection.
+
+### Reading a result
+
+For a single hour, the percentage is the fraction of usable cells where
+conditions favour the chosen mechanism. For a batch, each map cell counts
+favourable hours divided by usable hours at that cell. **Local scale** changes
+only the colour range. For comparisons leave the 0–100% scale on. The
+headline and chart combine favourable and valid cell-hours across the
+region. An hour with no usable input remains missing. Total fog counts a
+cell-hour at most once even when several mechanisms are plausible.
+
+Choose a daily bar to inspect its hours or **Hour of day · Madrid** to
+compare clock hours across dates. Select an individual UTC hour to open
+a matching study. The input table reports the actual terrain and weather
+summaries. Expand the model explanation for the thresholds and vertical
+corrections. Values are calculated per cell and hour before aggregation.
+High coverage indicates usable data. It does not measure predictive skill.
+
+**Hourly CSV** includes UTC counts and denominators. **GeoTIFF** exports
+ETRS89 / UTM zone 30N (EPSG 25830) with four bands in order of favourable
+percentage, favourable hours, valid hours and valid hours with vertical
+extrapolation. Values outside the region use −9999. Where all hours are
+missing, the percentage is also −9999. **Full report** includes geometry,
+source checksums, parameters, weather levels, input statistics and hourly
+counts for all mechanisms. It contains the location of the saved polygon.
+
+The [LANFEX study](https://doi.org/10.1175/BAMS-D-16-0299.1) shows why local
+terrain and field observations matter for fog modelling. The thresholds
+in this viewer are exploratory assumptions. They have no local calibration.
+Matching one-hour and batch runs tests software consistency. Comparing grids
+tests sensitivity. Confirming real fog requires independent observations.
+
 ## Interpreting the weather inputs
 
 The [ECMWF CERRA product guide](https://confluence.ecmwf.int/spaces/CKB/pages/272323672/Copernicus%2BEuropean%2BRegional%2BReAnalysis%2BCERRA%2Bproduct%2Buser%2Bguide) describes the two products in sections 5.1.1 and 5.1.2 and Tables 1 and 2. CERRA reconstructs atmospheric conditions using a model and observations. A terrain estimate of fog still requires local validation.

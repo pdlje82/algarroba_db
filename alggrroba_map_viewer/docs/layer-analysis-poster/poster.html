@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Algarroba Landscape Viewer | Layers &amp; analysis</title>
+<style>
+@page {size:420mm 594mm;margin:0}
+* {box-sizing:border-box}
+:root {
+  --ink:#112f30; --slate:#405b59; --green:#087254; --sea:#12647e;
+  --brick:#a1432a; --earth:#8a601e; --dark:#0a3334; --mint:#8fe0bc;
+  --paper:#fdfbf5; --line:#c7d4ca; --pale:#e7f2eb; --gold:#ffe098;
+}
+html,body,h1,h2,h3,p,section,figure {margin:0}
+body {
+  font:22px/1.32 "Segoe UI",Arial,sans-serif;
+  color:var(--ink); background:#ddd; font-variant-numeric:tabular-nums;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.sheet {
+  width:1600px; height:2263px; margin:auto; background:var(--paper);
+  display:grid; grid-template-rows:345px 361px 286px 827px 350px 94px;
+}
+@media print{
+  html,body {width:100%;height:100%;background:var(--paper)}
+  .sheet {position:fixed;left:0;top:0;transform-origin:top left;transform:scale(.993)}
+}
+section, footer {padding:0 66px}
+h1,h2 {font-family:Georgia,"Times New Roman",serif;font-weight:normal;line-height:1.1;letter-spacing:-.04em}
+h2 {font-size:45px}
+h3,b,strong,.route {font-family:"Segoe UI Semibold","Segoe UI",Arial,sans-serif;font-weight:600}
+h3 {font-size:26px;line-height:1.14;letter-spacing:-.02em}
+.smallcaps {font-size:17px;font-weight:700;letter-spacing:2.1px;text-transform:uppercase;line-height:1.2}
+.arrow {display:inline-block;margin:0 .06em;vertical-align:1px;color:var(--green)}
+svg {display:block;flex-shrink:0}
+header {display:flex;align-items:center;justify-content:space-between;background:var(--dark);padding:0 53px 0 66px;color:var(--paper)}
+header .title {width:785px}
+.brand {display:flex;align-items:center;gap:17px;margin-bottom:26px;color:var(--mint)}
+.brand .line {width:1px;height:20px;background:#568882}
+.brand b {font-weight:600;font-size:28px;letter-spacing:-.04em;color:white}
+h1 {font-size:91px}
+h1 i {font-size:.92em;color:var(--gold)}
+header p {margin-top:20px;font-size:27px;color:#dcf4ea;line-height:1.34;letter-spacing:-.01em}
+header img {display:block;width:676px;height:335px}
+.head {display:flex;align-items:center;justify-content:space-between;gap:30px}
+.key {font-size:21px;display:flex;align-items:center;gap:28px}
+.key span {display:flex;gap:10px;align-items:center}
+.key svg {color:var(--green);height:26px;width:26px}
+.library .head {height:105px}
+.fields {display:grid;grid-template-columns:repeat(4,1fr)}
+.fields article {padding:0 22px 0 24px;border-left:1.4px solid var(--line);height:171px}
+.fields article:first-child {padding-left:0;border-left:none}
+.fields article:last-child {padding-right:0}
+.fields .label {display:flex;align-items:center;gap:13px;margin:0 0 10px}
+.label svg {width:49px;height:43px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.label span {font:600 29px/1 "Segoe UI Semibold","Segoe UI";letter-spacing:-.055em}
+.fields h3 {color:var(--ink);height:60px;font-size:25px;line-height:1.14}
+.fields p {color:var(--slate);font-size:21px;line-height:1.28;margin-top:3px}
+.refs {display:flex;align-items:center;border-top:1.4px solid var(--line);margin-top:14px;height:70px;gap:25px;color:var(--slate)}
+.refs b {color:var(--ink);font-size:23px}
+.refs .end {margin-left:auto;color:var(--green)}
+.footprints {background:var(--pale)}
+.footprints .head {height:92px}
+.footprints .head p {font-size:22px}
+.sites {display:grid;grid-template-columns:repeat(3,1fr);column-gap:35px}
+.sites article {display:flex;align-items:center;gap:19px}
+.sites article svg {width:112px;height:107px;flex-shrink:0}
+.sites h3 {margin-bottom:5px;font-size:25px}
+.sites p {font-size:21px;color:#2c4f4b;line-height:1.29}
+.insight {display:flex;gap:17px;align-items:center;color:#234342;margin-top:23px;padding-top:15px;border-top:1.5px solid #b6d2c4;font-size:21px}
+.insight b {color:var(--green)}
+.tools .head {height:102px}
+.tools .head p {color:var(--slate);font-size:21px}
+.row {display:grid;grid-template-columns:480px 454px 1fr;column-gap:28px;align-items:center;border-bottom:1.5px solid var(--line);height:110px}
+.row:last-child {border-bottom:none}
+.labels {height:43px;color:#56706b;border-bottom:2px solid #76968f}
+.topic {display:flex;align-items:center;gap:19px}
+.topic svg {stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;width:59px;height:59px}
+.topic h3 {font-size:24px;line-height:1.14;margin-bottom:6px;letter-spacing:-.022em}
+.topic p,.step p {color:var(--slate);font-size:21px;line-height:1.28}
+.step b {display:block;margin-bottom:5px;font-size:23px;letter-spacing:-.02em;color:var(--green)}
+.take {font-size:22px;line-height:1.29;color:#274643}
+.fog {background:#0b3c43;color:white}
+.fog .head {height:96px}
+.fog .head h2 {display:flex;align-items:center;gap:20px}
+.fog svg {width:55px;height:50px;color:#b5edee}
+.fog .head .route {font-size:22px;color:#b5edee}
+.fogcols {display:grid;grid-template-columns:1fr 1.28fr 1fr;column-gap:41px;border-top:1px solid #4e7778;padding-top:20px}
+.fog h3 {font-size:25px;color:var(--gold);margin-bottom:9px}
+.fog p {font-size:21px;line-height:1.32;color:#e3f7f1}
+.fog .call {border-top:1px solid #4e7778;margin-top:20px;padding-top:13px;display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:20px;color:#c6e7e1}
+.fog .call b {color:white}
+footer {display:flex;gap:53px;align-items:center;color:var(--slate);line-height:1.38;font-size:20px}
+footer b {color:var(--ink)}
+footer .smallcaps {color:var(--green);font-size:16px}
+</style>
+</head>
+<body>
+<main class="sheet">
+<header>
+  <div class="title">
+    <div class="brand">
+      <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+        <g transform="rotate(-8,24,24)" fill="none" stroke="#90d5b9" stroke-width="1.8">
+          <rect x="3" y="3" width="42" height="42" rx="10"/><path d="M12 18l24 -6M12 26l21 -5M12 34l17 -4" stroke-linecap="round"/>
+        </g>
+      </svg><b>Algarroba</b><span class="line"></span><span class="smallcaps">Landscape viewer</span>
+    </div>
+    <h1>Layers <i>&amp;</i> analysis</h1>
+    <p>Find a map, choose where to measure and compare<br>how the landscape changes over time.</p>
+  </div>
+  <img src="municipalities.svg" alt="The 72 mainland municipalities of the study area, from Trevélez to the coast east of Sorbas.">
+</header>
+
+<section class="library">
+  <div class="head">
+    <h2>Find a map in All layers</h2>
+    <div class="key">
+      <span><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" stroke="currentColor" fill="none" stroke-width="2"/><circle cx="13" cy="13" r="6" fill="currentColor"/></svg>Main map</span>
+      <span><svg viewBox="0 0 30 24" style="width:34px"><rect x="0" y="4" width="30" height="16" rx="8" fill="currentColor"/><circle cx="22" cy="12" r="5.6" fill="white"/></svg>Overlay</span>
+      <span><svg viewBox="0 0 26 26" stroke-width="2.6" stroke="currentColor" stroke-linecap="round"><path d="M3 22H23M6 17V12M13 17V4M20 17V8"/></svg>Analysis</span>
+    </div>
+  </div>
+  <div class="fields">
+    <article style="color:var(--earth)">
+      <div class="label"><svg viewBox="0 0 50 42"><path d="M2 35L18 7L28 24L35 13L48 35Z" fill="#eadcba"/><path d="M11 20l5 2 4-5 5 2M29 24l5 2 3-4 5 3M5 36h41"/></svg><span>01</span></div>
+      <h3>Landscape, terrain<br>&amp; soils</h3>
+      <p>Elevation, slope, aspect, soils,<br>land use and aerial images.</p>
+    </article>
+    <article style="color:var(--sea)">
+      <div class="label"><svg viewBox="0 0 50 42"><path fill="#c4e4e6" d="M10 26a8 8 0 0 1-2-16 13 13 0 0 1 24 2 8 8 0 1 1 5 14Z"/><path d="M14 31l-3 6M25 31l-3 6M36 31l-3 6"/></svg><span>02</span></div>
+      <h3>Water, moisture<br>&amp; local climate</h3>
+      <p>Rainfall, vegetation moisture,<br>weather, fog and drainage.</p>
+    </article>
+    <article style="color:var(--green)">
+      <div class="label"><svg viewBox="0 0 50 42"><path d="M24 33C4 33 4 20 3 14c16 0 21 5 21 19ZM24 27C18 8 32 6 46 3c-1 16-8 26-22 24Z" fill="#c4e6cb"/><path d="M24 39C23 25 27 19 37 12M24 33L12 22"/></svg><span>03</span></div>
+      <h3>Vegetation &amp; ecosystem<br>condition</h3>
+      <p>Greenness, seasonal patterns,<br>canopy and tree evidence.</p>
+    </article>
+    <article style="color:var(--brick)">
+      <div class="label"><svg viewBox="0 0 50 42"><path fill="#f3d9c7" d="M23 39C4 37 6 19 13 12c0 3 3 6 5 7C16 9 22 7 24 2c5 5 11 8 9 19 3-1 5-6 5-6 7 8 2 23-10 24"/><path fill="#fdfbf5" d="M24 39C16 36 20 28 25 23c0 3 7 6 5 12q-1 3-4 4Z"/></svg><span>05</span></div>
+      <h3>Environmental<br>risks</h3>
+      <p>Wildfires, post-fire restoration,<br>greenness recovery and dry spells.</p>
+    </article>
+  </div>
+  <div class="refs"><b>Reference maps</b><span>Switch on IGN 1:25,000, online imagery or OpenStreetMap for context.</span><span class="end">Customize <span class="arrow">→</span> Star favourites for <b>My layers</b></span></div>
+</section>
+
+<section class="footprints">
+  <div class="head"><h2>Choose the area to measure</h2><p>Save a pin or draw a boundary in <b>Probes &amp; Regions</b>.</p></div>
+  <div class="sites">
+    <article>
+      <svg viewBox="0 0 112 107" aria-hidden="true">
+        <defs>
+          <g id="rain-grid">
+            <rect x="2" y="2" width="108" height="103" rx="8" fill="#cfe2df"/>
+            <path d="M37 2v103M74 2v103M2 36h108M2 71h108" stroke="#f7fcf8" stroke-width="2.5"/>
+          </g>
+          <path id="county" d="M10 19L39 8L61 21L83 11L102 34L93 58L102 77L61 96L35 80L12 87L6 55L18 37Z"/>
+        </defs>
+        <use href="#rain-grid"/>
+        <rect x="38.2" y="37.2" width="34.5" height="32.5" fill="#389d97"/>
+        <circle cx="56" cy="56" r="6" fill="#0c534f" stroke="white" stroke-width="2"/>
+        <path d="M56 52S40 34 40 24a16 16 0 1 1 32 0C72 34 56 52 56 52Z" fill="#ffda87" stroke="#744d10" stroke-width="2.1"/>
+        <circle cx="56" cy="24" r="6" fill="#fffdf5" stroke="#744d10" stroke-width="1.5"/>
+      </svg>
+      <div><h3>Probe</h3><p>One saved point samples the grid cell beneath it. Nearby probes can share a value.</p></div>
+    </article>
+    <article>
+      <svg viewBox="0 0 112 107" aria-hidden="true">
+        <use href="#rain-grid"/>
+        <path d="M16 48L42 18L83 44L71 88L37 78Z" fill="#2f9893" fill-opacity=".72" stroke="#085c58" stroke-width="3"/>
+        <g fill="#fff" stroke="#085c58" stroke-width="2"><circle cx="16" cy="48" r="4.3"/><circle cx="42" cy="18" r="4.3"/><circle cx="83" cy="44" r="4.3"/><circle cx="71" cy="88" r="4.3"/><circle cx="37" cy="78" r="4.3"/></g>
+      </svg>
+      <div><h3>Region of interest (ROI)</h3><p>Your polygon defines the land to include. Rainfall is weighted by the area in each cell.</p></div>
+    </article>
+    <article>
+      <svg viewBox="0 0 112 107" aria-hidden="true">
+        <use href="#rain-grid"/>
+        <use href="#county" fill="#2f9893" fill-opacity=".68" stroke="#085c58" stroke-width="2.6"/>
+        <g fill="#fff9dc" stroke="#164444" stroke-width="1.6"><path d="M48 54L56 47L64 54V65H48Z"/><path d="M59 47L67 40L75 47V57H59Z"/><path d="M66 61L72 55L78 61V70H66Z"/></g>
+      </svg>
+      <div><h3>Municipality</h3><p>The full territory includes land beyond the village. Upland rain can lift the area average.</p></div>
+    </article>
+  </div>
+  <div class="insight"><b>Compare groups</b><span>Test two locations, north versus south slopes or elevation bands. For a regional baseline, choose <b>Entire study area</b>.</span></div>
+</section>
+<section class="tools">
+  <div class="head"><h2>Which tool answers your question?</h2><p>Check Layer details for sources, processing and coverage.</p></div>
+  <div class="row labels smallcaps"><span>Question &amp; input</span><span>Where to go</span><span>How to read the result</span></div>
+  <article class="row">
+    <div class="topic">
+      <svg viewBox="0 0 60 60" style="color:var(--green)"><rect x="6" y="11" width="46" height="41" rx="6" fill="#dbeee2"/><path d="M6 22h46M18 7v9M40 7v9M13 44l9-10 8 5 13-11M36 28h7v7"/></svg>
+      <div><h3>How is the site changing?</h3><p>Monthly greenness or rainfall</p></div>
+    </div>
+    <div class="step"><b>Open analysis → Overview</b><p>Choose Greenness or Rainfall.</p></div>
+    <p class="take">Compare seasons or years. Trend shows change per decade. Check for missing observations before comparing periods.</p>
+  </article>
+  <article class="row">
+    <div class="topic">
+      <svg viewBox="0 0 60 60" style="color:var(--sea)"><path d="M17 7C15 16 6 24 6 31a11 11 0 0 0 22 0C28 24 19 16 17 7ZM41 19C40 27 31 34 31 41a10.5 10.5 0 0 0 21 0C52 34 43 27 41 19Z" fill="#cee7eb"/><path d="M12 30q0 6 5 6M37 40q0 5 4 5"/></svg>
+      <div><h3>Fewer but wetter spells?</h3><p>Daily rainfall from PTI-grid</p></div>
+    </div>
+    <div class="step"><b>Overview → Rainfall events</b><p>Set the wet-day threshold.</p></div>
+    <p class="take">Compare spell counts with rain per spell. Rain share groups rain by spell size. Use Dry spells for the longest run below the daily threshold.</p>
+  </article>
+  <article class="row">
+    <div class="topic">
+      <svg viewBox="0 0 60 60" style="color:var(--sea)"><path d="M6 19H37a6 6 0 1 0-6-6M6 27H49a6 6 0 1 0-6-6M7 35H29a7 7 0 1 1-7 7M43 40h8M43 48h4"/></svg>
+      <div><h3>What varies with height?</h3><p>CERRA weather and local terrain</p></div>
+    </div>
+    <div class="step"><b>Profile → Heights or Time series</b><p>Choose a variable and a location.</p></div>
+    <p class="take">Trace temperature or humidity aloft. At a probe or ROI, use Ecology to compare weather with greenness, vegetation moisture or rain.</p>
+  </article>
+  <article class="row">
+    <div class="topic">
+      <svg viewBox="0 0 60 60" style="color:var(--green)"><path d="M22 6L10 23H16L5 39H39L28 23H34Z" fill="#dbeee2"/><path d="M22 39V53M15 53H50M42 13h11M48 13v32M42 45h11M44 21h4M44 29h4M44 37h4"/></svg>
+      <div><h3>Where might trees be present?</h3><p>Cover, height and greenness</p></div>
+    </div>
+    <div class="step"><b>Tree evidence score → Edit model</b><p>Change weights and preview the score.</p></div>
+    <p class="take">Check evidence quality alongside the 10 m or historical 30 m score. A high score alone cannot confirm tree cover.</p>
+  </article>
+  <article class="row">
+    <div class="topic">
+      <svg viewBox="0 0 60 60" style="color:var(--brick)"><path fill="#f3d9c7" stroke-dasharray="4 4" d="M7 17L22 7L42 12L51 27L42 46L18 52L10 43L12 34Z"/><path d="M28 43V31C21 31 18 27 18 22C26 22 28 24 28 31C28 23 32 18 41 18C41 26 37 31 28 31Z" stroke="#14644e" fill="#d7e9d8"/></svg>
+      <div><h3>Is greenness returning after fire?</h3><p>Fire perimeter and monthly NDVI</p></div>
+    </div>
+    <div class="step"><b>Wildfires → Fire study</b><p>Choose a fire with suitable history.</p></div>
+    <p class="take">Compare greenness with its pre-fire seasonal baseline and similar unburned sites where available. Grass can also turn a site green.</p>
+  </article>
+  <article class="row">
+    <div class="topic">
+      <svg viewBox="0 0 60 60" style="color:var(--earth)"><rect x="5" y="11" width="50" height="38" rx="4" fill="#f5ebd6"/><path d="M6 41L20 26L30 37L41 31L54 43M31 11V49"/><circle cx="42" cy="20" r="4"/></svg>
+      <div><h3>What used to be here?</h3><p>1956–57 or recent aerial photos</p></div>
+    </div>
+    <div class="step"><b>Probes &amp; Regions → Photos</b><p>Use a probe radius or saved ROI.</p></div>
+    <p class="take">Select Download site photo, then Show photo on map. Lower the photo opacity to see what the active layer shows underneath.</p>
+  </article>
+</section>
+
+<section class="fog">
+  <div class="head">
+    <h2><svg viewBox="0 0 57 51" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none">
+      <path d="M8 24a7 7 0 0 1 3-13 12 12 0 0 1 23-1 8 8 0 0 1 10 5 6 6 0 0 1 4 10M5 31h30m6 0h9M10 39h42M4 47h21m6 0h11"/>
+    </svg>When do conditions favour fog?</h2>
+    <span class="route">02 · Fog potential → All fog types</span>
+  </div>
+  <div class="fogcols">
+    <article><h3>Regional overview · about 490 m</h3>
+      <p>Use Open analysis for the fog timeline. Compare sites by hour, day, month or season. Hour of day groups the results by Madrid time.</p>
+    </article>
+    <article><h3>Local analysis · saved ROI</h3>
+      <p>Choose 30 m terrain or experimental 5 m IGN terrain. Run one UTC hour or a batch for a date range or all available hours. Export the series as CSV and the map as GeoTIFF.</p>
+    </article>
+    <article><h3>Plan a visit</h3>
+      <p>Select a saved ROI, then Get 48 h forecast. Agreement marks where both models favour fog in the same hour. Check the forecast time.</p>
+    </article>
+  </div>
+  <div class="call"><span><b>History</b> · CERRA, 2021–2025 · Available months only</span><span>The 5.5 km weather grid stays the same. Fog potential cannot tell you how much water trees collect.</span></div>
+</section>
+<footer>
+  <div><b>Compare layers</b> aligns two prepared maps. <b>Compare dates</b> pairs two frames of one layer.<br>Check units and dates. Missing observations leave gaps, and a nearby date may be used.</div>
+  <div><b>NDVI</b> measures greenness. <b>NDMI</b> indicates vegetation moisture.<br>Opposite slopes can share one rainfall cell, about 2.5 km across.</div>
+</footer>
+</main>
+</body>
+</html>

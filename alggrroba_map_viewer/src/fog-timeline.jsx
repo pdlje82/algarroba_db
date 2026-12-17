@@ -107,7 +107,7 @@ function scale(rows) {
   const base = 10**Math.floor(Math.log10(high));
   return base*[1,1.5,2,2.5,3,4,5,6,8,10].find(f=>base*f>=high);
 }
-function Bars({rows,interval,metric,nav,index,select,go,current}) {
+export function FogBars({rows,interval,metric,nav,index,select,go,current}) {
   const ref = useRef(null), clip = useId();
   const [{width,height},resize] = useState({width:560,height:170});
   useEffect(()=>{
@@ -198,7 +198,7 @@ function Results({rows,locations,props,metric,interval,season,scope,showClock}) 
           </span>;
         })}
       </div>
-      <Bars rows={rows} interval={interval} metric={metric} nav={nav} index={selected}
+      <FogBars rows={rows} interval={interval} metric={metric} nav={nav} index={selected}
         select={index=>pick({scope,index})} go={go} current={current}/>
       <div className="ft-foot">
         <span>× Missing · short baseline mark = zero{current>=0 && " · ▼ map time · click a bar to seek"}</span>

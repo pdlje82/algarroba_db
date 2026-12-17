@@ -447,6 +447,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const notes = useMapNotes();
   const fogRegions = useMemo(() => notes.saved.filter(n => n.geometry.type === "Polygon"), [notes.saved]);
   const fog = useFog(manifest, fogRegions);
+  const [localSetup, setLocalSetup] = useState(false);
   const [weatherSettings, setWeatherSettings] = useState(initialAtmosphere);
   const weatherKey = fogScopeKey({source:"cerra",region:weatherSettings.region}, fogRegions);
   const [weatherPlan, setWeatherPlan] = useState(null);
@@ -993,7 +994,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }
 
   function chooseLayer(id, targetDate) {
-    if (panel === "fog" && !id.startsWith("fog-")) setPanel("");
+    if ((panel === "fog" || panel === "fogLocal") && !id.startsWith("fog-")) setPanel("");
     if (panel === "atmosphere" && !id.startsWith("cerra-")) setPanel("");
     const calculation = calculationFor(id);
     if (panel === "model" && calculation) setEditorId(calculation.id);
@@ -1060,9 +1061,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const profileReady = canProfile(layer?.fog);
   const weatherReady = !!layer?.atmosphere?.status.ready;
   useEffect(() => {
+    if (panel === "fogLocal" && !layer?.fog) setPanel("");
     if (panel === "fog" && !profileReady) setPanel("");
     if (panel === "atmosphere" && !weatherReady) setPanel("");
-  }, [panel, profileReady, weatherReady]);
+  }, [panel, profileReady, weatherReady, !!layer?.fog]);
   fogClick.current = profileReady && !fireFrames && !inspect && (!panel || panel === "fog") ? ({lng:lon,lat}) => {
     setFogPoints(points => points.map((point,i) => i === fogSlot
       ? {name:lat.toFixed(3) + "°, " + lon.toFixed(3) + "°", lon,lat} : point));
@@ -1306,7 +1308,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               forecastChoice.current = series[wanted ?? position]?.label || forecastChoice.current;
             } else forecastChoice.current = "";
             fog.update(next);
-          }} profile={()=>showPanel("fog")} />}
+          }} profile={()=>showPanel("fog")} local={()=>{setLocalSetup(true); showPanel("fogLocal");}} />}
         {rain && <RainSelector manifest={manifest} layers={layers} layerId={layerId} chooseLayer={chooseLayer}
           climate={climate} update={next => { setPlaying(false); setClimate(next); }} />}
         <div className={"maps" + (split ? " split" : "")}>
@@ -1494,6 +1496,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         )}
       </main>
       {(ecology || fire.open) && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest} fogProfile={fogProfile} atmosphereProfile={atmosphereProfile}
+        localFog={layer?.fog && {regions:fogRegions, region:fog.settings.region, mechanism:layer.fog.type,
+          frame:fog.settings.source === "cerra" ? entry?.frame : null, setup:localSetup, setSetup:setLocalSetup}}
         terrainFilter={terrainFilter} terrainCompare={terrainCompare}
         selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}
         selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}
