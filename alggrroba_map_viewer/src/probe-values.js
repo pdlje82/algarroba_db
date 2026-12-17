@@ -8,7 +8,7 @@ export const showReadings = (playing, fps) => !playing || fps <= MAX_PROBE_FPS;
 // Cache by the displayed raster and observation, including the regional variant.
 // Two dates can share a rendered tile but have different numerical values.
 export function pixelFrame(archive, {frame, layer, mode}) {
-  return {archive, asset:frame?.regionalTile ?? frame?.asset, layer:layer?.id,
+  return {archive:frame?.localArchive ?? archive, asset:frame?.regionalTile ?? frame?.asset, layer:layer?.id,
     ...(frame?.regionalRevision && {regionalRevision:frame.regionalRevision}),
     captured:frame?.captured, interval:frame?.interval,
     mode:layer?.id === "ndmi" ? "ndmi" : layer?.dynamicsScope ? "ndvi" : mode};
@@ -26,6 +26,7 @@ export function vegetationDetail(data, detail) {
 export function pixelText(data, detail) {
   if (!Number.isFinite(detail?.raw)) return "No data";
   if (detail.label != null) return detail.label;
+  if (data.layer === "runoff") return number(detail.raw, 2) + " ha";
   const unit = data.unit === "dimensionless" ? "" : data.unit;
   const digits = data.layer === "eco-quality" || unit?.startsWith("mm") || unit === "percentage points" || unit === "%/decade" ? 1 : 4;
   return number(detail.raw, digits) + (unit ? " "+unit : "");

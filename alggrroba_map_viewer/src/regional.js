@@ -95,8 +95,21 @@ function andaraxReferences(manifest) {
   };
 }
 
-export function regionalManifest(manifest, archiveId) {
-  if (archiveId === "andarax") manifest = andaraxReferences(manifest);
+// Link just the saved runoff survey. The main archive keeps its own map
+// boundary, default camera, reference maps and observation dates.
+function withRunoff(manifest, alhama) {
+  const local = alhama?.layers?.find(layer => layer.id === "runoff");
+  const footprint = alhama?.boundary;
+  if (!local?.frames?.length || !["Polygon", "MultiPolygon"].includes(footprint?.type) ||
+      manifest.layers.some(layer => layer.id === local.id)) return manifest;
+  const layer = { ...local, surveyFootprint: footprint, frames: local.frames.map(frame => ({
+    ...frame, localArchive: "alhama", regionalRevision: alhama.revision,
+  })) };
+  return { ...manifest, layers: [...manifest.layers, layer] };
+}
+
+export function regionalManifest(manifest, archiveId, alhama) {
+  if (archiveId === "andarax") manifest = withRunoff(andaraxReferences(manifest), alhama);
   const region = manifest.regional;
   if (!region?.municipalities?.length) return manifest;
   const municipalities = region.municipalities.map(m => ({ ...m, geometry: mainlandGeometry(m.geometry) }));
@@ -112,6 +125,11 @@ export function regionalManifest(manifest, archiveId) {
   const added = municipalities.reduce((n, m) => n + m.area - m.overlap, 0);
   const outside = municipalities.every(m => !m.overlap);
   const layers = rainfallLayers(region, manifest.layers).map(l => {
+      if (l.surveyFootprint) {
+        const coordinates = intersection(outline, l.surveyFootprint.coordinates);
+        return coordinates.length ? { ...l, surveyFootprint: { type: "MultiPolygon", coordinates } }
+          : { ...l, frames: [], kind: undefined, outside: true };
+      }
       if (l.regionalBase) return {...l, partialArea: municipalities.some(m => m.proposed === false),
         coverage:l.weatherDays ? [[l.weatherDays.first,l.weatherDays.last]] : l.coverage};
       // The offline mosaic spans the approved mainland independently of

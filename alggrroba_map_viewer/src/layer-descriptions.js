@@ -147,11 +147,11 @@ const guides = {
     "Slope measures steepness. Shaded relief shows how terrain would look under one simulated light direction.",
   ),
   runoff: description(
-    "IGN MDT05 elevations from the Alhama field-map package",
-    "The terrain model routes potential surface flow downslope and estimates the contributing area.",
-    "The layer shows modelled routes with at least two hectares of upstream contributing area.",
-    "Screen for places where surface water could concentrate and compare them with conditions observed in the field.",
-    "Mapped watercourses show channels from a survey inventory. This terrain model can indicate additional potential paths.",
+    "IGN MDT05 · 5 m ground elevations from the 8 × 8 km Alhama field map.",
+    "Across a 16 × 16 km window the model fills depressions, then routes water downhill to one of eight neighbouring cells. This can hide ponding behind a wall.",
+    "The 8 × 8 km map shows cells with at least 2 hectares upstream. It excludes catchments touching the outer calculation boundary. Smaller gullies can stay blank.",
+    "Follow the blue paths to find places where water may collect. A probe reads upstream area in hectares. Darker blue means more land drains here.",
+    "IGN and OpenStreetMap show mapped channels. These potential paths can reveal smaller branches. Water flow and retention walls need field verification.",
   ),
   soils: description(
     "The soil survey supplied with this archive. AL20 and Andarax use the LUCDEME survey.",

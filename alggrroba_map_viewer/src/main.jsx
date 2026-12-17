@@ -235,7 +235,7 @@ function MapScale({ stops }) {
 function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyView, historyOverlap }) {
   const values = !layer?.outside && (entry?.frame?.values || layer?.values);
   const asset = entry?.frame?.asset ?? (layer?.weatherDays && layer.frames[0].asset);
-  const download = layer && "/api/archives/" + archiveId + "/values/" + layer.id + (asset ? "/" + asset : "");
+  const download = layer && "/api/archives/" + (entry?.frame?.localArchive ?? archiveId) + "/values/" + layer.id + (asset ? "/" + asset : "");
   const historical = entry?.frame?.interval === "month";
   const monthly = layer?.ndviSeries?.cadence === "monthly";
   const hlsProvider = layer?.ndviSeries?.hlsProvider;
@@ -1522,6 +1522,7 @@ function App() {
   const cameras = useRef(new Map());
   const terrain = useTerrain(archiveId === "andarax", reload);
   const importArea = archiveId === "andarax" ? "andarax" : "al20";
+  const hasAlhama = archiveId === "andarax" && archives?.some(item => item.id === "alhama");
   const groups = useMemo(() => loaded ? layerGroups(loaded.manifest, loaded.id) : [], [loaded]);
   useEffect(() => {
     const controller = new AbortController();
@@ -1545,11 +1546,16 @@ function App() {
     }
     const controller = new AbortController();
     setError("");
-    getJSON("/api/archives/" + archiveId, controller.signal).then((manifest) =>
-      setLoaded({ id: archiveId, manifest: regionalManifest(manifest, archiveId), reload }))
+    // A missing optional field survey must never block the main map.
+    const survey = hasAlhama ? getJSON("/api/archives/alhama", controller.signal).catch(() => null) : null;
+    Promise.all([getJSON("/api/archives/" + archiveId, controller.signal), survey])
+      .then(([manifest, alhama]) => {
+        if (!controller.signal.aborted)
+          setLoaded({ id: archiveId, manifest: regionalManifest(manifest, archiveId, alhama), reload });
+      })
       .catch((reason) => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
-  }, [archiveId, reload]);
+  }, [archiveId, reload, hasAlhama]);
 
   return (
     <div className="app">

@@ -77,7 +77,7 @@ export function fieldCatalogue(items, eventId) {
 }
 
 const favourites = new Set([
-  "osm", "ign-imagery", "elevation", "aspect", "eco-rain-annual", "eco-rain", "eco-rain-trend", "ndmi", "fog-all",
+  "osm", "ign-imagery", "elevation", "aspect", "eco-rain-annual", "eco-rain", "eco-rain-trend", "ndmi", "runoff", "fog-all",
   "cerra-temp", "cerra-humidity", "cerra-vpd",
   "ndvi-monthly-fused", "eco-annual", "eco-summer", "ndvi-3day-hls", "eco-score", "eco-support",
   "eco-history-score", "eco-canopy", "gador-plantations", "wildfires", "eco-recovery", "gador-restoration",
@@ -101,6 +101,7 @@ const aliases = {
   elevation: "DEM MDT altitude",
   aspect: "slope orientation",
   watercourses: "rivers streams waterways",
+  runoff: "Alhama Plantabosques D8 flow accumulation drainage catchment contributing area escorrentía barrancos gullies",
   ndmi: "vegetation moisture normalized difference moisture index near infrared SWIR",
   ndvi: "greenness normalized difference vegetation index",
   "ndvi-3day-hls": "greenness three-day NASA Earthdata LP DAAC Harmonized Landsat Sentinel-2",

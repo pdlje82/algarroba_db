@@ -49,7 +49,8 @@ function RegionStatus({ manifest, fire, selected, activeFrame, items, terrain, c
       <strong>{manifest.regional.ids.length} active · {fire.features.length} {fire.features.length === 1 ? "fire" : "fires"}</strong>
       {tree ? <TreeCoverage info={tree} chooseLayer={chooseLayer}/> : items.get(selected)?.dynamicsScope ?
         <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={activeFrame}/> :
-        <small>{items.get(selected)?.regionalBase ? "Shared map · selected mainland municipalities" :
+        <small>{items.get(selected)?.surveyFootprint ? "Runoff · local Alhama survey only" :
+        items.get(selected)?.regionalBase ? "Shared map · selected mainland municipalities" :
         items.get(selected)?.atmosphere ? (items.get(selected).atmosphere.settings.region ? "CERRA · saved region + 1 km surroundings" : "CERRA · selected mainland municipalities") :
         items.get(selected)?.fog ? (items.get(selected).fog.region ? "Fog potential · 30 m region + 1 km surroundings" : "Fog potential · selected mainland municipalities") :
         items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
@@ -69,10 +70,10 @@ function RegionStatus({ manifest, fire, selected, activeFrame, items, terrain, c
             m.regionalMonths ? m.regionalMonths + " mo · partial" : m.overlap ? "Partial area" : "Pending"}</small>
         </div>)}</div>
       </details>}
-      <button type="button" onClick={() => regionalPreparation(null, items.get(selected)?.regionalBase
+      {!items.get(selected)?.surveyFootprint && <button type="button" onClick={() => regionalPreparation(null, items.get(selected)?.regionalBase
         ? "base-" + items.get(selected).regionalBase : moisture?.job)}>
         <Icon name="prepare" /> {items.get(selected)?.regionalBase ? "Review shared maps" : moisture ? "Prepare regional moisture" : "Prepare missing data"}
-      </button>
+      </button>}
     </div>;
 }
 
@@ -390,6 +391,11 @@ export function FieldLibrary(props) {
             items={itemsById} inspectLayer={inspectLayer}/>}
           {!isOverlay(current) && selected !== current.id && !!current.frames?.length &&
             <button className="field-show-map" onClick={() => openItem(current)}>Show on map</button>}
+          {current.surveyFootprint && !current.outside &&
+            <button type="button" className="field-action" onClick={() => {
+              openItem(current);
+              zoom({ geometry: current.surveyFootprint });
+            }}>Zoom to runoff map</button>}
           {current.id === "ndvi-monthly-fused" && itemsById.has("ndmi") &&
             <button className="field-link" onClick={() => inspectLayer("ndmi")}>Inspect vegetation moisture →</button>}
           {current.id === "eco-score" && <div className="eco-pilots">

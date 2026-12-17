@@ -360,7 +360,8 @@ export function layerStatus(item, manifest, status) {
   if (item.id === "ndvi") history.sourceDates = captureDates(item);
   const update = jobUpdate(item, manifest, target, history);
   const ready = hasMaps(item) || item.id === "wildfires" && Boolean(manifest.wildfires?.available);
-  const badge = item.dynamicsScope ? dynamicsBadge(item) : update?.badge || (ready
+  const badge = item.surveyFootprint && ready ? mark("Alhama · 8 × 8 km", "muted") :
+    item.dynamicsScope ? dynamicsBadge(item) : update?.badge || (ready
     ? mark(item.group === "Reference maps" ? "Cached" : "Ready", "ready")
     : mark(SERIES[item.id] || item.id.startsWith("eco-history-") ? "Build pending" : "Not imported"));
   return {

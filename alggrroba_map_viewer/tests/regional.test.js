@@ -4,11 +4,44 @@ import { regionalManifest, rainfallLayers, selectedNotes } from "../src/regional
 import { frameDescription, timeline } from "../src/timeline.js";
 import { ndviBadge, ndviScope } from "../src/regional-ndvi.js";
 import { mainlandGeometry } from "../src/mainland.js";
-import { fieldCatalogue } from "../src/field-library.js";
+import { fieldCatalogue, matchesLayer, migrateLibrary } from "../src/field-library.js";
+import { layerStatus } from "../src/layer-status.js";
+import { pixelFrame, pixelText } from "../src/probe-values.js";
 
 const rect = (x,y) => [[[x,y],[x+1,y],[x+1,y+.5],[x,y+.5],[x,y]]];
 const town = (x, ...other) => ({ id: String(x), geometry: { type: "MultiPolygon",
   coordinates: [rect(x,37), ...other] }, area: 10, overlap: 1 });
+test("Alhama runoff keeps its own data and intersects the active municipalities", () => {
+  const local = { id:"runoff", title:"Potential runoff paths", kind:"static",
+    frames:[{asset:"runoff", values:{path:"values/alhama/runoff.tif"}}] };
+  const survey = {revision:"alhama-2", boundary:{type:"Polygon", coordinates:rect(-3,37)},
+    layers:[{id:"unrelated"}, local]};
+  const main = {layers:[], regional:{municipalities:[town(-2.5)]}};
+  const linked = regionalManifest(main, "andarax", survey);
+  const [layer] = linked.layers;
+  assert.equal(linked.layers.length, 1);
+  assert.equal(layer.id, "runoff");
+  assert.equal(layer.surveyFootprint.type, "MultiPolygon");
+  assert.deepEqual(layer.surveyFootprint.coordinates[0][0][0], [-2.5,37]);
+  assert.equal(layer.frames[0].regionalRevision, survey.revision);
+  assert.equal(layer.frames[0].values.path, local.frames[0].values.path);
+  assert.equal(pixelFrame("andarax", {layer, frame:layer.frames[0]}).archive, "alhama");
+  assert.equal(pixelText({layer:"runoff"}, {raw:4.1075}), "4.11 ha");
+  assert.equal(pixelText({layer:"runoff"}, {raw:null}), "No data");
+  assert.ok(migrateLibrary({},linked.layers).included.has("runoff"));
+  assert.ok(matchesLayer(layer, "flow accumulation Plantabosques"));
+  assert.match(layerStatus(layer, linked).badge.label, /Alhama/);
+  assert.equal(main.layers.length, 0);
+  assert.equal(local.frames[0].localArchive, undefined);
+  const outside = regionalManifest({layers:[], regional:{municipalities:[town(-1.5)]}}, "andarax", survey);
+  assert.equal(outside.layers[0].outside, true);
+  assert.equal(outside.layers[0].frames.length, 0);
+  assert.equal(regionalManifest(main,"andarax").layers.length, 0);
+  assert.equal(regionalManifest(main,"andarax",{layers:[]}).layers.length, 0);
+  assert.equal(regionalManifest(main,"al20",survey).layers.length, 0);
+  assert.equal(regionalManifest({layers:[local]},"andarax",survey).layers[0],local);
+});
+
 const spec = (first, count) => ({first, count, palette: [[1, "#123456"]]});
 
 const monthly = (day, coverage) => ({captured:day, regionalTile:day,

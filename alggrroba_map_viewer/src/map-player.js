@@ -95,7 +95,7 @@ function outsideBoundary(boundary) {
 
 export function tileUrl(archiveId, revision, frame, coords, showDataAge) {
   const palette = frame.gapQuality && !showDataAge ? "?palette=ndvi" : "";
-  return `${location.origin}/api/archives/${archiveId}/tiles/${frame.regionalRevision ?? revision}/${frame.regionalTile ?? frame.asset}/${coords}${palette}`;
+  return `${location.origin}/api/archives/${frame.localArchive ?? archiveId}/tiles/${frame.regionalRevision ?? revision}/${frame.regionalTile ?? frame.asset}/${coords}${palette}`;
 }
 
 function tileSource(frame, url) {

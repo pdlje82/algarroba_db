@@ -135,6 +135,12 @@ function TopographyFacts({ item, municipalities = [] }) {
 
 export function FieldFacts({ item, manifest, calculation, frame, active, wildfires }) {
   const region = manifest.regional;
+  if (item.surveyFootprint) return <section className="field-block">
+    <h3>Alhama · 8 × 8 km field map</h3>
+    {item.outside ? <p className="field-note warning">The selected municipalities are outside this survey. Include Alhama de Almería to see the paths.</p> :
+      <p>Blue cells drain at least 2 hectares. Small gullies can stay blank. A gap does not rule out a channel or a wall.</p>}
+    <p>Compare with Mapped watercourses or switch on Watercourses in OpenStreetMap. The download covers the full local survey.</p>
+  </section>;
   if (item.id === "mtn25") return <TopographyFacts item={item} municipalities={region?.municipalities}/>;
   if (calculation) return <TreeFacts {...{ item, manifest, frame, active }} definition={calculation}/>;
   if (item.id === "wildfires") return <FireFacts {...{ manifest, wildfires }}/>;

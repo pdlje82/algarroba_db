@@ -966,6 +966,19 @@ containing `Seasonal_scenes.csv`, the QGIS project and `data`.
 & '.\Prepare Maps.cmd' alhama 'path-to\Algarroba_Alhama_Seasonal'
 ```
 
+When the Alhama archive is present, Alpujarra–Andarax also lists **Potential
+runoff paths** under **Water, moisture & local climate → Moisture & drainage**.
+Choose **Zoom to runoff map** in the layer details. Map tiles, probe values and
+the GeoTIFF download all come from the saved 8 × 8 km Alhama survey. Zoom
+follows the selected municipalities. The download covers the entire survey.
+
+The Alhama field guide describes eight-direction flow routing on a
+depression-filled 5 m IGN terrain grid over a 16 × 16 km window. Values are
+hectares draining to each cell. The map omits catchments touching the outer
+calculation boundary and cells below 2 hectares. A blank cell can still
+contain a small gully. Compare with **Mapped watercourses** or the
+**Watercourses** switch in OpenStreetMap and check possible walls in the field.
+
 Prepare the AL20 reference layers and choose an initial satellite period. A
 whole-history preparation reads thousands of source assets. Use a short
 interval first to confirm transfer speed and estimate disk space for the
