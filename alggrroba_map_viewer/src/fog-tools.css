@@ -9,7 +9,7 @@
 .eco-dock[data-tool="fog"] { --dock-height:clamp(265px,42dvh,434px); }
 @media (max-width:740px), (max-height:550px) {
   .fog-tools .fog-short { display:flex; align-items:center; justify-content:space-between; }
-  .fog-tools[data-expanded=false] .rain-row, .fog-tools .rain-row button:last-child { display:none; }
+  .fog-tools[data-expanded=false] .rain-row, .fog-tools .rain-row .fog-profile-link { display:none; }
   .fog-tools .rain-row { margin-top:5px; }
 }
 @media (min-width:741px) and (max-width:1460px) {
@@ -18,7 +18,7 @@
   .fog-tools .rain-row select { field-sizing:content; max-width:142px; }
 }
 .fog-tools .rain-row select { max-width:min(100%, 155px); min-width:0; text-overflow:ellipsis; }
-.fog-tools .rain-row button:last-child, .fog-guide button {
+.fog-tools .rain-row .fog-profile-link, .fog-guide button {
   background:#154540; color:#b5fbeb; border-color:#397e74;
 }
 .fog-tools :is(label,.fog-years), .fog-key span {

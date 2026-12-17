@@ -72,9 +72,10 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
     <strong>{prefix}{layer?.title || "Wildfire comparison"}</strong>
     <div>{[when, native].filter(Boolean).join(" · ")}</div>
     {!source.asset ? "No frame" : failed ? failure.message :
-      !data ? "Reading…" : !data.available ? (weather ? "Outside the selected weather grid" :
+      !data ? "Reading…" : !data.available ? (layer?.fog ? "No usable fog estimate here for this map and time" : weather ? "Outside the selected weather grid" :
         layer?.dynamicsScope ? "No vegetation map here for this period" : "No numerical raster for this layer") : <>
         <b>{pixelText(data,detail)}</b>
+        {data.fogDetails?.map(line => <div key={line}>{line}</div>)}
         {vegetation && <div>{vegetation}</div>}
         {detail?.status && detail.label !== detail.status && (value || detail.status !== "Missing") && <span>{detail.status}</span>}
         {value && Number.isFinite(detail.lower) && <div>95% interval · {number(detail.lower,1)} to {number(detail.upper,1)} {data.unit === "%/decade" ? "%/decade" : "mm/decade"} · {detail.years} years</div>}

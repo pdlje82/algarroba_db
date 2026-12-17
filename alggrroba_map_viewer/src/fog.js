@@ -5,6 +5,11 @@ export const fogTypes = {
   orographic: ["Orographic fog", "Moist air cools as the wind pushes it up a slope. If it reaches saturation, cloud can touch the hillside. Compare opposite sides of a ridge."],
 };
 export const quantities = {
+  agreement: ["Forecast agreement", "Bright mint means both models favour fog in this cell. Gold means ICON alone and violet means the UK model alone. Muted colours mean the other model has no usable data. Dark blue means neither, grey means one available and unfavourable. Blank cells have no estimate."],
+  adjustment: ["Elevation adjustment", "How many degrees the local terrain adds to or subtracts from the blended near-surface air temperature. A positive correction higher up can indicate an inversion."],
+  support: ["Atmospheric support", "Share of usable hours with the terrain height covered by the weather profile. Lower values mean more extrapolation above the top level or below model ground. This measures vertical support, not fog probability."],
+  inversion: ["Temperature inversion", "Share of hours with air warming uphill along the profile segment used here. An inversion can trap cool air below warmer air. It does not by itself establish fog."],
+  liquid: ["Cloud liquid water", "Cloud droplets in grams per kilogram of air at the closest available level within 100 m of the site. Blank where there is no nearby level. This does not measure water reaching leaves or soil."],
   frequency: ["Frequency", "The share of hours with favourable conditions among hours with usable inputs. A value of 5% means five hours in every hundred. On an hourly map each cell is either favourable or unfavourable."],
   duration: ["Episode duration", "Mean length of consecutive favourable hours. Each selected time window cuts off episodes at its edges. A blank cell has no measurable episode."],
   dominant: ["Dominant mechanism", "Which mechanism accounts for the most favourable hours? This always compares all three. Each overlapping hour goes to upslope flow first, then moving air, then night cooling."],
@@ -18,7 +23,7 @@ export const quantities = {
   lift: ["Upslope lift", "Share of hours when wind and slope suggest at least 0.2 metres per second of upward motion. Dry air can rise without forming fog."],
   immersion: ["Cloud immersion", "Imagine a level cloud bank between the two heights. Highlighted ground lies within that band. Adjust its base to see which ridges emerge. This is a scenario, independent of weather."],
 };
-export const initialFog = { perspective:"annual", annual:"month", history:"month", quantity:"frequency",
+export const initialFog = { source:"legacy", region:"", threshold:25, model:"agreement", perspective:"annual", annual:"month", history:"month", quantity:"frequency",
   first:"2021-01-01", last:"2025-12-31", day:"2025-07-01", month:0, base:900, top:1500 };
 export const monthNames = "January February March April May June July August September October November December".split(" ");
 const seasons = [["Winter", [12,1,2]], ["Spring", [3,4,5]], ["Summer", [6,7,8]], ["Autumn", [9,10,11]]];
@@ -62,15 +67,67 @@ export function fogFrames(s, revision, type) {
   return frames;
 }
 
+export const modelLabels = ["Neither","ICON only","UK only","Both","ICON favourable · UK missing","UK favourable · ICON missing","One available · unfavourable"];
+const localDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"Europe/Madrid", year:"numeric", month:"2-digit",
+  day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+const madrid = date => localDate.format(date).replace(",", "");
+export function forecastModel(settings, forecast) {
+  const available = ["icon","ukmo"].filter(m => forecast?.models?.[m]?.available);
+  return available.length === 1 ? available[0] : settings.model || "agreement";
+}
+function v2Frames(s, info, type, status, model) {
+  const preview = {minZoom:5,maxZoom:s.region ? 13 : 8,fog:true};
+  if (!status.ready) return [{...preview, asset:"fog-empty",label:s.source === "forecast"
+    ? s.region ? "No saved forecast" : "Choose a saved region" : "Prepare CERRA history",captured:s.first}];
+  if (s.source === "forecast") {
+    return info.forecast.hours.map(({time}, index) => {
+      const dt = new Date(time);
+      const local = madrid(dt);
+      return {...preview, captured:local.slice(0,10), label:local+" Madrid · "+dt.toISOString().slice(11,16)+" UTC",
+        tick:local.slice(11), composite:false,
+        asset:["fog-f2", info.scope, status.revision, type, model, s.quantity, index].join("-")};
+    });
+  }
+  const revision = "h2-"+info.scope+"-"+status.revision;
+  if (s.perspective === "history" && s.history === "hour" && !staticFog(s)) {
+    const day = [s.first,s.day,s.last].sort()[1];
+    // Walk the UTC clock. Spring days have 23 steps, autumn days have 25.
+    const frames = [];
+    for (let h=-2;h<24;h++) {
+      const dt = new Date(Date.parse(day)+h*3600000);
+      const local = madrid(dt);
+      if (!local.startsWith(day) || dt.getUTCFullYear()<2021) continue;
+      const date = day.replaceAll("-","");
+      frames.push({...preview, captured:day, periodStart:day,periodEnd:day, hour:+local.slice(11,13),
+        label:local+" Madrid · "+dt.toISOString().slice(11,16)+" UTC", tick:local.slice(11),
+        asset:["fog",revision,type,s.quantity,date,date,"fff",25+h+2,s.base,s.top].join("-")});
+    }
+    return frames;
+  }
+  return fogFrames(s, revision, type).map(frame => ({...frame, ...preview, label:frame.label.replace(" UTC"," Madrid")}));
+}
+
 export function withFog(layers, status, settings) {
   if (!status) return layers;
-  const {quantity} = settings;
+  const {source="legacy",region=""} = settings;
+  const legacy = source === "legacy", outlook = source === "forecast";
+  const info = status.explorer;
+  const model = outlook && forecastModel(settings,info?.forecast);
+  const local = !legacy && !!region;
+  const state = legacy ? status : {...status, ready:false, revision:"", busy:info?.job?.state==="running",
+    error:info?.job?.error, ...(outlook ? info?.forecast : info?.history)};
+  const quantity = model === "agreement" ? "agreement" : settings.quantity;
   const scale = status.scales?.[quantity];
   return layers.concat(Object.entries(fogTypes).map(([type, [title, description]]) => ({
     id:"fog-"+type, title, description, kind:"event", group:"Water, moisture and climate",
-    fog:{type, quantity, status}, resolution:490, legend:scale?.legend || [],
-    note:quantities[quantity][1], unit:scale?.unit, source:"ERA5 via Open-Meteo · IGN MDT05",
-    sourceUrl:"https://open-meteo.com/en/docs/historical-weather-api",
-    frames:status.ready ? fogFrames(settings, status.revision, type) : [],
+    fog:{type, quantity, status:state, source, region, model}, resolution:local ? 30 : 490,
+    legend:quantity==="agreement" ? scale?.legend.map((v,i)=>({...v,text:modelLabels[i]})) : scale?.legend || [],
+    note:quantities[quantity][1], unit:scale?.unit,
+    source:legacy ? "ERA5 via Open-Meteo · IGN MDT05" : outlook ? "ICON Europe & UK Met Office via Open-Meteo · IGN MDT05" : "Copernicus CERRA · IGN MDT05",
+    sourceUrl:legacy ? "https://open-meteo.com/en/docs/historical-weather-api" : outlook ?
+      "https://open-meteo.com/en/docs" : "https://cds.climate.copernicus.eu/datasets/reanalysis-cerra-height-levels",
+    frames:legacy ? status.ready ? fogFrames(settings, status.revision, type) : status.canExplore ?
+      [{asset:"fog-empty",label:"Choose a fog source",captured:settings.first,minZoom:5,maxZoom:8,fog:true}] : []
+      : v2Frames(settings,info,type,state,model),
   })));
 }

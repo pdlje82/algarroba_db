@@ -548,6 +548,9 @@ class Handler(BaseHTTPRequestHandler):
         if action == "base-start":
             import regional_base
             return regional_base.start(root, body)
+        if action in ("fog-plan", "fog-build", "fog-cancel"):
+            import fog_jobs
+            return fog_jobs.request(root, action, body)
         if action in ("fog-start", "fog-profile", "fog-ecology"):
             import fog
             return fog.start(root) if action == "fog-start" else fog.profile(root, body, action == "fog-ecology")
@@ -573,7 +576,7 @@ class Handler(BaseHTTPRequestHandler):
         analysis = self.path in {"/api/eco/" + a for a in (
             "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
             "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "base-start",
-            "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
+            "fog-plan", "fog-build", "fog-cancel", "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True
             self.json(404, {"error": "Unknown import endpoint."})

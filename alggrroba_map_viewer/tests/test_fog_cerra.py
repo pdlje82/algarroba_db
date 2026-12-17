@@ -1,0 +1,213 @@
+"""Synthetic CERRA fixtures. No CDS account, network, jobs or study data."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import fog_cerra as cerra
+
+try:
+    import numpy as np
+    import fog_cds_fetch as bridge
+except ImportError as error:
+    raise unittest.SkipTest("Run with viewer or QGIS NumPy.") from error
+try:
+    import eccodes as ec
+except (RuntimeError, ImportError):
+    ec = None
+
+
+def synthetic(task):
+    q = task["query"]
+    n = len(bridge.coordinates(q["area"])[0])
+    count = len(task["cycles"])
+    leads = q.get("leadtime_hour", ["0"])
+    h = count*len(leads)
+    shape = n, h
+    if "height_level" in q:
+        shape += (len(q["height_level"]),)
+    value = {"t": 280, "rh": 80, "speed": 3, "direction": 90, "low": 60,
+             "cloud": 80, "height": 456, "level_t": 278, "level_rh": 85, "liquid": .0003}
+    result = {}
+    for field in q["variable"]:
+        key = bridge.FIELDS[field][1]
+        if key == "energy":
+            result[key] = np.tile(np.array([3600, 10800, 21600], np.float32), (n, count))
+        else:
+            result[key] = np.full(shape, value[key], np.float32)
+    if "t" in result and len(leads) == 3:
+        result["t"] += np.tile([1, 2, 3], count)
+    return dict(result, transferred=123)
+
+
+class CerraTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.folder = self.root / cerra.FOLDER
+        self.enterContext(patch.object(cerra, "_access", return_value=dict(
+            configured=True, dependenciesReady=True, credentialsFound=True)))
+        self.enterContext(patch.object(cerra, "_terrain"))
+        self.enterContext(patch.object(cerra.shutil, "disk_usage", return_value=Mock(free=100_000_000_000)))
+        self.enterContext(patch.object(cerra, "AREA", (37.05, -2.55, 37, -2.5)))
+        self.enterContext(patch.object(cerra, "MONTHS", ("2024-01", "2024-02")))
+        self.requests = self.enterContext(patch.object(cerra, "_request", side_effect=self.supply))
+
+    def supply(self, folder, task, cancelled):
+        target = folder / "test.part"
+        with target.open("wb") as file:
+            np.savez(file, **synthetic(task))
+        return target
+
+    def prepare(self):
+        return cerra.fetch(self.root, lambda *args: None, lambda: False)
+
+    def test_pilot_resume_valid_times_and_previous_hour(self):
+        initial = cerra.status(self.root)
+        self.assertFalse(initial["pilotReady"])
+        self.assertFalse(self.folder.exists())
+        ready = self.prepare()
+        self.assertTrue(ready["ready"])
+        self.assertTrue(ready["pilotReady"])
+        self.assertEqual(ready["estimatedBytes"], 0)
+        tasks = [c.args[1] for c in self.requests.call_args_list]
+        self.assertEqual(len(tasks), 5 + 2*4)
+        self.assertEqual({q["product"] for q in tasks[:5]}, {cerra.SINGLE, cerra.PROFILE})
+        self.assertTrue(all(len(q["cycles"]) == 1 for q in tasks[:5]))
+        self.assertTrue(all(q["query"]["grid"] == [.05,.05] for q in tasks))
+        self.assertEqual(tasks[-1]["query"]["leadtime_hour"], ["1","2","3"])
+        self.assertEqual(tasks[-1]["query"]["product_type"], ["forecast"])
+        self.assertEqual(tasks[-2]["query"]["product_type"], "forecast")
+        self.assertEqual(tasks[-2]["query"]["level_type"], "surface_or_atmosphere")
+        self.assertNotIn("specific_cloud_liquid_water_content", tasks[-3]["query"]["variable"])
+        self.assertEqual(self.prepare()["revision"], ready["revision"])
+        self.assertEqual(len(tasks), self.requests.call_count)
+        (jan, a), (feb, b) = cerra.months(self.root)
+        self.assertEqual([jan, feb], ["2024-01", "2024-02"])
+        self.assertEqual(a["t"].shape, (4, 745))
+        self.assertEqual(b["liquid"].shape, (4, 697, len(cerra.LEVELS)))
+        np.testing.assert_allclose(a["level_z"][0,0], np.array(cerra.LEVELS)+456)
+        np.testing.assert_allclose(a["t"][1,:6], [8.85, 6.85, 7.85, 8.85, 6.85, 7.85], atol=1e-5)
+        np.testing.assert_allclose(a["solar"][2,:6], [2,3,1,2,3,1])
+        np.testing.assert_allclose(a["liquid"], .3)
+        np.testing.assert_allclose(a["u"], -3, atol=1e-6)
+        np.testing.assert_allclose(a["v"], 0, atol=1e-6)
+        self.assertTrue((a["d"] < a["t"]).all())
+        for field in cerra.SAVED:
+            np.testing.assert_allclose(a[field][:,-1], b[field][:,0])
+        (self.folder / "2024-02.npz").write_bytes(b"interrupted")
+        self.assertFalse(cerra.status(self.root)["ready"])
+        with self.assertRaisesRegex(ValueError, "2024-02"):
+            list(cerra.months(self.root))
+        self.assertTrue(self.prepare()["ready"])
+        self.assertEqual(self.requests.call_count, len(tasks)+4)
+
+    def test_first_month_interruption_preserves_all_earlier_batches(self):
+        def stop(label, done, total):
+            if "2024-01" in label and "profile forecast" in label:
+                raise InterruptedError()
+        with self.assertRaises(InterruptedError):
+            cerra.fetch(self.root, stop, lambda: False)
+        self.assertFalse(cerra.status(self.root)["pilotReady"])
+        self.assertEqual(self.requests.call_count, 8)
+        self.assertTrue(self.prepare()["ready"])
+        self.assertEqual(self.requests.call_count, 13)
+
+    def test_no_access_cancelled_low_space_and_oversize_all_stop_early(self):
+        with patch.object(cerra, "_access", return_value=dict(configured=False, dependenciesReady=True)):
+            with self.assertRaisesRegex(ValueError, "token"):
+                self.prepare()
+        with self.assertRaises(InterruptedError):
+            cerra.fetch(self.root, None, lambda: True)
+        with patch.object(cerra.shutil, "disk_usage", return_value=Mock(free=50_100_000_000)):
+            with self.assertRaisesRegex(ValueError, "50 GB"):
+                self.prepare()
+        self.requests.assert_not_called()
+        with patch.object(cerra, "_batch", return_value={"transferred": 3_000_000}) as batch:
+            with self.assertRaisesRegex(ValueError, "transfer size"):
+                self.prepare()
+            self.assertEqual(batch.call_count, 1)
+        self.assertFalse(cerra.status(self.root)["ready"])
+
+    def test_missing_energy_and_humidity_stay_missing(self):
+        values = np.array([[3600, np.nan, 18000, 7200, 0, 3600]], np.float32)
+        np.testing.assert_allclose(cerra._solar(values), [[1,np.nan,np.nan,2,np.nan,1]], equal_nan=True)
+        dew = cerra._dewpoint(np.array([10,10,10,-10]), np.array([100,0,np.nan,100]))
+        self.assertEqual(dew[0], 10)
+        self.assertTrue(np.isnan(dew[1:3]).all())
+        self.assertLess(dew[3], -10)
+
+    def test_protect_size_identity_and_redact_exceptions(self):
+        result = Mock(content_length=5_000_000)
+        with self.assertRaisesRegex(bridge.SourceError, "large"):
+            bridge.transfer(result, self.root/"oversize", 2000)
+        task = cerra._task("surface forecast", cerra._origins(cerra.WARMUP))
+        self.assertLess(task["limit"], 1_000_000)
+        self.assertNotIn("abc123", bridge.message(RuntimeError("invalid key abc123")))
+        self.assertNotIn("abc123", bridge.message(RuntimeError("unexpected URL with token abc123")))
+
+    @unittest.skipIf(ec is None, "Install requirements-cds.txt to test the ecCodes bridge.")
+    def test_expired_result_releases_only_the_expired_ticket(self):
+        import requests
+        path = self.root / "sample.part"
+        ticket = path.with_suffix(".job")
+        task = cerra._task("terrain", cerra._origins(cerra.WARMUP))
+        with patch("cdsapi.Client"), patch.object(bridge, "_result"), patch.object(bridge, "transfer") as transfer:
+            ticket.write_text("{}")
+            transfer.side_effect = requests.HTTPError(response=Mock(status_code=503))
+            with self.assertRaises(requests.HTTPError):
+                bridge.run(task, path)
+            self.assertTrue(ticket.exists())
+            transfer.side_effect = requests.HTTPError(response=Mock(status_code=410))
+            with self.assertRaisesRegex(bridge.SourceError, "expired"):
+                bridge.run(task, path)
+            self.assertFalse(ticket.exists())
+
+    @unittest.skipIf(ec is None, "Install requirements-cds.txt to test the ecCodes bridge.")
+    def test_grib_identity_time_bounds_and_order(self):
+        origins = cerra._origins(cerra.WARMUP)
+        for kind in ("terrain", "surface analysis", "profile analysis", "surface forecast", "profile forecast"):
+            task = cerra._task(kind, origins)
+            query = task["query"]
+            raw = self.root / "sample.grib"
+            with raw.open("wb") as file:
+                for variable in reversed(query["variable"]):
+                    for step in reversed(query.get("leadtime_hour", ["0"])):
+                        for level in reversed(query.get("height_level", [None])):
+                            msg = ec.codes_grib_new_from_samples("regular_ll_sfc_grib2")
+                            try:
+                                for k, v in dict(Ni=2, Nj=2, latitudeOfFirstGridPointInDegrees=37.05,
+                                                 latitudeOfLastGridPointInDegrees=37.,
+                                                 longitudeOfFirstGridPointInDegrees=357.45,
+                                                 longitudeOfLastGridPointInDegrees=357.5,
+                                                 iDirectionIncrementInDegrees=.05, jDirectionIncrementInDegrees=.05,
+                                                 dataDate=20201231, dataTime=2100).items():
+                                    ec.codes_set(msg, k, v)
+                                if level:
+                                    ec.codes_set(msg, "typeOfLevel", "heightAboveGround")
+                                    ec.codes_set(msg, "level", int(level[:-2]))
+                                ec.codes_set(msg, "paramId", bridge.FIELDS[variable][0])
+                                ec.codes_set(msg, "endStep", int(step))
+                                ec.codes_set_values(msg, np.arange(4.)+10*int(step))
+                                ec.codes_write(msg, file)
+                            finally:
+                                ec.codes_release(msg)
+            with raw.open("rb") as file:
+                decoded = bridge.decode(ec, file, query, origins)
+                first = next(iter(decoded.values()))
+                expected = np.array([2,3,0,1]) + (10 if "forecast" in kind else 0)
+                np.testing.assert_equal(first.reshape(4,-1)[:,0], expected)
+                file.seek(0)
+                with self.assertRaisesRegex(bridge.SourceError, "coordinates"):
+                    bridge.decode(ec, file, dict(query, area=[37.05, -2.5, 37, -2.45]), origins)
+                file.seek(0)
+                with self.assertRaisesRegex(bridge.SourceError, "crop"):
+                    bridge.decode(ec, file, dict(query, area=[37.1, -2.5, 37, -2.45]), origins)
+                file.seek(0)
+                with self.assertRaisesRegex(bridge.SourceError, "cycle"):
+                    bridge.decode(ec, file, query, cerra._origins("2021-01")[:1])
+
+
+if __name__ == "__main__":
+    unittest.main()

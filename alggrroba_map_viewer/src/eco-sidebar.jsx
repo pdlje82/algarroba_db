@@ -50,7 +50,7 @@ function RegionStatus({ manifest, fire, selected, activeFrame, items, terrain, c
       {tree ? <TreeCoverage info={tree} chooseLayer={chooseLayer}/> : items.get(selected)?.dynamicsScope ?
         <DynamicsInventory region={manifest.regional} layer={items.get(selected)} frame={activeFrame}/> :
         <small>{items.get(selected)?.regionalBase ? "Shared map · selected mainland municipalities" :
-        items.get(selected)?.fog ? "Fog potential · selected mainland municipalities" :
+        items.get(selected)?.fog ? (items.get(selected).fog.region ? "Fog potential · 30 m region + 1 km surroundings" : "Fog potential · selected mainland municipalities") :
         items.get(selected)?.regional ? (selected.startsWith("eco-rain") ? "Rainfall · selected municipalities" : "Prepared vegetation study") :
         activeFrame?.regionalCoverage ? "Added areas · " + observationFrameText(activeFrame) :
         items.get(selected)?.outside ? "Prepared regional dates only" :

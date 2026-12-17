@@ -55,15 +55,79 @@ cell for the window. Automatic comparisons require matching weather periods.
 Choose **Daily weather** to inspect a single day. Maps with missing cells
 stay blank there. The Rágol weather station remains a separate point record.
 
-## Fog potential
+## Fog Explorer
 
 Open **Water, moisture & local climate → Fog potential → All fog types**.
 Choose **Guide** for a short exercise. Follow a valley through a daily cycle
 and compare it with a nearby ridge in **Fog profile**. With the hand tool,
 click for A, choose **Place B**, then click again. Saved probes work too.
-The hourly clock uses UTC. Annual and daily cycles pool matching dates.
+Annual and daily cycles pool matching dates.
 Historical dates reconstruct a specific period. Profiles always cover the
 date range printed above the charts, regardless of the current animation frame.
+
+### Choose the weather source
+
+* **ERA5 · reference** keeps the original 2021–2025 regional maps and UTC clock.
+  Their 18 weather points can leave straight boundaries at the nearest-point transitions.
+* **CERRA · terrain** uses a shared European regional reanalysis for the same
+  five years. Choose **Regional overview** for roughly 490 m terrain, or select
+  a saved region for 30 m. Check storage and [set up Copernicus access](CERRA.md)
+  before starting. The download first tests whether the service accepts a small
+  regional crop. The historical maps require that check to pass.
+* **48 h forecast** works independently. Draw and save a polygon under
+  **Probes & Regions**, select it in the fog toolbar, then click **Get 48 h forecast**.
+  Use **Fit region** to zoom there. This is a manual request. It sends a grid of
+  coordinates around the region to Open-Meteo, without the region name or vertices.
+  The viewer reopens the last saved run until you refresh it.
+
+The new views use Madrid local time. Each hourly frame also gives UTC.
+In March a local day can have 23 steps. In October it can have 25.
+The hourly CERRA archive covers 43,824 UTC hours. Its first hour is 01:00
+in Madrid. The last UTC hour falls on 1 January 2026 locally and stays outside
+the 2021–2025 chart. The two repeated autumn hours both enter daily cycles.
+
+### Choose a place and read the map
+
+The terrain grid uses 30 m cells from the saved IGN terrain. The historical
+calculation publishes the polygon first, then adds a kilometre of surroundings.
+Only cell centres inside the polygon and active mainland count in area totals.
+The 30 m spacing describes terrain detail. Weather inputs are several kilometres apart.
+Nearby weather points are blended by distance, including separate east and north
+wind components. Temperature and dew point follow the estimated vertical profile
+to two metres above the local ground. Between levels the calculation is linear.
+Beyond the profile it extends the nearest gradient by up to 1 km. The temperature
+gradient is bounded between −9.8 and +10 °C per kilometre. If no upper level is
+usable the fallback gradients are −6.5 °C per kilometre for temperature and
+−2 °C per kilometre for dew point. These are exploratory assumptions.
+
+Use **Atmospheric support** to check how often the profile covers the local height.
+**Temperature inversion** flags warming with height on the selected segment.
+**Cloud liquid water** uses the nearest CERRA level within 100 m of the target
+height where droplets are reported. Missing support stays blank. None of these
+layers measures how much water reaches vegetation.
+
+**Fog profile** compares sites or calculated CERRA regions. A region hour needs
+usable data throughout the polygon and at least 25% of its cells favourable.
+The chart credits the most frequent qualifying mechanism and wind sector for
+each such hour. Individual cells can have different conditions.
+
+### Compare forecasts
+
+The [German ICON Europe forecast](https://open-meteo.com/en/docs/dwd-api) and
+[UK Met Office global forecast](https://open-meteo.com/en/docs/ukmo-api) use
+different atmospheric grids. **Agreement** highlights where both forecast
+favourable conditions in the same cell and hour. Choose a single model to see
+its input maps. **Inspect pixels** explains individual results.
+
+The 48 bars show fractions of the entire polygon. A visit window joins consecutive
+hours when both models favour at least the selected percentage in the same cells.
+The patch can move between hours. Windows are ordered by length, then average
+shared area. A single model remains usable when its partner fails. Agreement
+and visit windows require both. The viewer recommends refreshing after 12 hours
+and stops proposing visits when the run expires. A failed refresh preserves
+the last published forecast. Agreement does not give a measured probability.
+
+### Vegetation and setup
 
 **Years & ecology** compares summer upslope hours with rainfall and vegetation
 at the same sites. The app reads saved PTI-grid rain, monthly greenness and
@@ -74,7 +138,7 @@ Irrigation, elevation and soil differences can also explain green vegetation.
 
 For a fresh setup, install NumPy and Pillow in the viewer environment
 (`..\.venv\Scripts\python.exe -m pip install numpy pillow` on Windows).
-Prepare mainland terrain, then choose **Prepare fog maps** in any fog layer.
+Prepare mainland terrain. For the optional ERA5 reference choose **Prepare fog maps**.
 The preparation worker uses the existing QGIS installation. It reuses saved
 terrain and complete weather cells if interrupted. The non-commercial
 [Open-Meteo historical API](https://open-meteo.com/en/docs/historical-weather-api)
@@ -87,12 +151,17 @@ against a prepared full study area to check the workflow without writing maps.
 The [National Weather Service fog guide](https://www.weather.gov/media/zhu/ZHU_Training_Page/fog_stuff/fog_guide/fog.pdf)
 describes the physical mechanisms. The thresholds in **How the model works**
 are experimental choices for this viewer. No local visibility data have been
-used to calibrate them. Weather estimates come from 18 coarse grid points
-for 2021–2025. Straight boundaries can follow the weather grid even on a
-490 m terrain display. The first combined and advection hour lacks a previous
+used to calibrate them. The first ERA5 combined and advection hour lacks a previous
 temperature. Overlap goes to rising air first, then moving air, then night
 cooling. A cloud immersion scenario simply tests an elevation band.
-Neither atmospheric forecasts nor measured fog-water yields are provided.
+
+The new calculations use `regional/fog/v2`. A geometry, active area, terrain
+or model-version change selects a different cache. A changed weather revision
+invalidates the historical calculation. The worker saves monthly classifications
+and compact display fields separately from the shared CERRA files. Classification
+uses the original values before display rounding. Keep 50 GB free beyond the
+working estimate. The current local worker supports up to 100,000 terrain cells
+including the surrounding kilometre. Cancel and resume from the data panel.
 
 If the browser cannot start WebGL, **Map preview** shows the selected
 layer's saved tiles in a north-up still. Use the date slider, year buttons

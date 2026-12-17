@@ -19,79 +19,96 @@ const total = values => Number.isFinite(values[0]) ? values.reduce((a,b) => a+b,
 const mark = (i) => i ? "B" : "A";
 const summerIncluded = (year, first, last) => first <= year + "-06-01" && last >= year + "-08-31";
 const overlap = "If several rules fit, the combined view counts the hour once. Upslope flow takes priority, then advection, then radiation. Individual layers retain overlaps.";
-const metrics = [
+const metrics = local => [
   ["Favourable", "Hours that meet the model rules across the entire date range. An hour can qualify even if nobody saw fog.", p => fmt(p.hours, " h")],
   ["Frequency", "The share of hours with enough weather data that meet the selected rules. Missing hours stay out of the denominator.", p => fmt(100 * p.hours / p.validHours, "%", 2)],
   ["Summer", "Favourable hours in June, July and August within the selected dates. See Years & ecology to compare summers.", p => fmt(p.summerHours, " h")],
-  ["Days", "UTC calendar days with at least one favourable hour. A short spell across midnight can count on two days.", p => number(p.days)],
+  ["Days", (local ? "Madrid" : "UTC") + " calendar days with at least one favourable hour. A short spell across midnight can count on two days.", p => number(p.days)],
   ["Main driver", "The mechanism with the most favourable hours. " + overlap, p => labels[p.dominant] ?? "—"],
   ["Wind from", "The most common direction the wind came from during favourable hours. Winds below 0.5 m/s count as calm.", p => p.wind ?? "—"],
   ["Peak month", "Month with the highest percentage of favourable hours. The earliest month wins a tie.", p => months[p.month - 1] ?? "—"],
-  ["Peak UTC", "Hour with the highest favourable percentage. Add one hour for mainland Spain in winter or two during daylight saving time.", p => clock(p.hour)],
+  [local ? "Peak Madrid" : "Peak UTC", "Hour with the highest favourable percentage. " + (local ? "Madrid time includes daylight saving." : "Add one hour for mainland Spain in winter or two during daylight saving time."), p => clock(p.hour)],
   ["Mean spell", "Average length of an unbroken run of favourable hours. Gaps and the ends of the selected period cut runs short.", p => fmt(p.duration, " h")],
 ];
 const views = {
   monthly: ["Months", "Which months stand out?", "Bars count favourable hours across years. Longer months have more chances. Month × hour shows percentages."],
-  daily: ["Hours", "When is the air most favourable?", "At each UTC hour, the bar shows the percentage of usable days that meet the rules. A peak near dawn can suggest overnight cooling."],
-  heat: ["Month × hour", "Does the daily rhythm shift?", "Each cell compares one UTC hour across the usable days in one month. Follow a bright band from winter to summer to see how its timing changes."],
+  daily: ["Hours", "When is the air most favourable?", "Each bar shows the percentage of usable observations at that hour that meet the rules. A peak near dawn can suggest overnight cooling."],
+  heat: ["Month × hour", "Does the daily rhythm shift?", "Each cell compares the same hour across usable days in one month. Follow a bright band from winter to summer to see how its timing changes."],
   rose: ["Wind rose", "Where does the air come from?", "A longer spoke means more favourable hours with wind from that direction. This describes winds during favourable hours. Frequent winds can dominate even if they rarely bring fog."],
   years: ["Years & ecology", "Could low cloud help a slope stay green?", "Compare similar sites in a dry summer. Is the slope with more upslope hours greener? Leaves may catch droplets. Soil or irrigation can also explain a difference."],
 };
 
 // A changed point or period immediately invalidates its old readout. The two
 // points and their optional vegetation queries can finish independently.
-function useFogData(path, point, first, last, mechanism, token) {
+function useFogData(path, point, {first, last, mechanism, token, source = "legacy", region = "", regions = [], revision}) {
   const [response, setResponse] = useState({});
   const [attempt, setAttempt] = useState(0);
-  const request = point && JSON.stringify({ lon: point.lon, lat: point.lat, first, last, type: mechanism });
+  const body = point && JSON.stringify({lon:point.lon, lat:point.lat, roiId:point.roiId,
+    source, region, first, last, type:mechanism});
+  // Edits can change the polygon without changing its id. Only send the id to the viewer.
+  const area = source === "cerra" && regions.find(r => r.id === (point?.roiId || region));
+  const request = body && JSON.stringify([body, area?.geometry, revision]);
   useEffect(() => {
     if (!request || !token) return;
     const controller = new AbortController();
     const update = result => {
       if (!controller.signal.aborted) setResponse({ request, attempt, ...result });
     };
-    api(path, JSON.parse(request), token, controller.signal).then(data => update({data}))
+    api(path, JSON.parse(body), token, controller.signal).then(data => update({data}))
       .catch(error => update({error: error.message}));
     return () => controller.abort();
-  }, [path, request, token, attempt]);
+  }, [path, body, request, token, attempt]);
   if (!request) return {};
   if (!token || response.request !== request || response.attempt !== attempt) return {loading: true};
   return {...response, retry: () => setAttempt(n => n + 1)};
 }
 
-function useSite(i, {points, first, last, mechanism, token}, ecology) {
+function useSite(i, controls, ecology) {
+  const {points, first, last, source, regions = []} = controls;
   const point = points[i];
-  const profile = useFogData("fog-profile", point, first, last, mechanism, token);
+  const roi = point?.roiId && regions.find(r => r.id === point.roiId);
+  const unsupported = point?.roiId && (source !== "cerra" || !roi);
+  const profile = useFogData("fog-profile", !unsupported && point, controls);
   const include = ecology && profile.data?.years.some(r => summerIncluded(r.year,first,last));
-  const summer = useFogData("fog-ecology", include && point, first, last, mechanism, token);
-  return {i, point, ...profile, summer};
+  const summer = useFogData("fog-ecology", include && point, controls);
+  return {i, point, roi, ...profile, summer};
 }
 
 function SitePicker({site, controls}) {
-  const {probes = [], setPoints, activeSlot, setActiveSlot} = controls;
-  const {i, point, data} = site;
-  const selected = point && probes.findIndex(p => p.lat === point.lat && p.lon === point.lon && p.name === point.name);
-  const coords = point && [point.lat, point.lon].map(n => number(n,5)).join(", ");
+  const {probes = [], regions = [], source, setPoints, activeSlot, setActiveSlot} = controls;
+  const {i, point, data, roi} = site;
+  const local = source === "cerra";
+  const saved = local ? regions : [];
+  const selected = !point ? "" : point.roiId ? local && roi ? "roi-" + point.roiId : -1 :
+    probes.findIndex(p => p.lat === point.lat && p.lon === point.lon && p.name === point.name);
+  const coords = point?.roiId ? "ROI · " + (roi?.properties.name || point.name) :
+    point && [point.lat, point.lon].map(n => number(n,5)).join(", ");
   return <div className="fp-site" data-slot={i}>
     <button type="button" aria-pressed={i === activeSlot} onClick={() => setActiveSlot(i)}
       title={"Use the next map click for location " + mark(i)}>Place {mark(i)}</button>
-    <select aria-label={"Fog profile location " + mark(i)} title={coords || "Choose a saved probe"}
-      value={selected ?? ""} onChange={event => {
+    <select aria-label={"Fog profile location " + mark(i)} title={coords || "Choose a location"}
+      value={selected} onChange={event => {
         const pick = event.target.value;
-        setPoints(previous => previous.map((p,j) => i === j ? (pick === "" ? null : probes[pick]) : p));
+        const area = saved.find(r => "roi-" + r.id === pick);
+        const next = area ? {roiId:area.id, name:area.properties.name} : probes[pick] || null;
+        setPoints(previous => previous.map((p,j) => i === j ? next : p));
       }}>
-      <option value="">{point ? "Clear location " + mark(i) : "Map or saved probe"}</option>
-      {selected === -1 && <option value={-1}>{point.name || coords}</option>}
-      {probes.map((p,j) => <option key={j} value={j}>Probe · {p.name}</option>)}
+      <option value="">{point ? "Clear location " + mark(i) : local ? "Map, probe or ROI" : "Map or saved probe"}</option>
+      {selected === -1 && <option value={-1}>{point.roiId ? coords : point.name || coords}</option>}
+      {!!probes.length && <optgroup label="Saved probes">{probes.map((p,j) =>
+        <option key={j} value={j}>Probe · {p.name}</option>)}</optgroup>}
+      {!!saved.length && <optgroup label="Saved regions">{saved.map(r =>
+        <option key={r.id} value={"roi-" + r.id}>ROI · {r.properties.name}</option>)}</optgroup>}
     </select>
+    {point?.roiId && selected === -1 && <small className="eco-caution">{local ? "Region unavailable" : "ROI requires CERRA"}</small>}
     {site.loading && <small role="status">Reading hourly data…</small>}
-    {data && <small title={coords + " · Mean elevation, slope and downhill direction of the terrain cell"}>
+    {data && <small title={coords + (roi ? " · Regional terrain summary" : " · Mean elevation, slope and downhill direction of the terrain cell")}>
       {fmt(data.height," m",0)} · {fmt(data.slope,"°",0)} {data.slope >= .5 && Number.isFinite(data.aspect) ? compass[Math.round(data.aspect / 45) % 8] : ""}
     </small>}
   </div>;
 }
 
-function Summary({sites}) {
+function Summary({sites, local}) {
   const [expanded, setExpanded] = useState(false);
   return <>
     <button className="fp-expand" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -99,7 +116,7 @@ function Summary({sites}) {
       {sites.map(({i,data}) => <strong data-slot={i} key={i}>{mark(i)} · {fmt(data.hours," h")}</strong>)}
     </button>
     <div className="fp-summary" data-expanded={expanded}>
-      {metrics.map(([title,hint,format]) => <LayerHint key={title} hint={hint} label={title}>
+      {metrics(local).map(([title,hint,format]) => <LayerHint key={title} hint={hint} label={title}>
         <small>{title}</small>
         {sites.map(({i,data}) => <strong key={i} data-slot={i}>{mark(i)} · {data.validHours ? format(data) : "—"}</strong>)}
       </LayerHint>)}
@@ -136,6 +153,11 @@ function YearTable({sites, first, last}) {
     </table></div>
     {sites.map(({i,summer}) => summer.loading ? <small key={i} role="status">{mark(i)} · Reading summer records… </small>
       : summer.error ? <Failure key={i} site={summer}/> : null)}
+    {sites.map(({i,summer}) => summer.data?.years.some(r=>r.coverage) && <details key={i}>
+      <summary>{mark(i)} · Summer area coverage</summary>
+      <p>Minimum coverage across the three months. Partial observations can describe a different part of the region each year.</p>
+      {summer.data.years.map(r=><div key={r.year}>{r.year} · Rain {fmt(r.coverage.rain,"%")} · NDVI {fmt(r.coverage.ndvi,"%")} · NDMI {fmt(r.coverage.ndmi,"%")}</div>)}
+    </details>)}
   </div>;
 }
 
@@ -153,7 +175,7 @@ function scaleFor(sites, view) {
   return order * [1, 2, 5, 10].find(step => step * order >= max);
 }
 
-function reading(data, view, index) {
+function reading(data, view, index, zone) {
   if (!data.validHours) return "No usable weather in this period";
   if (view === "monthly") {
     const stack = data.monthly[index];
@@ -161,9 +183,9 @@ function reading(data, view, index) {
       stack.map((value,i) => value > 0 ? " · " + labels[kinds[i]] + " " + number(value) : "").join("");
   }
   if (view === "rose") return compass[index] + " · " + fmt(data.rose[index]," h") + " · Calm " + fmt(data.calm," h");
-  if (view === "daily") return clock(index) + " UTC · " + fmt(data.daily[index],"%",2);
+  if (view === "daily") return clock(index) + " " + zone + " · " + fmt(data.daily[index],"%",2);
   const month = Math.floor(index / 24), hour = index % 24;
-  return months[month] + " " + clock(hour) + " UTC · " + fmt(data.heat[month][hour],"%",2);
+  return months[month] + " " + clock(hour) + " " + zone + " · " + fmt(data.heat[month][hour],"%",2);
 }
 
 function WindRose({data, width, height, index, max}) {
@@ -187,7 +209,7 @@ function WindRose({data, width, height, index, max}) {
   </g>;
 }
 
-function FogPlot({site: {data,i}, view, max, index, select}) {
+function FogPlot({site: {data,i}, view, max, index, select, zone}) {
   const svg = useRef(null);
   const [size, setSize] = useState({width:400, height:160});
   useLayoutEffect(() => {
@@ -202,7 +224,7 @@ function FogPlot({site: {data,i}, view, max, index, select}) {
   const step = (width-left-6)/cols, row = range/12;
   const values = valuesFor(data, view);
   const count = values.length;
-  const read = reading(data, view, index);
+  const read = reading(data, view, index, zone);
   function point(event) {
     const rect = svg.current.getBoundingClientRect();
     const x = event.clientX - rect.left, y = event.clientY - rect.top;
@@ -261,7 +283,7 @@ function FogPlot({site: {data,i}, view, max, index, select}) {
   </div>;
 }
 
-function ChartPanel({sites, view, mechanism, first, last}) {
+function ChartPanel({sites, view, mechanism, first, last, zone}) {
   const initial = sites[0].data;
   const [index, select] = useState(() => {
     if (view === "years") return 0;
@@ -273,7 +295,7 @@ function ChartPanel({sites, view, mechanism, first, last}) {
   const max = years ? null : scaleFor(sites,view);
   return <div className="fp-body" data-pair={sites.length === 2} data-years={years}>
     {years ? <YearTable {...{sites,first,last}}/> : sites.map(site =>
-      <FogPlot key={site.i} {...{site,view,max,index,select}}/>)}
+      <FogPlot key={site.i} {...{site,view,max,index,select,zone}}/>)}
     <div className="fp-guide">
       <strong>{views[view][1]}</strong>
       <p>{views[view][2]}</p>
@@ -299,19 +321,23 @@ export function FogProfile(props) {
   const a = useSite(0,props,view === "years");
   const b = useSite(1,props,view === "years");
   const sites = [a,b].filter(s => s.data);
-  const header = labels[mechanism] + " · " + first + " – " + last;
+  const local = props.source === "cerra";
+  const zone = local ? "Madrid" : "UTC";
+  const header = labels[mechanism] + " · " + first + " – " + last + " · " + zone;
+  const same = a.point && b.point && (a.point.roiId ? a.point.roiId === b.point.roiId :
+    a.point.lon === b.point.lon && a.point.lat === b.point.lat);
   return <div className="fog-profile">
     <div className="fp-top">
       <SitePicker site={a} controls={props}/><SitePicker site={b} controls={props}/>
       <strong>{header}</strong>
     </div>
     <div className="fp-notes">
-      <span>Choose a probe or click with the hand to set {mark(activeSlot)}. Use Place {mark(1-activeSlot)} to switch.</span>
+      <span>Choose {local ? "a probe or region" : "a probe"} or click with the hand to set {mark(activeSlot)}. Use Place {mark(1-activeSlot)} to switch.</span>
       <span>Modelled potential across the full date range. Frame filters apply only to the map.</span>
+      {local && <span>Each region uses its own 30 m history. An hour needs complete data and favourable conditions over at least 25% of the polygon to count.</span>}
       {sites.map(({i,data}) => <small key={i} data-slot={i}>{mark(i)} · {number(data.validHours)} usable h</small>)}
     </div>
-    {a.point && b.point && a.point.lon === b.point.lon && a.point.lat === b.point.lat &&
-      <small className="eco-caution">Both locations refer to the same point. Use Place B to try a different site.</small>}
+    {same && <small className="eco-caution">Both locations refer to the same {a.point.roiId ? "region" : "point"}. Choose a different location for B.</small>}
     {[a,b].map(site => site.error && <div key={site.i} data-slot={site.i}>{mark(site.i)} · <Failure site={site}/></div>)}
     {!a.point && !b.point && <div className="fp-intro">
       <strong>Which slope is more likely to meet low cloud?</strong>
@@ -319,12 +345,12 @@ export function FogProfile(props) {
       <small>These rules describe weather that could produce fog. Confirming fog would require observations of cloud or visibility at the site.</small>
     </div>}
     {sites.length > 0 && <>
-      <Summary sites={sites}/>
+      <Summary sites={sites} local={local}/>
       <div className="fp-switch" role="group" aria-label="Fog profile charts">
         {Object.entries(views).map(([id,[label,,explanation]]) => <button key={id} type="button" aria-pressed={id === view}
           title={explanation} onClick={() => setView(id)}>{label}</button>)}
       </div>
-      <ChartPanel key={view} {...{sites,view,first,last,mechanism}}/>
+      <ChartPanel key={view} {...{sites,view,first,last,mechanism,zone}}/>
     </>}
   </div>;
 }

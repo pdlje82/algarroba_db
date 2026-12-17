@@ -201,8 +201,8 @@ const weatherVariables = {
 
 export function guideFor(layer, manifest = {}, archiveId) {
   if (layer.id?.startsWith("fog-") && fogTypes[layer.id.slice(4)]) return description(
-    "Copernicus ERA5 hourly weather via Open-Meteo and saved IGN MDT05 terrain.",
-    "The atmospheric reanalysis combines observations and a weather model. Terrain is averaged over roughly 490 m.",
+    "Copernicus CERRA or ERA5 for historical weather. ICON Europe and the UK Met Office via Open-Meteo for forecasts. Saved IGN MDT05 terrain.",
+    "The regional overview uses roughly 490 m terrain. Saved regions use a 30 m grid with CERRA or the 48 h forecast. Atmospheric inputs remain much coarser.",
     "The viewer tests hourly conditions for night cooling, moving moist air or upslope flow. Overlapping hours count once in the combined map.",
     fogTypes[layer.id.slice(4)][1],
     "Compare the daily and annual cycles, then use Fog profile to check two sites. The screen estimates potential and needs local observations to confirm fog.");

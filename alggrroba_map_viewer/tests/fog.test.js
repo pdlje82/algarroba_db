@@ -4,6 +4,35 @@ import { initialFog, fogFrames, withFog, quantities } from "../src/fog.js";
 
 const frames = (changes, type = "all") => fogFrames({...initialFog,...changes}, "0123456789ab", type);
 
+test("CERRA region hourly playback is unambiguous through both Madrid time changes", () => {
+  const explorer = {scope:"0123456789abcdef",history:{ready:true,revision:"0123456789ab"}};
+  const local = day => withFog([], {explorer}, {...initialFog,day,history:"hour",perspective:"history",
+    quantity:"adjustment",source:"cerra",region:"garden"})[3].frames;
+  assert.equal(local("2024-03-31").length,23);
+  const autumn = local("2024-10-27");
+  assert.equal(autumn.length,25);
+  assert.equal(new Set(autumn.map(f=>f.asset)).size,25);
+  assert.equal(new Set(autumn.map(f=>f.label)).size,25);
+  assert.ok(autumn.every(f=>f.maxZoom===13 && /^fog-h2-[a-z0-9-]{1,89}$/.test(f.asset)));
+  assert.equal(autumn.filter(f=>f.label.includes("02:00 Madrid")).length,2);
+  assert.equal(local("2021-01-01").length,23);
+});
+
+test("a new forecast region never displays old history and a single model cannot imply agreement", () => {
+  const s = {...initialFog,source:"forecast",region:"garden"};
+  const status = {ready:true, revision:"0123456789ab"};
+  assert.equal(withFog([],status,s)[0].frames[0].asset,"fog-empty");
+  const forecast = {revision:"111111111111", ready:true, models:{icon:{available:true},ukmo:{available:false}},
+    hours:Array.from({length:48},(_,h)=>({time:new Date(Date.UTC(2025,9,25,h)).toISOString()}))};
+  const explorer = {scope:"0123456789abcdef",forecast};
+  const series = () => withFog([],{...status,explorer},s)[0].frames;
+  assert.equal(series().length,48);
+  assert.match(series()[47].asset,/-icon-frequency-47$/);
+  forecast.models.ukmo.available = true;
+  assert.match(series()[0].asset,/-agreement-frequency-0$/);
+  assert.equal(new Set(series().map(f=>f.label)).size,48);
+});
+
 test("fog cycles keep overlapping months and hours distinct in tile and comparison keys", () => {
   const months = frames({});
   assert.equal(months.length,12);

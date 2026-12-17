@@ -22,6 +22,11 @@ SCALES = {
     "speed": ("m/s", [0, 2, 4, 8, 15], AIR),
     "direction": ("°", [0, 90, 180, 270, 360], ["#66ddf5", "#89db96", "#ffd080", "#ce9efa", "#66ddf5"]),
     "immersion": ("%", [0, 100], ["#254054", "#c5faf3"]),
+    "support": ("%", [0, 25, 50, 75, 100], AIR),
+    "inversion": ("%", [0, 25, 50, 75, 100], AIR),
+    "adjustment": ("°C", [-10, -5, 0, 5, 10], ["#296ca2", "#62cde6", "#f2f4dc", "#e7bb67", "#c76646"]),
+    "liquid": ("g/kg", [0, .01, .05, .1, .5], AIR),
+    "agreement": ("", list(range(7)), ["#233842", "#edab58", "#bd88ed", "#59f4d0", "#99703e", "#815793", "#66737d"]),
     **{key: ("%", [0, 25, 50, 75, 100], AIR) for key in ("cloud", "cold", "exposure", "lift")},
 }
 FOLDER = "regional/fog"
@@ -96,14 +101,16 @@ def _range(first, last):
     return start.isoformat(), end.isoformat()
 
 
-def parse(asset):
+def parse(asset, local=False):
     match = re.fullmatch(r"fog-([a-f0-9]{12})-([a-z]+)-([a-z]+)-(\d{8})-(\d{8})-([0-9a-f]{1,3})-(\d{1,2})-(\d{1,4})-(\d{1,4})", asset)
     if not match:
         raise ValueError("Unknown fog map.")
     revision, mechanism, quantity, first, last, mask, hour, base, top = match.groups()
     months = [m + 1 for m in range(12) if int(mask, 16) & (1 << m)]
     first, last = _range(first, last)
-    if (mechanism not in TYPES or quantity not in SCALES or not months or int(hour) > 24
+    if (mechanism not in TYPES or quantity not in SCALES or quantity == "agreement" or not months
+            or int(hour) > (50 if local and first == last else 24)
+            or (not local and quantity in ("support", "inversion", "adjustment", "liquid"))
             or not 0 <= int(base) < int(top) <= 5000):
         raise ValueError("Choose valid fog map settings.")
     return revision, dict(type=mechanism, quantity=quantity, first=first, last=last,
@@ -131,6 +138,14 @@ def _index(cells, lon, lat):
     import numpy as np
     if not -5 < lon < -1 or not 35 < lat < 39:
         return None
+    if "lookup" in cells:
+        world = 256 << 13
+        x = int((lon + 180) * world / 360) - int(cells["x0"])
+        y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) * world / 2) - int(cells["y0"])
+        lut = cells["lookup"]
+        if 0 <= y < lut.shape[0] and 0 <= x < lut.shape[1] and lut[y, x] >= 0:
+            return int(lut[y, x])
+        return None
     x = int((lon + 180) * WORLD / 360)
     y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) * WORLD / 2)
     matches = np.flatnonzero((cells["x"] == x) & (cells["y"] == y))
@@ -138,6 +153,14 @@ def _index(cells, lon, lat):
 
 
 def profile(root, body, ecology=False):
+    if body.get("source") == "cerra":
+        if not ecology:
+            from fog_reader import profile as history
+            return history(root, body)
+        if body.get("roiId"):
+            from eco_api import worker
+            first, last = _range(body["first"], body["last"])
+            return worker(root, "fog-ecology", dict(region=body["roiId"], first=first, last=last))
     lon, lat = float(body["lon"]), float(body["lat"])
     first, last = _range(body["first"], body["last"])
     kind = body["type"]
@@ -159,42 +182,53 @@ def profile(root, body, ecology=False):
 
 
 def _map(root, asset):
+    if asset.startswith(("fog-h2-", "fog-f2-")):
+        return _render(root, asset)
     revision, _ = parse(asset)
     if revision != _revision(root):
         raise ValueError("The study area or fog data changed. Reload the archive.")
     return _render(root, asset)
 
 
-@lru_cache(maxsize=48)
+@lru_cache(maxsize=16)
 def _render(root, asset):
     import numpy as np
     import fog_model
     from PIL import Image
-    revision, options = parse(asset)
-    weather, cells = _load(root, revision)
-    values = fog_model.values(weather, cells, options)
-    _, levels, colors = SCALES[options["quantity"]]
+    if asset.startswith(("fog-h2-", "fog-f2-")):
+        from fog_reader import resolve
+        cells, values, quantity = resolve(root, asset)
+    else:
+        revision, options = parse(asset)
+        weather, cells = _load(root, revision)
+        values = fog_model.values(weather, cells, options)
+        quantity = options["quantity"]
+    _, levels, colors = SCALES[quantity]
     colors = np.array([list(bytes.fromhex(c[1:])) for c in colors])
     rgba = np.zeros((len(values), 4), dtype="uint8")
     good = np.isfinite(values)
     for channel in range(3):
         rgba[good, channel] = np.interp(values[good], levels, colors[:, channel])
     rgba[good, 3] = 255
+    if "lookup" in cells:
+        lookup = cells["lookup"]
+        data = np.vstack((rgba, np.zeros((1, 4), dtype="uint8")))[lookup]
+        return (Image.fromarray(data), int(cells["x0"]), int(cells["y0"]), values, cells, quantity)
     x, y = cells["x"], cells["y"]
     x0, y0 = int(x.min()), int(y.min())
     data = np.zeros((int(y.max()) - y0 + 1, int(x.max()) - x0 + 1, 4), dtype="uint8")
     data[y - y0, x - x0] = rgba
-    return (Image.fromarray(data), x0, y0, values, cells, options["quantity"])
+    return (Image.fromarray(data), x0, y0, values, cells, quantity)
 
 
 def tile(root, asset, zoom, x, y):
     import io
     from PIL import Image
-    if not 5 <= zoom <= 12:
+    if not 5 <= zoom <= 13 or asset == "fog-empty":
         return None
     with _LOCK:
-        image, x0, y0, *_ = _map(root, asset)
-    step = WORLD >> zoom
+        image, x0, y0, _, cells, _ = _map(root, asset)
+    step = ((256 << 13) if "lookup" in cells else WORLD) / (1 << zoom)
     left, top = x * step - x0, y * step - y0
     if left >= image.width or top >= image.height or left + step <= 0 or top + step <= 0:
         return None
@@ -205,13 +239,23 @@ def tile(root, asset, zoom, x, y):
 
 
 def pixel(root, body):
+    if body["asset"] == "fog-empty":
+        return {"available": False, "asset": body["asset"]}
     lon, lat = float(body["lon"]), float(body["lat"])
     with _LOCK:
         _, _, _, values, cells, quantity = _map(root, body["asset"])
     index = _index(cells, lon, lat)
     if index is None or not math.isfinite(values[index]):
         return {"available": False, "asset": body["asset"]}
+    labels = LABELS if quantity == "dominant" else []
+    if quantity == "agreement":
+        from fog_reader import AGREEMENT
+        labels = AGREEMENT
+    notes = []
+    if "inside" in cells:
+        from fog_reader import inspect
+        notes = inspect(root, body["asset"], index, cells)
     return dict(available=True, lon=lon, lat=lat, width=1, height=1, x=[.5, 1e7, 0, 0, 0, 0],
                 y=[.5, 0, 1e7, 0, 0, 0], unit=SCALES[quantity][0], asset=body["asset"],
-                labels=dict(enumerate(LABELS)) if quantity == "dominant" else {},
-                values=[int(values[index]) if quantity == "dominant" else float(values[index])])
+                labels=dict(enumerate(labels)), fogDetails=notes,
+                values=[int(values[index]) if labels else float(values[index])])

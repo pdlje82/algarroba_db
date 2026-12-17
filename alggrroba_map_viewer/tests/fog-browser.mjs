@@ -9,7 +9,7 @@ const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? 
 const readOnly = [
   "import server, regional_runtime",
   "regional_runtime.active = lambda root: regional_runtime.APPROVED",
-  "post = server.Handler.do_POST; server.Handler.do_POST = lambda self: post(self) if self.path in ('/api/eco/fog-profile','/api/eco/fog-ecology','/api/eco/pixels') else self.send_error(405)",
+  "post = server.Handler.do_POST; server.Handler.do_POST = lambda self: post(self) if self.path in ('/api/eco/fog-plan','/api/eco/fog-profile','/api/eco/fog-ecology','/api/eco/pixels') else self.send_error(405)",
   "import threading",
   "app = server.open_server(0, server.data_directory().resolve(), server.ROOT / 'dist', False)",
   "get = server.Handler.do_GET",
@@ -33,7 +33,7 @@ try {
   await page.route("**/*", route => {
     const url = route.request().url();
     if (/^(blob:|data:)/.test(url)) return route.continue();
-    if (url.startsWith(home + "/") && (route.request().method() === "GET" || ["/api/eco/fog-profile","/api/eco/fog-ecology","/api/eco/pixels"].includes(new URL(url).pathname))) return route.continue();
+    if (url.startsWith(home + "/") && (route.request().method() === "GET" || ["/api/eco/fog-plan","/api/eco/fog-profile","/api/eco/fog-ecology","/api/eco/pixels"].includes(new URL(url).pathname))) return route.continue();
     return route.abort();
   });
   const sidebar = page.locator(".sidebar");
@@ -83,6 +83,20 @@ try {
   await pick("Fog quantity","immersion");
   await page.getByLabel("Cloud base",{exact:true}).fill("1200");
   await page.getByText("1200–1500 m",{exact:true}).waitFor();
+  await pick("Historical weather source","cerra");
+  await page.getByText("Shared weather archive",{exact:false}).first().waitFor();
+  await page.getByRole("button",{name:"48 h forecast",exact:true}).click();
+  const region = page.getByLabel("Fog study region",{exact:true});
+  await region.waitFor();
+  if (await region.locator("option").count()>1) {
+    await region.selectOption({index:1});
+    await page.getByRole("button",{name:/^Get 48 h forecast|Refresh 48 h forecast/}).waitFor();
+    await page.getByRole("button",{name:"Close fog data"}).click();
+    await page.getByRole("button",{name:"Fit region",exact:true}).waitFor();
+  }
+  await page.getByRole("button",{name:"History",exact:true}).click();
+  assert.equal(await page.getByLabel("Historical weather source",{exact:true}).inputValue(),"cerra");
+  await pick("Historical weather source","legacy");
   assert.deepEqual(errors,[]);
   console.log("Passed fog playback, two-site profiles, charts, ecology, screen sizes and cloud simulation.");
 } catch (error) {

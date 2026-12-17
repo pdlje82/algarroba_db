@@ -675,6 +675,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [archiveId, manifest, references, cameras, onImageryError]);
 
   const lastTimelineLayer = useRef(null);
+  const forecastChoice = useRef("");
   useEffect(() => {
     setPlaying(false);
     setPresented(null);
@@ -684,8 +685,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     const refreshed = layer?.dynamicsScope && lastTimelineLayer.current?.id === layer.id && lastTimelineLayer.current !== layer;
     const previousDate = refreshed && presented ? presented.series[presented.index]?.date : null;
     lastTimelineLayer.current = layer;
-    const fogLabel = layer?.fog && presented?.series[presented.index]?.frame?.fog
+    const fogLabel = layer?.fog?.source === "forecast" && forecastChoice.current
+      ? forecastChoice.current : layer?.fog && presented?.series[presented.index]?.frame?.fog
       ? presented.series[presented.index].label : null;
+    forecastChoice.current = "";
     const requested = fogLabel ? dateSeries.findIndex(item => item.label === fogLabel)
       : closestDate(dateSeries, jumpDate.current || previousDate);
     jumpDate.current = null;
@@ -1020,12 +1023,14 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     setPanel(id);
   }, [fireMode, fireMode && position]);
 
-  fogClick.current = layer?.fog && !fireFrames && !inspect && (!panel || panel === "fog") ? ({lng:lon,lat}) => {
+  const fogRegions = notes.saved.filter(n => n.geometry.type === "Polygon");
+  fogClick.current = layer?.fog && fog.settings.source !== "forecast" && !fireFrames && !inspect && (!panel || panel === "fog") ? ({lng:lon,lat}) => {
     setFogPoints(points => points.map((point,i) => i === fogSlot
       ? {name:lat.toFixed(3) + "°, " + lon.toFixed(3) + "°", lon,lat} : point));
     showPanel("fog");
   } : null;
-  const fogProfile = layer?.fog && {
+  const fogProfile = layer?.fog && fog.settings.source !== "forecast" && {
+    regions:fogRegions, region:fog.settings.region, source:fog.settings.source, revision:layer.fog.status.revision,
     points:fogPoints, setPoints:setFogPoints, activeSlot:fogSlot, setActiveSlot:setFogSlot,
     mechanism:layer.fog.type, first:fog.settings.first, last:fog.settings.last,
     probes:notes.saved.filter(n => n.geometry.type === "Point").map(n => ({
@@ -1236,7 +1241,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         </MapToolbar>}
 
         {layer?.fog && !fireFrames && <FogTools layer={layer} settings={fog.settings} chooseLayer={chooseLayer}
-          update={next => { setPlaying(false); fog.update(next); }} profile={()=>showPanel("fog")} />}
+          publish={fog.publish} regions={fogRegions} seek={seek} position={position} locate={feature=>mainMap?.locateFeature(feature)}
+          update={next => {
+            setPlaying(false);
+            if (next.source==="forecast" && panel==="fog") setPanel("");
+            if (next.source==="forecast" && fog.settings.source==="forecast" && next.region === fog.settings.region) {
+              forecastChoice.current = series[wanted ?? position]?.label || forecastChoice.current;
+            } else forecastChoice.current = "";
+            fog.update(next);
+          }} profile={()=>showPanel("fog")} />}
         {rain && <RainSelector manifest={manifest} layers={layers} layerId={layerId} chooseLayer={chooseLayer}
           climate={climate} update={next => { setPlaying(false); setClimate(next); }} />}
         <div className={"maps" + (split ? " split" : "")}>
