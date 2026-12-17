@@ -52,7 +52,7 @@ from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/31"
+VIEWER_SERVER = "AlgarrobaMapViewer/32"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -393,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == NOTES_ENDPOINT:
             self.json(200, {"notes": read_notes(self.server.archives), "token": self.server.import_token,
-                            "probeBatch": True})
+                            "probeBatch": True, "regionVisibility": True})
             return
         if path == STUDY_AREA_ENDPOINT:
             self.json(200, {**read_preview(self.server.archives), "token": self.server.import_token})

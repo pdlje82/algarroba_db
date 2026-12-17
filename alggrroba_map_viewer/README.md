@@ -258,9 +258,19 @@ with their original names and locations. Both the pin and its measurement
 are on by default. The viewer restores names, locations and visibility from
 `map-notes.geojson` in the local map directory at startup.
 
+Point probes use gold pins. A region has a turquoise polygon badge on its
+northernmost corner. When the selected municipalities split a region into
+several parts, the badge follows the largest visible part. Click the badge
+in Navigate to open the region's analysis in the regional viewer.
+
+Under **Regions of interest**, turn off **Symbol & polygon** to hide the
+badge, name, outline and fill together. Turn off just **Label** to keep
+the shape and badge visible. **Show** restores a hidden region and zooms
+to it. Its label preference stays as you set it.
+
 Use **Hide all** beside **Probes & Regions** to hide saved pins, readings
 and polygons in both map panes and pause automatic probe sampling.
-**Show all** restores each probe's symbol and measurement settings.
+**Show all** restores each probe's and region's individual display settings.
 The browser remembers this switch. Hidden locations remain available for
 analysis, and you can still see a new drawing while editing it.
 Choosing **Show** on an individual location turns the overlay back on.

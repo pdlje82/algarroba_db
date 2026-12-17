@@ -40,7 +40,8 @@ import { atmosphereReading, initialAtmosphere, withAtmosphere } from "./atmosphe
 import { AtmosphereTools } from "./atmosphere-tools.jsx";
 import { initialClimate, liveRainLayers, rainSetting } from "./rain-live.js";
 import { MapTools, PixelInspector, ToolIcon } from "./pixel-inspector.jsx";
-import { SavedProbes } from "./saved-probes.jsx";
+import { SavedProbes, RegionBadge } from "./saved-probes.jsx";
+import { NoteSymbol } from "./note-symbol.jsx";
 import { showReadings } from "./probe-values.js";
 import { SlopeMenu, splitTerrain, useSurface, useSlopeOverlay } from "./slope-filter.jsx";
 import { allTerrain, restricted } from "./landscape.js";
@@ -366,7 +367,7 @@ function MapSymbols({ manifest, gador }) {
     ...(!manifest.boundaryPreview ? [{ label: "Study area boundary", color: mapSymbolColors.study,
       shape: manifest.contextMap ? "line" : "dashed" }] : []),
     { label: "Saved probe", detail: "Gold pin with a reading when paused or playing at up to 4 fps", color: mapSymbolColors.marker, shape: "pin" },
-    { label: "Region of interest", detail: "Turquoise outline, dashed while drawing", color: mapSymbolColors.region, shape: "region" },
+    { label: "Region of interest", detail: "Turquoise polygon badge and outline, dashed while drawing", color: mapSymbolColors.region, shape: "region" },
   ];
   return (
     <details className="map-symbols">
@@ -375,7 +376,8 @@ function MapSymbols({ manifest, gador }) {
         {symbols.map(({ label, detail, color, shape = "line" }) => (
           <div key={label}>
             <dt><span className="map-symbol" data-shape={shape} aria-hidden="true"
-              style={{ "--symbol-color": color }}>{shape === "flame" ? "🔥" : ""}</span>{label}</dt>
+              style={{ "--symbol-color": color }}>{shape === "region" || shape === "pin"
+                ? <NoteSymbol region={shape === "region"} /> : shape === "flame" ? "🔥" : ""}</span>{label}</dt>
             {detail && <dd>{detail}</dd>}
           </div>
         ))}
@@ -758,6 +760,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const drawingNote = notes.drawing;
   const mapNotes = useMemo(() => manifest.regional ? selectedNotes(notes.overlay, manifest.boundary) : notes.overlay,
     [notes.overlay, manifest]);
+  const regions = useMemo(() => mapNotes.features.filter(note =>
+    note.geometry.type === "Polygon" || note.geometry.type === "MultiPolygon"), [mapNotes]);
   const probes = useMemo(() => mapNotes.features.filter(note => note.geometry.type === "Point" &&
     !note.properties.draft && (note.properties.showSymbol !== false || note.properties.showValue !== false)), [mapNotes]);
   useEffect(() => {
@@ -1195,6 +1199,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const leftSource = split && (terrainCompare ? mainSource : {
     frame:fireFrames ? visibleReferenceFireFrame : pinnedVisible, layer:fireFrames ? null : comparisonLayer || layer,
     mode:comparisonLayer || fireFrames ? "ndvi" : monthlyView});
+  function renderRegions(player) {
+    return player && regions.map(note => <RegionBadge key={note.id} player={player} note={note}
+      analyze={ecology ? analyzeNote : null} editing={!!notes.draft || !!inspect}/>);
+  }
   function renderProbes(player, pane, source, filter) {
     if (!player || !probes.length) return null;
     // Keep the entire overlay stable between frames during fast playback.
@@ -1324,10 +1332,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             filter={terrainFilter} display={maskStyle} compare={terrainCompare} apply={applyTerrain}
             reset={() => applyTerrain(allTerrain,"dim",false)} grid={surface.surface} error={surface.error}
             retry={surface.retry} rainfall={rain} disabled={!!fireFrames} />}
+          {renderRegions(mainMap)}
           {renderProbes(mainMap, "main", mainSource, filters[1])}
           {panel === "fog" && profileReady && <FogLocations player={mainMap} points={fogPoints}/>}
           {panel === "atmosphere" && weatherReady && <FogLocations player={mainMap}
             points={weatherPoints.map(p=>Number.isFinite(p?.lon) && Number.isFinite(p?.lat) ? p : null)}/>}
+          {split && renderRegions(leftMap)}
           {split && renderProbes(leftMap, "left", leftSource, filters[0])}
           {!still && inspect && <PixelInspector players={{main:mainMap,left:leftMap}} archive={archiveId}
             main={mainSource} left={leftSource} live={live} initialPoint={typeof inspect === "object" ? inspect : null}

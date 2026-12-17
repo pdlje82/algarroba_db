@@ -1,4 +1,4 @@
-"""Probe display choices live with saved points and leave polygons unchanged."""
+"""Display choices stay with each saved probe or region."""
 
 import json
 from pathlib import Path
@@ -53,6 +53,19 @@ class ProbeNotesTests(unittest.TestCase):
             store_note(self.root, {"action": "edit", "id": "new", "showSymbol": True})
         self.assertEqual(read_notes(self.root), self.legacy)
 
+    def test_region_visibility_survives_rename_and_redraw_without_changing_probes(self):
+        store_note(self.root, {"action": "edit", "id": "roi", "showLabel": False})
+        store_note(self.root, {"action": "edit", "id": "roi", "showSymbol": False})
+        moved = {"type": "Polygon", "coordinates": [[[-3, 37], [-2, 37], [-3, 38], [-3, 37]]]}
+        store_note(self.root, {"action": "edit", "id": "roi", "name": "Slope 2", "geometry": moved})
+        point, region = read_notes(self.root)["features"]
+        self.assertEqual(point, self.legacy["features"][0])
+        self.assertEqual(region["geometry"], moved)
+        self.assertEqual(region["properties"], {"name": "Slope 2", "showLabel": False, "showSymbol": False})
+        store_note(self.root, {"action": "edit", "id": "roi", "showSymbol": True})
+        self.assertEqual(read_notes(self.root)["features"][1]["properties"],
+                         {"name": "Slope 2", "showLabel": False, "showSymbol": True})
+
     def test_invalid_options_cannot_change_saved_data(self):
         original = self.path.read_bytes()
         for field in ("showValue", "showSymbol"):
@@ -60,7 +73,10 @@ class ProbeNotesTests(unittest.TestCase):
                 with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                     store_note(self.root, {"action": "edit", "id": "marker", field: value})
         for payload in [
-                {"action": "edit", "id": "roi", "showSymbol": False},
+                {"action": "edit", "id": "roi", "showSymbol": 0},
+                {"action": "edit", "id": "roi", "showLabel": "no"},
+                {"action": "edit", "id": "marker", "showLabel": True},
+                {"action": "edit", "id": "roi", "showValue": True},
                 {"action": "add", "id": "new", "name": "Slope", "geometry": ROI, "showValue": True},
                 {"action": "add", "id": "new", "name": "Well", "showValue": True},
                 {"action": "remove", "id": "marker", "showValue": True},

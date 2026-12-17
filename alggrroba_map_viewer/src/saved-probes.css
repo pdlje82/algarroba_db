@@ -4,12 +4,12 @@
   z-index: 1;
 }
 .map-note-marker:is(:hover, :focus-within) { z-index: 3; }
-.map-note-marker button.saved-probe,
-.map-note-marker button.saved-probe:hover:not(:disabled) {
+.map-note-marker button:is(.saved-probe, .saved-region),
+.map-note-marker button:is(.saved-probe, .saved-region):hover:not(:disabled) {
   position: relative;
   display: block;
-  width: 22px;
-  height: 29px;
+  width: 100%;
+  height: 100%;
   min-height: 0;
   padding: 0;
   border: none;
@@ -21,7 +21,30 @@
   overflow: visible;
 }
 .map-note-marker:has(button:disabled) { pointer-events: none; }
-.saved-probe svg { display: block; filter: drop-shadow(0 1px 2px #0818168c); }
+.map-note-marker svg { display: block; filter: drop-shadow(0 1px 2px #0818168c); }
+.map-note-marker:has(.saved-region) { width: 26px; height: 26px; }
+.map-note-marker.region-right .saved-region { left: 100%; }
+.map-note-marker.region-right .saved-region-name { right: auto; left: calc(100% + 3px); }
+.map-note-marker.region-below .saved-region { top: 100%; }
+.saved-region-name {
+  position: absolute;
+  right: calc(100% + 3px);
+  top: 50%;
+  transform: translateY(-50%);
+  color: #cefff6;
+  background: #093437f2;
+  border: 1px solid #78eee5b0;
+  border-radius: 6px;
+  width: max-content;
+  max-width: 154px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 3px 7px;
+  font: 600 11px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px #03152050;
+}
+.saved-region:is(:hover, :focus-visible) .saved-region-name { border-color: #b6fff4; }
 .saved-probe-label {
   position: absolute;
   left: calc(100% + 2px);

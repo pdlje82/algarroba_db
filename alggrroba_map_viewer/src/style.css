@@ -206,12 +206,10 @@ h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -.44px; }
   background: repeating-linear-gradient(90deg, var(--symbol-color) 0 5px, transparent 5px 8px);
 }
 .map-symbol[data-shape="thick"]::before { height: 4px; }
-.map-symbol[data-shape="point"]::before,
-.map-symbol[data-shape="pin"]::before { width: 8px; height: 8px; border-radius: 50%; }
-.map-symbol[data-shape="point"]::before { outline: 1px solid #fff7ef; }
-.map-symbol[data-shape="pin"]::before { border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
-.map-symbol[data-shape="region"]::before { width: 15px; height: 9px; border: 1px solid var(--symbol-color); background: transparent; }
-.map-symbol[data-shape="flame"]::before { content: none; }
+.map-symbol[data-shape="point"]::before { width: 8px; height: 8px; border-radius: 50%; outline: 1px solid #fff7ef; }
+.map-symbol:is([data-shape="pin"],[data-shape="region"]) { height: 18px; }
+.map-symbol svg { width: 18px; height: 18px; }
+.map-symbol:is([data-shape="pin"],[data-shape="region"],[data-shape="flame"])::before { content: none; }
 .legend { border-top: 1px solid var(--line); padding: 14px 9px 4px; font-size: 12px; color: var(--muted); }
 .legend h3 { color: #f6efdb; font-size: 14px; margin: 0 0 5px; }
 .legend p { line-height: 1.42; margin: 7px 0; }

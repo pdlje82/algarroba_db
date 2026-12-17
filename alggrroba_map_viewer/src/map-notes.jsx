@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./probe-notes.css";
+import { NoteSymbol } from "./note-symbol.jsx";
 import { noteLocation } from "./location-labels.js";
 import { readPreferences, storePreferences } from "./eco.js";
 import { PhotoControls, SiteAerial } from "./site-aerial.jsx";
@@ -30,6 +31,9 @@ function suggestedName(kind, saved) {
 
 export function useMapNotes() {
   const [record, setRecord] = useState(null);
+  // A viewer started before region settings were supported rejects these edits.
+  // Let it hide regions in this tab without sending an incompatible request.
+  const [temporaryRegions, setTemporaryRegions] = useState({});
   const [hidden, setHidden] = useState(() => readPreferences(visibilityKey).hidden === true);
   const [retry, setRetry] = useState(0);
   const [draft, setDraft] = useState(null);
@@ -58,14 +62,19 @@ export function useMapNotes() {
     return () => window.removeEventListener("keydown", cancelOnEscape);
   }, [editing, saving]);
 
-  const saved = record?.notes.features ?? emptyFeatures;
+  const saved = useMemo(() => {
+    const features = record?.notes.features ?? emptyFeatures;
+    if (record?.regionVisibility || !Object.keys(temporaryRegions).length) return features;
+    return features.map(note => temporaryRegions[note.id]
+      ? { ...note, properties: { ...note.properties, ...temporaryRegions[note.id] } } : note);
+  }, [record, temporaryRegions]);
   // Only remove saved geometry from the map. Analysis keeps the full list and
   // an in-progress drawing stays visible even when the overlay is hidden.
   const displayed = hidden ? emptyFeatures : saved;
   const points = draft?.points ?? null;
   const marker = draft?.kind === "marker";
   const overlay = useMemo(() => {
-    const features = [...displayed];
+    const features = displayed.filter(note => note.geometry.type === "Point" || note.properties.showSymbol !== false);
     if (points) {
       for (const point of points) {
         features.push({ type: "Feature", properties: { draft: true, marker },
@@ -99,7 +108,7 @@ export function useMapNotes() {
 
   return {
     ready: Boolean(record), probeBatch: !!record?.probeBatch, draft, drawing: points !== null, saving, error, saved, overlay,
-    hidden,
+    hidden, regionVisibility: !!record?.regionVisibility,
     hideAll(value) {
       setHidden(value);
       storePreferences({ hidden: value }, visibilityKey);
@@ -120,11 +129,18 @@ export function useMapNotes() {
     undo() { setError(""); setDraft({ ...draft, points: points.slice(0, -1) }); },
     remove(id) { return save({ action: "remove", id }); },
     visible(note, key) {
-      // Older markers have neither field. Both controls start enabled.
+      // Notes saved before visibility options were added start visible.
       const requested = pending?.id === note.id ? pending[key] : undefined;
       return requested ?? note.properties[key] ?? true;
     },
-    setVisibility(id, key, enabled) { return save({ action: "edit", id, [key]: enabled }); },
+    setVisibility(note, key, enabled) {
+      const { id } = note;
+      if (note.geometry.type === "Polygon" && !record.regionVisibility) {
+        setTemporaryRegions(previous => ({ ...previous, [id]: { ...previous[id], [key]: enabled } }));
+        return;
+      }
+      return save({ action: "edit", id, [key]: enabled });
+    },
     saveDraft() {
       const name = draft.name.trim();
       const change = { action: draft.originalName === null ? "add" : "edit", id: draft.id };
@@ -185,6 +201,8 @@ export function MapNotesMenu({ notes, begin, locate, analyze, photo, changePhoto
   function show(note) {
     setOpen(false);
     if (notes.hidden) notes.hideAll(false);
+    if (note.geometry.type === "Polygon" && !notes.visible(note, "showSymbol"))
+      notes.setVisibility(note, "showSymbol", true);
     locate(note);
   }
 
@@ -229,6 +247,9 @@ export function MapNotesMenu({ notes, begin, locate, analyze, photo, changePhoto
       {notes.error && <p className="map-note-error" role="alert">{notes.error}</p>}
       {notes.ready ? noteSections.map(({ kind, type, title, add }) => {
         const items = notes.saved.filter((note) => note.geometry.type === type);
+        const region = type === "Polygon";
+        const options = region ? [["showSymbol", "Symbol & polygon"], ["showLabel", "Label"]]
+          : [["showSymbol", "Symbol"], ["showValue", "Measurement"]];
         return <section className="map-note-section" key={kind} aria-label={title}>
           <div className="map-note-section-heading">
             <h3>{title}</h3>
@@ -239,25 +260,29 @@ export function MapNotesMenu({ notes, begin, locate, analyze, photo, changePhoto
             Measurements pause above 4 fps and return when you pause or slow down.
             {!notes.probeBatch && " Open a new viewer window with the launcher for visibility controls. Leave any active download window open."}
           </p>}
+          {region && items.length > 0 && !notes.regionVisibility && <p className="probe-note-guide" role="status">
+            Region switches work until you refresh. Reopen the viewer with the launcher to save these settings.
+          </p>}
           {items.length > 0 && <ul className="map-note-list">
             {items.map((note) => {
               const { geometry: { coordinates }, properties: { name } } = note;
               const detail = type === "Point" ?
                 coordinates[1].toFixed(5) + "°, " + coordinates[0].toFixed(5) + "°" : (coordinates[0].length - 1) + " corners";
               return <li className="map-note-entry" key={note.id}>
-                <strong>{name}</strong>
+                <strong><NoteSymbol region={region}/>{name}</strong>
                 <span><span>{detail}</span>{type === "Polygon" && " · " + noteLocation(note).size}</span>
-                {type === "Point" && notes.probeBatch && <div className="probe-note-options">
-                  {[["showSymbol", "Symbol"], ["showValue", "Measurement"]].map(([key, label]) =>
+                {(region || notes.probeBatch) && <div className="probe-note-options">
+                  {options.map(([key, label]) =>
                     <label key={key}>
-                      <input type="checkbox" checked={notes.visible(note, key)} disabled={notes.saving}
-                        aria-label={"Show " + label.toLowerCase() + " for " + name}
-                        onChange={event => notes.setVisibility(note.id, key, event.target.checked)} />
+                      <input type="checkbox" checked={notes.visible(note, key)}
+                        disabled={notes.saving || (key === "showLabel" && !notes.visible(note, "showSymbol"))}
+                        aria-label={"Show " + label.toLowerCase().replace("&", "and") + " for " + name}
+                        onChange={event => notes.setVisibility(note, key, event.target.checked)} />
                       {label}
                     </label>)}
                 </div>}
                 <div className="map-note-actions">
-                  <button aria-label={"Show " + name + " on map"} onClick={() => show(note)}>Show</button>
+                  <button disabled={notes.saving} aria-label={"Show " + name + " on map"} onClick={() => show(note)}>Show</button>
                   {analyze && <button aria-label={"Analyze " + name} onClick={() => {setOpen(false); analyze(note);}}>Analyze</button>}
                   {changePhoto && <button type="button" aria-label={"Aerial photos for " + name}
                     onClick={() => { setSite({ ...site, id: note.id }); menu.current.scrollTop = 0; }}>Photos</button>}

@@ -1,6 +1,8 @@
 import React, { useContext, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
+import { area } from "@turf/area";
+import { NoteSymbol } from "./note-symbol.jsx";
 import { MapImports } from "./map-imports.jsx";
 import { accepted, terrainAt } from "./landscape.js";
 import { pixelFrame, probeReader, readProbes } from "./probe-values.js";
@@ -48,23 +50,68 @@ function useLayout(player, probes, weather) {
   return positions;
 }
 
-function ProbePin({player, note, side, reading, live, source, weather, excluded, action, open, pane, editing}) {
-  const {properties:{name,showSymbol=true,showValue=true}, geometry:{coordinates}} = note;
+function useMarker(player, [lng, lat], region) {
   const [host] = useState(() => {
     const element = document.createElement("div");
     element.className = "map-note-marker";
     element.setAttribute("role","group");
-    element.setAttribute("aria-label","Saved probe");
+    element.setAttribute("aria-label", region ? "Saved region" : "Saved probe");
     return element;
   });
-  const [lng,lat] = coordinates;
   useLayoutEffect(() => {
     if (player.closed) return;
-    const marker = new maplibregl.Marker({element:host,anchor:"bottom"})
+    const marker = new maplibregl.Marker({element:host,anchor:region ? "bottom-right" : "bottom"})
       .setLngLat([lng,lat]).addTo(player.map);
     return () => { marker.remove(); };
-  },[player,host,lng,lat]);
+  },[player,host,lng,lat,region]);
+  return host;
+}
 
+// Anchor the badge at an actual corner so it cannot be mistaken for a
+// sampled point. A clipped region gets one badge on its largest fragment.
+function regionCorner(geometry) {
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  const size = coordinates => area({type:"Polygon",coordinates});
+  const [ring] = polygons.reduce((a,b) => size(a) >= size(b) ? a : b);
+  return ring.reduce((a,b) => b[1] > a[1] || (a[1] === b[1] && b[0] < a[0]) ? b : a);
+}
+
+export const RegionBadge = React.memo(function RegionBadge({player, note, analyze, editing}) {
+  const {name, showLabel = true} = note.properties;
+  const corner = useMemo(() => regionCorner(note.geometry), [note.geometry]);
+  const host = useMarker(player, corner, true);
+  useLayoutEffect(() => {
+    const {map} = player;
+    // Keep the badge attached to its corner when fitting the region puts
+    // that corner directly below the toolbar or near the left edge.
+    const place = () => {
+      if (player.closed) return;
+      const {x,y} = map.project(corner);
+      const width = host.offsetWidth + (host.querySelector(".saved-region-name")?.offsetWidth ?? 0) + 8;
+      host.classList.toggle("region-right", x < width && x < map.getCanvas().clientWidth/2);
+      host.classList.toggle("region-below", y < 60 + host.offsetHeight);
+    };
+    place();
+    for (const event of ["moveend", "resize", "terrain"]) map.on(event, place);
+    return () => {
+      for (const event of ["moveend", "resize", "terrain"]) map.off(event, place);
+    };
+  }, [player, host, corner, name, showLabel]);
+  const action = (analyze ? "Analyze region " : "Zoom to region ") + name;
+  return createPortal(<button type="button" className="saved-region" disabled={editing}
+    title={action} aria-label={action} onClick={event => {
+      event.stopPropagation();
+      if (analyze) analyze(note);
+      else player.locateFeature(note);
+    }}>
+    <NoteSymbol region name={"Region " + name}/>
+    {showLabel && <span className="saved-region-name">{name}</span>}
+  </button>, host);
+});
+
+function ProbePin({player, note, side, reading, live, source, weather, excluded, action, open, pane, editing}) {
+  const {properties:{name,showSymbol=true,showValue=true}, geometry:{coordinates}} = note;
+  const host = useMarker(player, coordinates, false);
   const caption = showValue && side !== undefined;
   const text = caption && live ? (reading?.text ?? "…") : "";
   const info = [name, text && source, text, text && reading?.info,
@@ -74,10 +121,7 @@ function ProbePin({player, note, side, reading, live, source, weather, excluded,
   return createPortal(<button type="button" className={"saved-probe" + (excluded ? " excluded" : "")}
     aria-label={action+" probe "+name} aria-description={info} title={info}
     disabled={editing} onClick={event=>{event.stopPropagation();open(note,pane);}}>
-    {showSymbol && <svg role="img" aria-label={name} viewBox="0 0 22 29" width="22" height="29">
-      <path d="M11 28C9 25 1 17 1 11a10 10 0 1 1 20 0c0 6-8 14-10 17Z" fill="#f2c463" stroke="#573d18" strokeWidth="1.3"/>
-      <circle cx="11" cy="11" r="4" fill="white"/>
-    </svg>}
+    {showSymbol && <NoteSymbol name={name}/>}
     {caption && <span className={"saved-probe-label"+side}>
       <span className="saved-probe-name">{name}</span>
       {text && <span className={"saved-probe-value"+(reading?.failed ? " failed" : "")}>{text}</span>}

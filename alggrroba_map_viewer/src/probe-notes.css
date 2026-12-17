@@ -11,7 +11,14 @@
   gap: 5px 8px;
   padding: 8px;
 }
+.map-notes-menu .map-note-entry > strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-note-entry > strong svg { flex: none; width: 17px; height: 19px; }
 .map-notes-menu .map-note-entry > span { font-size: 11px; }
+.probe-note-options label:has(input:disabled) { opacity: .63; cursor: default; }
 .map-notes-menu .probe-note-options {
   grid-column: 1 / -1;
   display: flex;

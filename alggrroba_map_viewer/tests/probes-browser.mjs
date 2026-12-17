@@ -89,6 +89,13 @@ try {
   const symbol = name => main.getByRole("img",{name,exact:true});
   const label = (name, pane=main) => pane.locator(".map-note-marker").filter({hasText:name});
   const value = (name, pane) => label(name,pane).locator(".saved-probe-value");
+  const badge = pane => pane.getByRole("img", {name:"Region Upper plot",exact:true});
+  async function toggleRegion(option, enabled) {
+    const response = page.waitForResponse(r => r.url() === home+"/api/map-notes"
+      && r.request().method() === "POST" && r.request().postDataJSON().id === "roi");
+    await field("Show "+option+" for Upper plot").setChecked(enabled);
+    assert.ok((await response).ok());
+  }
   const timeline = field("Timeline position");
   const date = () => timeline.getAttribute("aria-valuetext");
   const advance = async before => {
@@ -119,6 +126,8 @@ try {
   await button("Compare dates").click();
   await expected(left,first);
   await expected();
+  await badge(main).waitFor();
+  await badge(left).waitFor();
   await page.screenshot({path:"test-results/probes-compare.png"});
   const visibility = page.locator(".map-notes-control");
   await visibility.getByRole("button", {name:"Hide all", exact:true}).click();
@@ -139,6 +148,19 @@ try {
   await visibility.getByRole("button", {name:"Show all", exact:true}).click();
   await expected(left,first);
   await expected();
+  await button("Probes & Regions").click();
+  await toggleRegion("label", false);
+  await main.locator(".saved-region-name").waitFor({state:"detached"});
+  await badge(main).waitFor();
+  await badge(left).waitFor();
+  await toggleRegion("symbol and polygon", false);
+  await badge(main).waitFor({state:"detached"});
+  await badge(left).waitFor({state:"detached"});
+  assert.ok(await field("Show label for Upper plot").isDisabled());
+  await button("Analyze Upper plot").waitFor();
+  await button("Probes & Regions").click();
+  await expected();
+  await page.screenshot({path:"test-results/region-hidden.png"});
   await button("Compare dates").click();
 
   await label("Terrace").locator(".saved-probe-name").click();
@@ -219,6 +241,22 @@ try {
   const notes = await saved();
   assert.equal(notes.find(f=>f.id==="marker").properties.showSymbol,false);
   assert.equal(notes.find(f=>f.id==="ridge").properties.showValue,false);
+  assert.equal(await badge(main).count(),0);
+  const region = notes.find(f=>f.id==="roi");
+  assert.deepEqual(region.properties, {name:"Upper plot",showSymbol:false,showLabel:false});
+  assert.deepEqual(region.geometry, original.features[2].geometry);
+  await button("Probes & Regions").click();
+  await button("Show Upper plot on map").click();
+  await badge(main).waitFor();
+  assert.equal(await main.locator(".saved-region-name").count(),0);
+  await button("Probes & Regions").click();
+  await toggleRegion("label", true);
+  await button("Probes & Regions").click();
+  await main.locator(".saved-region-name").waitFor();
+  await button("Analyze region Upper plot").click();
+  await page.locator(".eco-dock .eco-chart svg").waitFor();
+  assert.equal(await field("Analyze location").inputValue(),"note:roi");
+  assert.deepEqual(history.at(-1).geometry,region.geometry);
   assert.deepEqual(errors,[]);
   console.log("Verified saved probes, comparison dates, analysis, 4/5 fps, lock, saving and visibility across reload.");
 } catch(error) {
