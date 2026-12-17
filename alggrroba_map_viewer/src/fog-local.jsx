@@ -330,7 +330,7 @@ function Methods({result}) {
   </details>;
 }
 
-function Result({result,mechanism,configure}) {
+function Result({result,mechanism,configure,showResult}) {
   const [type,choose] = useState(mechanism);
   useEffect(()=>choose(mechanism),[mechanism]);
   const stats=result.series[type];
@@ -364,6 +364,8 @@ function Result({result,mechanism,configure}) {
       </aside> : <LocalChart key={type} result={result} stats={stats} studyHour={stamp=>configure({...result,first:stamp,last:stamp})}/>}
     </div>
     <div className="lf-row lf-exports">
+      <button type="button" className="eco-primary" title="Saved in Local fog · Adds this study to the result layer"
+        onClick={()=>showResult(result,{mode:type})}>Show on map</button>
       <small>{single ? "UTC event · "+label(result.first) : "Modelled potential · Frequency uses only usable cells and hours."}</small>
       <a href={file+".csv"} download>Hourly CSV ↓</a><a href={file+".tif"} download>GeoTIFF ↓</a>
       <a href={base+"report.json"} download>Full report ↓</a>
@@ -372,9 +374,9 @@ function Result({result,mechanism,configure}) {
   </>;
 }
 
-export function LocalFog({token,regions,region,mechanism,frame,setup,setSetup}) {
+export function LocalFog({token,regions,region,mechanism,frame,setup,setSetup,initialKey,showResult}) {
   const [suggested,preset] = useState(null);
-  const [key,select] = useState("");
+  const [key,select] = useState(initialKey || "");
   const [info,setInfo] = useState(null);
   const [error,setError] = useState("");
   const [actionError,fail] = useState("");
@@ -446,7 +448,7 @@ export function LocalFog({token,regions,region,mechanism,frame,setup,setSetup}) 
       <div role="alert">{job.error || job.stage}</div>}
     {!info && !error && <span role="status">Reading available weather and saved studies…</span>}
     {changed && <div role="alert">This result uses an earlier polygon or municipality selection. A new run will use the current boundaries.</div>}
-    {result ? <Result key={result.key} {...{result,mechanism,configure}}/> : info && !running && !error &&
+    {result ? <Result key={result.key} {...{result,mechanism,configure,showResult}}/> : info && !running && !error &&
       <div className="lf-empty"><CloudIcon/><div><b>What changes from the valley floor to the ridge?</b>
         <p>{regions.length ? "Select New analysis to try one hour in a saved polygon. Use the same hours to compare 30 m and 5 m terrain."
           : "Draw and save a polygon under Probes & Regions. Then start a local analysis here."}</p></div></div>}

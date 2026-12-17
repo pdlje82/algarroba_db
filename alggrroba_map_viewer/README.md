@@ -100,7 +100,8 @@ date range printed above the charts, regardless of the current animation frame.
 
 ### When does the model favour fog?
 
-On a CERRA fog layer, choose **Open analysis** or **Fog profile → Fog timeline**.
+On a CERRA fog layer, choose **Open analysis → Water & climate → Fog profile**
+or **Fog profile → Fog timeline**.
 The first chart covers the active mainland study area. Choose a saved probe,
 map point or region for A and optionally another location for B.
 Changing the dates, grouping or season inside the chart uses the hourly
@@ -441,7 +442,7 @@ Closing the updated viewer stops its local calculations. Reopening it
 resumes outstanding work from the saved monthly maps and checkpoints.
 Raster download links on these layers still cover the original area only.
 
-Rainfall and wildfire updates cover the full approved area. In **Open analysis**,
+Rainfall and wildfire updates cover the full approved area. In **Open analysis → Water & climate → Totals**,
 choose **Entire study area** for the active selection or pick one municipality.
 The combined series includes a monthly NDVI mean only where every required block
 is present. It weights observed pixels by count. The coverage series reports
@@ -484,8 +485,9 @@ switches toggle independent overlays, and chart icons open studies.
 | Reference maps | IGN 1:25,000, online imagery and OpenStreetMap. Inspect a reference to adjust opacity and map details. |
 | 01 · Landscape, terrain & soils | Terrain, soils, land use and dated imagery. |
 | 02 · Water, moisture & local climate | Rainfall totals, trends and change, vegetation moisture (NDMI), drainage and weather archives. |
-| 03 · Vegetation & ecosystem condition | Monthly NDVI, three-day HLS and 10 m observations under **Greenness**. Also vegetation dynamics, tree evidence, canopy and planting history. |
-| 05 · Environmental risks | Wildfires, post-fire restoration, fire recovery and dry spells. Choose **Fire study** to browse fires or compare available dates. |
+| 03 · Vegetation & ecosystem condition | Monthly NDVI, three-day HLS and 10 m observations under **Greenness**. Also vegetation dynamics, tree evidence and canopy. |
+| 04 · Ecological restoration | Planting history, planting projects and post-fire work in the Sierra de Gádor. |
+| 05 · Environmental risks | Wildfires, fire recovery and dry spells. Choose **Fire study** to browse fires or compare available dates. |
 
 Search by layer name, source or resolution. **Customize** shows stars and
 filters for field and availability. Star a layer or a study to include it in
@@ -515,6 +517,13 @@ fits its columns to the available width. Scroll down for additional
 details. On small screens,
 **•••** reveals the remaining map controls and **Dates & speed** opens
 the full timeline.
+
+**Open analysis → Browse by field** groups tasks by the same five fields.
+Use **Landscape** to compare slopes and elevations, **Water & climate** for
+rainfall and fog, and **Vegetation** for greenness, indicators and tree scores.
+**Restoration** links project records with recovery studies. **Risks** opens
+the fire catalogue, impact studies and dry spells. **Data & preparation**
+links to analysis inputs, regional data and shared maps.
 
 **Edit model**, **Browse fires** and **Analyze** sit beside the layer name.
 They share one resizable panel below the map with preparation and regional
@@ -989,11 +998,44 @@ calculation boundary and cells below 2 hectares. A blank cell can still
 contain a small gully. Compare with **Mapped watercourses** or the
 **Watercourses** switch in OpenStreetMap and check possible walls in the field.
 
+### Compare saved studies with a photograph
+
+1. Choose **Result layers** above the map library or in the analysis panel.
+   The viewer finds completed terrain and local fog studies in the archive,
+   including studies saved before this update. Each result keeps the grid
+   and footprint it had when it was calculated. No rerun or import is needed.
+2. Select **Local terrain** or **Local fog**. The first activation fits the
+   results. The eyes combine layers, and choosing a visible name brings it to
+   the front. Under **Saved regions**, use each eye to show or hide a survey,
+   **Fit** to zoom to one region, or **Fit visible** to frame the selected set.
+   The newest run for each region is used by default. Choose a previous run
+   in its row to inspect an earlier period or boundary.
+3. Under **Reference map**, pick the aerial photo mosaic or another prepared
+   background. This chooser also controls the normal raster reference switches.
+   Move **Opacity** for the selected result. **Swipe** reveals the base on the
+   left, **Base only** hides the results and **Results only** hides the background
+   images. **Blend** restores both. Close side-by-side comparisons before using Swipe.
+4. **Open analysis** reopens the focused study. **Show on map** returns to the
+   saved layers with the selected fog mechanism or terrain display and scoring
+   options. Those display settings apply across the selected layer. The browser
+   remembers adjustments, active layers and run choices. Closing the analysis
+   panel keeps the layers on the map. Turn both eyes off for the normal view.
+
+Within one layer the focused region takes priority at each valid cell.
+Missing cells reveal another overlapping survey or the underlying photograph.
+A partial survey provides no information about features in the unmapped part.
+Wall symbols represent candidates for inspection. Runoff paths show potential
+flow over the surveyed terrain. The local fog colour scale always spans 0 to
+100 percent of usable hours. Check the study dates before comparing regions.
+The map date and ordinary probes refer to the underlying layer. To read
+individual terrain cells and follow drainage, reopen the terrain study.
+
 ### Local terrain and drainage at 0.5 m
 
 Save a polygon in **Probes & Regions**. Under **01 Landscape, terrain & soils** open
-**Terrain & hydrology → Local terrain · 0.5 m**. The analysis dock also has a
-**Local terrain** tab. Select the region and check the coverage before preparing it.
+**Terrain & hydrology → Local terrain · 0.5 m** or choose
+**Open analysis → Landscape → Terrain · 0.5 m**. Select the region and check
+the coverage before preparing it.
 
 * The viewer caches the [official CNIG sheet index](https://centrodedescargas.cnig.es/CentroDescargas/documentos/Informacion_Auxiliar_MDT50cm.zip).
   Download the listed missing GeoTIFFs from the [CNIG MDT50cm catalogue](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-terreno-mdt50cm)
@@ -1623,9 +1665,9 @@ the errors at the scales and seasons of interest.
 
 ### Sierra de Gádor planting and recovery records
 
-In Alpujarra–Andarax open **03 → Planting history** for historical
+In Alpujarra–Andarax open **04 → Planting history** for historical
 plantations and planting projects. **Post-fire restoration** is under
-**05 → Wildfires**. Each switch is independent and starts off.
+**04 → Post-fire work**. Each switch is independent and starts off.
 Click a line or point with the hand tool or inspect the layer to browse
 records, including those without coordinates. **Follow map date** applies
 to all three overlays. The viewer remembers these settings locally.
@@ -1864,6 +1906,11 @@ and municipalities in the location pickers and rainfall charts.
 With regional rainfall prepared, run `node tests/layer-descriptions.mjs`
 to check the hover and pin controls and all installed layer descriptions
 in a read-only viewer.
+
+With a local terrain study, a fog study and the aerial mosaic prepared,
+run `node tests/result-layers-browser.mjs` to check regional overlap, switching
+runs, opacity, swipe, portrait layouts and reopening saved studies. The
+additional region exists only in the browser fixture.
 
 Run `npm.cmd test` for the timeline rules and
 `..\.venv\Scripts\python.exe -m unittest discover -s tests -p test_archive.py`

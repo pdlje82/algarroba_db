@@ -73,6 +73,7 @@ try {
   }
   await page.goto(home+"/?area=andarax");
   await button("Open analysis").click();
+  await button("Totals").click();
   await loaded(history);
   assert.equal(await metric.inputValue(),"Rainfall");
   assert.equal(requests[0].rainOnly,true);

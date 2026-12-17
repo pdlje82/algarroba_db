@@ -28,6 +28,8 @@ import "./style.css";
 import "./viewer-theme.css";
 import { closestDate, monthlyId, pilots, readPreferences, scopedLayer, storePreferences } from "./eco.js";
 import { Icon, FieldLibrary } from "./eco-sidebar.jsx";
+import { useResults, SwipeHandle } from "./result-controls.jsx";
+import { ResultMaps } from "./result-map.jsx";
 import { useGador } from "./gador-overlays.jsx";
 import { restorationColors } from "./restoration-map.js";
 import { AnalysisDock } from "./eco-analysis.jsx";
@@ -425,6 +427,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [metricRequest, setMetricRequest] = useState(null);
   const [timeOptions, setTimeOptions] = useState(false);
   const [panel, setPanel] = useState("");
+  const [fieldRequest, setFieldRequest] = useState(null);
+  const [swipePosition, setSwipePosition] = useState(50);
   const [terrainReading, setTerrainReading] = useState(null);
   const localReading = panel === "lidar" && terrainReading;
   const [editorId, setEditorId] = useState(null);
@@ -558,8 +562,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const fireFrame = fireMode === "pair" ? fireFrames?.after : fireFrames?.change;
   const comparisonLayer = analysisLayers.find(item => item.id === compareLayerId);
   const split = !still && (fireFrames ? fireMode === "pair" : terrainCompare || compare || !!comparisonLayer);
+  const results = useResults(ecology,panel,mainMap,split);
+  const swipe = panel === "results" && !split && !still && results.any && results.look === "swipe";
+  const soloResults = panel === "results" && results.any && results.look === "solo" && !still;
   useSlopeOverlay(mainMap, surface.surface, filters[1], maskStyle);
-  useSlopeOverlay(leftMap, surface.surface, filters[0], maskStyle);
+  useSlopeOverlay(leftMap, surface.surface, swipe ? filters[1] : filters[0], maskStyle);
   const fireInteraction = useRef(null);
   const restorationClick = useRef(null);
   const terrainClick = useRef(null);
@@ -731,9 +738,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [dateSeries]);
 
   useEffect(() => {
-    mainMap?.setOpacity(opacity / 100);
+    mainMap?.setOpacity(soloResults ? 0 : opacity / 100);
     leftMap?.setOpacity(opacity / 100);
-  }, [opacity, mainMap, leftMap]);
+  }, [opacity, mainMap, leftMap, soloResults]);
 
   useEffect(() => {
     if (terrainError && terrain.settings.enabled) terrain.change({ enabled: false });
@@ -752,14 +759,14 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const activeHatch = hatchFor(layerId, entry?.frame);
   const referenceHatch = hatchFor(comparisonLayer?.id || layerId, terrainCompare ? entry?.frame : pinnedVisible);
   useEffect(() => {
-    mainMap?.setReferenceOverlays(rasterSettings, activeHatch);
-    leftMap?.setReferenceOverlays(rasterSettings, referenceHatch);
-  }, [rasterSettings, mainMap, leftMap, activeHatch, referenceHatch]);
+    mainMap?.setReferenceOverlays(soloResults ? {} : rasterSettings, !soloResults && activeHatch);
+    leftMap?.setReferenceOverlays(rasterSettings, swipe ? activeHatch : referenceHatch);
+  }, [rasterSettings, mainMap, leftMap, activeHatch, referenceHatch, swipe, soloResults]);
 
   useEffect(() => {
-    mainMap?.setSitePhoto(sitePhoto);
+    mainMap?.setSitePhoto(soloResults ? null : sitePhoto);
     leftMap?.setSitePhoto(sitePhoto);
-  }, [sitePhoto, mainMap, leftMap]);
+  }, [sitePhoto, mainMap, leftMap, soloResults]);
 
   const drawingNote = notes.drawing;
   const mapNotes = useMemo(() => manifest.regional ? selectedNotes(notes.overlay, manifest.boundary) : notes.overlay,
@@ -791,7 +798,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     entry?.frame?.periodEnd ?? fireDay;
   const gador = useGador({
     boundary: ecology ? manifest.boundary : null, initial: session.gador, mainMap, leftMap,
-    day: restorationDay, referenceDay: terrainCompare ? restorationDay : referenceFireDay,
+    day: restorationDay, referenceDay: terrainCompare || swipe ? restorationDay : referenceFireDay,
   });
   restorationClick.current = gador.pick;
   const restorationNote = gador.active && !gador.settings.follow && gador.shown > 0 &&
@@ -822,10 +829,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [mainMap, series, fireFrames, fire.features, fire.enabled, fire.markers, fire.notices, selectedFire, fire.labels.positions]);
 
   useEffect(() => {
-    leftMap?.setWildfireDate(referenceFireDay, {
+    leftMap?.setWildfireDate(swipe ? fireDay : referenceFireDay, {
       enabled: fire.enabled, selectedId: selectedFire, comparison: !!fireFrames,
     });
-  }, [fire.features, fire.enabled, referenceFireDay, selectedFire, fireFrames, leftMap]);
+  }, [fire.features, fire.enabled, referenceFireDay, selectedFire, fireFrames, leftMap, swipe, fireDay]);
 
   useEffect(() => {
     setPinned(null);
@@ -1002,7 +1009,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }
 
   function chooseLayer(id, targetDate) {
-    if ((panel === "fog" || panel === "fogLocal") && !id.startsWith("fog-")) setPanel("");
+    if (panel === "fog" && !id.startsWith("fog-")) setPanel("");
     if (panel === "atmosphere" && !id.startsWith("cerra-")) setPanel("");
     const calculation = calculationFor(id);
     if (panel === "model" && calculation) setEditorId(calculation.id);
@@ -1069,7 +1076,6 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const profileReady = canProfile(layer?.fog);
   const weatherReady = !!layer?.atmosphere?.status.ready;
   useEffect(() => {
-    if (panel === "fogLocal" && !layer?.fog) setPanel("");
     if (panel === "fog" && !profileReady) setPanel("");
     if (panel === "atmosphere" && !weatherReady) setPanel("");
   }, [panel, profileReady, weatherReady, !!layer?.fog]);
@@ -1200,6 +1206,47 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const live = showReadings(playing, fps);
   const mainSource = {frame:fireFrames ? visibleFireFrame : entry?.frame, layer:fireFrames ? null : layer,
     mode:fireFrames ? "ndvi" : monthlyView};
+  // Keep the full-width reference in sync with the presented frame. Existing
+  // date, slope and layer comparisons retain exclusive use of the second map.
+  useEffect(() => {
+    if (!swipe || !leftMap || !mainSource.frame) return;
+    const c = new AbortController();
+    leftMap.stage(mainSource.frame,c.signal,{showDataAge}).then(commit => {
+      if (!c.signal.aborted) return commit();
+    }).catch(e => { if (!c.signal.aborted) setError(e.message); });
+    return () => c.abort();
+  },[leftMap,swipe,mainSource.frame,showDataAge]);
+  function showResult(row, patch) {
+    results.setOpening({key:row.key,patch});
+    showPanel("results");
+  }
+  const resultReference = sitePhoto ? "site-aerial" : references.filter(({id}) =>
+    rasterSettings[id]?.enabled && rasterSettings[id].opacity > 0).at(-1)?.id || layerId;
+  const backgrounds = [
+    ...analysisLayers.filter(l => l.id===layerId ||
+      ["al20-pnoa-current","al20-ams-series-b","hillshade","relief"].includes(l.id)),
+    ...references,
+    ...(sitePhoto ? [{id:"site-aerial", title:"Fixed site photograph"}] : []),
+  ];
+  function chooseResultReference(id) {
+    if (id === "site-aerial") return;
+    setSitePhoto(null);
+    if (results.look === "solo") results.setLook("blend");
+    // The chooser uses the same switches as the library. Keep vector labels,
+    // hidden references' opacity settings and the selected camera intact.
+    setRasterSettings(prev => Object.fromEntries(Object.entries(prev).map(([key,row]) =>
+      [key,{enabled:key===id, opacity:key===id ? 100 : row.opacity}])));
+    if (id === imageryReference.id) setImageryFailed(false);
+    if (!references.some(r => r.id === id)) {
+      if (!opacity) setOpacity(100);
+      if (layerId !== id) chooseLayer(id);
+    }
+  }
+  function openStudy(kind, row, preset={}) {
+    results.setLaunch({row, mode:results.state[kind].mode, settings:row && results.state[kind], ...preset});
+    if (kind === "fog") setLocalSetup(!row);
+    showPanel(kind === "terrain" ? "lidar" : "fogLocal");
+  }
   const leftSource = split && (terrainCompare ? mainSource : {
     frame:fireFrames ? visibleReferenceFireFrame : pinnedVisible, layer:fireFrames ? null : comparisonLayer || layer,
     mode:comparisonLayer || fireFrames ? "ndvi" : monthlyView});
@@ -1239,6 +1286,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   return (
     <div className={"workspace" + (ecology ? " eco-workspace" : "") + (panel ? " has-analysis" : "")}>
         {ecology ? <FieldLibrary legend={legend} tool={panel} fireDay={fireDay} gador={gador} fireComparison={!!fireFrames}
+          results={results} fieldRequest={fieldRequest}
           analyze={metric => { setMetricRequest({ metric }); showPanel("overview"); }}
           preview={preview} groups={studyGroups} selected={layerId}
           regionalPreparation={regionalPreparation} dynamicsStatus={dynamicsStatus}
@@ -1326,6 +1374,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         {rain && <RainSelector manifest={manifest} layers={layers} layerId={layerId} chooseLayer={chooseLayer}
           climate={climate} update={next => { setPlaying(false); setClimate(next); }} />}
         <div className={"maps" + (split ? " split" : "")}>
+          {ecology && <ResultMaps player={mainMap} results={results} editing={panel==="lidar" && !!localReading}/>}
           {!still && <MapTools inspect={inspect} setInspect={setInspect} notes={notes} begin={beginNote}>
             {ecology && <button aria-label="Terrain filters" title="Terrain filters" ref={terrainAnchor}
               className="map-filter-toggle" aria-pressed={filtered || terrainCompare} aria-expanded={slopeMenu}
@@ -1379,6 +1428,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <section className="map-panel" aria-label="Playback map">
             {still ? <RasterPreview archive={archiveId} manifest={manifest} frame={mainSource.frame} showDataAge={showDataAge} />
               : <MapPane ariaLabel="Map" attach={attach.main} />}
+            {swipe && <>
+              <section className="res-swipe" aria-label="Reference beneath results"
+                style={{clipPath:"inset(0 "+(100-swipePosition)+"% 0 0)"}}>
+                <MapPane ariaLabel="Swipe reference" attach={attach.left}/>
+              </section>
+              <SwipeHandle position={swipePosition} change={setSwipePosition}/>
+            </>}
             {still && imageryEnabled && <ImageryPreview manifest={manifest} opacity={imagery.opacity} onError={onImageryError} />}
             {!still && terrainCompare && <div className="slope-badge south">South-facing · SW / S / SE</div>}
             {in3D && mainMap && <Navigation player={mainMap} {...lensProps} />}
@@ -1515,9 +1571,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         )}
       </main>
       {(ecology || fire.open) && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest} fogProfile={fogProfile} atmosphereProfile={atmosphereProfile}
-        localTerrain={{regions:fogRegions, player:mainMap, click:terrainClick, publish:setTerrainReading, in3D}}
-        localFog={layer?.fog && {regions:fogRegions, region:fog.settings.region, mechanism:layer.fog.type,
-          frame:fog.settings.source === "cerra" ? entry?.frame : null, setup:localSetup, setSetup:setLocalSetup}}
+        results={results} openStudy={openStudy} split={split} still={still} layer={layer} layers={analysisLayers}
+        resultReference={resultReference} backgrounds={backgrounds} chooseResultReference={chooseResultReference}
+        requestMap={setFieldRequest} requestMetric={setMetricRequest}
+        localTerrain={{regions:fogRegions, player:mainMap, click:terrainClick, publish:setTerrainReading, in3D, launch:results.launch, showResult}}
+        localFog={ecology && {regions:fogRegions, region:results.launch?.row?.region || fog.settings.region,
+          initialKey:results.launch?.row?.key, mechanism:results.launch?.mode || layer?.fog?.type || "all", showResult,
+          frame:layer?.fog && fog.settings.source === "cerra" ? entry?.frame : null, setup:localSetup, setSetup:setLocalSetup}}
         terrainFilter={terrainFilter} terrainCompare={terrainCompare}
         selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}
         selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}

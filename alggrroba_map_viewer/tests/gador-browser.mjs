@@ -40,8 +40,8 @@ try {
   const overlay = group => row(group).getByRole("switch");
   const groups = { plantations: 5, projects: 7, restoration: 2 };
   async function showLayers() {
-    await revealField(page, "veg", "Planting history");
-    await revealField(page, "risk", "Wildfires");
+    await revealField(page, "restoration", "Planting history");
+    await revealField(page, "restoration", "Post-fire work");
   }
   async function inspect(group) {
     await row(group).locator(".field-info").click();
@@ -78,7 +78,9 @@ try {
   const map = page.locator(".map-pane[aria-label=Map] .maplibregl-canvas");
   await page.waitForTimeout(1500);
   await map.click();
-  await records.waitFor();
+  // The previous group's select is already attached while the map click
+  // travels through the inspector's selection effect.
+  await records.locator('option[value="gador-gatuna"]').waitFor({state:"attached"});
   assert.equal(await records.inputValue(), "gador-gatuna");
   assert.match(await panel.innerText(), /Location only/);
   await inspect("plantations");

@@ -74,6 +74,7 @@ try {
   if (state.history.ready) {
     const reading = page.waitForResponse(r=>r.url().endsWith("/fog-timeline"),{timeout:90000});
     await sidebar.getByRole("button",{name:"Open analysis",exact:true}).click();
+    await page.locator(".af-tasks").getByRole("button",{name:"Fog profile",exact:true}).click();
     const response = await reading;
     const timeline = await response.json();
     assert.ok(response.ok(),timeline.error);

@@ -363,6 +363,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/eco/samples":
             self.json(200, eco_api.samples(self.server.archives))
             return
+        if path == "/api/eco/analysis-results":
+            from analysis_results import catalogue
+            self.json(200, catalogue(self.server.archives))
+            return
         if path.startswith("/api/eco/sample/"):
             try:
                 self.respond(200, eco_api.photo(self.server.archives, path.split("/")[-1]), "image/jpeg")

@@ -231,6 +231,8 @@ try {
   await button("Apply filter").click();
   await save("north");
   await button("Open analysis",sidebar).click();
+  await dock.locator(".analysis-fields nav button").filter({hasText:"Vegetation"}).click();
+  await button("Time series",dock).click();
   // The reference terrain counts and dry spell below are for the original Andarax pilot.
   await page.getByLabel("Analyze location").selectOption(manifest.regional ? "legacy" : "region");
   await dock.locator(".eco-chart svg").waitFor({timeout:95000});

@@ -13,9 +13,16 @@ import { LocalFog } from "./fog-local.jsx";
 import { LocalTerrain } from "./lidar-local.jsx";
 import { FogProfile } from "./fog-profile.jsx";
 import { AtmosphereProfile } from "./atmosphere-profile.jsx";
+import { AnalysisFields, initialField } from "./analysis-fields.jsx";
+import { ResultControls } from "./result-controls.jsx";
+import { Icon } from "./eco-sidebar.jsx";
+import "./analysis-fields.css";
 
-const panels = { overview: "Overview", atmosphere:"Weather profile", fog: "Fog profile", fogLocal:"Local fog", lidar:"Local terrain", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
+const panels = { fields:"Browse by field", results:"Result layers", overview: "Time series", atmosphere:"Weather profile", fog: "Fog profile", fogLocal:"Local fog", lidar:"Local terrain", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
   review: "Review samples", prepare: "Preparation", regional: "Regional data", mainland:"Shared maps" };
+
+const families = [["overview","indicators"],["fog","fogLocal","atmosphere"],["lidar"],["fires"],
+  ["model","review"],["prepare","regional","mainland"]];
 
 const coverTypes = { tree: "Natural tree", orchard: "Cultivated tree", shrub: "Shrub", herb: "Herbaceous",
   bare: "Bare or sparse", mixed: "Mixed", uncertain: "Uncertain" };
@@ -355,6 +362,7 @@ export function AnalysisDock(props) {
   const { status, loadMaps } = useContext(MapImports);
   const token = status?.token;
   const [height, setHeight] = useState(null);
+  const [field, selectField] = useState(null);
   const grabber = useRef(null);
   useEffect(() => {
     const handle = grabber.current;
@@ -394,7 +402,9 @@ export function AnalysisDock(props) {
       else props.prepare();
     } else showPanel(id);
   }
-  const tabs = Object.entries(panels).filter(([id]) => available(id));
+  const family = families.find(tools=>tools.includes(panel)) || [];
+  const tabs = [...family,...(panel==="model" ? ["prepare"] : fires && definition ? ["model"] : [])].filter(available);
+  const destinations = ["fields","results"].filter(available);
   return <Dock className="eco-dock" aria-label={title} data-tool={panel}
     style={height ? { "--dock-height": height + "px" } : undefined}>
     <div className="eco-grabber" tabIndex={0} role="separator" aria-label="Resize analysis" aria-orientation="horizontal"
@@ -408,16 +418,23 @@ export function AnalysisDock(props) {
       onPointerMove={event => {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event.currentTarget.parentElement.getBoundingClientRect().bottom - event.clientY);
       }} />
-    <div className="eco-dock-tabs">
-      {tabs.map(([id, name]) => <button key={id} type="button"
-        aria-pressed={id === panel} onClick={() => switchTool(id)}>{name}</button>)}
-      <select aria-label="Layer tool" value={panel} onChange={event => switchTool(event.target.value)}>
-        {tabs.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select>
+    <div className="eco-dock-tabs analysis-nav">
+      {destinations.map(id=><button type="button" className="af-destination" key={id} aria-pressed={panel===id}
+        onClick={()=>switchTool(id)}><Icon name={id==="fields"?"explore":"layers"}/>{panels[id]}</button>)}
+      {tabs.map(id => <button key={id} type="button" className="af-tab"
+        aria-pressed={id === panel} onClick={() => switchTool(id)}>{panels[id]}</button>)}
+      {!!tabs.length && <select aria-label="Layer tool" value={panel} onChange={event => switchTool(event.target.value)}>
+        {tabs.map(id => <option key={id} value={id}>{panels[id]}</option>)}
+      </select>}
+      {["lidar","fogLocal"].includes(panel) && <small>Saved automatically in {panel==="lidar"?"Local terrain":"Local fog"}</small>}
       <button type="button" aria-label={"Close " + title.toLowerCase()} onClick={() => showPanel("")}>×</button>
     </div>
     <div className="eco-content" key={panel === "indicators" ? "overview" : panel}>
-      {fires ? props.children : panel === "fog" && props.fogProfile ? <FogProfile {...props.fogProfile} token={token}/>
+      {fires ? props.children : panel === "fields" ? <AnalysisFields index={field ?? initialField(props.layer)}
+          select={selectField} tools={props} switchTool={switchTool} available={available}/>
+        : panel === "results" ? <ResultControls results={props.results} player={props.player} base={props.resultReference}
+          chooseBase={props.chooseResultReference} underlays={props.backgrounds} split={props.split} still={props.still} openStudy={props.openStudy}/>
+        : panel === "fog" && props.fogProfile ? <FogProfile {...props.fogProfile} token={token}/>
         : panel === "lidar" && props.localTerrain ? <LocalTerrain {...props.localTerrain} notes={props.notes} token={token}/>
         : panel === "fogLocal" && props.localFog ? <LocalFog {...props.localFog} token={token}/>
         : panel === "atmosphere" && props.atmosphereProfile ? <AtmosphereProfile options={{...props.atmosphereProfile, token}}/>

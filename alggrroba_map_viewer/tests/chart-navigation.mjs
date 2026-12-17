@@ -102,6 +102,7 @@ try {
   await page.goto(home+"/?area=andarax");
   await date.waitFor();
   await button("Open analysis").click();
+  await button("Totals").click();
   await history.waitFor();
   for (let i=0; i<3; i++) await drag(history,"x");
   assert.ok((await ticks(history,"middle")).some(t => /^[A-Z][a-z]{2}/.test(t)),

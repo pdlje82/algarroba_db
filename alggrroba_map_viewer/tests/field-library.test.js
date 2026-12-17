@@ -16,7 +16,7 @@ test("the library keeps one home and the original object for each archive layer"
     "eco-discrepancy", "eco-controls", "eco-recovery"]), built]);
   const fields = fieldCatalogue(input);
   assert.deepEqual(fields.map(f => [f.id, f.number]), [
-    ["refs", ""], ["land", "01"], ["water", "02"], ["veg", "03"], ["risk", "05"],
+    ["refs", ""], ["land", "01"], ["water", "02"], ["veg", "03"], ["restoration","04"], ["risk", "05"],
   ]);
   assert.deepEqual(groupIds(fields), {
     "Reference maps": ["mtn25", "ign-imagery", "osm"],
@@ -26,7 +26,8 @@ test("the library keeps one home and the original object for each archive layer"
     "Moisture & drainage": ["ndmi", "watercourses"],
     Greenness: ["ndvi-monthly-fused", "ndvi-3day-hls", "ndvi"],
     "Planting history": ["gador-plantations", "gador-projects"],
-    Wildfires: ["wildfires", "gador-restoration"],
+    "Post-fire work": ["gador-restoration"],
+    Wildfires: ["wildfires"],
     "Fire recovery": ["eco-recovery", "eco-controls", "eco-discrepancy"],
   });
   assert.equal(fields.find(f => f.id === "water").groups[0].items[0], built);

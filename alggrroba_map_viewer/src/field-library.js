@@ -32,10 +32,13 @@ export const fields = [
       "eco-contrast", "eco-median", "eco-stability", "eco-trend", "eco-sensitivity", "eco-quality"]],
     ["trees", "Tree evidence", ["eco-score", "eco-support", "eco-history-score", "eco-history-support"]],
     ["canopy", "Canopy & height", ["eco-canopy", "eco-height"]],
+  ]],
+  ["restoration", "04", "Ecological restoration", [
     ["planting", "Planting history", ["gador-plantations", "gador-projects"]],
+    ["works", "Post-fire work", ["gador-restoration"]],
   ]],
   ["risk", "05", "Environmental risks", [
-    ["wildfires", "Wildfires", ["wildfires", "gador-restoration", "wildfire-ndvi"]],
+    ["wildfires", "Wildfires", ["wildfires", "wildfire-ndvi"]],
     ["recovery", "Fire recovery", ["eco-recovery", "eco-controls", "eco-discrepancy"]],
   ]],
 ];

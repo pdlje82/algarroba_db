@@ -460,7 +460,8 @@ export class MapPlayer {
       if (!map.getLayer(id)) {
         const url = tileUrl(this.archiveId, this.manifest.revision, frame, tileGrid, false);
         map.addSource(id, { ...tileSource(frame, url), bounds: frame.bounds });
-        map.addLayer(raster(id, id, photo.opacity / 100, "linear"), firstOsmLayer(map) || "study-outline");
+        const analysis = map.getStyle().layers.find(layer => layer.id.startsWith("result-") || layer.id === "lidar-surface");
+        map.addLayer(raster(id, id, photo.opacity / 100, "linear"), analysis?.id || firstOsmLayer(map) || "study-outline");
         this.siteAsset = frame.asset;
       } else {
         map.setPaintProperty(id, "raster-opacity", photo.opacity / 100);

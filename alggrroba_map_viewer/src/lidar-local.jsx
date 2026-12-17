@@ -29,27 +29,28 @@ function Source({p}) {
   </details>;
 }
 
-export function LocalTerrain({regions,player,click,notes,in3D,token,publish}) {
-  const [region,setRegion]=useState("");
+export function LocalTerrain({regions,player,click,notes,in3D,token,publish,launch,showResult}) {
+  const [region,setRegion]=useState(launch?.row?.region || "");
   const [request,setRequest]=useState(0);
   const [status,setStatus]=useState(null);
   const [job,setJob]=useState(null);
   const [error,setError]=useState("");
-  const [opened,setOpened]=useState("");
+  const [opened,setOpened]=useState(launch?.row?.key || "");
   const [busy,setBusy]=useState(false);
-  const chosen=regions.find(r=>r.id===region) || regions[0];
+  const chosen=regions.find(r=>r.id===region) || (region===launch?.row?.region ? null : regions[0]);
   const id=chosen?.id;
   const geometry=JSON.stringify(chosen?.geometry);
   const plan=status?.plan, running=job?.state==="running";
   const recheck=()=>setRequest(v=>v+1);
   useEffect(()=>{
-    setStatus(null);setOpened("");setError("");
+    const saved = !request && launch?.row?.region === region ? launch.row.key : "";
+    setStatus(null);setOpened(saved);setError("");
     if (!id || !token) return;
     const c=new AbortController();
     call("plan",{region:id},token,c.signal).then(result=>{
       if(c.signal.aborted) return;
       setStatus(result);setJob(result.job);
-      if (result.ready) setOpened(result.plan.key);
+      if (!saved && result.ready) setOpened(result.plan.key);
     }).catch(e=>{if (!c.signal.aborted) setError(errorText(e));});
     return ()=>c.abort();
   },[id,geometry,token,request]);
@@ -78,15 +79,16 @@ export function LocalTerrain({regions,player,click,notes,in3D,token,publish}) {
     } catch(e) {setError(errorText(e));}
     finally {setBusy(false);}
   }
-  if (!id) return <p>Use Probes &amp; Regions to draw and save a polygon. Then open Local terrain here.</p>;
+  if (!id && !opened) return <p>Use Probes &amp; Regions to draw and save a polygon. Then open Local terrain here.</p>;
   const source=<div className="lidar-setup">
     <div className="lidar-row">
-      <select aria-label="Local terrain region" value={id} onChange={e=>setRegion(e.target.value)} disabled={busy}>
+      <select aria-label="Local terrain region" value={id || ""} onChange={e=>setRegion(e.target.value)} disabled={busy}>
+        {!id && <option value="">Saved study · Original region removed</option>}
         {regions.map(r=><option key={r.id} value={r.id}>{r.properties.name}</option>)}
       </select>
       <button onClick={recheck} disabled={busy || running}>Recheck files</button>
     </div>
-    {!plan && !error && <p role="status">Reading survey coverage…</p>}
+    {id && !plan && !error && <p role="status">Reading survey coverage…</p>}
     {error && <p className="eco-caution" role="alert">{error}</p>}
     {plan && <>
       <div className="lidar-row"><b>{number(plan.cells/40000,2)} ha · 0.5 m</b>
@@ -111,18 +113,18 @@ export function LocalTerrain({regions,player,click,notes,in3D,token,publish}) {
     {!opened ? <><div>{source}</div><div><h3>Where does water collect?</h3>
       <p>Load a bare-earth survey for a saved region. Follow potential runoff, inspect an elevation profile and check steps that might be retaining walls.</p>
       <p>All terrain products use the original 0.5 m spacing. Large regions can be split into smaller saved polygons.</p></div></> :
-      <Study key={opened} study={opened} {...{source,player,click,notes,in3D,token,publish}} earlier={opened!==plan?.key}/>}
+      <Study key={opened} study={opened} {...{source,player,click,notes,in3D,token,publish,launch,showResult}} earlier={opened!==plan?.key}/>}
   </div>;
 }
 
-function Study({study,token,source,player,click,notes,in3D,earlier,publish}) {
+function Study({study,token,source,player,click,notes,in3D,earlier,publish,launch,showResult}) {
   const [info,setInfo]=useState(null), [data,setData]=useState(null);
-  const [error,fail]=useState(""), [mode,setMode]=useState("relief");
+  const [error,fail]=useState(""), [mode,setMode]=useState(launch?.mode || "relief");
   const [weights,setWeights]=useState(null), [reviews,setReviews]=useState({});
-  const [minArea,setArea]=useState(2000), [minScore,setScore]=useState(80);
-  const [streams,setStreams]=useState(true), [markers,setMarkers]=useState(true);
-  const [opacity,setOpacity]=useState(100), [probe,setProbe]=useState("");
-  const [tool,setTool]=useState("candidates"), [section,setSection]=useState("map");
+  const [minArea,setArea]=useState(launch?.settings?.minArea ?? 2000), [minScore,setScore]=useState(launch?.settings?.minScore ?? 80);
+  const [streams,setStreams]=useState(launch?.settings?.streams ?? true), [markers,setMarkers]=useState(launch?.settings?.walls ?? true);
+  const [opacity,setOpacity]=useState(launch?.settings?.opacity ?? 100), [probe,setProbe]=useState("");
+  const [tool,setTool]=useState(launch?.tool || "candidates"), [section,setSection]=useState("map");
   const [target,select]=useState(null), [profileMode,setProfile]=useState("along"), [hover,setHover]=useState(null);
   const url=base(study);
   const defaults=entry=>Object.fromEntries(entry.terms.map((k,j)=>[k,entry.weights[j]]));
@@ -131,7 +133,7 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish}) {
     Promise.all([get(url+"report.json",c.signal).then(r=>r.json()),call("reviews",{key:study},token,c.signal)])
       .then(([entry,history])=>{
         if(c.signal.aborted) return;
-        setInfo(entry);setReviews(history);setWeights(defaults(entry));
+        setInfo(entry);setReviews(history);setWeights(launch?.settings?.weights || defaults(entry));
       }).catch(e=>{if(!c.signal.aborted) fail(errorText(e));});
     return ()=>c.abort();
   },[url,study,token]);
@@ -206,6 +208,8 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish}) {
       <div className="lidar-row">
         <b>{info.name} · 0.5 m</b>
         <button onClick={fit}>Fit survey</button>
+        <button className="lidar-primary" title="Saved in Local terrain · Adds this survey to the result layer"
+          onClick={()=>showResult(info,{mode,streams,walls:markers,minScore,minArea,weights})}>Show on map</button>
       </div>
       <div className="lidar-row">
         <select aria-label="Local terrain map" value={mode} onChange={e=>setMode(e.target.value)}>

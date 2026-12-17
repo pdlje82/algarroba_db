@@ -82,6 +82,7 @@ try {
 
   await page.goto(home+"/?area=andarax");
   await button("Open analysis").click();
+  await button("Totals").click();
   const history = dock.locator(".history-readout");
   await loaded(history);
   await choices("Analyze location");

@@ -52,6 +52,8 @@ try {
   }
   await page.goto(home+"/?area=andarax");
   await button("Open analysis").click();
+  await dock.locator(".analysis-fields nav button").filter({hasText:"Water & climate"}).click();
+  await button("Totals").click();
   await field("Chart metric").selectOption("Rainfall");
   await button("Rainfall events").click();
   await loaded();

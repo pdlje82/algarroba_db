@@ -13,6 +13,7 @@ import { FireStudy, GadorInspector, gadorLayers } from "./field-events.jsx";
 import { osmDetails, osmDefaults } from "./terrain-osm.js";
 import { hintTerms } from "./terms.jsx";
 import { usePanelDocks } from "./panel-dock.jsx";
+import { ResultList } from "./result-controls.jsx";
 
 const libraryKey = "algarroba.field-library.v1";
 const listsKey = "algarroba.layer-lists.v1";
@@ -77,7 +78,7 @@ function RegionStatus({ manifest, fire, selected, activeFrame, items, terrain, c
     </div>;
 }
 
-const fieldIcons = { refs: "layers", risk: "fires" };
+const fieldIcons = { refs: "layers", restoration:"trees", risk: "fires" };
 const workflows = [
   { id: "study", title: "Fire study", source: "Fire recovery · before / after · reference cells" },
   { id: "spells", title: "Dry spells", source: "Daily rainfall · drought · longest dry spell" },
@@ -216,6 +217,16 @@ export function FieldLibrary(props) {
     if (field) setBranches(prev => ({ ...prev, [field.id]: true, ["group-" + group.id]: true }));
   }, [selected]);
   useEffect(() => {
+    const request = props.fieldRequest;
+    if (!request) return;
+    const item = lookup(request.id);
+    if (!item) return;
+    inspectLayer(item.id);
+    if (item.toggle && !visible(item)) item.toggle();
+    if (item.id === "wildfires" && !fire.enabled) fire.toggle(true);
+    if (!isOverlay(item) && item.frames?.length && selected !== item.id) chooseLayer(item.id);
+  },[props.fieldRequest]);
+  useEffect(() => {
     if (!gador.selection?.fromMap) return;
     const record = gador.records.find(r => r.properties.id === gador.selection.id);
     if (record) inspectLayer("gador-" + record.properties.group);
@@ -312,10 +323,7 @@ export function FieldLibrary(props) {
   const prepareEco = id => itemsById.get(id)?.dynamicsScope ?
     regionalPreparation(null, "monthly") : itemsById.get(id)?.regional
     ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id));
-  const openAnalysis = () => {
-    const active = itemsById.get(selected)?.fog;
-    showPanel(active?.source === "cerra" && active.status.ready ? "fog" : "overview");
-  };
+  const openAnalysis = () => showPanel("fields");
   return <>
     <aside className="sidebar field-library" aria-label="Map layers" data-collapsed={collapsed} data-dock={layers.dock}>
       {collapsed ? <>{layers.handle}<button className="field-reopen" onClick={() => { layers.activate(); setCollapsed(false); }} aria-expanded="false">
@@ -358,6 +366,12 @@ export function FieldLibrary(props) {
             {filtering && <button onClick={resetFilters}>Clear filters</button>}
           </div>}
           {saveError && <p role="alert">Your browser could only keep changes for this session.</p>}
+          {!filtering && !customize && <div className="result-library">
+            <button type="button" className="res-heading" aria-pressed={props.tool==="results"} onClick={()=>showPanel("results")}>
+              <Icon name="layers"/>Result layers<Icon name="open"/>
+            </button>
+            <ResultList results={props.results} compact open={()=>showPanel("results")}/>
+          </div>}
           {shown.map(renderField)}
           {!shown.length && <p className="library-empty">{all ? "No matching layers." : "No matches in My layers. Open All layers or customize your list."}</p>}
           {!filtering && <div className="field-key" aria-label="Layer controls">

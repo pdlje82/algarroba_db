@@ -284,6 +284,9 @@ export function Inspector(props) {
   // Explicit actions on the map take precedence over a previous chart comparison.
   useEffect(()=>{ setConfig(null); setEditing(null); },[selection,terrainCompare,terrainFilter,metricRequest]);
   const start = mode=>setEditing(presetConfig(mode,selection,terrainFilter,areas));
+  useEffect(()=>{
+    if (enabled && metricRequest?.compare) start(metricRequest.compare);
+  },[metricRequest]);
   const tools=enabled && <>
     <button className="cmp-open" type="button" onClick={()=>start("slopes")}>Compare groups</button>
     <button className="cmp-open" type="button" onClick={()=>start("profile")}>Elevation profile</button>
