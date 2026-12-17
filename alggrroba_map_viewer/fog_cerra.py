@@ -14,9 +14,10 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import time
 from zipfile import BadZipFile
 
-from archive import checksum, preparation_lock, read_record, write_record
+from archive import checksum, preparation_lock, write_record
 
 APP = Path(__file__).resolve().parent
 FOLDER = Path("regional/fog/cerra")
@@ -179,24 +180,49 @@ def _metadata():
                 profile="CERRA heights above model orography. Level heights returned in metres above sea level.")
 
 
-def _index(folder):
+def _read_saved(read):
+    """Wait briefly for Windows to release a shared weather file."""
+    for attempt in range(3):
+        try:
+            return read()
+        except PermissionError:
+            if attempt == 2:
+                raise
+            time.sleep(.05 * (attempt + 1))
+
+
+def _index(folder, *, resuming=False):
+    # A missing file is normal on the first run. An existing unreadable
+    # manifest must never become the starting point for an empty publication.
+    path = folder / "manifest.json"
     try:
-        record = read_record(folder / "manifest.json")
-        if record.get("source") == _metadata() and isinstance(record.get("files"), dict):
+        record = json.loads(_read_saved(lambda: path.read_text(encoding="utf-8-sig")))
+        if not (isinstance(record, dict) and isinstance(record.get("files"), dict)
+                and isinstance(record.get("source"), dict) and record["source"].get("version")):
+            raise ValueError("Invalid CERRA index")
+        if record["source"] == _metadata():
             return record
-    except (OSError, ValueError, AttributeError):
+    except FileNotFoundError:
         pass
+    except (OSError, ValueError):
+        if resuming:
+            raise ValueError("Cannot read the saved CERRA index. Check access to manifest.json and resume. "
+                             "The saved weather files have been kept.") from None
     return dict(source=_metadata(), files={})
 
 
-def _intact(folder, month, files, verify=False):
+def _intact(folder, month, files, verify=False, *, resuming=False):
     path = folder / (month + ".npz")
     try:
         info = files[month]
-        stat = path.stat()
+        stat = _read_saved(path.stat) if resuming else path.stat()
         return (stat.st_size == info["bytes"] and stat.st_mtime_ns == info["mtime"] and
-                bool(info["sha256"]) and (not verify or checksum(path) == info["sha256"]))
-    except (OSError, KeyError, TypeError):
+                bool(info["sha256"]) and (not verify or _read_saved(lambda: checksum(path)) == info["sha256"]))
+    except (FileNotFoundError, KeyError, TypeError):
+        return False
+    except OSError:
+        if resuming:
+            raise ValueError(f"Cannot verify the saved CERRA file for {month}. Check file access and resume.") from None
         return False
 
 
@@ -287,12 +313,17 @@ def _batch(folder, task, cancelled):
     import numpy as np
     name = _task_name(task)
     path = folder / (name + ".npz")
-    if path.is_file():
-        try:
-            with np.load(path, allow_pickle=False) as data:
-                return dict(data)
-        except (OSError, EOFError, BadZipFile, ValueError):
-            path.unlink(missing_ok=True)
+    def saved_part():
+        with np.load(path, allow_pickle=False) as data:
+            return dict(data)
+
+    try:
+        return _read_saved(saved_part)
+    except (FileNotFoundError, EOFError, BadZipFile, ValueError):
+        # Replace an invalid part only once a readable replacement is ready.
+        pass
+    except OSError:
+        raise ValueError("Cannot read a saved CERRA download. Check file access and resume.") from None
     part = _request(folder, task, cancelled)
     with np.load(part, allow_pickle=False) as data:
         result = dict(data)
@@ -451,12 +482,12 @@ def fetch(root, stage, cancelled, *, on_month=None):
     _terrain(root)
     folder.mkdir(exist_ok=True, parents=True)
     with preparation_lock(folder / "import"):
-        record = _index(folder)
+        record = _index(folder, resuming=True)
         files = record["files"]
         done = sum(_intact(folder, m, files) for m in MONTHS)
         for index, month in enumerate((WARMUP, *MONTHS)):
             _check(cancelled)
-            if _intact(folder, month, files, verify=True):
+            if _intact(folder, month, files, verify=True, resuming=True):
                 if index and on_month:
                     on_month(month, _revision(record, (WARMUP, *MONTHS[:index])))
                 continue

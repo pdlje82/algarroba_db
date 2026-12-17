@@ -131,6 +131,55 @@ class CerraTests(unittest.TestCase):
         self.assertTrue(self.prepare()["ready"])
         self.assertEqual(self.requests.call_count, len(tasks)+4)
 
+    def test_brief_manifest_lock_reuses_all_published_months(self):
+        baseline = self.prepare()
+        stored = self.folder / "manifest.json"
+        original_read = Path.read_text
+        tries = []
+
+        def sometimes_locked(path, *args, **kwargs):
+            if path == stored and not tries:
+                tries.append(path)
+                raise PermissionError()
+            return original_read(path, *args, **kwargs)
+
+        self.requests.reset_mock()
+        with patch.object(Path, "read_text", sometimes_locked), patch.object(cerra.time, "sleep") as pause:
+            self.assertEqual(self.prepare()["revision"], baseline["revision"])
+            pause.assert_called_once()
+        self.requests.assert_not_called()
+
+    def test_locked_or_unreadable_manifest_never_starts_an_empty_replacement(self):
+        self.prepare()
+        stored = self.folder / "manifest.json"
+        before = stored.read_bytes()
+        self.requests.reset_mock()
+        with patch.object(Path, "read_text", side_effect=PermissionError()), patch.object(cerra.time, "sleep"):
+            with self.assertRaisesRegex(ValueError, "saved CERRA index"):
+                self.prepare()
+        self.assertEqual(stored.read_bytes(), before)
+        for invalid in ("{", "{}", "null"):
+            stored.write_text(invalid)
+            with self.assertRaisesRegex(ValueError, "saved CERRA index"):
+                self.prepare()
+            self.assertEqual(stored.read_text(), invalid)
+        self.requests.assert_not_called()
+
+    def test_locked_weather_or_pending_part_does_not_trigger_a_download(self):
+        self.prepare()
+        self.requests.reset_mock()
+        with patch.object(cerra, "checksum", side_effect=PermissionError()), patch.object(cerra.time, "sleep"):
+            with self.assertRaisesRegex(ValueError, "Cannot verify"):
+                self.prepare()
+        task = cerra._task("surface analysis", cerra._origins("2024-01"))
+        part = self.folder / (cerra._task_name(task) + ".npz")
+        part.write_bytes(b"saved")
+        with patch.object(np, "load", side_effect=PermissionError()), patch.object(cerra.time, "sleep"):
+            with self.assertRaisesRegex(ValueError, "Cannot read a saved"):
+                cerra._batch(self.folder, task, lambda: False)
+        self.assertEqual(part.read_bytes(), b"saved")
+        self.requests.assert_not_called()
+
     def test_full_weather_check_detects_same_size_corruption_on_resume(self):
         self.assertTrue(self.prepare()["ready"])
         count = self.requests.call_count
