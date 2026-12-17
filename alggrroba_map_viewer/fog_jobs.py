@@ -64,7 +64,8 @@ def _estimate(root, folder, geometry, kind, cerra):
 
 def job(root):
     folder = root / BASE
-    info = read_record(folder / "job.json") or {"state": "idle"}
+    from fog_cerra import _read_saved
+    info = _read_saved(lambda: read_record(folder / "job.json")) or {"state": "idle"}
     if info["state"] == "running" and root not in RUNNING:
         try:
             with preparation_lock(folder / "worker"):
@@ -426,7 +427,13 @@ def run_overview(root):
     request(root, "fog-build", dict(body, scope=info["scope"]))
     last = None
     while root in RUNNING:
-        progress = job(root)
+        try:
+            progress = job(root)
+        except PermissionError:
+            # Progress is advisory. Keep the supervising process and its
+            # worker lock alive while Windows temporarily holds job.json.
+            time.sleep(3)
+            continue
         if progress.get("stage") != last:
             last = progress.get("stage")
             print(dt.datetime.now().isoformat(timespec="seconds"), last,

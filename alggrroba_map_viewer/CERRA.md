@@ -21,6 +21,13 @@ Every transfer must advertise a size within the limit for the requested fields. 
 
 Allow approximately **2.9 GB of transfer** based on measured field sizes in the first cycle. The unpacked time series occupies about **2.3 GB** before compression. The estimate excludes the later terrain calculations. Each month requires 50 GB of free space plus a 500 MB working margin. Preparation resumes from verified months and saved parts of an interrupted month. Weather files and their provenance are in `regional/fog/cerra` under the map archive. Keep `manifest.json` with these files.
 
+For a network interruption, a short transfer or a temporary server error,
+the viewer can retry the same file up to three times. It keeps the original
+Copernicus request and respects server wait times. If the requested wait is
+over 15 minutes or retries run out, resume later from the saved progress.
+A rejected crop or an unexpected file size above the limit stops the transfer
+immediately.
+
 The first four January files provide enough weather to calculate the first
 map. Once the calculations for all four fog types are saved, January 2021
 appears in **Historical dates**. Each new month extends the timeline. The

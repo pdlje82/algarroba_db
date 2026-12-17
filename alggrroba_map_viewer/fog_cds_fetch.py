@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import time
 from urllib.parse import urlparse
 
 import numpy as np
@@ -150,9 +151,33 @@ def transfer(result, target, limit):
         raise SourceError("CDS returned an unexpectedly large or empty CERRA result. Check regional cropping.")
     if urlparse(result.location).scheme != "https":
         raise SourceError("CDS did not return a secure download address.")
-    # No CDS key on the separate signed download host.
+    from provider_status import _retry_after
+
+    # A CDS job can take an hour to finish. Retry only the bounded file GET
+    # here, without resubmitting the job or attaching the CDS token.
+    delays = (5, 20, 60)
+    for attempt in range(len(delays) + 1):
+        try:
+            return _receive(result.location, target, size)
+        except requests.exceptions.SSLError:
+            raise
+        except (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError,
+                requests.HTTPError) as error:
+            response = error.response
+            code = getattr(response, "status_code", None)
+            if isinstance(error, requests.HTTPError) and code not in (408, 429, 500, 502, 503, 504):
+                raise
+            delay = _retry_after(response)
+            if attempt == len(delays) or delay > 900:
+                raise
+            time.sleep(max(delay, delays[attempt], 60 if code == 429 else 0))
+
+
+def _receive(url, target, size):
+    import requests
+    # Reopen the target from byte zero on each attempt.
     received = 0
-    with requests.get(result.location, stream=True, timeout=(15, 90)) as response:
+    with requests.get(url, stream=True, timeout=(15, 90)) as response:
         response.raise_for_status()
         with target.open("wb") as file:
             for chunk in response.iter_content(128*1024):
@@ -161,7 +186,7 @@ def transfer(result, target, limit):
                     raise SourceError("CERRA transfer exceeded its declared size. Stopped safely.")
                 file.write(chunk)
     if received != size:
-        raise SourceError("CERRA transfer ended early. Resume to retry.")
+        raise requests.exceptions.ChunkedEncodingError("CERRA transfer ended early.")
     return received
 
 

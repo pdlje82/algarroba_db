@@ -320,6 +320,60 @@ class CerraTests(unittest.TestCase):
         self.assertTrue(np.isnan(dew[1:3]).all())
         self.assertLess(dew[3], -10)
 
+    def test_interrupted_transfer_reuses_one_result_and_replaces_partial_bytes(self):
+        import requests
+        from contextlib import nullcontext
+        url = "https://example.invalid/result?signature=hidden"
+        result = Mock(location=url, content_length=4)
+        path = self.root / "sample.grib"
+        def stream(data):
+            reply = Mock()
+            reply.iter_content.return_value = [data]
+            return nullcontext(reply)
+        busy = requests.HTTPError(response=Mock(status_code=429, headers={"Retry-After": "123"}))
+        with patch("requests.get", side_effect=[stream(b"bad"), busy, requests.Timeout(),
+                                                 stream(b"good")]) as get, patch("time.sleep") as sleep:
+            self.assertEqual(bridge.transfer(result, path, 4), 4)
+        self.assertEqual(path.read_bytes(), b"good")
+        self.assertEqual([x.args[0] for x in sleep.call_args_list], [5, 123, 60])
+        self.assertEqual(get.call_count, 4)
+        for call in get.call_args_list:
+            self.assertEqual(call.args, (url,))
+            self.assertEqual(call.kwargs, {"stream": True, "timeout": (15, 90)})
+
+    def test_only_transient_download_failures_are_retried_with_a_limit(self):
+        import requests
+        result = Mock(location="https://example.invalid/result", content_length=4)
+        for code, wait, attempts in [(401, 0, 1), (403, 0, 1), (404, 0, 1), (410, 0, 1),
+                                     (429, 1200, 1), (503, 0, 4)]:
+            error = requests.HTTPError(response=Mock(status_code=code, headers={"Retry-After": str(wait)}))
+            with self.subTest(code=code), patch("requests.get", side_effect=error) as get, patch("time.sleep") as sleep:
+                with self.assertRaises(requests.HTTPError):
+                    bridge.transfer(result, self.root / "sample.grib", 4)
+                self.assertEqual(get.call_count, attempts)
+                self.assertEqual(sleep.call_count, attempts-1)
+        with patch("requests.get", side_effect=requests.exceptions.SSLError()) as get:
+            with self.assertRaises(requests.exceptions.SSLError):
+                bridge.transfer(result, self.root / "sample.grib", 4)
+            get.assert_called_once()
+
+    def test_progress_lock_cannot_end_the_overview_while_worker_is_live(self):
+        import fog_jobs as jobs
+        initial = dict(scope="regional", history={"ready": False})
+        final = dict(history={"ready": True})
+        live = {self.root}
+        def finish(seconds):
+            if seconds == 3:
+                live.clear()
+        with patch.object(jobs, "RUNNING", live), patch.object(jobs, "request") as start, \
+                patch.object(jobs, "plan", side_effect=[initial, final]), patch("time.sleep", side_effect=finish), \
+                patch.object(jobs, "read_record", side_effect=[PermissionError()] * 4 + [{"state": "complete"}]):
+            jobs.run_overview(self.root)
+        start.assert_called_once()
+        with patch.object(jobs, "read_record", side_effect=PermissionError()), patch("time.sleep"):
+            with self.assertRaises(PermissionError):
+                jobs.job(self.root)
+
     def test_protect_size_identity_and_redact_exceptions(self):
         result = Mock(content_length=5_000_000)
         with self.assertRaisesRegex(bridge.SourceError, "large"):
