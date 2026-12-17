@@ -1,0 +1,47 @@
+.atmosphere-tools {
+  background: linear-gradient(110deg, #10232c, #152830);
+  container-type: inline-size;
+}
+.atmosphere-tools .atm-title {
+  color: #b7eef7;
+  margin-right: 5px;
+  font-size: 13px;
+}
+.atmosphere-tools .atm-terrain {
+  padding: 5px 8px;
+  background: #193e37;
+  border-radius: 6px;
+  color: #a1e9d8;
+}
+.atmosphere-tools .atm-profile { color: #c3fff4; background: #1b4b45; border-color: #418574; }
+.atmosphere-tools .rain-row { gap: 5px 7px; }
+.atmosphere-tools label {
+  display: inline-flex;
+  min-width: 0;
+  color: #b3ccda;
+  font-size: 11.5px;
+}
+.atmosphere-tools input {
+  font: inherit;
+  background: #0e1e27;
+  color: #e8f4fe;
+  padding: 4px 6px;
+  border: 1px solid var(--rain-stroke);
+  border-radius: 7px;
+  min-height: 29px;
+  min-width: 0;
+  color-scheme: dark;
+}
+.atmosphere-tools input[type=number] { width: 73px; }
+.atmosphere-tools input[aria-invalid=true] { border-color: #efb18a; color: #ffc499; }
+.atmosphere-tools input[type=month] { width: 139px; }
+.atmosphere-tools .atm-setup { margin: 4px 0 0; line-height: 1.4; }
+.atmosphere-tools .atm-expand { display: none; }
+.fog-guide p.atm-caution { color: #ffc68b; }
+@container (max-width: 730px) {
+  .atmosphere-tools .atm-expand { display: block; font-size: 11px; }
+  .atmosphere-tools[data-expanded=false] .rain-row { display: none; }
+  .atmosphere-tools .rain-row { margin-top: 5px; }
+  .atmosphere-tools :is(select,button) { font-size: 11px; padding-inline: 5px; }
+  .atmosphere-tools .fx-summary { margin-left: 0; }
+}

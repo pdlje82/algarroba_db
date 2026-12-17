@@ -414,10 +414,18 @@ function InspectorSources({ item, status, inViewer, guide, activeFrame }) {
 }
 
 import { FogGuide } from "./fog-tools.jsx";
+import { AtmosphereGuide } from "./atmosphere-tools.jsx";
 
 export function FieldInspector({item, status, activeFrame, active, reference, updateReference, terrain, manifest, imports, eventId, fogPrepare, fogProfile,
   prepareEco, regionalPreparation, editCalculation, field, onClose, starred, onStar, inspectLayer, children, analyze, wildfires, pinned, togglePin, moveHandle}) {
   const calculation = calculationFor(item.id);
+  if (item.atmosphere) return <div className="field-detail" key={item.id}>
+    <InspectorHeading {...{field, active, onClose, starred, onStar, pinned, togglePin, moveHandle}} title={item.title}
+      primary={status.ready && <button className="field-action" type="button" onClick={fogProfile}>Weather profile</button>}
+      actions={children} kind={item.atmosphere.settings.mode === "terrain" ? "Local microclimate · CERRA + IGN" :
+        "Atmospheric conditions · CERRA"} status={status.badge}>{item.description}</InspectorHeading>
+    <AtmosphereGuide item={item}/>
+  </div>;
   if (item.fog) return <div className="field-detail" key={item.id}>
     <InspectorHeading {...{field, active, onClose, starred, onStar, pinned, togglePin, moveHandle}} title={item.title}
       primary={status.ready && item.fog.source !== "forecast" && <button className="field-action" type="button" onClick={fogProfile}>Fog profile</button>}

@@ -72,7 +72,8 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
     <strong>{prefix}{layer?.title || "Wildfire comparison"}</strong>
     <div>{[when, native].filter(Boolean).join(" · ")}</div>
     {!source.asset ? "No frame" : failed ? failure.message :
-      !data ? "Reading…" : !data.available ? (layer?.fog ? "No usable fog estimate here for this map and time" : weather ? "Outside the selected weather grid" :
+      !data ? "Reading…" : !data.available ? (layer?.atmosphere ? "No usable CERRA estimate here for this map and time" :
+        layer?.fog ? "No usable fog estimate here for this map and time" : weather ? "Outside the selected weather grid" :
         layer?.dynamicsScope ? "No vegetation map here for this period" : "No numerical raster for this layer") : <>
         <b>{pixelText(data,detail)}</b>
         {data.fogDetails?.map(line => <div key={line}>{line}</div>)}

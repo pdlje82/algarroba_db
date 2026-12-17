@@ -27,6 +27,24 @@ try {
     import { useFog, FogTools } from "./src/fog-tools.jsx";
     import { FogProfile } from "./src/fog-profile.jsx";
     import { canProfile, fogLocations, fogProbes, withFog } from "./src/fog.js";
+    import "./src/rain.css";
+    import { initialAtmosphere, withAtmosphere } from "./src/atmosphere.js";
+    import { AtmosphereTools, AtmosphereGuide } from "./src/atmosphere-tools.jsx";
+    function WeatherDemo() {
+      const [settings,change] = useState(initialAtmosphere);
+      const [explorer,publish] = useState(null);
+      const [field,select] = useState("temp");
+      window.showField = select;
+      const regions = [{id:"other",properties:{name:"Other"}}];
+      const layer = withAtmosphere([],{explorer},settings).find(item=>item.atmosphere.field===field);
+      return h("div",null,
+        h(AtmosphereTools,{layer,settings,change:next=>{
+          if (next.region !== settings.region) publish(null);
+          change(next);
+        },regions,publish,profile:()=>{window.profile=true;}}),
+        h("output",null,layer.frames[0].asset), h("div",{id:"dates"},layer.frames.map(f=>f.label).join(",")),
+        h(AtmosphereGuide,{item:layer}));
+    }
     function Demo(){
       const [x,move] = useState(-2.51);
       const [y,redraw] = useState(37);
@@ -44,7 +62,7 @@ try {
           points:fogLocations(sites,probes),mechanism:"all",activeSlot:0, revision:layer.fog.status.revision}));
     }
     createRoot(document.querySelector("#root")).render(
-      h(MapImports.Provider,{value:{status:{token:"fixture"}}},h(Demo)));
+      h(MapImports.Provider,{value:{status:{token:"fixture"}}},h(location.hash==="#atmosphere" ? WeatherDemo : Demo)));
     </script>`);
   browser = await chromium.launch({channel:"msedge",headless:true});
   const page = await browser.newPage({serviceWorkers:"block"});
@@ -112,8 +130,36 @@ try {
   await page.getByText("Could not check the redrawn region.",{exact:false}).waitFor();
   assert.equal(await page.locator("output").textContent(),"fog-empty");
   assert.equal(await picker.count(),0);
+  await page.goto(home+"#atmosphere");
+  await page.reload();
+  await page.getByText("January 2021,February 2021",{exact:true}).waitFor();
+  assert.equal(await page.getByLabel("Last atmosphere month").getAttribute("max"),"2021-02");
+  await page.getByRole("button",{name:"Interpolated"}).click();
+  await page.getByLabel("Height above model ground").selectOption("200");
+  await page.getByLabel("Atmosphere statistic").selectOption("below");
+  await page.getByLabel("Atmosphere threshold").fill("-3.5");
+  await page.getByLabel("Atmosphere threshold").press("Enter");
+  await page.locator("output").filter({hasText:"-temp-200-blend-below-m3.5-"}).waitFor();
+  await page.getByLabel("Atmosphere time step").selectOption("hour");
+  assert.equal(await page.getByLabel("Atmosphere Madrid day").getAttribute("max"),"2021-02-28");
+  await page.getByLabel("Atmosphere perspective").selectOption("annual");
+  await page.getByText("January,February",{exact:true}).waitFor();
+  await page.getByLabel("Atmosphere perspective").selectOption("daily");
+  assert.ok(await page.getByLabel("Daily cycle month").locator('[value="3"]').isDisabled());
+  await page.evaluate(()=>window.showField("vpd"));
+  await page.locator("output").filter({hasText:"-vpd-2-terrain-below-1.5-"}).waitFor();
+  await page.getByLabel("Atmosphere study region").selectOption("other");
+  await page.locator("output").filter({hasText:"-20210101-20210131-"}).waitFor();
+  assert.ok(await page.getByRole("button",{name:"Resume CERRA & calculate"}).isEnabled());
+  await page.getByRole("button",{name:"Close atmosphere data"}).click();
+  await page.getByRole("button",{name:"Profile"}).click();
+  assert.ok(await page.evaluate(()=>window.profile));
+  await page.setViewportSize({width:370,height:740});
+  await page.locator(".atm-expand").click();
+  assert.ok(await page.getByLabel("Atmosphere statistic").isVisible());
+  assert.ok(await page.locator(".atmosphere-tools").evaluate(el=>el.scrollWidth <= el.clientWidth));
   assert.deepEqual(errors,[]);
-  console.log("Verified progressive CERRA, bounded profiles, probe edits and redraws during failed checks.");
+  console.log("Verified progressive CERRA, bounded profiles, probe edits, region redraws and desktop and mobile atmosphere controls.");
 } finally {
   await browser?.close();
   await server.close();

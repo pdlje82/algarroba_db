@@ -134,6 +134,22 @@ def prepare(root):
 
 def ecology(root, body):
     """Match complete summers at the same point, without silently filling missing months."""
+    first, last = body["first"], body["last"]
+    years = [y for y in range(2021, 2026) if first <= f"{y}-06-01" and f"{y}-08-31" <= last]
+    months = [f"{y}-0{m}" for y in years for m in (6, 7, 8)]
+    data = point_months(root, (body["lon"], body["lat"]), months)
+    rows = []
+    for i, year in enumerate(years):
+        row = dict(year=year)
+        for key in ("rain", "ndvi", "ndmi"):
+            values = [m[key] for m in data[i*3:i*3+3]]
+            row[key] = None if None in values else (sum if key == "rain" else mean)(values)
+        rows.append(row)
+    return {"years": rows}
+
+
+def point_months(root, point, months):
+    """Keep the original point and average only the available satellite dates per month."""
     from eco_pixels import _inspect, _stamp, MONTHLY
     from regional_pixels import _archives, _dates, _town, contains
     from regional_runtime import selection_key, active
@@ -141,20 +157,15 @@ def ecology(root, body):
 
     root = root.resolve()
 
-    point = body["lon"], body["lat"]
-    first, last = body["first"], body["last"]
-    years = [y for y in range(2021, 2026) if first <= f"{y}-06-01" and f"{y}-08-31" <= last]
     ids = active(root)
     path = root / "regional/municipalities.geojson"
     town = _town(path, _stamp(path), selection_key(ids), point)
     if not town:
         raise ValueError("Choose a point in an active municipality.")
-    rows = {y: dict(year=y, rain=None, ndvi=None, ndmi=None) for y in years}
-    for year in years:
+    rows = {month: dict(date=month, rain=None, ndvi=None, ndmi=None) for month in months}
+    for month in months:
         try:
-            rain = [sample(root, ids, f"{year}-0{m}-01", "monthly", *point) for m in (6, 7, 8)]
-            if None not in rain:
-                rows[year]["rain"] = sum(rain)
+            rows[month]["rain"] = sample(root, ids, month+"-01", "monthly", *point)
         except (ValueError, OSError):
             pass
     for layer, mode in ((MONTHLY, "ndvi"), ("ndmi", "ndmi")):
@@ -168,7 +179,7 @@ def ecology(root, body):
             for day, (relative, captured, *_) in dates.items():
                 if not isinstance(day, str) or captured in observations:
                     continue
-                if int(day[:4]) not in years or day[5:7] not in ("06", "07", "08"):
+                if captured[:7] not in rows:
                     continue
                 file = (archive.parent / relative).resolve()
                 if not file.is_relative_to(archive.parent / "values") or file.suffix != ".tif" or not file.is_file():
@@ -179,8 +190,8 @@ def ecology(root, body):
                     continue
                 if value is not None:
                     observations[captured] = value
-        for year in years:
-            groups = [[v for day, v in observations.items() if day.startswith(f"{year}-0{m}")] for m in (6, 7, 8)]
-            if all(groups):
-                rows[year][mode] = mean(mean(g) for g in groups)
-    return {"years": list(rows.values())}
+        for month in months:
+            values = [v for day, v in observations.items() if day.startswith(month)]
+            if values:
+                rows[month][mode] = mean(values)
+    return list(rows.values())

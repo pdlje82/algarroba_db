@@ -36,6 +36,15 @@ _RUNNING = set()
 WORLD = 65536
 
 
+def _scales():
+    # Keep the archive list available on installations without NumPy.
+    try:
+        from atmosphere import SCALES as weather
+    except ImportError:
+        return SCALES
+    return {**SCALES, **weather}
+
+
 def status(root):
     from fog_cerra import archive_status
     from fog_jobs import BASE, job, published, scope
@@ -65,7 +74,7 @@ def status(root):
         q: {"unit": unit, "legend": [
             {"text": LABELS[v] if q == "dominant" else str(v), "color": c}
             for v, c in zip(values, colors)]}
-        for q, (unit, values, colors) in SCALES.items()})
+        for q, (unit, values, colors) in _scales().items()})
 
 
 def _revision(root):
@@ -194,7 +203,7 @@ def profile(root, body, ecology=False):
 
 
 def _map(root, asset):
-    if asset.startswith(("fog-h2-", "fog-f2-")):
+    if asset.startswith(("fog-h2-", "fog-f2-", "fog-a2-")):
         return _render(root, asset)
     revision, _ = parse(asset)
     if revision != _revision(root):
@@ -207,7 +216,10 @@ def _render(root, asset):
     import numpy as np
     import fog_model
     from PIL import Image
-    if asset.startswith(("fog-h2-", "fog-f2-")):
+    if asset.startswith("fog-a2-"):
+        from atmosphere import resolve
+        cells, values, quantity = resolve(root, asset)
+    elif asset.startswith(("fog-h2-", "fog-f2-")):
         from fog_reader import resolve
         cells, values, quantity = resolve(root, asset)
     else:
@@ -215,7 +227,7 @@ def _render(root, asset):
         weather, cells = _load(root, revision)
         values = fog_model.values(weather, cells, options)
         quantity = options["quantity"]
-    _, levels, colors = SCALES[quantity]
+    _, levels, colors = _scales()[quantity]
     colors = np.array([list(bytes.fromhex(c[1:])) for c in colors])
     rgba = np.zeros((len(values), 4), dtype="uint8")
     good = np.isfinite(values)
@@ -267,7 +279,18 @@ def pixel(root, body):
     if "inside" in cells:
         from fog_reader import inspect
         notes = inspect(root, body["asset"], index, cells)
+    if body["asset"].startswith("fog-a2-"):
+        from atmosphere import parse as parse_weather
+        opts = parse_weather(body["asset"])
+        notes.append("IGN · terrain index" if opts["field"] == "cold" else {
+            "grid": "CERRA · nearest saved weather cell", "blend": "CERRA · interpolated weather",
+            "terrain": "CERRA · terrain estimate"}[opts["mode"]])
+        if opts["level"] and opts["field"] not in ("cold", "exposure", "lift", "inversion"):
+            notes.append(f'{opts["level"]} m above ' + ("local ground" if opts["mode"] == "terrain" else "model ground"))
+        if opts["aggregation"] in ("above", "below"):
+            unit = _scales()["atm"+opts["field"]][0]
+            notes.append(f'Valid hours {opts["aggregation"]} {opts["threshold"]:g} {unit}')
     return dict(available=True, lon=lon, lat=lat, width=1, height=1, x=[.5, 1e7, 0, 0, 0, 0],
-                y=[.5, 0, 1e7, 0, 0, 0], unit=SCALES[quantity][0], asset=body["asset"],
+                y=[.5, 0, 1e7, 0, 0, 0], unit=_scales()[quantity][0], asset=body["asset"],
                 labels=dict(enumerate(labels)), fogDetails=notes,
                 values=[int(values[index]) if labels else float(values[index])])

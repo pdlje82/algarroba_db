@@ -1,0 +1,71 @@
+.eco-dock[data-tool="atmosphere"] { --dock-height: 425px; }
+.eco-dock[data-tool="atmosphere"] .eco-content { padding: 6px 12px 10px; }
+.atmosphere-profile {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 6px;
+  color: #d7eee8; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.atmosphere-profile [data-slot="0"] { --ap-color: #87ceff; }
+.atmosphere-profile [data-slot="1"] { --ap-color: #ffc180; }
+.atmosphere-profile :is(strong,small,span)[data-slot] { color: var(--ap-color); }
+.atmosphere-profile .ap-row, .ap-row label, .ap-ranges span, .ap-switch {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px;
+}
+.ap-row > * { min-width: 0; max-width: 100%; }
+.ap-switch { gap: 2px; padding: 2px; background: #101e1c; border-radius: 9px; }
+.eco-workspace .eco-dock .atmosphere-profile :is(button:not(.layer-hint-info),select,input) {
+  font-size: 11.5px; padding: 3px 7px; border-radius: 7px; min-height: 26px;
+}
+.eco-workspace .eco-dock .atmosphere-profile input {
+  color: #ddf2eb; background: #122422; border: 1px solid #405b53; color-scheme: dark;
+}
+.ap-row input[type=number] { width: 68px; }
+.ap-top > small, .ap-tools > small { margin-left: auto; }
+.eco-workspace .eco-dock .ap-switch button { background: none; border-color: transparent; color: #c1d9d2; }
+.eco-workspace .eco-dock .ap-switch button[aria-pressed=true] {
+  background: #214e46; border-color: #40877a; color: #a3f9e4;
+}
+.ap-sites { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; align-items: start; }
+.ap-site { display: grid; gap: 3px; border: 1px solid #354f4b; border-left: 3px solid var(--ap-color);
+  background: #142220; border-radius: 8px; padding: 5px 7px; }
+.ap-site .ap-row select:first-of-type { flex: 1 1 132px; }
+.ap-site summary { cursor: pointer; color: #bdd2cc; font-size: 11px; }
+.ap-ranges { margin-top: 5px; }
+.eco-workspace .eco-dock .ap-site button.ap-place { color: var(--ap-color); }
+.eco-workspace .eco-dock .ap-site button.ap-place[aria-pressed=true] {
+  color: #102122; background: var(--ap-color); border-color: var(--ap-color);
+}
+.ap-body { display: grid; gap: 8px; grid-template-columns: minmax(0,1fr) clamp(228px,27cqw,350px); align-items: start; }
+.ap-charts { display: grid; gap: 5px; grid-template-columns: minmax(0,1fr); }
+.ap-plot, .atmosphere-profile .ap-details { background: #101f1d; border-radius: 9px; padding: 6px 9px; }
+.ap-readout { font-weight: 600; }
+.ap-readout > strong { margin-right: auto; color: #c6e7dc; }
+.ap-plot svg { display: block; width: 100%; height: clamp(145px,calc(var(--dock-height) - 258px),340px); }
+.ap-body[data-pair=true] .ap-plot svg { height: clamp(110px,calc(var(--dock-height) / 2 - 140px),210px); }
+.ap-plot svg:focus-visible { outline: 1px solid #70e3ce; border-radius: 6px; }
+.ap-plot svg text { fill: #b6d4cc; font-size: 11px; }
+.ap-grid { stroke: #355750; stroke-dasharray: 3 4; }
+.ap-cursor { stroke: #8ed3c9; stroke-dasharray: 4 3; }
+.ap-line { stroke: var(--ap-color); fill: none; stroke-width: 1.8px; stroke-linejoin: round; }
+.ap-plot g[data-slot="1"] .ap-line { stroke-dasharray: 5 2; }
+.ap-plot circle { fill: var(--ap-color); }
+.atmosphere-profile .ap-details { display: grid; gap: 5px; padding: 9px 11px; color: #b6e4da; background: #11292b; }
+.atmosphere-profile .ap-details p { margin: 0; font-size: 11px; line-height: 1.42; }
+.ap-summary { display: grid; gap: 4px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ap-summary .layer-hint { background: #101f1d; border: 1px solid #304942; border-radius: 7px; padding: 4px 6px; }
+.ap-summary .layer-hint :is(strong,small) { display: block; font-size: 11px; }
+.ap-summary .layer-hint small { padding-right: 14px; }
+.eco-workspace .eco-dock .ap-summary button.layer-hint-info {
+  border: none; padding: 0; background: none; right: 2px; top: 3px; min-height: 18px;
+}
+@container (width < 760px) {
+  .ap-body { grid-template-columns: minmax(0,1fr); }
+  .ap-top > small, .ap-tools > small { margin-left: 0; }
+  .ap-summary { grid-template-columns: repeat(4,minmax(0,1fr)); }
+}
+@container (width < 570px) {
+  .ap-sites { grid-template-columns: minmax(0,1fr); }
+  .ap-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ap-row label { column-gap: 4px; }
+  .ap-charts .chart-navigation { margin-left: 0; }
+  .eco-dock[data-tool="atmosphere"] .eco-content { padding-inline: 7px; }
+}

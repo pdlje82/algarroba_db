@@ -108,6 +108,12 @@ define("AL20", "Alpujarra–Sierra Nevada Almeriense",
   "https://www.juntadeandalucia.es/organismos/agriculturapescaaguaydesarrollorural/areas/desarrollo-rural/grupos-desarrollo-rural/paginas/gdr-almeria-sierranevada-2023-2027.html");
 
 // Weather and climate
+define("CERRA", "Copernicus European Regional Reanalysis",
+  "A reconstruction of past European weather from observations and a regional model. The viewer uses its 5.5 km weather estimates for fog and microclimate maps.",
+  "https://cds.climate.copernicus.eu/datasets/reanalysis-cerra-single-levels?tab=overview");
+define("VPD", "Vapour pressure deficit",
+  "The difference between saturation vapour pressure and actual vapour pressure. A larger gap means the air can draw more moisture from wet surfaces.",
+  "https://www.fao.org/4/x0490e/x0490e07.htm");
 define("AEMET", "Agencia Estatal de Meteorología",
   "Spain’s national weather service operates the Rágol weather station.", "https://www.aemet.es/es/conocenos/quienes_somos");
 define("CSIC", "Consejo Superior de Investigaciones Científicas",

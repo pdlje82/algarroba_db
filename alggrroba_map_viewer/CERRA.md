@@ -33,6 +33,63 @@ is damaged, preparation can rebuild that month from the saved weather.
 Changing the fog calculation can require rebuilding the maps while keeping
 the same weather archive.
 
+## Reading a weather map
+
+The same archive powers 10 **Atmospheric conditions** layers, seven
+**Local microclimate** layers and the four **Fog potential** maps.
+The map uses the published months for the chosen footprint. Preparing a
+saved polygon adds local terrain information. It reuses the downloaded
+weather. A month still being calculated appears after publication.
+
+* **Source grid** shows the nearest point of the cropped 0.05° grid.
+  **Interpolated** blends nearby estimates. Both views start with the same
+  5.5 km weather model. Neither yields independent weather observations
+  on individual slopes. A sharp line that moves or disappears when you
+  change this control may reflect the weather grid.
+* **Local microclimate** combines these estimates with terrain sampled
+  at roughly 490 m across the mainland or 30 m in a prepared region.
+  Local air temperature and humidity reuse the fog calculation. It stores
+  temperature corrections in 0.2 °C steps and humidity in 0.5 percentage
+  point steps. Windward exposure includes shelter. Cold-air pooling describes
+  terrain alone and stays fixed when the date changes.
+* **Vapour pressure deficit** describes the drying demand of the air in
+  kilopascals. For each hour the viewer estimates saturation pressure over
+  liquid water at the local temperature, then multiplies it by the fraction
+  of relative humidity missing from saturation. For example, at 20 °C and
+  50% relative humidity the deficit is about 1.17 kPa. The same humidity
+  at 30 °C gives about 2.12 kPa. The thresholds are exploratory. Soil water,
+  light and plant responses also influence actual water loss.
+  See [FAO irrigation guidance, chapter 3](https://www.fao.org/4/x0490e/x0490e07.htm).
+* **Historical dates** uses Madrid time, including the clock changes in
+  spring and autumn. A day can have 23 or 25 hours. The first local hour
+  of January 2021 precedes the archive. Monthly and daily statistics use
+  the available hours. Threshold maps give the percentage of usable hours
+  strictly above or below the selected value. Wind direction averages
+  compass bearings around north and excludes calm or undefined directions.
+
+### Comparing two places
+
+**Profile → Heights** shows the regional atmosphere above model ground
+for the period on the map. Temperature and humidity start at 2 m. The
+lowest cloud liquid water estimate is at 15 m. A warmer layer above a
+cooler one suggests an inversion. Inspect nearby hours to see if it lasts.
+
+**Time series** uses its own date range. Hourly charts support up to
+31 days. To compare two slopes, choose the same municipality for A and B,
+match their elevation and slope limits and select opposite directions.
+The calculation uses the terrain cell centres inside each selection.
+Area summaries give equal weight to each valid cell-hour. The valid hours
+count includes each clock hour with some coverage once. Missing estimates
+contribute no weight. A tiny region without an overview centre gets an
+explicitly labelled interior sample where possible.
+
+**Ecology** compares the weather series with saved monthly greenness,
+vegetation moisture or rainfall for a point or an unfiltered saved region.
+It pairs complete calendar windows and reports gaps and available area.
+Check coverage before interpreting differences. Two series changing
+together can reflect the seasons or elevation, even when neither causes
+the other.
+
 ## Interpreting the weather inputs
 
 The [ECMWF CERRA product guide](https://confluence.ecmwf.int/spaces/CKB/pages/272323672/Copernicus%2BEuropean%2BRegional%2BReAnalysis%2BCERRA%2Bproduct%2Buser%2Bguide) describes the two products in sections 5.1.1 and 5.1.2 and Tables 1 and 2. CERRA reconstructs atmospheric conditions using a model and observations. A terrain estimate of fog still requires local validation.

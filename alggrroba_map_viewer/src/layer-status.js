@@ -346,11 +346,11 @@ export function layerStatus(item, manifest, status) {
       outcome({name:item.title,provider:item.source},mark("Local archive","ready"),mark("Saved","ready"),badge),
     ]};
   }
-  if (item.fog) {
-    const {ready, busy, error, partial, months} = item.fog.status;
+  if (item.fog || item.atmosphere) {
+    const {ready, busy, error, partial, months} = (item.fog || item.atmosphere).status;
     return {ready, sourceSummary:item.source, history:{}, inputs:[],
       badge:partial ? mark("Partial · " + months + "/60 months", "muted") :
-        ready ? mark("Ready", "ready") : mark(busy ? "Preparing" : error ? "Retry" : "Prepare fog", "muted")};
+        ready ? mark("Ready", "ready") : mark(busy ? "Preparing" : error ? "Retry" : item.atmosphere ? "Prepare CERRA" : "Prepare fog", "muted")};
   }
   if (item.kind === "online") return {
     ready: true, badge: mark("Internet required", "muted"), sourceSummary: item.source, history: {}, inputs: [],

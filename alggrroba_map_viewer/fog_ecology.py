@@ -127,6 +127,21 @@ def _vegetation(root, codes, polygon, layer, months):
             for month, (value, size, days) in sums.items() if size}
 
 
+def region_months(root, region, months):
+    codes, geometry = _region(root, region)
+    return _series(root, codes, geometry, project(geometry), months)
+
+
+def _series(root, codes, geometry, polygon, months):
+    rain = {}
+    if (root / ARCHIVE).is_file():
+        history = spatial_history(root, codes, geometry, "monthly")
+        rain = {row["date"][:7]: (row["rain"], row["coverage"]) for row in history["series"]
+                if row["rain"] is not None}
+    return {"rain": rain, "ndvi": _vegetation(root, codes, polygon, MONTHLY, months),
+            "ndmi": _vegetation(root, codes, polygon, "ndmi", months)}
+
+
 def ecology(root, body):
     """Total June–August rain and equally weighted monthly NDVI and NDMI means.
 
@@ -143,13 +158,7 @@ def ecology(root, body):
     result = {"years": [], "areaKm2": polygon.area / 1e6}
     if not months:
         return result
-    rain = {}
-    if (root / ARCHIVE).is_file():
-        history = spatial_history(root, codes, geometry, "monthly")
-        rain = {row["date"][:7]: (row["rain"], row["coverage"]) for row in history["series"]
-                if row["rain"] is not None}
-    series = {"rain": rain, "ndvi": _vegetation(root, codes, polygon, MONTHLY, months),
-              "ndmi": _vegetation(root, codes, polygon, "ndmi", months)}
+    series = _series(root, codes, geometry, polygon, months)
     for year, group in years.items():
         row = {"year": year, "coverage": {}}
         for key, observations in series.items():

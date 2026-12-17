@@ -17,6 +17,10 @@ export const fields = [
       "eco-rain-winter", "eco-rain-spring", "eco-rain-summer", "eco-rain-autumn", "eco-rain-custom"]],
     ["rain-change", "Rainfall change", ["eco-rain-anomaly", "eco-rain-trend", "eco-rain-relative",
       "eco-rain-difference", "eco-rain-share", "eco-rain-confidence"]],
+    ["atmosphere", "Atmospheric conditions · CERRA", ["cerra-temp", "cerra-humidity", "cerra-dew",
+      "cerra-spread", "cerra-speed", "cerra-direction", "cerra-low", "cerra-cloud", "cerra-liquid", "cerra-solar"]],
+    ["microclimate", "Local microclimate", ["cerra-localtemp", "cerra-localhumidity", "cerra-inversion",
+      "cerra-cold", "cerra-exposure", "cerra-lift", "cerra-vpd"]],
     ["fog", "Fog potential", ["fog-all", "fog-radiation", "fog-advection", "fog-orographic"]],
     ["moisture", "Moisture & drainage", ["ndmi", "watercourses", "runoff"]],
     ["weather", "Weather archives", ["pti-rain", "pti-tmin", "pti-tmax",
@@ -74,6 +78,7 @@ export function fieldCatalogue(items, eventId) {
 
 const favourites = new Set([
   "osm", "ign-imagery", "elevation", "aspect", "eco-rain-annual", "eco-rain", "eco-rain-trend", "ndmi", "fog-all",
+  "cerra-temp", "cerra-humidity", "cerra-vpd",
   "ndvi-monthly-fused", "eco-annual", "eco-summer", "ndvi-3day-hls", "eco-score", "eco-support",
   "eco-history-score", "eco-canopy", "gador-plantations", "wildfires", "eco-recovery", "gador-restoration",
 ]);

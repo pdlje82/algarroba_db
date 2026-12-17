@@ -114,6 +114,9 @@ def execute(root, mode, body):
     if mode == "fog-build":
         from fog_jobs import build
         return build(root, body)
+    if mode == "atmosphere-profile":
+        from atmosphere_profile import analyze
+        return analyze(root, body)
     if mode == "fog-ecology" and body.get("region"):
         from fog_ecology import ecology
         return ecology(root, body)

@@ -9,6 +9,7 @@ from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
+import re
 from os import fstat
 import secrets
 import shutil
@@ -225,7 +226,8 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(status, json.dumps(payload, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def get_tile(self, archive_id, revision, asset, coords):
-        if not TOKEN.fullmatch(asset) or not TOKEN.fullmatch(revision):
+        atmosphere = archive_id == "andarax" and re.fullmatch(r"fog-a2-[a-z0-9-]{1,72}(?:\.[0-9]{1,8})?-[0-9]{8}-[0-9]{8}-[a-f0-9]{1,3}-[0-9]{1,2}", asset)
+        if not (TOKEN.fullmatch(asset) or atmosphere) or not TOKEN.fullmatch(revision):
             self.json(404, {"error": "Unknown map asset."})
             return
         zoom, x, y = [int(value) for value in coords]
@@ -563,6 +565,8 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("fog-plan", "fog-build", "fog-cancel"):
             import fog_jobs
             return fog_jobs.request(root, action, body)
+        if action == "atmosphere-profile":
+            return eco_api.worker(root, action, body)
         if action in ("fog-start", "fog-profile", "fog-ecology"):
             import fog
             return fog.start(root) if action == "fog-start" else fog.profile(root, body, action == "fog-ecology")
@@ -587,7 +591,7 @@ class Handler(BaseHTTPRequestHandler):
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
         analysis = self.path in {"/api/eco/" + a for a in (
             "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
-            "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "base-start",
+            "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "atmosphere-profile", "base-start",
             "site-aerial-plan", "site-aerial-start", "site-aerial-status",
             "fog-plan", "fog-build", "fog-cancel", "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):

@@ -541,11 +541,11 @@ def worker(root, mode, body):
                    env={**os.environ, "MAP_VIEWER_DATA_DIR": str(root), "PYTHONIOENCODING": "utf-8"},
                    input=json.dumps(body).encode(),
                    timeout={"prepare": None, "tree-canopy": None, "regional": None, "regional-history": 900, "terrain-analysis": 900,
-                            "rain-events": 600, "inspect": 600}.get(mode, 180),
+                            "rain-events": 600, "inspect": 600, "atmosphere-profile": 900}.get(mode, 180),
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if mode in ("fog-prepare", "fog-build", "regional-base", "site-aerial-build"):
         options["timeout"] = None
-    if mode == "fog-build":
+    if mode in ("fog-build", "atmosphere-profile"):
         options["env"].update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
         options["creationflags"] |= getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
     if mode == "regional-dynamics":

@@ -44,9 +44,11 @@ function WeatherProgress({progress, running}) {
   </section>;
 }
 
-function History({cerra, history, region, job}) {
+function History({cerra, history, region, job, atmosphere}) {
   return <>
-    <p>Copernicus European Regional Reanalysis (CERRA) reconstructs past weather on a 5.5 km grid. The viewer blends nearby estimates and adjusts for local elevation. A 30 m map adds terrain detail. Ground observations are still needed to confirm fog.</p>
+    <p>Copernicus European Regional Reanalysis (CERRA) reconstructs past weather on a 5.5 km grid. {atmosphere
+      ? "Weather, microclimate and fog share this archive. Preparing a region adds 30 m terrain detail to the local estimates. The weather grid stays the same."
+      : "The viewer blends nearby estimates and adjusts for local elevation. A 30 m map adds terrain detail. Ground observations are still needed to confirm fog."}</p>
     <div className="fx-source">
       <strong>1 · Shared weather archive</strong>
       <span>{cerra.ready ? "Saved" : cerra.total ? (cerra.done || 0) + " / " + cerra.total + " months" : "Not ready"}</span>
@@ -61,10 +63,10 @@ function History({cerra, history, region, job}) {
       <p>Accept the terms on the Download tabs for CERRA <a target="_blank" rel="noreferrer" href={cds + "datasets/reanalysis-cerra-single-levels?tab=download"}>single levels ↗</a> and <a target="_blank" rel="noreferrer" href={cds + "datasets/reanalysis-cerra-height-levels?tab=download"}>height levels ↗</a>. The 48 h forecast works independently.</p>
     </details>}
     <div className="fx-source">
-      <strong>2 · {region ? "30 m region" : "490 m overview"} · all four maps</strong>
+      <strong>2 · {region ? "30 m region" : "490 m overview"} · {atmosphere ? "shared maps" : "all four maps"}</strong>
       <span>{history.partial ? history.months + " / 60 months" : history.ready ? "Ready" : "To calculate"}</span>
     </div>
-    {history.partial && <p className="fx-warning">Partial history · {publishedFogRange(history)}. The timeline adds each month once its maps are calculated. Use the monthly, daily or hourly view now. Cycles and annual summaries wait for the full record.</p>}
+    {history.partial && <p className="fx-warning">Partial history · {publishedFogRange(history)}. The timeline adds each month once its maps are calculated. {atmosphere ? "Cycles use only the dates already available." : "Use the monthly, daily or hourly view now. Cycles and annual summaries wait for the full record."}</p>}
     {region ? <p>The polygon comes first. The surrounding kilometre adds map context only and stays out of the region totals. {history.ready && (history.contextReady ? "Surroundings ready." : "Surroundings pending.")}</p> :
       <p>Choose a saved region to calculate finer terrain detail from the same archive. To save one, use Probes &amp; Regions → Draw ROI.</p>}
     <details>
@@ -179,7 +181,7 @@ function Outlook({forecast, warning, settings:s, change, seek, position, now}) {
   </>;
 }
 
-export function FogExplorer({settings:s, change, explorer, regions = [], position, seek}) {
+export function FogExplorer({settings:s, change, explorer, regions = [], position, seek, atmosphere=false, children}) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now);
   const trigger = useRef(null);
@@ -224,19 +226,19 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
     if (event.key === "Escape" && open) { event.stopPropagation(); close(); }
   }}>
     <div className="fx-line">
-      <div className="fx-mode" role="group" aria-label="Fog mode">
+      {atmosphere ? children : <div className="fx-mode" role="group" aria-label="Fog mode">
         <button type="button" aria-pressed={!outlook} onClick={()=>outlook && source(historySource.current)}>History</button>
         <button type="button" aria-pressed={outlook} onClick={()=>source("forecast")}>48 h forecast</button>
-      </div>
-      {!outlook && <select aria-label="Historical weather source" value={s.source || "cerra"} onChange={event=>source(event.target.value)}>
+      </div>}
+      {!atmosphere && !outlook && <select aria-label="Historical weather source" value={s.source || "cerra"} onChange={event=>source(event.target.value)}>
         <option value="cerra">CERRA · terrain</option>
         <option value="legacy">ERA5 · reference</option>
       </select>}
-      {!legacy && <select aria-label="Fog study region" value={s.region || ""}
+      {!legacy && <select aria-label={atmosphere ? "Atmosphere study region" : "Fog study region"} value={s.region || ""}
         onChange={event=>{ change({region:event.target.value}); setOpen(true); }}>
         <option value="">{outlook ? "Choose a saved region" : "Regional overview"}</option>
         {!!s.region && !region && <option value={s.region} disabled>Region unavailable</option>}
-        {regions.map(feature=><option key={feature.id} value={feature.id}>30 m · {feature.properties.name}</option>)}
+        {regions.map(feature=><option key={feature.id} value={feature.id}>{atmosphere ? "30 m terrain" : "30 m"} · {feature.properties.name}</option>)}
       </select>}
       {outlook && ready && <select aria-label="Forecast map model" value={single || s.model || "agreement"}
         onChange={event=>change({model:event.target.value})}>
@@ -247,10 +249,10 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
       <button type="button" ref={trigger} className="fx-summary" aria-expanded={open} data-warning={!!alarm}
         title={summary} onClick={()=>setOpen(!open)}>{summary} {open ? "▴" : "▾"}</button>
     </div>
-    {open && <section className="fx-panel" aria-label="Fog data and preparation">
+    {open && <section className="fx-panel" aria-label={atmosphere ? "Atmosphere data and preparation" : "Fog data and preparation"}>
       <div className="fx-heading">
         <strong>{outlook ? "48 h outlook" : "History · " + publishedFogRange(history)}{region && !legacy ? " · " + region.properties.name : ""}</strong>
-        <button type="button" aria-label="Close fog data" onClick={close}>×</button>
+        <button type="button" aria-label={atmosphere ? "Close atmosphere data" : "Close fog data"} onClick={close}>×</button>
       </div>
       {error && <p role="alert">{error} <button type="button" onClick={explorer.refresh} disabled={busy}>Retry status</button></p>}
       {(running || currentJob) && <Job job={job} cancel={cancel} regions={regions}/>}
@@ -258,7 +260,7 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
         invalid ? <p>Choose a saved region for 30 m detail. To create one, open Probes &amp; Regions → Draw ROI, outline the area and save it.</p> :
         !info ? !error && <p role="status">Checking local data and disk space…</p> :
         <>
-          {!outlook && <History {...{cerra, history, region, job:currentJob ? job : null}}/>}
+          {!outlook && <History {...{cerra, history, region, atmosphere, job:currentJob ? job : null}}/>}
           {!outlook && !cerra.ready && !running && <p>{!cerra.cropReady && "Preparation stops if Copernicus would require a Europe-wide download. "}<button type="button" disabled={busy} onClick={explorer.refresh}>Recheck setup</button></p>}
           <Storage estimate={estimate} overview={!region}/>
           {(!ready || outlook || partial || region && !history.contextReady) && <div className="fx-action">

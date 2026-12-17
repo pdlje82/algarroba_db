@@ -87,16 +87,17 @@ export function publishedFogRange(status) {
   return status.partial ? [...new Set([label(status.first), label(status.last)])].join(" – ") : "2021–2025";
 }
 
-export function fogFrames(s, revision, type) {
-  const {first, last, base, top, quantity} = s;
-  const frame = (label, a=first, b=last, mask=4095, hour=24, tick=label) => {
-    const asset = ["fog", revision, type, quantity, a.replaceAll("-",""), b.replaceAll("-",""), mask.toString(16), hour, base, top].join("-");
-    return { asset, captured:b, label, tick, minZoom:5, maxZoom:8, fog:true, hour,
-      periodStart:a, periodEnd:b, composite:s.perspective !== "history" || staticFog(s) };
-  };
-  if (staticFog(s)) return [frame(quantity === "cold" ? "Local relief" : base + "–" + top + " m")];
+// Shared by the atmospheric layers and fog. A clock hour describes a daily
+// cycle, while an individual Madrid hour also needs its unique UTC index.
+export function weatherPeriods(s, {local=true, fixed="", needsPrevious=false} = {}) {
+  const {first, last} = s;
+  const frame = (label, a=first, b=last, mask=4095, hour=24, tick=label, hourCode=hour) => ({
+    captured:b, label, tick, minZoom:5, maxZoom:local && s.region ? 13 : 8, fog:true, hour, mask, hourCode,
+    periodStart:a, periodEnd:b, composite:s.perspective !== "history" || !!fixed,
+  });
+  if (fixed) return [frame(fixed)];
   const hours = Array.from({length:24}, (_, h) => h);
-  if (s.perspective === "daily") return hours.map(h => frame(hourText(h) + " UTC · " +
+  if (s.perspective === "daily") return hours.map(h => frame(hourText(h) + (local ? " Madrid · " : " UTC · ") +
     (monthNames[s.month - 1] || "All months"), first, last, s.month ? 1 << (s.month - 1) : 4095, h, hourText(h)));
   if (s.perspective === "annual") {
     if (s.annual === "season") return seasons.map(([name, months]) => frame(name, first, last,
@@ -106,7 +107,18 @@ export function fogFrames(s, revision, type) {
   }
   if (s.history === "hour") {
     const day = [first, s.day, last].sort()[1];
-    const needsPrevious = quantity === "dominant" || (quantity === "frequency" && ["all","advection"].includes(type));
+    if (local) {
+      // Walk the UTC clock. Spring days have 23 steps, autumn days have 25.
+      const frames = [];
+      for (let h=-2;h<24;h++) {
+        const dt = new Date(Date.parse(day)+h*3600000);
+        const stamp = madrid(dt);
+        if (!stamp.startsWith(day) || dt.getUTCFullYear()<2021) continue;
+        frames.push(frame(stamp+" Madrid · "+dt.toISOString().slice(11,16)+" UTC",
+          day,day,4095,+stamp.slice(11,13),stamp.slice(11),27+h));
+      }
+      return frames;
+    }
     return hours.filter(h => !(day === "2021-01-01" && !h && needsPrevious))
       .map(h => frame(day + " · " + hourText(h) + " UTC", day, day, 4095, h, hourText(h)));
   }
@@ -120,6 +132,16 @@ export function fogFrames(s, revision, type) {
     a = next;
   }
   return frames;
+}
+
+export function fogFrames(s, revision, type, local=false) {
+  const {quantity, base, top} = s;
+  const fixed = staticFog(s) ? quantity === "cold" ? "Local relief" : base + "–" + top + " m" : "";
+  const needsPrevious = quantity === "dominant" || (quantity === "frequency" && ["all","advection"].includes(type));
+  return weatherPeriods(s,{local, fixed, needsPrevious}).map(({mask,hourCode,...frame}) => ({
+    ...frame, asset:["fog", revision, type, quantity, frame.periodStart.replaceAll("-",""),
+      frame.periodEnd.replaceAll("-",""), mask.toString(16), hourCode, base, top].join("-"),
+  }));
 }
 
 export const modelLabels = ["Neither","ICON only","UK only","Both","ICON favourable · UK missing","UK favourable · ICON missing","One available · unfavourable"];
@@ -143,23 +165,7 @@ function v2Frames(s, info, type, status, model) {
         asset:["fog-f2", info.scope, status.revision, type, model, s.quantity, index].join("-")};
     });
   }
-  const revision = "h2-"+info.scope+"-"+status.revision;
-  if (s.perspective === "history" && s.history === "hour" && !staticFog(s)) {
-    const day = [s.first,s.day,s.last].sort()[1];
-    // Walk the UTC clock. Spring days have 23 steps, autumn days have 25.
-    const frames = [];
-    for (let h=-2;h<24;h++) {
-      const dt = new Date(Date.parse(day)+h*3600000);
-      const local = madrid(dt);
-      if (!local.startsWith(day) || dt.getUTCFullYear()<2021) continue;
-      const date = day.replaceAll("-","");
-      frames.push({...preview, captured:day, periodStart:day,periodEnd:day, hour:+local.slice(11,13),
-        label:local+" Madrid · "+dt.toISOString().slice(11,16)+" UTC", tick:local.slice(11),
-        asset:["fog",revision,type,s.quantity,date,date,"fff",25+h+2,s.base,s.top].join("-")});
-    }
-    return frames;
-  }
-  return fogFrames(s, revision, type).map(frame => ({...frame, ...preview, label:frame.label.replace(" UTC"," Madrid")}));
+  return fogFrames(s,"h2-"+info.scope+"-"+status.revision,type,true);
 }
 
 export function withFog(layers, status, settings) {

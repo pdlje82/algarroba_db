@@ -9,7 +9,7 @@ const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? 
 const readOnly = [
   "import server, regional_runtime",
   "regional_runtime.active = lambda root: regional_runtime.APPROVED",
-  "post = server.Handler.do_POST; server.Handler.do_POST = lambda self: post(self) if self.path in ('/api/eco/fog-plan','/api/eco/fog-profile','/api/eco/fog-ecology','/api/eco/pixels') else self.send_error(405)",
+  "post = server.Handler.do_POST; server.Handler.do_POST = lambda self: post(self) if self.path in ('/api/eco/fog-plan','/api/eco/fog-profile','/api/eco/fog-ecology','/api/eco/atmosphere-profile','/api/eco/pixels') else self.send_error(405)",
   "import threading",
   "app = server.open_server(0, server.data_directory().resolve(), server.ROOT / 'dist', False)",
   "get = server.Handler.do_GET",
@@ -33,7 +33,7 @@ try {
   await page.route("**/*", route => {
     const url = route.request().url();
     if (/^(blob:|data:)/.test(url)) return route.continue();
-    if (url.startsWith(home + "/") && (route.request().method() === "GET" || ["/api/eco/fog-plan","/api/eco/fog-profile","/api/eco/fog-ecology","/api/eco/pixels"].includes(new URL(url).pathname))) return route.continue();
+    if (url.startsWith(home + "/") && (route.request().method() === "GET" || ["/api/eco/fog-plan","/api/eco/fog-profile","/api/eco/fog-ecology","/api/eco/atmosphere-profile","/api/eco/pixels"].includes(new URL(url).pathname))) return route.continue();
     return route.abort();
   });
   const sidebar = page.locator(".sidebar");
@@ -126,6 +126,46 @@ try {
   await page.getByRole("button",{name:"History",exact:true}).click();
   assert.equal(await page.getByLabel("Historical weather source",{exact:true}).inputValue(),"cerra");
   await pick("Historical weather source","legacy");
+  if (state.history.ready) {
+    const show = async (id, name, key) => {
+      await search.fill(name);
+      const tile = page.waitForResponse(r => r.url().includes("/fog-a2-") && r.url().includes(key));
+      await row(id).locator(".layer-button").click();
+      assert.equal((await tile).status(),200);
+      await page.getByRole("region",{name:"Atmosphere controls"}).waitFor();
+    };
+    const read = async (view,action) => {
+      const response = page.waitForResponse(r => r.url().endsWith("/atmosphere-profile") &&
+        r.request().postDataJSON().view === view, {timeout:60000});
+      await action();
+      const result = await (await response).json();
+      assert.ok((await response).ok(),JSON.stringify(result).slice(0,250));
+      return result;
+    };
+    await show("cerra-temp","Air temperature","-temp-2-grid-mean-");
+    const profile = await read("vertical",()=>page.locator(".atm-profile").click());
+    assert.equal(profile.vertical.length,7);
+    assert.ok(Number.isFinite(profile.vertical[0].temp));
+    const plot = page.locator(".atmosphere-profile");
+    await plot.locator(".ap-line").first().waitFor();
+    const place = page.getByLabel("Atmosphere location A",{exact:true});
+    const probe = place.locator('option[value^="probe-"]').first();
+    if (await probe.count()) {
+      const selected = await probe.getAttribute("value");
+      const point = await read("vertical",()=>place.selectOption(selected));
+      assert.equal(point.cells,1);
+      const months = await read("series",()=>plot.getByRole("button",{name:"Time series"}).click());
+      assert.ok(months.series.length);
+      assert.ok(Math.abs(months.series[0].mean-point.vertical[0].temp) < 0.001);
+      const joined = await read("ecology",()=>plot.getByRole("button",{name:"Ecology"}).click());
+      assert.equal(joined.ecology[0].date,months.series[0].date);
+    }
+    await show("cerra-vpd","Vapour pressure deficit","-vpd-2-terrain-mean-");
+    const decimal = page.waitForResponse(r=>r.url().includes("-vpd-2-terrain-above-1.5-"));
+    await pick("Atmosphere statistic","above");
+    assert.equal((await decimal).status(),200);
+    console.log("Passed local CERRA weather tiles, atmosphere profiles and terrain thresholds.");
+  }
   assert.deepEqual(errors,[]);
   console.log("Passed fog playback, two-site profiles, charts, ecology, screen sizes and cloud simulation.");
 } catch (error) {

@@ -43,7 +43,7 @@ export function useFog(manifest, regions) {
 
 // The toolbar only reads cached state on mount. Both network jobs need an
 // explicit action. Discard out-of-order results when the active region changes.
-function useExplorer(s, type, regions, publish) {
+export function useExplorer(s, type, regions, publish) {
   const {status} = useContext(MapImports);
   const token = status?.token;
   const [result, setResult] = useState({});

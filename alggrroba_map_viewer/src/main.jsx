@@ -35,7 +35,9 @@ import { calculationFor } from "./calculated-layers.js";
 import "./eco.css";
 import { RainSelector } from "./rain-selector.jsx";
 import { FogTools, FogLocations, useFog } from "./fog-tools.jsx";
-import { canProfile, fogLocations, fogProbes, quantities, withFog } from "./fog.js";
+import { canProfile, fogLocations, fogProbes, fogScopeKey, quantities, withFog } from "./fog.js";
+import { atmosphereReading, initialAtmosphere, withAtmosphere } from "./atmosphere.js";
+import { AtmosphereTools } from "./atmosphere-tools.jsx";
 import { initialClimate, liveRainLayers, rainSetting } from "./rain-live.js";
 import { MapTools, PixelInspector, ToolIcon } from "./pixel-inspector.jsx";
 import { SavedProbes } from "./saved-probes.jsx";
@@ -245,7 +247,10 @@ function Legend({ archiveId, layer, entry, go, showDataAge, references, monthlyV
     <section className="legend" aria-label="Legend and source">
       {layer && <>
         <h3>{terms(layer.title)}</h3>
-        {layer.resolution && <p className="resolution">{gridLabel(layer.resolution)} source grid</p>}
+        {layer.atmosphere ? <p className="resolution">5.5 km CERRA weather · {layer.atmosphere.settings.mode === "terrain"
+          ? (layer.atmosphere.settings.region ? "30 m" : "490 m") + " terrain" :
+          layer.atmosphere.settings.mode === "grid" ? "nearest grid point" : "interpolated"}</p> :
+          layer.resolution && <p className="resolution">{gridLabel(layer.resolution)} source grid</p>}
         {(layer.ndviSeries?.views?.[monthlyView]?.legend ?? layer.legend).length > 0 && (
           <ul className={"legend-values " + (monthlyView !== "evidence" && layer.legend.length <= 8 && /^\-?\d/.test(layer.legend[0].text) ? "numeric" : "")}>
             {(layer.ndviSeries?.views?.[monthlyView]?.legend ?? layer.legend).map(({ text, color }) => (
@@ -442,13 +447,28 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const notes = useMapNotes();
   const fogRegions = useMemo(() => notes.saved.filter(n => n.geometry.type === "Polygon"), [notes.saved]);
   const fog = useFog(manifest, fogRegions);
+  const [weatherSettings, setWeatherSettings] = useState(initialAtmosphere);
+  const weatherKey = fogScopeKey({source:"cerra",region:weatherSettings.region}, fogRegions);
+  const [weatherPlan, setWeatherPlan] = useState(null);
+  const publishWeather = useCallback(info => setWeatherPlan(prev => {
+    if (!info) return null;
+    if (prev?.key === weatherKey && prev.info.scope === info.scope &&
+        prev.info.history?.revision === info.history?.revision && prev.info.job?.state === info.job?.state &&
+        prev.info.job?.error === info.job?.error) return prev;
+    return {key:weatherKey,info};
+  }), [weatherKey]);
+  const weatherData = useMemo(() => fog.data && {...fog.data,
+    explorer:weatherPlan?.key === weatherKey ? weatherPlan.info : null}, [fog.data,weatherKey,weatherPlan]);
+  const [weatherSites,setWeatherSites] = useState([null,null]);
+  const [weatherSlot,setWeatherSlot] = useState(0);
   const fogClick = useRef(null);
   const [fogSites, setFogPoints] = useState([null, null]);
   const savedFogProbes = useMemo(() => fogProbes(notes.saved), [notes.saved]);
+  const weatherPoints = useMemo(() => fogLocations(weatherSites,savedFogProbes), [weatherSites,savedFogProbes]);
   const fogPoints = useMemo(() => fogLocations(fogSites, savedFogProbes), [fogSites, savedFogProbes]);
   const [fogSlot, setFogSlot] = useState(0);
-  const localLayers = useMemo(() => withFog(liveRainLayers(manifest, climate), fog.data, fog.settings),
-    [manifest, climate, fog.data, fog.settings]);
+  const localLayers = useMemo(() => withAtmosphere(withFog(liveRainLayers(manifest, climate), fog.data, fog.settings),
+    weatherData, weatherSettings), [manifest, climate, fog.data, fog.settings, weatherData, weatherSettings]);
   const layers = useUpdatedLayers(localLayers,snapshot);
   const activeGroups = useMemo(() => climate || snapshot || manifest.fog ? layerGroups({ ...manifest, layers }, archiveId) : groups,
     [manifest, layers, archiveId, groups, climate, snapshot]);
@@ -562,7 +582,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const cadence = cadenceChoice ?? (layer?.ndviSeries ? "regular" : satelliteGaps || layer?.gapFill || layer?.hasSupplementalCaptures ? "captures" : "slots");
   const seasonalComparison = cadence === "same-season";
   const dateSeries = useMemo(() => {
-    if (layer?.fog) return layer.frames.map(frame => ({date:frame.captured, label:frame.label, frame, status:"modelled"}));
+    if (layer?.fog || layer?.atmosphere) return layer.frames.map(frame => ({date:frame.captured, label:frame.label, frame, status:"modelled"}));
     const interval = range.exact ? { from: range.from, through: range.through } : { years: range.years };
     return layer ? timeline(layer, manifest, { cadence, filter, monthDay, ...interval }) : [];
   }, [layer, manifest, cadence, filter, monthDay, range]);
@@ -582,7 +602,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const dateChoices = useMemo(() => {
     if (layer?.weatherDays) return series.flatMap(e=>e.frame ? [e.frame] : []);
     const visible = seasonalComparison ? series.map((entry) => entry.frame) : (layer?.frames ?? []).map(displayedFrame);
-    if (layer?.fog) return visible;
+    if (layer?.fog || layer?.atmosphere) return visible;
     const choices = new Map(visible.map((frame) => [frame.captured + "_" + (frame.interval || ""), frame]));
     return [...choices.values()].sort((a, b) => a.captured.localeCompare(b.captured));
   }, [layer, seasonalComparison, series, displayedFrame]);
@@ -604,6 +624,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
       return entry?.frame && match && (match.days || 1) === (entry.frame.days || 1) ? match : null;
     }
     if (comparisonLayer?.fog && layer?.fog && entry?.frame) return leftChoices[position] || leftChoices[0];
+    if ((comparisonLayer?.atmosphere || layer?.atmosphere) && comparisonLayer && entry?.date) {
+      return leftChoices.find(f => f.label === entry.frame?.label && f.captured === entry.date) ||
+        leftChoices.find(f => f.captured === entry.date) || leftChoices[closestDate(leftChoices,entry.date)] || null;
+    }
     if (comparisonLayer && entry?.date) {
       const match = comparisonLayer.kind === "event" && !comparisonLayer.id.startsWith("eco-rain") && leftChoices.find(f => f.captured?.slice(0, 4) === entry.date.slice(0, 4));
       return match || leftChoices[closestDate(leftChoices, entry.date)] || leftChoices[0];
@@ -619,7 +643,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const canPlay = !still && first >= 0 && nextPlayableIndex(series, first, 1, skipSparseMonths) >= 0;
   // The flat viewport cache cannot cover the full ground footprint of a tilted map.
   // In 3D both speed modes stage georeferenced tiles through MapLibre.
-  const fast = playing && !in3D && !layer?.fog && fps > MAX_LIVE_FPS;
+  const fast = playing && !in3D && !layer?.fog && !layer?.atmosphere && fps > MAX_LIVE_FPS;
   playbackPosition.current = { position, wanted, fast };
   fireInteraction.current = { advance: fire.advance, select: selectFire, show: showPlaybackFires };
 
@@ -690,7 +714,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     const previousDate = refreshed && presented ? presented.series[presented.index]?.date : null;
     lastTimelineLayer.current = layer;
     const fogLabel = layer?.fog?.source === "forecast" && forecastChoice.current
-      ? forecastChoice.current : layer?.fog && presented?.series[presented.index]?.frame?.fog
+      ? forecastChoice.current : (layer?.fog || layer?.atmosphere) && presented?.series[presented.index]?.frame?.fog
       ? presented.series[presented.index].label : null;
     forecastChoice.current = "";
     const requested = fogLabel ? dateSeries.findIndex(item => item.label === fogLabel)
@@ -970,6 +994,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   function chooseLayer(id, targetDate) {
     if (panel === "fog" && !id.startsWith("fog-")) setPanel("");
+    if (panel === "atmosphere" && !id.startsWith("cerra-")) setPanel("");
     const calculation = calculationFor(id);
     if (panel === "model" && calculation) setEditorId(calculation.id);
     if (fireMode) changeFireMode(null);
@@ -1033,9 +1058,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [fireMode, fireMode && position]);
 
   const profileReady = canProfile(layer?.fog);
+  const weatherReady = !!layer?.atmosphere?.status.ready;
   useEffect(() => {
     if (panel === "fog" && !profileReady) setPanel("");
-  }, [panel, profileReady]);
+    if (panel === "atmosphere" && !weatherReady) setPanel("");
+  }, [panel, profileReady, weatherReady]);
   fogClick.current = profileReady && !fireFrames && !inspect && (!panel || panel === "fog") ? ({lng:lon,lat}) => {
     setFogPoints(points => points.map((point,i) => i === fogSlot
       ? {name:lat.toFixed(3) + "°, " + lon.toFixed(3) + "°", lon,lat} : point));
@@ -1045,6 +1072,20 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     regions:fogRegions, region:fog.settings.region, source:fog.settings.source, revision:layer.fog.status.revision,
     points:fogPoints, setPoints:setFogPoints, activeSlot:fogSlot, setActiveSlot:setFogSlot,
     mechanism:layer.fog.type, first:layer.fog.view.first, last:layer.fog.view.last, partial:layer.fog.status.partial,
+    probes:savedFogProbes,
+  };
+  if (weatherReady && !fireFrames && !inspect && (!panel || panel === "atmosphere")) {
+    fogClick.current = ({lng:lon,lat}) => {
+      setWeatherSites(points => points.map((point,i) => i === weatherSlot
+        ? {name:lat.toFixed(3) + "°, " + lon.toFixed(3) + "°", lon,lat} : point));
+      showPanel("atmosphere");
+    };
+  }
+  const weatherFrame = weatherReady && (entry?.frame || series[wanted ?? 0]?.frame || layer.frames[0]);
+  const atmosphereProfile = weatherFrame && {
+    layer, asset:weatherFrame.asset, frameLabel:weatherFrame.label, frameDate:weatherFrame.captured,
+    region:layer.atmosphere.settings.region, regions:fogRegions, municipalities:manifest.regional?.municipalities ?? [],
+    points:weatherPoints, setPoints:setWeatherSites, activeSlot:weatherSlot, setActiveSlot:setWeatherSlot,
     probes:savedFogProbes,
   };
 
@@ -1252,6 +1293,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           {layer && <label className="opacity">Opacity <input type="range" min="0" max="100" value={opacity} aria-label="Layer opacity" onChange={(event) => setOpacity(Number(event.target.value))} /></label>}
         </MapToolbar>}
 
+        {layer?.atmosphere && !fireFrames && <AtmosphereTools layer={layer} settings={weatherSettings}
+          change={next => { setPlaying(false); setWeatherSettings(next); }}
+          regions={fogRegions} profile={()=>showPanel("atmosphere")} publish={publishWeather}/>}
         {layer?.fog && !fireFrames && <FogTools layer={layer} settings={fog.settings} chooseLayer={chooseLayer}
           publish={fog.publish} regions={fogRegions} seek={seek} position={position} locate={feature=>mainMap?.locateFeature(feature)}
           update={next => {
@@ -1279,6 +1323,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             retry={surface.retry} rainfall={rain} disabled={!!fireFrames} />}
           {renderProbes(mainMap, "main", mainSource, filters[1])}
           {panel === "fog" && profileReady && <FogLocations player={mainMap} points={fogPoints}/>}
+          {panel === "atmosphere" && weatherReady && <FogLocations player={mainMap}
+            points={weatherPoints.map(p=>Number.isFinite(p?.lon) && Number.isFinite(p?.lat) ? p : null)}/>}
           {split && renderProbes(leftMap, "left", leftSource, filters[0])}
           {!still && inspect && <PixelInspector players={{main:mainMap,left:leftMap}} archive={archiveId}
             main={mainSource} left={leftSource} live={live} initialPoint={typeof inspect === "object" ? inspect : null}
@@ -1339,7 +1385,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               {fireFrames ? <WildfireMapLabel frame={visibleFireFrame} mode={fireMode} /> : layer && <>
                 {dynamic && entry?.date && <span className="map-date-label">{ecology ? hintTerms(layer.title) : calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
                 <strong data-testid="display-date">{terms(shown)}</strong>
-                <div className="capture-note" data-testid="capture-note">{terms(layer.fog
+                <div className="capture-note" data-testid="capture-note">{terms(layer.atmosphere
+                  ? [layer.title, layer.atmosphere.settings.level > 0 &&
+                      layer.atmosphere.settings.mode !== "terrain" && layer.atmosphere.settings.level+" m",
+                    atmosphereReading(layer.atmosphere.settings), layer.unit, layer.atmosphere.status.partial &&
+                      "Partial CERRA · " + layer.atmosphere.status.months + "/60 months"].filter(Boolean).join(" · ")
+                  : layer.fog
                   ? ["Fog potential", quantities[layer.fog.quantity][0], layer.unit, layer.fog.status.partial &&
                       "Partial CERRA · " + layer.fog.status.months + "/60 months"].filter(Boolean).join(" · ")
                   : layer.dynamicsScope && entry?.frame
@@ -1435,13 +1486,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               {ticks.map(({ label, position: tickPosition }) => <span className="timeline-tick" key={label}
                 style={{ "--tick-position": tickPosition + "%" }}>{label}</span>)}
             </div>}
-            {!layer.fog && <TimelineInterval key={layer.id} layer={layer} range={range} onChange={setRange}
+            {!layer.fog && !layer.atmosphere && <TimelineInterval key={layer.id} layer={layer} range={range} onChange={setRange}
               count={timelineCount} skipped={skippedMonths} lastEntry={series.at(-1)} />}
             {satelliteGaps && <p className="timeline-coverage">Captures in {capturedYears} of {years} years. Twice-weekly import is incomplete.</p>}
           </section>
         )}
       </main>
-      {(ecology || fire.open) && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest} fogProfile={fogProfile}
+      {(ecology || fire.open) && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest} fogProfile={fogProfile} atmosphereProfile={atmosphereProfile}
         terrainFilter={terrainFilter} terrainCompare={terrainCompare}
         selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}
         selectEvent={selectEvent} currentDate={entry?.date} layerId={layerId} player={mainMap} chooseLayer={chooseLayer}

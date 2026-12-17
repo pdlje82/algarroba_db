@@ -55,6 +55,28 @@ cell for the window. Automatic comparisons require matching weather periods.
 Choose **Daily weather** to inspect a single day. Maps with missing cells
 stay blank there. The Rágol weather station remains a separate point record.
 
+## Explore weather and local conditions
+
+Open **02 · Water, moisture & local climate**. Use **All layers** to see
+the full list. **Atmospheric conditions · CERRA** shows regional weather.
+**Local microclimate** shows what changes when the calculation uses the
+elevation, slope and shelter of each location. Both groups use the same
+saved months as **Fog potential**. No second weather download is needed.
+
+Try **Air temperature** at 2 m. Switch between **Source grid** and
+**Interpolated**, then open **Local air temperature** for the same month.
+The first view shows where the nearest weather point changes. The second
+blends nearby points. The third uses the temperature profile and local relief.
+The 30 m option for a prepared region refines the terrain, while the
+underlying weather estimates still come from a 5.5 km model.
+
+Choose **Profile** above the map. **Heights** follows the displayed frame.
+**Time series** compares two locations, including municipalities or saved
+regions filtered by elevation, slope and direction. **Ecology** compares
+weather with monthly greenness, vegetation moisture or rainfall at probes
+and saved regions. See [the weather guide](CERRA.md#reading-a-weather-map)
+for timing, coverage and limitations.
+
 ## Fog Explorer
 
 Open **Water, moisture & local climate → Fog potential → All fog types**.

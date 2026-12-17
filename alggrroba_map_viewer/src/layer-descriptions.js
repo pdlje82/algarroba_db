@@ -1,6 +1,7 @@
 import { rainGuide } from "./rain-guides.js";
 import { vegetationGuide } from "./vegetation-guides.js";
 import { fogTypes } from "./fog.js";
+import { atmosphereFields } from "./atmosphere.js";
 
 export function gridLabel(resolution) {
   return typeof resolution === "number" ? resolution + " m" : resolution;
@@ -200,6 +201,19 @@ const weatherVariables = {
 };
 
 export function guideFor(layer, manifest = {}, archiveId) {
+  const field = layer.id?.startsWith("cerra-") && atmosphereFields[layer.id.slice(6)];
+  if (field) {
+    const cold = layer.id === "cerra-cold";
+    return description(
+      cold ? "Spain’s IGN MDT05 terrain model." : "Copernicus European Regional Reanalysis (CERRA)" +
+        (field.terrain ? " with IGN MDT05 terrain." : " surface and height fields."),
+      cold ? "Terrain is sampled on the overview or saved region grid." :
+        "Copernicus combines observations and weather modelling. Analyses and short forecasts provide hourly values on a regional grid.",
+      cold ? "Local relief estimates how easily cold air could collect in hollows." : field.terrain
+        ? "The viewer combines weather and local terrain on the same grid as the fog maps. Finer terrain does not add weather observations."
+        : "Use the nearest saved weather cell or interpolate between neighbouring cells. Times follow Madrid local time.",
+      field.description, field.example);
+  }
   if (layer.id?.startsWith("fog-") && fogTypes[layer.id.slice(4)]) return description(
     "Copernicus CERRA or ERA5 for historical weather. ICON Europe and the UK Met Office via Open-Meteo for forecasts. Saved IGN MDT05 terrain.",
     "The regional overview uses roughly 490 m terrain. Saved regions use a 30 m grid with CERRA or the 48 h forecast. Atmospheric inputs remain much coarser.",

@@ -10,8 +10,9 @@ import { MainlandProducts } from "./regional-base.jsx";
 import { noteLocation } from "./location-labels.js";
 
 import { FogProfile } from "./fog-profile.jsx";
+import { AtmosphereProfile } from "./atmosphere-profile.jsx";
 
-const panels = { overview: "Overview", fog: "Fog profile", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
+const panels = { overview: "Overview", atmosphere:"Weather profile", fog: "Fog profile", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
   review: "Review samples", prepare: "Preparation", regional: "Regional data", mainland:"Shared maps" };
 
 const coverTypes = { tree: "Natural tree", orchard: "Cultivated tree", shrub: "Shrub", herb: "Herbaceous",
@@ -369,8 +370,9 @@ export function AnalysisDock(props) {
     if (last.current !== preparation) setVersion(v => v + 1);
     last.current = preparation;
   }, [preparation]);
-  if (!panel || (panel === "fog" && !props.fogProfile)) return null;
+  if (!panel || (panel === "fog" && !props.fogProfile) || (panel === "atmosphere" && !props.atmosphereProfile)) return null;
   function available(id) {
+    if (id === "atmosphere") return !!props.atmosphereProfile;
     if (id === "fog") return !!props.fogProfile;
     if (id === "fires") return props.fire.available;
     if (!props.ecology) return false;
@@ -412,6 +414,7 @@ export function AnalysisDock(props) {
     </div>
     <div className="eco-content" key={panel === "indicators" ? "overview" : panel}>
       {fires ? props.children : panel === "fog" && props.fogProfile ? <FogProfile {...props.fogProfile} token={token}/>
+        : panel === "atmosphere" && props.atmosphereProfile ? <AtmosphereProfile options={{...props.atmosphereProfile, token}}/>
         : panel === "model" && definition ? <CalculatedLayerEditor key={definition.id} {...props} token={token} definition={definition} session={draft}
         sourceStatus={<TreeSourceStatus token={token} historical={definition === historicalTreeEvidence} />} /> : panel === "review" ? <Review {...props} token={token} />
         : panel === "mainland" ? <MainlandProducts key={version} {...props} token={token} loadMaps={loadMaps}/>
