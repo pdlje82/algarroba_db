@@ -425,6 +425,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [metricRequest, setMetricRequest] = useState(null);
   const [timeOptions, setTimeOptions] = useState(false);
   const [panel, setPanel] = useState("");
+  const [terrainReading, setTerrainReading] = useState(null);
+  const localReading = panel === "lidar" && terrainReading;
   const [editorId, setEditorId] = useState(null);
   const [preparation, setPreparation] = useState(null);
   const [studyId, setStudyId] = useState(session.eventId || pilots[0]);
@@ -560,6 +562,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   useSlopeOverlay(leftMap, surface.surface, filters[0], maskStyle);
   const fireInteraction = useRef(null);
   const restorationClick = useRef(null);
+  const terrainClick = useRef(null);
   const firePresentation = useRef(null);
   const noteClick = useRef(notes.click);
   noteClick.current = notes.click;
@@ -673,6 +676,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             },
             onPoint(coordinate, fireId, restorationId) {
               if (noteClick.current(coordinate)) return;
+              if (name === "main" && terrainClick.current?.(coordinate)) return;
               if (onFreeze.current) return onFreeze.current(coordinate, name);
               if (fogClick.current && name === "main") return fogClick.current(coordinate);
               if (restorationId) return restorationClick.current?.(restorationId);
@@ -1205,10 +1209,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }
   function renderProbes(player, pane, source, filter) {
     if (!player || !probes.length) return null;
+    const local = pane === "main" && localReading;
     // Keep the entire overlay stable between frames during fast playback.
     return <SavedProbes player={player} probes={probes} batch={notes.probeBatch} archive={archiveId}
-      source={live ? source : null} surface={surface.surface} filter={filtered || terrainCompare ? filter : null}
-      editing={!!notes.draft} action={analyzeProbes ? "Analyze" : "Inspect"} pane={pane} open={openProbe} />;
+      source={local || (live ? source : null)} surface={surface.surface} filter={!local && (filtered || terrainCompare) ? filter : null}
+      editing={!!notes.draft} action={local ? "Trace" : analyzeProbes ? "Analyze" : "Inspect"} pane={pane}
+      open={local ? local.open : openProbe} />;
   }
   const rain = layer?.id.startsWith("eco-rain") && !fireFrames;
   const shown = rain && layer.kind === "static" ? entry?.frame?.label : layer && entryTitle(entry, layer);
@@ -1395,7 +1401,10 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             </div>}
             <MapDatePanel className={!fireFrames && entry?.status === "reused" ? "reused" : ""}
               hidden={fireFrames ? !visibleFireFrame : !layer}>
-              {fireFrames ? <WildfireMapLabel frame={visibleFireFrame} mode={fireMode} /> : layer && <>
+              {localReading ? <>
+                <strong>{localReading.layer.title} · 0.5 m</strong>
+                <div className="capture-note">IGN · MDT50cm-cob3 · CC BY 4.0 scne.es</div>
+              </> : fireFrames ? <WildfireMapLabel frame={visibleFireFrame} mode={fireMode} /> : layer && <>
                 {dynamic && entry?.date && <span className="map-date-label">{ecology ? hintTerms(layer.title) : calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
                 <strong data-testid="display-date">{terms(shown)}</strong>
                 <div className="capture-note" data-testid="capture-note">{terms(layer.atmosphere
@@ -1441,7 +1450,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           if (fireFrames) changeFireMode(null);
           else seek(wanted ?? Math.max(position, 0));
         }}>{fireFrames ? "Return to timeline" : "Retry date"}</button></div>}
-        {playable && !fireFrames && (
+        {playable && !fireFrames && !localReading && (
           <section className="timeline" aria-label="Timeline" data-more={timeOptions}>
             <div className="timeline-tools">
               <div className="timeline-playback">
@@ -1506,6 +1515,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         )}
       </main>
       {(ecology || fire.open) && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest} fogProfile={fogProfile} atmosphereProfile={atmosphereProfile}
+        localTerrain={{regions:fogRegions, player:mainMap, click:terrainClick, publish:setTerrainReading, in3D}}
         localFog={layer?.fog && {regions:fogRegions, region:fog.settings.region, mechanism:layer.fog.type,
           frame:fog.settings.source === "cerra" ? entry?.frame : null, setup:localSetup, setSetup:setLocalSetup}}
         terrainFilter={terrainFilter} terrainCompare={terrainCompare}

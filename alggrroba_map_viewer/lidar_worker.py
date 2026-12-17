@@ -1,0 +1,247 @@
+"""Local native IGN survey import and immutable hydrology products. Requires QGIS Python."""
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import shutil
+import zipfile
+
+import numpy as np
+from osgeo import osr, ogr, gdal
+from scipy import ndimage as ndi
+
+from archive import write_record, preparation_lock
+from lidar_hydrology import STEP, MIN_AREA, WEIGHTS, TERMS, route, accumulate, terrain, screen
+from lidar_local import BASE, MODEL, INDEX, CATALOGUE
+
+TILE = re.compile(r"MDT50CM-ETRS89-H30-\d{4}-\d+-\d+-COB3-V\d+\.tif", re.I)
+MARGIN = 150
+MAX_GRID = 9_000_000
+
+
+def crs(epsg):
+    ref = osr.SpatialReference()
+    ref.ImportFromEPSG(epsg)
+    ref.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    return ref
+
+
+def grid(geometry):
+    shape = ogr.CreateGeometryFromJson(json.dumps(geometry))
+    if not shape or shape.GetGeometryName() != "POLYGON" or not shape.IsValid():
+        raise ValueError("Choose a valid saved polygon.")
+    to_grid = osr.CoordinateTransformation(crs(4326), crs(25830))
+    shape.Transform(to_grid)
+    x0, x1, y0, y1 = shape.GetEnvelope()
+    if not (300000 < x0 < x1 < 800000 and 3900000 < y0 < y1 < 4400000):
+        raise ValueError("Choose a mainland region in the study area.")
+    left, top = math.floor(x0)-MARGIN, math.ceil(y1)+MARGIN
+    w = int((math.ceil(x1)+MARGIN-left)/STEP)
+    h = int((top-math.floor(y0)+MARGIN)/STEP)
+    if w*h > MAX_GRID or max(w, h) > 4096:
+        raise ValueError("Choose a smaller polygon. The region plus a 150 m margin must fit 9 million cells and 2,048 m per side.")
+    transform = (left, STEP, 0., top, 0., -STEP)
+    raster = gdal.GetDriverByName("MEM").Create("", w, h, 1, gdal.GDT_Byte)
+    raster.SetGeoTransform(transform)
+    raster.SetProjection(crs(25830).ExportToWkt())
+    vector = ogr.GetDriverByName("Memory").CreateDataSource("")
+    layer = vector.CreateLayer("region", crs(25830), ogr.wkbPolygon)
+    f = ogr.Feature(layer.GetLayerDefn())
+    f.SetGeometry(shape)
+    layer.CreateFeature(f)
+    gdal.RasterizeLayer(raster, [1], layer, burn_values=[1])
+    inside = raster.ReadAsArray().astype(bool)
+    if not inside.any():
+        raise ValueError("Draw a larger polygon with at least one half-metre cell.")
+    return transform, inside
+
+
+def _index(folder, bounds):
+    path = folder / INDEX
+    if not path.is_file():
+        import requests
+        try:
+            with preparation_lock(folder/"catalogue"):
+                if not path.is_file():
+                    response = requests.get(CATALOGUE + "documentos/Informacion_Auxiliar_MDT50cm.zip",
+                                            timeout=(8, 25), headers={"User-Agent": "Algarroba/1.0"})
+                    response.raise_for_status()
+                    tmp = path.with_suffix(".part")
+                    tmp.write_bytes(response.content)
+                    if not zipfile.is_zipfile(tmp):
+                        return {}
+                    tmp.replace(path)
+        except (OSError, requests.RequestException):
+            return {}
+    try:
+        table = next(n for n in zipfile.ZipFile(path).namelist() if n.endswith("_AND_25830.shp"))
+        db = ogr.Open("/vsizip/"+path.as_posix()+"/"+table)
+        layer = db.GetLayer()
+        layer.SetSpatialFilterRect(*bounds)
+        return {f.GetField("FICHERO"): str(f.GetField("FECHA")) for f in layer
+                if TILE.fullmatch(f.GetField("FICHERO"))}
+    except (RuntimeError, StopIteration, zipfile.BadZipFile, AttributeError):
+        return {}
+
+
+def _sources(root, transform, size):
+    h, w = size
+    x, _, _, y, _, _ = transform
+    bounds = (x, y-h*STEP, x+w*STEP, y)
+    folder = root/BASE
+    folder.mkdir(exist_ok=True, parents=True)
+    names = _index(folder, bounds)
+    roots = [folder/"sources", Path.home()/"Downloads", Path(root.anchor)/"Downloads"]
+    if os.name == "nt":
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as reg:
+                roots.append(Path(os.path.expandvars(winreg.QueryValueEx(reg, "{374DE290-123F-4565-9164-39C4925E467B}")[0])))
+        except OSError:
+            pass
+    files = {}
+    seen = set()
+    for d in roots:
+        if d in seen:
+            continue
+        seen.add(d)
+        for p in sorted(d.glob("MDT50CM-ETRS89-H30-*.tif")):
+            if (not TILE.fullmatch(p.name) or p.name in files or (names and p.name not in names)
+                    or p.is_symlink() or not p.is_file()):
+                continue
+            ds = gdal.OpenEx(str(p), gdal.OF_RASTER, allowed_drivers=["GTiff"])
+            if not ds or not ds.GetSpatialRef() or not crs(25830).IsSame(ds.GetSpatialRef()):
+                continue
+            l, dx, a, t, b, dy = ds.GetGeoTransform()
+            if (dx, a, b, dy) != (STEP, 0, 0, -STEP) or l%STEP or t%STEP:
+                continue
+            if l >= bounds[2] or t <= bounds[1] or l+ds.RasterXSize*STEP <= x or t-ds.RasterYSize*STEP >= y:
+                continue
+            files[p.name] = p
+    return files, names
+
+
+def _load(transform, size, files, read):
+    z = np.full(size, np.nan, np.float32)
+    for path in files.values():
+        ds = gdal.Open(str(path))
+        left, _, _, top, _, _ = ds.GetGeoTransform()
+        x, y = round((left-transform[0])/STEP), round((transform[3]-top)/STEP)
+        col, row = max(0, -x), max(0, -y)
+        x, y = max(x, 0), max(y, 0)
+        w, h = min(ds.RasterXSize-col, size[1]-x), min(ds.RasterYSize-row, size[0]-y)
+        band = ds.GetRasterBand(1)
+        if read:
+            block = band.ReadAsArray(col, row, w, h).astype(np.float32)
+            block[block == band.GetNoDataValue()] = np.nan
+            block[(block < -100) | (block > 4000)] = np.nan
+        else:
+            block = np.where(band.GetMaskBand().ReadAsArray(col, row, w, h), 0., np.nan)
+        target = z[y:y+h, x:x+w]
+        # Neighbouring survey sheets overlap. Use each cell once, without resampling.
+        np.copyto(target, block, where=~np.isfinite(target), casting="unsafe")
+    return z
+
+
+def _plan(root, task, read):
+    transform, inside = grid(task["geometry"])
+    files, names = _sources(root, transform, inside.shape)
+    z = _load(transform, inside.shape, files, read)
+    valid = inside & np.isfinite(z)
+    count = int(valid.sum())
+    size = int(inside.sum())
+    sources = [dict(name=name, year=names.get(name), bytes=p.stat().st_size,
+                    modified=p.stat().st_mtime_ns) for name, p in files.items()]
+    digest = [MODEL, task["region"], task["geometry"], sources, MARGIN]
+    key = hashlib.sha256(json.dumps(digest, sort_keys=True).encode()).hexdigest()[:24]
+    plan = dict(key=key, width=inside.shape[1], height=inside.shape[0], left=transform[0], top=transform[3],
+                cells=size, covered=count, margin=MARGIN, missing=sorted(set(names)-set(files)), sources=sources,
+                name=task["name"], region=task["region"], metres=STEP, model=MODEL, index=bool(names),
+                maxBytes=int(inside.size*40+1000000), catalogue=CATALOGUE+"modelo-digital-terreno-mdt50cm")
+    return plan, transform, inside, z
+
+
+def plan(root, task):
+    return _plan(root, task, False)[0]
+
+
+def save(folder, name, data, transform, mask=None):
+    raw = data.dtype == np.uint8
+    ds = gdal.GetDriverByName("GTiff").Create(str(folder/(name+".tif")), data.shape[1], data.shape[0], 1,
+        gdal.GDT_Byte if raw else gdal.GDT_Float32, options=["COMPRESS=DEFLATE", "TILED=YES", "PREDICTOR="+("2" if raw else "3")])
+    ds.SetGeoTransform(transform)
+    ds.SetProjection(crs(25830).ExportToWkt())
+    ds.SetMetadataItem("TIFFTAG_COPYRIGHT", "Derived from MDT50cm-cob3 CC BY 4.0 scne.es")
+    band = ds.GetRasterBand(1)
+    band.SetDescription(name)
+    band.SetNoDataValue(255 if raw else float("nan"))
+    if mask is not None:
+        data = np.where(mask, data, 255 if raw else np.nan)
+    band.WriteArray(data)
+    ds.FlushCache()
+    ds = None
+
+
+def build(root, task):
+    from datetime import datetime, timezone
+    base = root/BASE
+    with preparation_lock(base/"compute"):
+        def check():
+            if (base/"cancel").exists():
+                raise ValueError("Stopped by user.")
+        def stage(step, label):
+            check()
+            write_record(base/"progress.json", dict(key=task["key"], step=step, label=label))
+        stage(1, "Checking the saved boundary and native terrain")
+        info, transform, inside, z = _plan(root, task, True)
+        if info["key"] != task["key"] or not info["covered"] or info["covered"] != task["covered"]:
+            raise ValueError("Terrain coverage changed. Check the region and its files again.")
+        if shutil.disk_usage(base).free < info["maxBytes"] + 1_000_000_000:
+            raise ValueError("Free some storage for local terrain plus 1 GB of working space.")
+        folder = base/info["key"]
+        folder.mkdir(exist_ok=True)
+        if (folder/"report.json").is_file():
+            return {"key": info["key"]}
+        x, _, _, y, _, _ = transform
+        w, h = info["width"], info["height"]
+        to_geo = osr.CoordinateTransformation(crs(25830), crs(4326))
+        def geo(c, r):
+            return list(to_geo.TransformPoint(x+c*STEP, y-r*STEP)[:2])
+        info["corners"] = [geo(0, 0), geo(w, 0), geo(w, h), geo(0, h)]
+        active = inside & np.isfinite(z)
+        info["range"] = [float(z[active].min()), float(z[active].max())]
+        stage(2, "Mapping relief, slope and curvature from unfilled terrain")
+        save(folder, "height", z, transform)
+        for name, data in terrain(z):
+            check()
+            save(folder, name, data, transform)
+        stage(3, "Finding spill levels and routing flats to outlets")
+        filled, flow, edge = route(z, check)
+        stage(4, "Tracing upstream area and incomplete catchments")
+        area, cut, dest, trunk = accumulate(flow, edge)
+        info["truncated"] = int((active & cut).sum())
+        info["channelCells"] = int((active & (area >= 100)).sum())
+        stage(5, "Looking for faces across channels and linked steps")
+        hits = screen(z, active, area, cut, dest, trunk, check)
+        features = []
+        for hit in hits:
+            r, c = divmod(hit["i"], w)
+            hit["point"] = geo(c+.5, r+.5)
+            features.append(dict(type="Feature", geometry=dict(type="Point", coordinates=hit["point"]),
+                                 properties={k: v for k, v in hit.items() if k not in ("point", "terms")} |
+                                 dict(zip(TERMS, hit["terms"])) | {"interpretation": "Unverified terrain step"}))
+        write_record(folder/"candidates.geojson", dict(type="FeatureCollection", features=features))
+        stage(6, "Saving GeoTIFFs, coverage flags and the survey record")
+        flags = inside.astype(np.uint8) + cut.astype(np.uint8)*2
+        flags[~np.isfinite(z)] = 255
+        for name, values in [("flags", flags), ("flow", flow), ("area", area), ("depth", filled-z)]:
+            check()
+            save(folder, name, values, transform, np.isfinite(z))
+        check()
+        info.update(created=datetime.now(timezone.utc).isoformat(), minArea=MIN_AREA,
+                    weights=WEIGHTS, terms=TERMS, hits=hits, attribution="Derived from MDT50cm-cob3 CC BY 4.0 scne.es")
+        write_record(folder/"report.json", info)
+        return {"key": info["key"]}

@@ -989,6 +989,53 @@ calculation boundary and cells below 2 hectares. A blank cell can still
 contain a small gully. Compare with **Mapped watercourses** or the
 **Watercourses** switch in OpenStreetMap and check possible walls in the field.
 
+### Local terrain and drainage at 0.5 m
+
+Save a polygon in **Probes & Regions**. Under **01 Landscape, terrain & soils** open
+**Terrain & hydrology → Local terrain · 0.5 m**. The analysis dock also has a
+**Local terrain** tab. Select the region and check the coverage before preparing it.
+
+* The viewer caches the [official CNIG sheet index](https://centrodedescargas.cnig.es/CentroDescargas/documentos/Informacion_Auxiliar_MDT50cm.zip).
+  Download the listed missing GeoTIFFs from the [CNIG MDT50cm catalogue](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-terreno-mdt50cm)
+  to Downloads or `regional/lidar/sources` under the map data directory, keeping the
+  original names. Choose **Recheck files** and prepare the available terrain.
+  No fog, satellite or regional terrain job is required. The index covers the
+  Andalusian study region. Only native third-coverage half-metre ground models
+  aligned to EPSG 25830 are used. Derived from MDT50cm-cob3 CC BY 4.0 scne.es.
+* The bounding rectangle plus a 150 m margin on each side must fit 9 million
+  cells and 2,048 m per side. The estimate includes the margin. Results and
+  reviews persist under `regional/lidar/<study key>`. New sheets or an edited
+  polygon create another study. **Survey** reopens earlier runs for the same
+  region ID and provides GeoTIFFs with their full routing margin. Mask bit 0
+  marks cells inside the polygon and bit 1 flags uncertain upstream area.
+  Missing cells are 255. Direction codes 0–7 run clockwise from east, 8 is
+  an outlet. Downloads include the source grid and a GeoJSON of unverified steps.
+* Choose a probe to sort by distance. Select **Explore drainage** and click near
+  a channel to trace its blue catchment and white downstream path. A click
+  snaps within 3 m to a line at the selected threshold. **Exact cell** skips
+  snapping. The threshold affects the display and snapping only. A candidate
+  on a side slope may drain a much smaller area than the main channel. Use
+  **Trace channel** where available to compare. A depression's volume is
+  the sum of fill depth times 0.25 m² over the connected depression.
+* The raw elevation map supplies the profiles and step measurements. Priority
+  flood raises pits only in a routing copy. Each cell drains to one of eight
+  neighbours, following the spill route across flats. Amber channels may have
+  additional contributing area beyond the survey. These paths do not measure
+  discharge, rainfall, soil infiltration or actual water storage. The 3D view
+  drapes the overlay on regional terrain. Use profiles for half-metre heights.
+* The detector tests five directions across drainage cells with at least 50 m²
+  upstream. A candidate needs a 0.45 m drop over 1.5 m, an extra 0.22 m beyond
+  the adjacent grade, a continuous span of 1.5 m and banks above 0.1 m.
+  Detections within 2.5 m of a stronger face are suppressed. **Scoring** reweights
+  the retained steps by excess drop, transverse width, banks, upstream grade
+  and linked steps. Original weights are 35/25/15/15/10. Changing the weights
+  changes only the current ranking. These are exploratory scores. Natural
+  ledges, roads and terraces can look similar to walls. The drop includes
+  natural slope. **Field review** stores a classification, note and optional
+  compressed photograph on this computer separately from the computed score.
+
+### AL20 reference layers
+
 Prepare the AL20 reference layers and choose an initial satellite period. A
 whole-history preparation reads thousands of source assets. Use a short
 interval first to confirm transfer speed and estimate disk space for the

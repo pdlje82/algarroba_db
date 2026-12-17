@@ -157,7 +157,8 @@ export const SavedProbes = React.memo(function SavedProbes({player, probes, batc
     const [lng,lat] = note.geometry.coordinates;
     const cell = filter && terrainAt(surface,{lng,lat});
     const excluded = cell && !accepted(surface.data,cell.index,filter);
-    const reading = !frame?.asset ? {text:"No frame"} : readings?.[i] ?? (readings?.[0]?.failed ? readings[0] : null);
+    const reading = source?.sampleLocal ? source.sampleLocal(note) :
+      !frame?.asset ? {text:"No frame"} : readings?.[i] ?? (readings?.[0]?.failed ? readings[0] : null);
     return <ProbePin key={note.id} {...{player,note,side,reading,live,weather,excluded,action,open,pane,editing}} source={description} />;
   });
 });

@@ -543,9 +543,9 @@ def worker(root, mode, body):
                    timeout={"prepare": None, "tree-canopy": None, "regional": None, "regional-history": 900, "terrain-analysis": 900,
                             "rain-events": 600, "inspect": 600, "atmosphere-profile": 900, "fog-timeline": 900}.get(mode, 180),
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if mode in ("fog-prepare", "fog-build", "regional-base", "site-aerial-build", "fog-local-build"):
+    if mode in ("fog-prepare", "fog-build", "regional-base", "site-aerial-build", "fog-local-build", "lidar-build"):
         options["timeout"] = None
-    if mode in ("fog-build", "atmosphere-profile", "fog-timeline", "fog-local-build"):
+    if mode in ("fog-build", "atmosphere-profile", "fog-timeline", "fog-local-build", "lidar-build"):
         options["env"].update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
         options["creationflags"] |= getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
     if mode == "regional-dynamics":

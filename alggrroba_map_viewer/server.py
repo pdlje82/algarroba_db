@@ -52,7 +52,7 @@ from wildfire_labels import read_labels, store_label
 
 ROOT = Path(__file__).resolve().parent
 VIEWER_PORT = 8770
-VIEWER_SERVER = "AlgarrobaMapViewer/32"
+VIEWER_SERVER = "AlgarrobaMapViewer/33"
 TRANSPARENT = base64.b64decode(
     'iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAABFUlEQVR4nO3BMQEAAADCoPVP7WsI'
     'oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
@@ -402,6 +402,15 @@ class Handler(BaseHTTPRequestHandler):
             import regional_base
             self.json(200, regional_base.status(self.server.archives))
             return
+        if path.startswith("/api/eco/lidar/"):
+            import lidar_local
+            try:
+                content, mime = lidar_local.asset(self.server.archives, path)
+            except (OSError, ValueError):
+                self.json(404, {"error": "Local terrain result unavailable."})
+                return
+            self.respond(200, content, mime)
+            return
         if path.startswith("/api/eco/fog-local/"):
             import fog_local
             try:
@@ -571,6 +580,9 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("site-aerial-plan", "site-aerial-start", "site-aerial-status"):
             import site_aerial
             return site_aerial.request(root, action, body)
+        if action.startswith("lidar-"):
+            import lidar_local
+            return lidar_local.request(root, action, body)
         if action.startswith("fog-local-"):
             import fog_local
             return fog_local.request(root, action, body)
@@ -605,6 +617,7 @@ class Handler(BaseHTTPRequestHandler):
             "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
             "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "fog-timeline", "atmosphere-profile", "base-start",
             "site-aerial-plan", "site-aerial-start", "site-aerial-status",
+            "lidar-plan", "lidar-start", "lidar-cancel", "lidar-status", "lidar-review", "lidar-reviews",
             "fog-local-plan", "fog-local-start", "fog-local-status", "fog-local-cancel",
             "fog-plan", "fog-build", "fog-cancel", "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):

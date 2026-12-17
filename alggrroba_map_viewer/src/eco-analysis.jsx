@@ -10,10 +10,11 @@ import { MainlandProducts } from "./regional-base.jsx";
 import { noteLocation } from "./location-labels.js";
 
 import { LocalFog } from "./fog-local.jsx";
+import { LocalTerrain } from "./lidar-local.jsx";
 import { FogProfile } from "./fog-profile.jsx";
 import { AtmosphereProfile } from "./atmosphere-profile.jsx";
 
-const panels = { overview: "Overview", atmosphere:"Weather profile", fog: "Fog profile", fogLocal:"Local fog", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
+const panels = { overview: "Overview", atmosphere:"Weather profile", fog: "Fog profile", fogLocal:"Local fog", lidar:"Local terrain", indicators: "Indicators", fires: "Wildfires", model: "Edit model",
   review: "Review samples", prepare: "Preparation", regional: "Regional data", mainland:"Shared maps" };
 
 const coverTypes = { tree: "Natural tree", orchard: "Cultivated tree", shrub: "Shrub", herb: "Herbaceous",
@@ -376,6 +377,7 @@ export function AnalysisDock(props) {
     if (id === "atmosphere") return !!props.atmosphereProfile;
     if (id === "fog") return !!props.fogProfile;
     if (id === "fogLocal") return !!props.localFog;
+    if (id === "lidar") return !!props.ecology && !!props.localTerrain;
     if (id === "fires") return props.fire.available;
     if (!props.ecology) return false;
     if (id === "regional") return props.manifest.regional;
@@ -416,6 +418,7 @@ export function AnalysisDock(props) {
     </div>
     <div className="eco-content" key={panel === "indicators" ? "overview" : panel}>
       {fires ? props.children : panel === "fog" && props.fogProfile ? <FogProfile {...props.fogProfile} token={token}/>
+        : panel === "lidar" && props.localTerrain ? <LocalTerrain {...props.localTerrain} notes={props.notes} token={token}/>
         : panel === "fogLocal" && props.localFog ? <LocalFog {...props.localFog} token={token}/>
         : panel === "atmosphere" && props.atmosphereProfile ? <AtmosphereProfile options={{...props.atmosphereProfile, token}}/>
         : panel === "model" && definition ? <CalculatedLayerEditor key={definition.id} {...props} token={token} definition={definition} session={draft}

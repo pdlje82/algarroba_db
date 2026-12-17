@@ -81,10 +81,14 @@ const fieldIcons = { refs: "layers", risk: "fires" };
 const workflows = [
   { id: "study", title: "Fire study", source: "Fire recovery · before / after · reference cells" },
   { id: "spells", title: "Dry spells", source: "Daily rainfall · drought · longest dry spell" },
+  { id: "lidar", title: "Local terrain · 0.5 m", source: "LiDAR · PNOA · hydrology · drainage · runoff paths · barranco · check dams · retention walls" },
 ];
 
 function addWorkflows(fields, fire, daily) {
   return fields.map(field => {
+    if (field.id === "land") return {...field, groups:[
+      {id:"local-terrain", title:"Terrain & hydrology", items:[workflows[2]]}, ...field.groups,
+    ]};
     if (field.id !== "risk") return field;
     const groups = field.groups.map(group => group.id === "wildfires" && fire ?
       { ...group, items: [...group.items, workflows[0]] } : group);
@@ -135,6 +139,7 @@ export function FieldLibrary(props) {
   const all = !saved.mine || customize;
   const included = useMemo(() => {
     const list = migrateLibrary(saved.reset ? {} : legacy, items).included;
+    list.add("lidar");
     for (const [id, checked] of Object.entries(saved.choices || {})) {
       if (checked) list.add(id);
       else list.delete(id);
@@ -144,7 +149,7 @@ export function FieldLibrary(props) {
   const lookup = id => itemsById.get(id) || items.find(i => i.id === id);
   const current = lookup(hover) || lookup(inspected) || lookup(selected);
   const isOverlay = i => i.id === "wildfires" || i.id.startsWith("gador-") || i.group === "Reference maps";
-  const visible = i => i.id === "wildfires" ? fire.enabled : references[i.id]?.enabled ?? i.enabled ?? selected === i.id;
+  const visible = i => i.id === "lidar" ? props.tool === "lidar" : i.id === "wildfires" ? fire.enabled : references[i.id]?.enabled ?? i.enabled ?? selected === i.id;
   const status = i => itemsById.has(i.id) ? displayStatus(i) : null;
   const total = fields.flatMap(f => f.groups.flatMap(g => g.items));
   const filtering = !!(query.trim() || availability || topic);
@@ -186,6 +191,7 @@ export function FieldLibrary(props) {
     setHover(null);
   }
   function openItem(i, toggle = true) {
+    if (i.id === "lidar") { showPanel("lidar"); return; }
     if (i.id === "spells") { analyze(DRY); return; }
     if (i.id === "study") {
       inspectLayer("wildfires");
@@ -385,6 +391,8 @@ export function FieldLibrary(props) {
           manifest={manifest} imports={imports} prepareEco={prepareEco} wildfires={fire}
           fogPrepare={props.fogPrepare} fogProfile={() => { openItem(current); showPanel(current.atmosphere ? "atmosphere" : "fog"); }}
           regionalPreparation={regionalPreparation} editCalculation={id => showPanel("model", id)} analyze={analyze}>
+          {["elevation","hillshade","relief","slope","aspect","runoff","watercourses"].includes(current.id) &&
+            <button type="button" className="field-show-map" onClick={()=>showPanel("lidar")}>Local terrain &amp; drainage · 0.5 m</button>}
           {current.id === "wildfires" && <FireStudy fire={fire} day={fireDay}
             eventId={eventId} selectEvent={selectEvent} zoom={zoom} compareFire={compareFire}
             regionalPreparation={regionalPreparation} manifest={manifest} chooseLayer={chooseLayer}

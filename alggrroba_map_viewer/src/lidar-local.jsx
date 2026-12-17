@@ -1,0 +1,355 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { api, number, size } from "./eco.js";
+import { cell, coordinates, distance, nearestChannel, products, ramp, rank, reading, terms } from "./lidar.js";
+import { Profile, useTerrainOverlay } from "./lidar-map.jsx";
+import "./lidar.css";
+
+const call = (action,body,token,signal)=>api("lidar-"+action,body,token,signal);
+const base = key=>"/api/eco/lidar/"+key+"/";
+const coverage = p=>number(100*p.covered/p.cells,1)+"%";
+const errorText=e=>/Unknown import endpoint|Unknown analysis/.test(e.message)
+  ? "Reopen the viewer from its launcher once to enable the new terrain tools." : e.message;
+
+async function get(url,signal) {
+  const r=await fetch(url,{signal});
+  if (!r.ok) throw new Error("Cannot read the local terrain result. Check the archive and retry.");
+  return r;
+}
+
+function Source({p}) {
+  return <details className="lidar-source" open={!!p.missing?.length || !p.covered}>
+    <summary>Survey files · {p.sources.length} local{p.missing?.length?" · "+p.missing.length+" missing":""}</summary>
+    {p.sources.map(s=><div key={s.name}>{s.name} {s.year && "· "+s.year}</div>)}
+    {p.missing?.map(name=><div key={name} className="eco-caution">{name}</div>)}
+    {!p.index && <p>Sheet index unavailable. Only local survey files can be checked.</p>}
+    <p>Find the exact file name in the <a target="_blank" rel="noreferrer" href={p.catalogue}>CNIG 0.5 m catalogue ↗</a>.
+      Save the original GeoTIFF in Downloads or <code>regional/lidar/sources</code> in the archive and recheck.
+      No gaps are replaced with a coarser map.</p>
+    <small>IGN · PNOA · MDT50cm-cob3 · CC BY 4.0 scne.es</small>
+  </details>;
+}
+
+export function LocalTerrain({regions,player,click,notes,in3D,token,publish}) {
+  const [region,setRegion]=useState("");
+  const [request,setRequest]=useState(0);
+  const [status,setStatus]=useState(null);
+  const [job,setJob]=useState(null);
+  const [error,setError]=useState("");
+  const [opened,setOpened]=useState("");
+  const [busy,setBusy]=useState(false);
+  const chosen=regions.find(r=>r.id===region) || regions[0];
+  const id=chosen?.id;
+  const geometry=JSON.stringify(chosen?.geometry);
+  const plan=status?.plan, running=job?.state==="running";
+  const recheck=()=>setRequest(v=>v+1);
+  useEffect(()=>{
+    setStatus(null);setOpened("");setError("");
+    if (!id || !token) return;
+    const c=new AbortController();
+    call("plan",{region:id},token,c.signal).then(result=>{
+      if(c.signal.aborted) return;
+      setStatus(result);setJob(result.job);
+      if (result.ready) setOpened(result.plan.key);
+    }).catch(e=>{if (!c.signal.aborted) setError(errorText(e));});
+    return ()=>c.abort();
+  },[id,geometry,token,request]);
+  useEffect(()=>{
+    if (!running || !token) return;
+    let done=false, timer;
+    async function poll() {
+      try {
+        const next=await call("status",{},token);
+        if (done) return;
+        setJob(next);
+        if (next.state==="complete") recheck();
+        if (next.state==="running") timer=setTimeout(poll,1200);
+      } catch(e) { if (!done) {setError(errorText(e));setJob(null);} }
+    }
+    timer=setTimeout(poll,800);
+    return ()=>{done=true;clearTimeout(timer);};
+  },[running,token]);
+  async function run(cancel) {
+    setBusy(true);setError("");
+    try {
+      const result=await call(cancel?"cancel":"start",cancel?{key:job.key}:
+        {region:id,key:plan.key,covered:plan.covered},token);
+      setJob(result);
+      if (result.state==="complete") recheck();
+    } catch(e) {setError(errorText(e));}
+    finally {setBusy(false);}
+  }
+  if (!id) return <p>Use Probes &amp; Regions to draw and save a polygon. Then open Local terrain here.</p>;
+  const source=<div className="lidar-setup">
+    <div className="lidar-row">
+      <select aria-label="Local terrain region" value={id} onChange={e=>setRegion(e.target.value)} disabled={busy}>
+        {regions.map(r=><option key={r.id} value={r.id}>{r.properties.name}</option>)}
+      </select>
+      <button onClick={recheck} disabled={busy || running}>Recheck files</button>
+    </div>
+    {!plan && !error && <p role="status">Reading survey coverage…</p>}
+    {error && <p className="eco-caution" role="alert">{error}</p>}
+    {plan && <>
+      <div className="lidar-row"><b>{number(plan.cells/40000,2)} ha · 0.5 m</b>
+        <span className={plan.covered<plan.cells?"eco-caution":"lidar-cyan"}>{coverage(plan)} covered</span>
+      </div>
+      {!status.ready && !running && <><p>{number(plan.covered,0)} surveyed cells in the region. Routing uses a {plan.margin} m margin.
+        Allow up to {size(plan.maxBytes)} for maps.</p>
+        <button className="lidar-primary" disabled={busy || !plan.covered} onClick={()=>run(false)}>
+          {plan.covered<plan.cells?"Prepare available area":"Prepare terrain & drainage"}</button></>}
+      {running && <><p role="status">{job.label} · {job.step} / 7</p><progress value={job.step} max="7"/>
+        {job.key===plan.key && <button onClick={()=>run(true)} disabled={busy}>Stop calculation</button>}</>}
+      {job?.state==="cancelled" && job.key===plan.key && <p role="status">{job.label}</p>}
+      {job?.state==="failed" && job.key===plan.key && <p role="alert" className="eco-caution">{job.error}</p>}
+      <Source p={plan}/>
+      {!!status.previous?.length && <select aria-label="Saved terrain study" value={opened} onChange={e=>setOpened(e.target.value)}>
+        <option value={status.ready?plan.key:""}>{status.ready?"Current survey":"Open earlier study…"}</option>
+        {status.previous.map(p=><option key={p.key} value={p.key}>{p.created.slice(0,10)} · {coverage(p)} · earlier boundary or files</option>)}
+      </select>}
+    </>}
+  </div>;
+  return <div className="lidar-work">
+    {!opened ? <><div>{source}</div><div><h3>Where does water collect?</h3>
+      <p>Load a bare-earth survey for a saved region. Follow potential runoff, inspect an elevation profile and check steps that might be retaining walls.</p>
+      <p>All terrain products use the original 0.5 m spacing. Large regions can be split into smaller saved polygons.</p></div></> :
+      <Study key={opened} study={opened} {...{source,player,click,notes,in3D,token,publish}} earlier={opened!==plan?.key}/>}
+  </div>;
+}
+
+function Study({study,token,source,player,click,notes,in3D,earlier,publish}) {
+  const [info,setInfo]=useState(null), [data,setData]=useState(null);
+  const [error,fail]=useState(""), [mode,setMode]=useState("relief");
+  const [weights,setWeights]=useState(null), [reviews,setReviews]=useState({});
+  const [minArea,setArea]=useState(2000), [minScore,setScore]=useState(80);
+  const [streams,setStreams]=useState(true), [markers,setMarkers]=useState(true);
+  const [opacity,setOpacity]=useState(100), [probe,setProbe]=useState("");
+  const [tool,setTool]=useState("candidates"), [section,setSection]=useState("map");
+  const [target,select]=useState(null), [profileMode,setProfile]=useState("along"), [hover,setHover]=useState(null);
+  const url=base(study);
+  const defaults=entry=>Object.fromEntries(entry.terms.map((k,j)=>[k,entry.weights[j]]));
+  useEffect(()=>{
+    const c=new AbortController();
+    Promise.all([get(url+"report.json",c.signal).then(r=>r.json()),call("reviews",{key:study},token,c.signal)])
+      .then(([entry,history])=>{
+        if(c.signal.aborted) return;
+        setInfo(entry);setReviews(history);setWeights(defaults(entry));
+      }).catch(e=>{if(!c.signal.aborted) fail(errorText(e));});
+    return ()=>c.abort();
+  },[url,study,token]);
+  useEffect(()=>{
+    if (!info || data?.[mode]) return;
+    const c=new AbortController();
+    const keys=[...new Set(data?[mode]:["height","flow","flags","area","depth",mode])];
+    Promise.all(keys.map(async key=>{
+      const raw=await (await get(url+key+".bin",c.signal)).arrayBuffer();
+      const values=key==="flow" || key==="flags" ? new Uint8Array(raw) : new Float32Array(raw);
+      if (values.length!==info.width*info.height) throw new Error("Unexpected terrain dimensions.");
+      return [key,values];
+    })).then(entries=>{
+      if (c.signal.aborted) return;
+      setData(prev=>({...prev,...Object.fromEntries(entries)}));
+    }).catch(e=>{if(!c.signal.aborted) fail(errorText(e));});
+    return ()=>c.abort();
+  },[url,info,mode,data]);
+  function fit() {
+    if (!player || !info) return;
+    const a=coordinates(info,info.margin*2*info.width+info.margin*2);
+    const b=coordinates(info,(info.height-1-info.margin*2)*info.width+info.width-1-info.margin*2);
+    player.locateBounds([[Math.min(a[0],b[0]),Math.min(a[1],b[1])],[Math.max(a[0],b[0]),Math.max(a[1],b[1])]]);
+  }
+  useEffect(()=>{ if (player && info) fit(); },[info,player]);
+  const sites=useMemo(()=>!info?[]:notes.filter(n=>n.geometry.type==="Point")
+    .map(n=>({...n,i:cell(info,n.geometry.coordinates)})).filter(n=>n.i>=0),[notes,info]);
+  const site=sites.find(p=>p.id===probe);
+  const ranked=useMemo(()=>info && weights?rank(info,weights):[],[info,weights]);
+  const results=useMemo(()=>{
+    const list=ranked.filter(h=>h.score>=minScore);
+    if (site) list.sort((a,b)=>distance(site.i,a.i,info.width)-distance(site.i,b.i,info.width));
+    return list;
+  },[ranked,minScore,site,info]);
+  const active=ranked.find(h=>h.i===target);
+  const visible=useMemo(()=>markers?results:[],[markers,results]);
+  const {focus,samples,message}=useTerrainOverlay({player,click,info,data,mode,minArea,streams,opacity,visible,active,
+    target,select,tool,profileMode,hover,fail});
+  useEffect(()=>{
+    if (!data?.[mode]) return;
+    publish({
+      layer:{title:products[mode][0]}, frame:{label:info.name},
+      sampleLocal(note) {
+        const i=cell(info,note.geometry.coordinates);
+        const inside=data.flags[i]===1 || data.flags[i]===3;
+        return {text:inside?reading(mode,data[mode][i]):"Outside survey"};
+      },
+      open(note) {
+        const i=cell(info,note.geometry.coordinates);
+        if (i<0) return;
+        setProbe(note.id);
+        select(data.flags[i]===1 || data.flags[i]===3 ? i : null);
+      },
+    });
+    return ()=>publish(null);
+  },[mode,info,data,publish]);
+  if (!data) return <>{source}<p role="status">{error || "Preparing the local map and flow directions…"}</p></>;
+  const bounds=ramp(info,mode);
+  const channel=active && nearestChannel(info,data,active.i,minArea);
+  const nearby=active && channel>=0 && channel!==active.i && data.area[channel]>=minArea;
+  const jump=i=>{select(i);player?.bookmark(coordinates(info,i),18);};
+  const goProbe=e=>{
+    const point=sites.find(p=>p.id===e.target.value);
+    setProbe(e.target.value);select(null);
+    if (point) {
+      player?.bookmark(point.geometry.coordinates,18);
+      if (data.flags[point.i]===1 || data.flags[point.i]===3) select(point.i);
+    }
+  };
+  return <>
+    <div className="lidar-col">
+      <div className="lidar-row">
+        <b>{info.name} · 0.5 m</b>
+        <button onClick={fit}>Fit survey</button>
+      </div>
+      <div className="lidar-row">
+        <select aria-label="Local terrain map" value={mode} onChange={e=>setMode(e.target.value)}>
+          {Object.entries(products).map(([id,[label]])=><option key={id} value={id}>{label}</option>)}
+        </select>
+        <label>Opacity <input type="range" min="0" max="100" step="5" value={opacity} onChange={e=>setOpacity(+e.target.value)}/></label>
+      </div>
+      <div className="lidar-ramp">{reading(mode,bounds[0])}<i style={{background:"linear-gradient(90deg,"+products[mode][4].join(",")+")"}}/>{reading(mode,bounds[1])}</div>
+      <small>{products[mode][1]} · {coverage(info)} surveyed{in3D && " · draped on regional 3D terrain"}</small>
+      {earlier && <p className="eco-caution">Earlier study. Its boundary or source files may differ.</p>}
+      {error && <p className="eco-caution" role="alert">{error}</p>}
+      {!data[mode] && <small role="status">Reading {products[mode][0]}…</small>}
+      <div className="lidar-row">
+        <label><input type="checkbox" checked={streams} onChange={e=>setStreams(e.target.checked)}/> Flow lines</label>
+        <select aria-label="Minimum area for flow lines" value={minArea} onChange={e=>setArea(+e.target.value)}>
+          {[50,100,250,500,1000,2000,5000,10000,20000].map(v=><option key={v} value={v}>≥ {v>=10000?v/10000+" ha":number(v,0)+" m²"}</option>)}
+        </select>
+      </div>
+      <small><span className="lidar-cyan">Cyan · potential runoff</span> · <span className="eco-caution">Amber · incomplete upstream area</span></small>
+      <div className="lidar-row">
+        <select aria-label="Local map click action" value={tool} onChange={e=>setTool(e.target.value)}>
+          <option value="candidates">Inspect steps</option><option value="drainage">Explore drainage</option><option value="exact">Exact cell</option>
+        </select>
+        <select aria-label="Centre on a saved probe" value={probe} onChange={goProbe}>
+          <option value="">All locations</option>
+          {sites.map(s=><option key={s.id} value={s.id}>{s.properties.name}</option>)}
+        </select>
+      </div>
+      <small>{tool==="drainage"?"Click to trace the nearest shown flow line within 3 m, otherwise the exact cell.":tool==="exact"?"Click any cell to read its value and trace drainage.":"Click a coloured circle to inspect a possible barrier."} Close the tool to return to the underlying layer.</small>
+    </div>
+    <div className="lidar-col">
+      <nav className="lidar-row" aria-label="Local terrain options">
+        {Object.entries({map:"Candidates",weights:"Scoring",source:"Survey",help:"Method"}).map(([key,title])=>
+          <button key={key} aria-pressed={section===key} onClick={()=>setSection(key)}>{title}</button>)}
+      </nav>
+      {section==="source"? <>{source}
+        <p><a download href={url+mode+".tif"}>Download {products[mode][0]} ↗</a> · <a download href={url+"flags.tif"}>Coverage mask</a> · <a download href={url+"flow.tif"}>D8</a></p>
+        <small>EPSG 25830 · includes {info.margin} m margin. Flag 1 is inside, 0 outside. Add 2 where upstream coverage is partial. 255 is missing.</small>
+      </> : section==="help"? <Method/> : section==="weights" ?
+        <Scoring {...{active,weights,setWeights,info}} reset={()=>setWeights(defaults(info))}/> :
+        <>
+          <div className="lidar-row">
+            <label><input type="checkbox" checked={markers} onChange={e=>setMarkers(e.target.checked)}/> {number(results.length,0)} steps</label>
+            <label>Score ≥ {minScore} <input aria-label="Minimum candidate score" type="range" min={0} max={100} step={5} value={minScore} onChange={e=>setScore(+e.target.value)}/></label>
+          </div>
+          <small>{site?"Nearest to "+site.properties.name:"Highest scores first"} · <span className="lidar-gold">Gold &lt;80</span> · <span className="lidar-orange">Orange 80+</span> · <span className="lidar-pink">Pink 90+</span></small>
+          <div className="lidar-list">
+            {results.slice(0,100).map(h=><button key={h.i} aria-pressed={h.i===target} onClick={()=>jump(h.i)}>
+              <b>{h.score.toFixed(1)}</b><span>{site?number(distance(site.i,h.i,info.width),1)+" m away":number(h.span,1)+" m wide"}</span>
+              <span>{h.drop.toFixed(2)} m drop</span><span>{reviews[h.i]?.label || "Inspect"}</span>
+            </button>)}
+            {!results.length && <p>Try a lower score threshold. A blank list cannot establish absence.</p>}
+          </div>
+          <small>{results.length>100 && "First 100 listed. "}Unverified terrain features · <a href={url+"candidates.geojson"} download>All initial scores</a></small>
+        </>}
+    </div>
+    <div className="lidar-col">
+      {message && <small className="eco-caution">{message}</small>}
+      {active && <div className="lidar-finding">
+        <b>Possible barrier · {active.score} / 100</b>
+        <p>{number(active.drop)} m drop over 1.5 m · {number(active.span,1)} m face · {number(active.grade,1)}% upstream grade.</p>
+        <small>{active.point[1].toFixed(6)}, {active.point[0].toFixed(6)} · {active.cut?"Incomplete drainage":"Terrain only"}</small>
+        {nearby && <div className="lidar-row">
+          <small>Channel {number(distance(channel,active.i,info.width),1)} m away · {reading("area",data.area[channel])}{data.flags[channel]&2?" · incomplete":""}</small>
+          <button onClick={()=>select(channel)}>Trace channel</button>
+        </div>}
+        <Review key={active.i} {...{active,study,token,url,setReviews}} saved={reviews[active.i]} />
+      </div>}
+      {focus ? <Profile key={target} {...{info,focus,samples,data,mode,profileMode,setProfile,setHover}} clear={()=>{select(null);setHover(null);}}/> :
+        <><h3>Follow the water</h3>
+        <p>Choose a step or click the terrain to trace its catchment and read the original elevation profile. Select a probe to sort by distance.</p>
+        <p>Reduce the score threshold to include less distinct features. A drop can also be a rock ledge, road or terrace. Check the site before identifying a wall.</p>
+        {info.covered<info.cells && <button onClick={()=>setSection("source")}>Check missing survey files</button>}</>}
+    </div>
+  </>;
+}
+
+function Method() {
+  return <div className="lidar-method">
+    <strong>From terrain to possible barriers</strong>
+    <p>1 · IGN PNOA third coverage uses ground returns from airborne laser surveying. A 0.5 m grid is the spacing between elevations. Trees, interpolation and narrow structures can hide detail.</p>
+    <p>2 · On a separate copy, raise depressions to their spill level. Route each cell to its steepest lower neighbour out of eight (D8). Flats drain toward the first connected outlet. Each contributing cell adds 0.25 m². An amber line touches the data edge upstream.</p>
+    <p>3 · The display threshold changes flow lines only. The detector starts at 50 m², seeks a drop of at least 0.45 m across 1.5 m, at least 0.22 m beyond the surrounding grade, width ≥1.5 m and banks above 0.1 m. It tests five orientations and suppresses duplicates within 2.5 m.</p>
+    <p>4 · Inspect the original survey along and across the slope. A step spanning the bed with a shallower approach can warrant a field check. Nearby tributaries may give different contributing areas. Use Explore drainage for the main channel.</p>
+    <p>5 · Click a depression to estimate the geometric volume below its spill level. This assumes a closed, watertight basin. Flow lines say nothing about actual discharge, runoff frequency or culverts.</p>
+    <small>The score describes terrain shape. It cannot measure construction materials, wall age or sediment history. All measurements use the native grid. Direction codes run clockwise from east (0) to northeast (7), with 8 for outlets.</small>
+  </div>;
+}
+
+function Scoring({info,active,weights,setWeights,reset}) {
+  const total=Object.values(weights).reduce((a,b)=>a+b,0);
+  return <div className="lidar-weights">
+    {info.terms.map((k,j)=><label key={k} title={terms[k][1]}>
+      {terms[k][0]}
+      <input type="range" min={0} max={100} step={5} value={weights[k]} onChange={e=>{
+        if (+e.target.value || total>weights[k]) setWeights({...weights,[k]:+e.target.value});
+      }}/>
+      <span>{number(100*weights[k]/total,0)}%</span>
+      <b>{active?number(100*weights[k]*active.terms[j]/total,1):"—"}</b>
+    </label>)}
+    <p>Adjust weights to rerank the detected faces. Zero excludes a term. The final column shows points for the selected step. Scores are screening aids, never probabilities.</p>
+    <button onClick={reset}>Reset weights</button>
+    <details><summary>How each term works</summary>{info.terms.map(k=><p key={k}><b>{terms[k][0]}</b> · {terms[k][1]}</p>)}</details>
+  </div>;
+}
+
+async function photoData(file) {
+  if (!file) return null;
+  const image=await createImageBitmap(file);
+  const factor=Math.min(1,1100/Math.max(image.width,image.height));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.round(image.width*factor);
+  canvas.height=Math.round(image.height*factor);
+  canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+  image.close();
+  const data=canvas.toDataURL("image/jpeg",.76).split(",")[1];
+  if (!data || data.length>930000) throw new Error("Please choose a smaller photo.");
+  return data;
+}
+
+function Review({active,study,token,url,saved,setReviews}) {
+  const [label,setLabel]=useState(saved?.label || "Unverified");
+  const [note,setNote]=useState(saved?.note || "");
+  const [photo,setPhoto]=useState(null);
+  const [message,setMessage]=useState("");
+  const [stamp,setStamp]=useState(0);
+  async function save() {
+    try {
+      setMessage("Saving…");
+      const records=await call("review",{key:study,i:active.i,label,note,photo:await photoData(photo)},token);
+      setReviews(records);
+      setMessage("Saved locally");
+      setStamp(Date.now());
+    } catch (e) {setMessage(errorText(e));}
+  }
+  return <details>
+    <summary>Field review · {saved?.label || "Unverified"}</summary>
+    <select value={label} aria-label="Field classification" onChange={e=>setLabel(e.target.value)}>
+      {["Unverified","Wall","Natural step","Other structure","Unclear"].map(v=><option key={v}>{v}</option>)}
+    </select>
+    <textarea placeholder="Field observations, date and evidence" maxLength={500} aria-label="Field notes"
+      value={note} onChange={e=>setNote(e.target.value)}/>
+    {saved?.photo && <a target="_blank" rel="noreferrer" href={url+"photo-"+active.i+".jpg?v="+stamp}>View field photo</a>}
+    <label>{saved?.photo?"Replace":"Add"} photo · compact copy on this PC<input type="file" accept="image/*" onChange={e=>setPhoto(e.target.files[0])}/></label>
+    <button onClick={save} disabled={message==="Saving…"}>Save review</button> <small role="status">{message}</small>
+  </details>;
+}
