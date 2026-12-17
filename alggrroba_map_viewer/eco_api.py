@@ -543,7 +543,7 @@ def worker(root, mode, body):
                    timeout={"prepare": None, "tree-canopy": None, "regional": None, "regional-history": 900, "terrain-analysis": 900,
                             "rain-events": 600, "inspect": 600}.get(mode, 180),
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if mode in ("fog-prepare", "fog-build", "regional-base"):
+    if mode in ("fog-prepare", "fog-build", "regional-base", "site-aerial-build"):
         options["timeout"] = None
     if mode == "fog-build":
         options["env"].update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")

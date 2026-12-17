@@ -126,6 +126,24 @@ class RegionalWeatherTests(unittest.TestCase):
         self.assertEqual(layer["id"],"era5-land-rain")
         self.assertIn("EODC",layer["values"]["sourceRelease"])
 
+    def test_era_refresh_accepts_new_days_on_the_same_date_and_keeps_good_checkpoint(self):
+        y, x = np.array([37.0]), np.array([-2.5])
+        last = self.first + 2 * grids.DAY
+
+        def release(count):
+            days = [self.first + i * grids.DAY for i in range(count)]
+            values = [self.data[:count, field, :1, :1] for field in range(3)]
+            return (days, y, x, values), self.first, "test"
+
+        with patch.object(orbit_weather, "_hourly", side_effect=[release(1), release(2), release(1)]):
+            for expected in (1, 2):
+                block, _ = grids._era_block(self.root, self.first, last, y, x)
+                self.assertEqual(len(block), expected)
+            with self.assertRaisesRegex(ValueError, "coverage regressed"):
+                grids._era_block(self.root, self.first, last, y, x)
+        with np.load(next(self.root.glob("*.npz")), allow_pickle=False) as checkpoint:
+            self.assertEqual(len(checkpoint["days"]), 2)
+
     def test_reject_inverted_extremes_negative_rain_and_flipped_orbit_rows(self):
         for i,v in ((0,-1),(1,20),(2,67)):
             data = self.data.copy()

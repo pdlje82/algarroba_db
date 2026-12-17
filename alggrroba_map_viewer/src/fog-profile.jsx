@@ -40,7 +40,7 @@ const views = {
 
 // A changed point or period immediately invalidates its old readout. The two
 // points and their optional vegetation queries can finish independently.
-function useFogData(path, point, {first, last, mechanism, token, source = "legacy", region = "", regions = [], revision}) {
+function useFogData(path, point, {first, last, mechanism, token, source = "cerra", region = "", regions = [], revision}) {
   const [response, setResponse] = useState({});
   const [attempt, setAttempt] = useState(0);
   const body = point && JSON.stringify({lon:point.lon, lat:point.lat, roiId:point.roiId,

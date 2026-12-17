@@ -83,6 +83,13 @@
   margin-block:7px;
 }
 .fx-job progress { display:block; margin-top:5px; }
+.fx-weather { padding:9px; border-radius:8px; background:#0b1c25; }
+.fx-weather ul { list-style:none; margin:4px 0; padding:0; }
+.fx-weather li { display:flex; justify-content:space-between; gap:6px; color:#b5c5ce; }
+.fx-weather li span:first-child::first-letter { text-transform:uppercase; }
+.fx-weather [data-state="saved"] span:last-child { color:var(--fx-mint); }
+.fx-weather [data-state="requested"] { color:#ffd195; }
+.fx-weather small { color:#c6dce7; }
 .fx-source { margin-block:4px; }
 .fx-source strong { color:#e4f6fd; margin-right:auto; }
 .fx-source span { font-size:11px; }

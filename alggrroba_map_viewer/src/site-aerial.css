@@ -1,0 +1,45 @@
+.site-photo-controls, .site-aerial {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 9px;
+  margin-top: 7px;
+  background: #15292c;
+  border: 1px solid #335459;
+  border-radius: 9px;
+  color: #d7eff2;
+  overflow-wrap: anywhere;
+}
+.site-photo-controls {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.site-photo-controls label {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.site-photo-controls input { flex: 1; min-width: 0; }
+.site-photo-controls output { min-width: 4ch; text-align: end; }
+.site-aerial p { margin: 0; font-size: 11.5px; line-height: 1.4; color: #b7d0cd; }
+.site-aerial p[role="alert"], .site-aerial .site-photo-warning { color: #ffbc9b; }
+.site-aerial progress { width: 100%; accent-color: var(--accent); }
+.site-aerial .site-photo-options {
+  display: flex;
+  gap: 6px;
+}
+.site-aerial label { display: grid; min-width: 0; gap: 3px; }
+.site-photo-options > label:first-child { flex: 1; }
+.site-aerial select, .site-aerial button, .site-photo-controls button {
+  min-width: 0;
+  min-height: 29px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.site-aerial button {
+  color: #c9fcf1;
+  background: #20504b;
+  border-color: #427769;
+  font-weight: 600;
+}

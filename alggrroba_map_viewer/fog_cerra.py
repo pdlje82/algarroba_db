@@ -20,7 +20,7 @@ from archive import checksum, preparation_lock, read_record, write_record
 
 APP = Path(__file__).resolve().parent
 FOLDER = Path("regional/fog/cerra")
-VERSION = "cerra-hourly-v1"
+VERSION = "cerra-hourly-v3"
 SINGLE = "reanalysis-cerra-single-levels"
 PROFILE = "reanalysis-cerra-height-levels"
 DATASETS = {SINGLE: "10.24381/cds.622a565a", PROFILE: "10.24381/cds.38b394e6"}
@@ -62,6 +62,24 @@ def _packages(python, stamp):
         return False
 
 
+def _key_present():
+    """Mirror the CDS client's key lookup. A saved placeholder or plain text is insufficient."""
+    key = os.environ.get("CDSAPI_KEY")
+    if key is None:
+        config = Path(os.environ.get("CDSAPI_RC", Path.home() / ".cdsapirc"))
+        try:
+            if config.stat().st_size > 16384:
+                return False
+            with config.open(encoding="utf-8") as lines:
+                for line in lines:
+                    name, sep, value = line.strip().partition(":")
+                    if sep and name == "key":
+                        key = value.strip()
+        except (OSError, UnicodeError):
+            return False
+    return bool(key and ":" not in key and not key.startswith(("<", "#")) and len(key.split()) == 1)
+
+
 def _access():
     python = _python()
     try:
@@ -71,12 +89,7 @@ def _access():
         installed = python.is_file() and _packages(python, stamp)
     except OSError:
         installed = False
-    config = Path(os.environ.get("CDSAPI_RC", Path.home() / ".cdsapirc"))
-    credentials = bool(os.environ.get("CDSAPI_KEY"))
-    try:
-        credentials = credentials or (config.is_file() and config.stat().st_size > 0)
-    except OSError:
-        pass
+    credentials = _key_present()
     return dict(configured=installed and credentials, dependenciesReady=installed, credentialsFound=credentials)
 
 
@@ -125,9 +138,33 @@ def _task(kind, origins):
 
 def _cost(month):
     hours = len(_origins(month))*3
-    # Typical two-byte packed GRIB values plus message metadata. Actual size
-    # depends on field packing. The upper bound is checked before each transfer.
-    return hours*(7+3*len(LEVELS)+(6+2*len(LEVELS))/3)*(2*_cells()+240)
+    # The live pilot returned 2,102 bytes per analysis field for 528 cells,
+    # and 2,106 per forecast. Constant fields can compress further.
+    return hours*(7+3*len(LEVELS)+(6+2*len(LEVELS))/3)*(3*_cells()+522)
+
+
+def _parts(month):
+    kinds = ("surface analysis", "profile analysis", "surface forecast", "profile forecast")
+    return ("terrain", *kinds) if month == WARMUP else kinds
+
+
+def _task_name(task):
+    return sha256(json.dumps(task, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def _progress(root, month):
+    """Report only local checkpoints. The CDS ticket and signed URL stay private."""
+    folder = Path(root) / FOLDER / ("pending-" + month)
+    if not folder.is_dir():
+        return None
+    fields = []
+    origins = _origins(month)
+    for kind in _parts(month):
+        path = folder / _task_name(_task(kind, origins))
+        state = ("saved" if path.with_suffix(".npz").is_file() else
+                 "requested" if path.with_suffix(".job").is_file() else "pending")
+        fields.append(dict(kind=kind, state=state))
+    return dict(period=month, pilot=month == WARMUP, fields=fields)
 
 
 def _metadata():
@@ -137,6 +174,8 @@ def _metadata():
                 source="CERRA 5.5 km Lambert fields regridded by CDS to 0.05° longitude/latitude.",
                 timing="UTC analyses at 00,03,…,21 and 1–2 h forecasts. Solar and cloud liquid use 1–3 h forecasts.",
                 conversion="°C, dew point from mixed-phase RH, 10 m east/north wind m/s, cloud %, hourly solar W/m², cloud liquid g/kg.",
+                percentageTolerance="Clip humidity and cloud fractions within 0.01 percentage points of either bound. Other outliers remain missing.",
+                waterTolerance="Treat numerical noise down to -1e-12 kg/kg of cloud liquid as zero.",
                 profile="CERRA heights above model orography. Level heights returned in metres above sea level.")
 
 
@@ -161,10 +200,9 @@ def _intact(folder, month, files, verify=False):
         return False
 
 
-def status(root):
-    """Cheap polling contract. Only the preparation worker and reader hash the actual arrays."""
+def archive_status(root):
+    """Check local data without reading credentials or launching a second interpreter."""
     folder = Path(root) / FOLDER
-    access = _access()
     record = _index(folder)
     files = record["files"]
     checked = [month for month in (WARMUP, *MONTHS) if _intact(folder, month, files)]
@@ -175,12 +213,20 @@ def status(root):
     if ready:
         keys = [record["source"], [files[m]["sha256"] for m in checked]]
         revision = sha256(json.dumps(keys, sort_keys=True).encode()).hexdigest()[:20]
-    remaining = missing + ([] if WARMUP in checked else [WARMUP])
+    return dict(ready=ready, done=done, total=len(MONTHS), revision=revision), checked, files
+
+
+def status(root):
+    """Only the preparation worker and reader hash the actual arrays."""
+    state, checked, files = archive_status(root)
+    access = _access()
+    remaining = [m for m in (WARMUP, *MONTHS) if m not in checked]
     estimate = int(sum(_cost(m) for m in remaining))
-    detail = ("CERRA historical weather ready." if ready else SETUP if not access["dependenciesReady"]
+    detail = ("CERRA historical weather ready." if state["ready"] else SETUP if not access["dependenciesReady"]
               else CREDENTIALS if not access["credentialsFound"] else
               "Resume from verified months." if checked else "Start with a small regional grid check and January 2021.")
-    return dict(**access, ready=ready, done=done, total=len(MONTHS), revision=revision,
+    return dict(**access, **state, cropReady=WARMUP in checked,
+                progress=_progress(root, remaining[0]) if remaining else None,
                 pilotReady=WARMUP in checked and MONTHS[0] in checked, detail=detail,
                 estimatedBytes=estimate, savedBytes=sum(files[m]["bytes"] for m in checked),
                 transferredBytes=sum(files[m].get("transfer", 0) for m in checked),
@@ -196,7 +242,7 @@ def _check(cancelled):
 def _request(folder, task, cancelled):
     """Only numeric cache files cross the boundary between the two Python environments."""
     _check(cancelled)
-    name = sha256(json.dumps(task, sort_keys=True).encode()).hexdigest()[:20]
+    name = _task_name(task)
     path = folder / (name + ".part")
     command = [str(_python()), "-B", str(APP / "fog_cds_fetch.py"), str(path)]
     with subprocess.Popen(command, env=_environment(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -225,7 +271,7 @@ def _request(folder, task, cancelled):
 def _batch(folder, task, cancelled):
     """Reuse completed product parts when another request fails in the same month."""
     import numpy as np
-    name = sha256(json.dumps(task, sort_keys=True).encode()).hexdigest()[:20]
+    name = _task_name(task)
     path = folder / (name + ".npz")
     if path.is_file():
         try:
@@ -279,19 +325,29 @@ def _convert(surface, profile, analysis=None, upper=None):
     def valid(values, low, high):
         return np.where((values >= low) & (values <= high), values, np.nan).astype(np.float32)
 
+    def percent(values):
+        # A saturated level in the CDS crop can decode as 100.0015%.
+        # Dropping such cells selectively removes conditions favourable to fog.
+        return np.clip(valid(values, -.01, 100.01), 0, 100)
+
     data = {k: merge(surface[k], None if analysis is None else analysis[k])
             for k in ("t", "rh", "speed", "direction", "low", "cloud")}
     heights = {k: merge(profile[k], None if upper is None else upper[k]) for k in ("level_t", "level_rh")}
     t = valid(data["t"] - 273.15, -90, 65)
     ht = valid(heights["level_t"] - 273.15, -90, 65)
     speed = valid(data["speed"], 0, 150)
-    radians = np.deg2rad(np.where(speed == 0, 0, valid(data["direction"], 0, 360)))
-    return dict(t=t, d=_dewpoint(t, valid(data["rh"], 0, 100)),
+    # North can return as 360.00146 degrees after GRIB packing.
+    direction = np.clip(valid(data["direction"], -.01, 360.01), 0, 360) % 360
+    radians = np.deg2rad(np.where(speed == 0, 0, direction))
+    # The cropped GRIB's clear-air zero can decode just below zero (about
+    # -8e-19 kg/kg). Treating it as missing would average only cloudy points.
+    liquid = np.maximum(0, valid(profile["liquid"], -1e-12, .03)) * 1000
+    return dict(t=t, d=_dewpoint(t, percent(data["rh"])),
                 u=-speed*np.sin(radians), v=-speed*np.cos(radians),
-                low=valid(data["low"], 0, 100), cloud=valid(data["cloud"], 0, 100),
+                low=percent(data["low"]), cloud=percent(data["cloud"]),
                 solar=valid(_solar(surface["energy"]), 0, 1600), level_t=ht,
-                level_d=_dewpoint(ht, valid(heights["level_rh"], 0, 100)),
-                liquid=valid(profile["liquid"] * 1000, 0, 30))
+                level_d=_dewpoint(ht, percent(heights["level_rh"])),
+                liquid=liquid)
 
 
 def _verify(area, month, weather):
@@ -328,13 +384,10 @@ def _prepare_month(folder, month, stage, done, cancelled):
     origins = _origins(month)
     pilot = month == WARMUP
     label = "Checking regional CERRA crops" if pilot else ("CERRA pilot · " if month == MONTHS[0] else "CERRA · ") + month
-    kinds = ("surface analysis", "profile analysis", "surface forecast", "profile forecast")
-    if pilot:
-        kinds = ("terrain", *kinds)
     inputs, total = {}, 0
     work = folder / ("pending-" + month)
     work.mkdir(exist_ok=True)
-    for kind in kinds:
+    for kind in _parts(month):
         _check(cancelled)
         stage(label + " · " + kind, done, len(MONTHS))
         task = _task(kind, origins)

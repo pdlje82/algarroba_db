@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./probe-notes.css";
 import { noteLocation } from "./location-labels.js";
 import { readPreferences, storePreferences } from "./eco.js";
+import { PhotoControls, SiteAerial } from "./site-aerial.jsx";
 
 const endpoint = "/api/map-notes";
 const visibilityKey = "algarroba.notes.visibility.v1";
@@ -147,8 +148,10 @@ export function useMapNotes() {
   };
 }
 
-export function MapNotesMenu({ notes, begin, locate, analyze }) {
+export function MapNotesMenu({ notes, begin, locate, analyze, photo, changePhoto, locatePhoto }) {
   const [open, setOpen] = useState(false);
+  const [site, setSite] = useState(null);
+  const menu = useRef(null);
   const container = useRef(null);
   const trigger = useRef(null);
   const editing = Boolean(notes.draft);
@@ -185,6 +188,13 @@ export function MapNotesMenu({ notes, begin, locate, analyze }) {
     locate(note);
   }
 
+  function showPhoto(frame) {
+    changePhoto({ frame, opacity: photo?.opacity || 100 });
+    locatePhoto(frame.bounds);
+    setOpen(false);
+    setSite(null);
+  }
+
   return <div className="map-notes-control" ref={container}>
     <button ref={trigger} aria-expanded={visible} aria-controls={visible ? "map-notes-menu" : undefined}
       disabled={editing} onClick={() => setOpen(!open)}>Probes &amp; Regions</button>
@@ -200,7 +210,20 @@ export function MapNotesMenu({ notes, begin, locate, analyze }) {
       </svg>
       {notes.hidden ? "Show all" : "Hide all"}
     </button>
-    {visible && <section id="map-notes-menu" className="map-notes-menu" aria-label="Probes & Regions">
+    {visible && <section id="map-notes-menu" ref={menu} className="map-notes-menu" aria-label="Probes & Regions">
+      {changePhoto && notes.ready && <section className="map-note-section" aria-label="Site photography">
+        <div className="map-note-section-heading">
+          <h3>Aerial photos</h3>
+          <button type="button" aria-expanded={site !== null}
+            onClick={() => setSite(site === null ? {
+              id: photo?.frame.id, period: photo?.frame.period, radius: photo?.frame.radius || 500,
+            } : null)}>
+            {site === null ? "View or download" : "Collapse"}
+          </button>
+        </div>
+        {photo && <PhotoControls photo={photo} change={changePhoto} />}
+        {site !== null && <SiteAerial notes={notes.saved} site={site} setSite={setSite} show={showPhoto} />}
+      </section>}
       {notes.hidden && <p className="probe-note-guide" role="status">Saved probes and regions are hidden. Readings are paused.
         Choose Show all to restore your visibility settings.</p>}
       {notes.error && <p className="map-note-error" role="alert">{notes.error}</p>}
@@ -236,6 +259,8 @@ export function MapNotesMenu({ notes, begin, locate, analyze }) {
                 <div className="map-note-actions">
                   <button aria-label={"Show " + name + " on map"} onClick={() => show(note)}>Show</button>
                   {analyze && <button aria-label={"Analyze " + name} onClick={() => {setOpen(false); analyze(note);}}>Analyze</button>}
+                  {changePhoto && <button type="button" aria-label={"Aerial photos for " + name}
+                    onClick={() => { setSite({ ...site, id: note.id }); menu.current.scrollTop = 0; }}>Photos</button>}
                   <button aria-label={"Edit " + name} disabled={notes.saving} onClick={() => begin(kind, note)}>Edit</button>
                   <button aria-label={"Remove " + name} disabled={notes.saving} onClick={() => notes.remove(note.id)}>Remove</button>
                 </div>

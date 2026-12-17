@@ -28,7 +28,22 @@ function Storage({estimate, overview}) {
   </>;
 }
 
-function History({cerra, history, region}) {
+function WeatherProgress({progress, running}) {
+  if (!progress) return null;
+  const {fields, period, pilot} = progress;
+  const saved = fields.filter(f=>f.state === "saved").length;
+  return <section className="fx-weather" aria-label="CERRA download steps">
+    <strong>{pilot ? "Regional test" : period} · {saved} of {fields.length} parts saved</strong>
+    <ul>{fields.map(({kind, state})=><li key={kind} data-state={state}>
+      <span>{kind}</span>
+      <span>{state === "saved" ? "✓ Saved" : state === "requested" ? "Requested" : "Pending"}</span>
+    </li>)}</ul>
+    <small>{pilot ? "The regional test comes before the first full month." : "A month counts when all four parts pass validation."}
+      {running && fields.some(f=>f.state === "requested") && " Copernicus can take several minutes to process a request."}</small>
+  </section>;
+}
+
+function History({cerra, history, region, job}) {
   return <>
     <p>Copernicus European Regional Reanalysis (CERRA) reconstructs past weather on a 5.5 km grid. The viewer blends nearby estimates and adjusts for local elevation. A 30 m map adds terrain detail. Ground observations are still needed to confirm fog.</p>
     <div className="fx-source">
@@ -36,15 +51,16 @@ function History({cerra, history, region}) {
       <span>{cerra.ready ? "Saved" : cerra.total ? (cerra.done || 0) + " / " + cerra.total + " months" : "Not ready"}</span>
       {!cerra.ready && Number.isFinite(cerra.estimatedBytes) && <span>≈ {size(cerra.estimatedBytes)} download</span>}
     </div>
-    {cerra.detail && <p>{cerra.detail}</p>}
-    {!cerra.ready && <details open={cerra.configured === false}>
+    {!cerra.ready && <p>{cerra.credentialsFound ? "CDS key found. " : ""}{cerra.cropReady ? "Regional crop verified. " : ""}{job?.state !== "running" && cerra.detail}</p>}
+    {!cerra.ready && <WeatherProgress progress={cerra.progress} running={job?.state === "running"}/>}
+    {!cerra.ready && <details open={cerra.configured === false || /licence|permission|authentication/i.test(job?.error || "")}>
       <summary>Copernicus Climate Data Store setup</summary>
       <p>Sign in to the <a target="_blank" rel="noreferrer" href={cds + "how-to-api"}>Climate Data Store ↗</a>. Save the two lines with your URL and key in <code>.cdsapirc</code> in your user home folder. Keep your key private. This service uses separate credentials from NASA and Copernicus Data Space.</p>
       {cerra.dependenciesReady === false && <p role="alert">Install the viewer’s optional packages from requirements-cds.txt before preparing CERRA.</p>}
       <p>Accept the terms on the Download tabs for CERRA <a target="_blank" rel="noreferrer" href={cds + "datasets/reanalysis-cerra-single-levels?tab=download"}>single levels ↗</a> and <a target="_blank" rel="noreferrer" href={cds + "datasets/reanalysis-cerra-height-levels?tab=download"}>height levels ↗</a>. The 48 h forecast works independently.</p>
     </details>}
     <div className="fx-source">
-      <strong>2 · {region ? "30 m region" : "Regional overview"}</strong>
+      <strong>2 · {region ? "30 m region" : "490 m overview"} · all four maps</strong>
       <span>{history.ready ? "Ready" : "To calculate"}</span>
     </div>
     {region ? <p>The polygon comes first. The surrounding kilometre adds map context only and stays out of the region totals. {history.ready && (history.contextReady ? "Surroundings ready." : "Surroundings pending.")}</p> :
@@ -165,8 +181,8 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now);
   const trigger = useRef(null);
-  const historySource = useRef(s.source === "forecast" ? "cerra" : s.source || "legacy");
-  const outlook = s.source === "forecast", legacy = !s.source || s.source === "legacy";
+  const historySource = useRef(s.source === "legacy" ? "legacy" : "cerra");
+  const outlook = s.source === "forecast", legacy = s.source === "legacy";
   useEffect(() => {
     if (!outlook) return;
     setNow(Date.now());
@@ -182,19 +198,20 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
   const ready = !invalid && (outlook ? forecast.ready : history.ready);
   const warning = outlook && ready ? freshness(forecast, now) : "";
   const single = outlook && ready && onlyModel(forecast);
-  const running = job.state === "running", failed = job.state === "failed";
+  const currentJob = !legacy && job.kind === kind && job.scope === info?.scope;
+  const running = job.state === "running", failed = currentJob && job.state === "failed";
   const setup = !outlook && !cerra.ready && cerra.configured === false;
   const blocked = running || busy || invalid || !info || estimate?.blocked || setup;
-  const resume = job.kind === kind && job.scope === info?.scope && (failed || job.state === "cancelled");
+  const resume = currentJob && (failed || job.state === "cancelled");
   const action = outlook ? ready ? "Refresh 48 h forecast" : "Get 48 h forecast" :
     !cerra.ready ? (resume || cerra.done ? "Resume" : "Download") + " CERRA & calculate" :
     (resume || ready && region && !history.contextReady ? "Resume" : "Calculate") + (region ? " 30 m history" : " overview");
   const alarm = error || failed || warning || single || (!legacy && !ready && !running);
-  const summary = running ? job.stage || "Preparing" : error || failed ? "Check status" :
-    legacy ? "Data sources" : invalid ? "Choose region" : warning || (single ? "One model only" : !ready ? "Prepare" : outlook ? "Visit windows" : "Data & storage");
+  const summary = running && currentJob ? (!outlook && !cerra.ready ? "CERRA · " + cerra.done + "/" + cerra.total + " months" : job.stage || "Preparing") : error || failed ? "Check status" :
+    legacy ? "Data sources" : invalid ? "Choose region" : warning || (single ? "One model only" : !ready ? outlook ? "Prepare forecast" : "Prepare CERRA" : outlook ? "Visit windows" : "Data & storage");
   const close = () => { setOpen(false); trigger.current?.focus(); };
   function source(value) {
-    if ((s.source || "legacy") === value) return;
+    if ((s.source || "cerra") === value) return;
     if (value !== "forecast") historySource.current = value;
     change({source:value, ...(value === "legacy" ? {region:""} : {})});
     setOpen(value !== "legacy");
@@ -208,9 +225,9 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
         <button type="button" aria-pressed={!outlook} onClick={()=>outlook && source(historySource.current)}>History</button>
         <button type="button" aria-pressed={outlook} onClick={()=>source("forecast")}>48 h forecast</button>
       </div>
-      {!outlook && <select aria-label="Historical weather source" value={s.source || "legacy"} onChange={event=>source(event.target.value)}>
-        <option value="legacy">ERA5 · reference</option>
+      {!outlook && <select aria-label="Historical weather source" value={s.source || "cerra"} onChange={event=>source(event.target.value)}>
         <option value="cerra">CERRA · terrain</option>
+        <option value="legacy">ERA5 · reference</option>
       </select>}
       {!legacy && <select aria-label="Fog study region" value={s.region || ""}
         onChange={event=>{ change({region:event.target.value}); setOpen(true); }}>
@@ -232,13 +249,13 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
         <button type="button" aria-label="Close fog data" onClick={close}>×</button>
       </div>
       {error && <p role="alert">{error} <button type="button" onClick={explorer.refresh} disabled={busy}>Retry status</button></p>}
-      <Job job={job} cancel={cancel} regions={regions}/>
+      {(running || currentJob) && <Job job={job} cancel={cancel} regions={regions}/>}
       {legacy ? <p>ERA5 is the original regional reference. Choose CERRA for finer historical weather and 30 m terrain in a saved region. The forecast runs independently of both archives.</p> :
         invalid ? <p>Choose a saved region for 30 m detail. To create one, open Probes &amp; Regions → Draw ROI, outline the area and save it.</p> :
         !info ? !error && <p role="status">Checking local data and disk space…</p> :
         <>
-          {!outlook && <History {...{cerra, history, region}}/>}
-          {!outlook && !cerra.ready && <p>The first request checks whether Copernicus can supply a regional crop. Preparation stops if it would require Europe-wide downloads. <button type="button" disabled={busy || running} onClick={explorer.refresh}>Recheck setup</button></p>}
+          {!outlook && <History {...{cerra, history, region, job:currentJob ? job : null}}/>}
+          {!outlook && !cerra.ready && !running && <p>{!cerra.cropReady && "Preparation stops if Copernicus would require a Europe-wide download. "}<button type="button" disabled={busy} onClick={explorer.refresh}>Recheck setup</button></p>}
           <Storage estimate={estimate} overview={!region}/>
           {(!ready || outlook || region && !history.contextReady) && <div className="fx-action">
             <button type="button" disabled={!!blocked} onClick={()=>prepare(kind)}>{action}</button>

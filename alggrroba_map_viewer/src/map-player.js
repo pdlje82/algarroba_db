@@ -5,6 +5,7 @@ import { visibleFires } from "./wildfire-timeline.js";
 import { WildfireCallouts } from "./wildfire-callouts.js";
 import { RestorationMap } from "./restoration-map.js";
 import { TerrainView } from "./terrain-map.js";
+import { firstOsmLayer } from "./terrain-osm.js";
 import { imageryReference, imagerySource } from "./online-imagery.js";
 
 const backgroundColor = "#1c2623";
@@ -351,6 +352,10 @@ export class MapPlayer {
     for (const [outer] of polygons) {
       for (const point of outer) bounds.extend(point);
     }
+    this.locateBounds(bounds);
+  }
+
+  locateBounds(bounds) {
     this.map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 350,
       pitch: this.map.getPitch(), bearing: this.map.getBearing() });
     this.settleTerrain();
@@ -435,6 +440,30 @@ export class MapPlayer {
         }
         this.map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
         if (visible) this.map.setPaintProperty(id, "raster-opacity", setting.opacity / 100);
+      }
+    });
+  }
+
+  // The cutline is already in the saved tiles. Keep the photograph above
+  // both the study mask and surrounding relief, below labels and probes.
+  setSitePhoto(photo) {
+    this.ready.then(() => {
+      if (this.closed) return;
+      const map = this.map;
+      const id = "site-aerial";
+      const frame = photo?.frame;
+      if (map.getLayer(id) && this.siteAsset !== frame?.asset) {
+        map.removeLayer(id);
+        map.removeSource(id);
+      }
+      if (!frame) return;
+      if (!map.getLayer(id)) {
+        const url = tileUrl(this.archiveId, this.manifest.revision, frame, tileGrid, false);
+        map.addSource(id, { ...tileSource(frame, url), bounds: frame.bounds });
+        map.addLayer(raster(id, id, photo.opacity / 100, "linear"), firstOsmLayer(map) || "study-outline");
+        this.siteAsset = frame.asset;
+      } else {
+        map.setPaintProperty(id, "raster-opacity", photo.opacity / 100);
       }
     });
   }

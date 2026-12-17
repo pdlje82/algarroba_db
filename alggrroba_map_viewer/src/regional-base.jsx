@@ -7,8 +7,8 @@ const notes = {
   soils:"Combine the Granada and Almería soil surveys. Unmapped land remains blank.",
   land:"Use the six REDIAM surveys from 1956 to 2007. Also rebuild orchard context from the 2007 survey.",
   rivers:"Clip the hydrography network to the approved area. A mapped channel can run dry.",
-  historic:"Reuse saved 1956–57 image pixels and request the remaining areas from IGN. Survey gaps stay transparent.",
-  aerial:"Reuse the saved 10 m mosaic and fill missing areas from the IGN aerial imagery service.",
+  historic:"Reuse saved 1956–57 pixels and request the remaining mainland from IGN. Survey gaps stay transparent. For a single site, use Photos in Probes & Regions.",
+  aerial:"Reuse the saved 10 m mosaic and fill missing areas from IGN. For a single site, use Photos in Probes & Regions.",
   pti:"Read the shared daily rainfall archive and prepare daily high and low temperatures on the original climate grid.",
   era5:"Prepare daily rainfall and temperature extremes on the coarser ERA5-Land grid.",
 };

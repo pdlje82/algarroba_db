@@ -58,6 +58,11 @@ stay blank there. The Rágol weather station remains a separate point record.
 ## Fog Explorer
 
 Open **Water, moisture & local climate → Fog potential → All fog types**.
+History opens with CERRA. Its preparation menu above the map shows how many
+months are verified, the current step, space requirements and any access issues.
+One calculation prepares radiation, advection, orographic and combined fog.
+While a history is missing, its map stays blank. To view the older estimates
+while you wait, select **ERA5 · reference** in the weather source selector.
 Choose **Guide** for a short exercise. Follow a valley through a daily cycle
 and compare it with a nearby ridge in **Fog profile**. With the hand tool,
 click for A, choose **Place B**, then click again. Saved probes work too.
@@ -67,13 +72,14 @@ date range printed above the charts, regardless of the current animation frame.
 
 ### Choose the weather source
 
-* **ERA5 · reference** keeps the original 2021–2025 regional maps and UTC clock.
-  Their 18 weather points can leave straight boundaries at the nearest-point transitions.
-* **CERRA · terrain** uses a shared European regional reanalysis for the same
-  five years. Choose **Regional overview** for roughly 490 m terrain, or select
+* **CERRA · terrain** uses a shared European regional reanalysis for 2021–2025.
+  Choose **Regional overview** for roughly 490 m terrain, or select
   a saved region for 30 m. Check storage and [set up Copernicus access](CERRA.md)
   before starting. The download first tests whether the service accepts a small
   regional crop. The historical maps require that check to pass.
+* **ERA5 · reference** keeps the original 2021–2025 regional maps and UTC clock.
+  Their 18 weather points can leave straight boundaries at the nearest-point transitions.
+  The separate ERA5-Land rainfall and temperature maps are independent of this choice.
 * **48 h forecast** works independently. Draw and save a polygon under
   **Probes & Regions**, select it in the fog toolbar, then click **Get 48 h forecast**.
   Use **Fit region** to zoom there. This is a manual request. It sends a grid of
@@ -138,7 +144,7 @@ Irrigation, elevation and soil differences can also explain green vegetation.
 
 For a fresh setup, install NumPy and Pillow in the viewer environment
 (`..\.venv\Scripts\python.exe -m pip install numpy pillow` on Windows).
-Prepare mainland terrain. For the optional ERA5 reference choose **Prepare fog maps**.
+Prepare mainland terrain. For the optional ERA5 reference choose **Prepare ERA5 reference**.
 The preparation worker uses the existing QGIS installation. It reuses saved
 terrain and complete weather cells if interrupted. The non-commercial
 [Open-Meteo historical API](https://open-meteo.com/en/docs/historical-weather-api)
@@ -194,6 +200,29 @@ The browser remembers this switch. Hidden locations remain available for
 analysis, and you can still see a new drawing while editing it.
 Choosing **Show** on an individual location turns the overlay back on.
 
+### Aerial photographs for a saved site
+
+Open **Probes & Regions** and choose **Photos** on a saved probe or ROI.
+The **Aerial photos → View or download** menu also lists all saved photos.
+Select the [1956–57 American Series B](https://pnoa.ign.es/pnoa-imagen/fotogramas-y-ortofotos-historicas)
+or the [recent PNOA mosaic](https://pnoa.ign.es/pnoa-imagen/ortofotos-pnoa-maxima-actualidad)
+from IGN/CNIG. Flight dates vary across the recent mosaic. For a probe choose a
+250 m, 500 m, 1 km or 2 km radius. A region uses its polygon. Its bounding box
+can cover up to 25 km² with a maximum side of 12.5 km.
+
+Check the estimated disk space, then select **Download site photo**. Keep the
+viewer server open until it finishes. The viewer reuses overlapping saved
+1 m imagery from the same survey. An interrupted download can reuse complete
+blocks. **Show photo on map** zooms to the crop. Adjust opacity or hide it in
+**Probes & Regions**. The photo stays fixed in 2D and 3D while playback and
+probe measurements continue on the underlying layer. Survey gaps stay transparent.
+The 1 m output grid does not establish the resolution of the original film.
+
+Photos remain in `regional/site-aerial` in the local archive. Opening the menu
+never starts an imagery download. A saved recent mosaic is a snapshot. Renaming
+a site keeps its photo, and moving the site leaves the old photo at its original
+location in **Saved on this PC**.
+
 ## Choose the study area and prepare regional maps
 
 Open **Study area** in the header to review 119 whole municipalities in Almería
@@ -237,6 +266,14 @@ area and an interval of up to 366 days. Check the estimated transfer and
 disk use, confirm preparation, then choose **Load saved maps**. The first
 suggested month contains an unchecked observation. If new dates arrive in
 the original import later, run that interval again to include them.
+
+For the full set of 72 municipalities, run `..\.venv\Scripts\python.exe -B ndmi_continue.py`
+from this folder to preview missing dates. Add `--run` to queue only moisture
+observations after the current moisture job finishes. It checks each year,
+skips completed dates and locations, and respects the regional storage allowance.
+Use `--first YYYY-MM-DD` and `--through YYYY-MM-DD` for a shorter interval.
+`--stop` prevents another batch starting and leaves the active batch alone.
+Remove the reported hold file before restarting the queue.
 
 The regional worker reads Sentinel-2 L2A scene classification, narrow
 near-infrared (B8A) and shortwave-infrared (B11) bands on a 20 m grid.

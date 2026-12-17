@@ -111,14 +111,14 @@ const guides = {
   "al20-pnoa-current": description(
     "IGN / CNIG PNOA recent aerial orthophoto mosaic",
     "Aerial photographs are geometrically corrected and mosaicked across neighbouring flights.",
-    "The import clips the aerial mosaic and saves local display tiles.",
+    "The import clips the aerial mosaic and saves local display tiles. For a single site, open Probes & Regions and choose Photos beside a saved probe or region.",
     "Inspect recent visible detail such as terraces, tracks, walls and buildings. Adjacent parts of the mosaic may come from different flights.",
     "Historical Series B shows an earlier aerial survey. Natural-colour Sentinel-2 adds dated views over time.",
   ),
   "al20-ams-series-b": description(
     "IGN / CNIG American Series B aerial survey from 1956–57",
     "The historical photographs are aligned to a geographic grid and assembled as a mosaic.",
-    "The viewer clips the historic image and tiles it for offline viewing.",
+    "The viewer clips the historic image for offline use. For a single site, open Probes & Regions and choose Photos beside a saved probe or region.",
     "Look for historical terraces, settlements and land-use patterns and compare them with recent aerial coverage.",
     "The current PNOA mosaic shows recent detail. Land-cover surveys record mapped categories for their survey dates.",
   ),

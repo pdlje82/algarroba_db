@@ -107,7 +107,7 @@ export class TerrainView {
     map.addLayer({ id: "terrain-light", type: "hillshade", source: "terrain-light",
       layout: { visibility: "none" }, paint: { "hillshade-illumination-anchor": "map" } }, "outside-study");
     // The overlay can already be on when the first terrain tiles are installed.
-    const before = firstOsmLayer(map) || "study-outline";
+    const before = map.getLayer("site-aerial") ? "site-aerial" : firstOsmLayer(map) || "study-outline";
     map.addSource("terrain-relief", { type: "raster", tileSize, bounds, minzoom, maxzoom: Math.min(13, maxzoom),
       tiles: [`terrainrelief://local/${this.contextKey}/{z}/{x}/{y}`] });
     map.addLayer({ id: "terrain-relief", type: "raster", source: "terrain-relief",

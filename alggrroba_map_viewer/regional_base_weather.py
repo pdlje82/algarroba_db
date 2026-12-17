@@ -245,17 +245,20 @@ def _era_block(folder, first, last, y, x):
     bounds = list(map(float, [x[0], y[-1], x[-1], y[0]]))
     key = sha256(repr(bounds).encode()).hexdigest()[:16]
     target = folder / f"{key}-{first}-{last}.npz"
+    cached_days = 0
     if target.is_file():
         with np.load(target, allow_pickle=False) as cache:
-            final = date.fromisoformat(str(cache["final"]))
-            # A partial release is reusable on the same day. Later runs
-            # revisit it so preliminary values and newly final dates propagate.
-            if final >= last or str(cache["checked"]) == str(date.today()):
-                block = cache["days"]
-                if (block.shape[1:] != (3, len(y), len(x)) or not 1 <= len(block) <= (last-first).days+1
-                        or (final >= last and len(block) != (last-first).days+1)):
-                    raise ValueError(f"Check the ERA5-Land checkpoint {target.name}.")
-                return block, final
+            cached_final = date.fromisoformat(str(cache["final"]))
+            block = cache["days"]
+            cached_days = len(block)
+            expected = (last-first).days+1
+            if (block.shape[1:] != (3, len(y), len(x)) or not 1 <= cached_days <= expected
+                    or (cached_final >= last and cached_days != expected)):
+                raise ValueError(f"Check the ERA5-Land checkpoint {target.name}.")
+            # EODC can publish another day or revise preliminary values between
+            # two updates on the same date. Only final periods are immutable.
+            if cached_final >= last:
+                return block, cached_final
     with TemporaryDirectory(dir=folder) as temp:
         hourly, final, snapshot = orbit_weather._hourly(Path(temp), first, last, bounds)
     days, yy, xx, fields = hourly
@@ -263,6 +266,8 @@ def _era_block(folder, first, last, y, x):
         raise ValueError("ERA5-Land latitude or longitude order changed. Check the EODC source.")
     if not days or days != [first + i*DAY for i in range(len(days))] or days[-1] > last:
         raise ValueError("Check the daily ERA5-Land dates.")
+    if cached_days and (len(days) < cached_days or final < cached_final):
+        raise ValueError("ERA5-Land coverage regressed. Keeping the last checkpoint.")
     block = np.stack(fields, axis=1).astype("f")
     if block.shape != (len(days), 3, len(y), len(x)):
         raise ValueError("Incomplete ERA5-Land hourly aggregation.")

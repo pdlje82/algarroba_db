@@ -88,7 +88,19 @@ class FogMapTests(unittest.TestCase):
         self.asset = ASSET.replace("123456abcdef", self.rev)
         self.point = dict(asset=self.asset, lon=self.lon, lat=self.lat)
         self.body = dict(lon=self.lon, lat=self.lat, first="2021-01-01",
-                         last="2021-01-01", type="radiation")
+                         last="2021-01-01", type="radiation", source="legacy")
+
+    def test_default_history_cannot_silently_read_reference(self):
+        state = fog.status(self.root)
+        self.assertTrue(state["ready"])
+        self.assertFalse(state["overview"]["history"]["ready"])
+        query = self.body.copy()
+        del query["source"]
+        with self.assertRaisesRegex(ValueError, "CERRA"):
+            fog.profile(self.root, query)
+        with patch("eco_api.worker", return_value={"years": []}) as worker, patch("fog._load", side_effect=AssertionError):
+            self.assertEqual(fog.profile(self.root, query, ecology=True), {"years": []})
+            self.assertEqual(worker.call_args.args[1], "fog-ecology")
 
     def test_pixels_match_map_tiles_and_profiles(self):
         state = fog.status(self.root)

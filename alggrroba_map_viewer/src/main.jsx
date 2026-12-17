@@ -504,6 +504,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [pinned, setPinned] = useState(null);
   const [pinnedVisible, setPinnedVisible] = useState(null);
   const notes = useMapNotes();
+  const [sitePhoto, setSitePhoto] = useState(null);
   const fire = useWildfires(manifest.wildfires, range.exact ? null : range.years, session.fires, manifest.regional?.ids,
     panel === "fires", () => setPanel("fires"));
   const eventId = fire.open && fire.selected && fire.inSelection ? fire.selected.id : studyId;
@@ -720,6 +721,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     mainMap?.setReferenceOverlays(rasterSettings, activeHatch);
     leftMap?.setReferenceOverlays(rasterSettings, referenceHatch);
   }, [rasterSettings, mainMap, leftMap, activeHatch, referenceHatch]);
+
+  useEffect(() => {
+    mainMap?.setSitePhoto(sitePhoto);
+    leftMap?.setSitePhoto(sitePhoto);
+  }, [sitePhoto, mainMap, leftMap]);
 
   const drawingNote = notes.drawing;
   const mapNotes = useMemo(() => manifest.regional ? selectedNotes(notes.overlay, manifest.boundary) : notes.overlay,
@@ -1024,7 +1030,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [fireMode, fireMode && position]);
 
   const fogRegions = notes.saved.filter(n => n.geometry.type === "Polygon");
-  fogClick.current = layer?.fog && fog.settings.source !== "forecast" && !fireFrames && !inspect && (!panel || panel === "fog") ? ({lng:lon,lat}) => {
+  fogClick.current = layer?.fog?.status.ready && fog.settings.source !== "forecast" && !fireFrames && !inspect && (!panel || panel === "fog") ? ({lng:lon,lat}) => {
     setFogPoints(points => points.map((point,i) => i === fogSlot
       ? {name:lat.toFixed(3) + "°, " + lon.toFixed(3) + "°", lon,lat} : point));
     showPanel("fog");
@@ -1203,6 +1209,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             }} />}
           locate={(mark) => mainMap?.bookmark(mark.position, mark.zoom)}
           notesMenu={<MapNotesMenu notes={notes} begin={beginNote}
+            photo={sitePhoto} changePhoto={ecology ? setSitePhoto : null}
+            locatePhoto={bounds => mainMap?.locateBounds(bounds)}
             analyze={ecology ? analyzeNote : null}
             locate={(note) => mainMap?.locateFeature(note)} />}
           layerCompare={ecology && <button type="button" className="eco-compare" aria-pressed={!!comparisonLayer}
@@ -1244,7 +1252,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           publish={fog.publish} regions={fogRegions} seek={seek} position={position} locate={feature=>mainMap?.locateFeature(feature)}
           update={next => {
             setPlaying(false);
-            if (next.source==="forecast" && panel==="fog") setPanel("");
+            if (panel==="fog" && (next.source!==fog.settings.source || next.region!==fog.settings.region)) setPanel("");
             if (next.source==="forecast" && fog.settings.source==="forecast" && next.region === fog.settings.region) {
               forecastChoice.current = series[wanted ?? position]?.label || forecastChoice.current;
             } else forecastChoice.current = "";
@@ -1305,7 +1313,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             {still && imageryEnabled && <ImageryPreview manifest={manifest} opacity={imagery.opacity} onError={onImageryError} />}
             {!still && terrainCompare && <div className="slope-badge south">South-facing · SW / S / SE</div>}
             {in3D && mainMap && <Navigation player={mainMap} {...lensProps} />}
-            {(imageryEnabled || showTerrainCredit || showOsmCredit) && <div className="terrain-credit">
+            {(imageryEnabled || showTerrainCredit || showOsmCredit || sitePhoto) && <div className="terrain-credit">
+              {sitePhoto && !still && <>
+                <a href={sitePhoto.frame.sourceUrl} target="_blank" rel="noreferrer">{sitePhoto.frame.credit}</a>
+                {sitePhoto.frame.period === "1956" ? " · 1956–57" : " · Recent mosaic"}
+                {" · Fixed photo " + sitePhoto.opacity + "%"}
+                {(imageryEnabled || showTerrainCredit || showOsmCredit) && <br />}
+              </>}
               {imageryEnabled && <>
                 <a href={imageryReference.sourceUrl} target="_blank" rel="noreferrer">{imageryReference.source}</a>
                 {" · "}<a href="https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN_eng.pdf"

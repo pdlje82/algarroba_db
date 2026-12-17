@@ -207,8 +207,10 @@ def message(error):
         return "Install requirements-cds.txt in the viewer environment to use CERRA."
     if code == 401 or "key" in text and "invalid" in text:
         return "CDS authentication failed. Check your Climate Data Store personal access token."
-    if code == 403 or "licen" in text or "terms of use" in text:
-        return "Check access and accept the CDS licences for CERRA single levels and height levels."
+    if "licen" in text or "terms of use" in text:
+        return "CDS requires licence acceptance. Check both Download tabs under Climate Data Store setup and then resume."
+    if code == 403:
+        return "CDS refused access (HTTP 403). Check your account and the two dataset permissions before resuming."
     if code == 429:
         return "CDS is limiting requests. Wait before resuming the saved CERRA download."
     if any(word in text for word in ("croppedrepresentation", "area", "grid", "invalid request")):

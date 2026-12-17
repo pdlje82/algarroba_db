@@ -42,6 +42,33 @@ def synthetic(task):
     return dict(result, transferred=123)
 
 
+class AccessTests(unittest.TestCase):
+    def test_setup_detects_only_usable_configuration_without_contacting_cds(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cds-config"
+            with patch.dict(cerra.os.environ, {"CDSAPI_RC": str(path)}):
+                cerra.os.environ.pop("CDSAPI_KEY", None)
+                self.assertFalse(cerra._key_present())
+                for value in ("", "value-only", "url: https://cds.climate.copernicus.eu/api", "key: ", "key: <TOKEN>", "key: old:format"):
+                    path.write_text(value)
+                    self.assertFalse(cerra._key_present())
+                path.write_text("url: https://cds.climate.copernicus.eu/api\nkey: example-only\n")
+                self.assertTrue(cerra._key_present())
+                path.unlink()
+                cerra.os.environ["CDSAPI_KEY"] = "environment-example"
+                self.assertTrue(cerra._key_present())
+
+    def test_access_denial_does_not_always_mean_a_missing_licence(self):
+        def explain(text):
+            exc = RuntimeError(text + " secret-value")
+            exc.response = Mock(status_code=403)
+            msg = bridge.message(exc)
+            self.assertNotIn("secret-value", msg)
+            return msg
+        self.assertIn("licence acceptance", explain("Required licences not accepted"))
+        self.assertIn("HTTP 403", explain("Forbidden"))
+
+
 class CerraTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -114,6 +141,21 @@ class CerraTests(unittest.TestCase):
         self.assertTrue(self.prepare()["ready"])
         self.assertEqual(self.requests.call_count, 13)
 
+    def test_progress_distinguishes_saved_and_requested_parts_without_revealing_job_id(self):
+        folder = self.folder / ("pending-" + cerra.WARMUP)
+        folder.mkdir(parents=True)
+        terrain, surface = [folder / cerra._task_name(cerra._task(kind, cerra._origins(cerra.WARMUP)))
+                            for kind in ("terrain", "surface analysis")]
+        terrain.with_suffix(".npz").touch()
+        surface.with_suffix(".job").write_text("private-ticket")
+        view = cerra.status(self.root)
+        self.assertEqual(view["done"], 0)
+        self.assertFalse(view["cropReady"])
+        self.assertTrue(view["progress"]["pilot"])
+        self.assertEqual([f["state"] for f in view["progress"]["fields"]],
+                         ["saved", "requested", "pending", "pending", "pending"])
+        self.assertNotIn("private-ticket", str(view))
+
     def test_no_access_cancelled_low_space_and_oversize_all_stop_early(self):
         with patch.object(cerra, "_access", return_value=dict(configured=False, dependenciesReady=True)):
             with self.assertRaisesRegex(ValueError, "token"):
@@ -129,6 +171,33 @@ class CerraTests(unittest.TestCase):
                 self.prepare()
             self.assertEqual(batch.call_count, 1)
         self.assertFalse(cerra.status(self.root)["ready"])
+
+    def test_saturated_levels_survive_small_packing_excursions(self):
+        origins = cerra._origins(cerra.WARMUP)
+        surface = synthetic(cerra._task("surface forecast", origins))
+        profile = synthetic(cerra._task("profile forecast", origins))
+        for field in (surface["rh"], surface["cloud"], profile["level_rh"]):
+            field[0] = 100.00151
+            field[1] = 101
+            field[2] = np.nan
+        surface["low"][0] = -.001
+        surface["direction"][0] = 360.00146
+        surface["direction"][1] = 361
+        surface["direction"][2] = np.nan
+        profile["liquid"][0] = -7.7e-19
+        profile["liquid"][1] = -1.e-6
+        profile["liquid"][2] = np.nan
+        converted = cerra._convert(surface, profile)
+        for key in ("d", "cloud", "level_d", "liquid", "u", "v"):
+            self.assertTrue(np.isfinite(converted[key][0]).all())
+            self.assertTrue(np.isnan(converted[key][1:3]).all())
+        np.testing.assert_array_equal(converted["cloud"][0], 100)
+        np.testing.assert_array_equal(converted["low"][0], 0)
+        np.testing.assert_array_equal(converted["liquid"][0], 0)
+        np.testing.assert_array_equal(converted["u"][0], 0)
+        np.testing.assert_array_equal(converted["v"][0], -3)
+        np.testing.assert_allclose(converted["liquid"][3], .3)
+        np.testing.assert_allclose(converted["d"][0], converted["t"][0], atol=1e-4)
 
     def test_missing_energy_and_humidity_stay_missing(self):
         values = np.array([[3600, np.nan, 18000, 7200, 0, 3600]], np.float32)

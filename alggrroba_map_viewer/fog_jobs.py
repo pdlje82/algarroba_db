@@ -340,3 +340,42 @@ def build(root, task):
     else:
         reconstruct(root, folder, cells, stage, cancelled, check)
     return dict(ready=True)
+
+
+def run_overview(root):
+    """Keep the same guarded job alive independently of a browser session."""
+    import time
+    body = dict(kind="history", type="all", region="")
+    info = plan(root, body)
+    if info["history"]["ready"]:
+        print("CERRA overview already prepared.")
+        return
+    request(root, "fog-build", dict(body, scope=info["scope"]))
+    last = None
+    while root in RUNNING:
+        progress = job(root)
+        if progress.get("stage") != last:
+            last = progress.get("stage")
+            print(dt.datetime.now().isoformat(timespec="seconds"), last,
+                  progress.get("done", 0), "/", progress.get("total", 0), flush=True)
+        time.sleep(3)
+    final = job(root)
+    if final.get("state") != "complete":
+        raise ValueError(final.get("error") or final.get("detail") or "CERRA overview did not finish.")
+    if not plan(root, body)["history"]["ready"]:
+        raise ValueError("Check the saved area and history files before continuing.")
+    print("CERRA overview verified.")
+
+
+if __name__ == "__main__":
+    import argparse
+    from pathlib import Path
+    from archive import data_directory
+    parser = argparse.ArgumentParser(description="Prepare CERRA history for the selected mainland area.")
+    parser.add_argument("--overview", action="store_true", required=True, help="Download and calculate missing months")
+    parser.add_argument("--root", type=Path, help="Local map archive")
+    args = parser.parse_args()
+    try:
+        run_overview((args.root or data_directory()).resolve())
+    except (OSError, ValueError, PreparationBusy) as exc:
+        parser.exit(1, f"CERRA preparation stopped. {exc}\n")

@@ -23,7 +23,7 @@ export const quantities = {
   lift: ["Upslope lift", "Share of hours when wind and slope suggest at least 0.2 metres per second of upward motion. Dry air can rise without forming fog."],
   immersion: ["Cloud immersion", "Imagine a level cloud bank between the two heights. Highlighted ground lies within that band. Adjust its base to see which ridges emerge. This is a scenario, independent of weather."],
 };
-export const initialFog = { source:"legacy", region:"", threshold:25, model:"agreement", perspective:"annual", annual:"month", history:"month", quantity:"frequency",
+export const initialFog = { source:"cerra", region:"", threshold:25, model:"agreement", perspective:"annual", annual:"month", history:"month", quantity:"frequency",
   first:"2021-01-01", last:"2025-12-31", day:"2025-07-01", month:0, base:900, top:1500 };
 export const monthNames = "January February March April May June July August September October November December".split(" ");
 const seasons = [["Winter", [12,1,2]], ["Spring", [3,4,5]], ["Summer", [6,7,8]], ["Autumn", [9,10,11]]];
@@ -109,13 +109,16 @@ function v2Frames(s, info, type, status, model) {
 
 export function withFog(layers, status, settings) {
   if (!status) return layers;
-  const {source="legacy",region=""} = settings;
+  const {source="cerra",region=""} = settings;
   const legacy = source === "legacy", outlook = source === "forecast";
-  const info = status.explorer;
+  // A prepared regional overview is never a substitute for a saved polygon.
+  const info = status.explorer ?? (!region && !outlook ? status.overview : undefined);
+  const job = info?.job;
+  const matches = job && job.kind === (outlook ? "forecast" : "history") && job.scope === info.scope;
   const model = outlook && forecastModel(settings,info?.forecast);
   const local = !legacy && !!region;
-  const state = legacy ? status : {...status, ready:false, revision:"", busy:info?.job?.state==="running",
-    error:info?.job?.error, ...(outlook ? info?.forecast : info?.history)};
+  const state = legacy ? status : {ready:false, revision:"", busy:!!matches && job.state==="running",
+    error:matches ? job.error : "", referenceReady:status.ready, ...(outlook ? info?.forecast : info?.history)};
   const quantity = model === "agreement" ? "agreement" : settings.quantity;
   const scale = status.scales?.[quantity];
   return layers.concat(Object.entries(fogTypes).map(([type, [title, description]]) => ({

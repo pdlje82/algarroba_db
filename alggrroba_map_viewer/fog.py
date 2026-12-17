@@ -37,6 +37,12 @@ WORLD = 65536
 
 
 def status(root):
+    from fog_cerra import archive_status
+    from fog_jobs import BASE, job, published, scope
+    key, _, _ = scope(root, "")
+    cerra, _, _ = archive_status(root)
+    overview = dict(scope=key, cerra=cerra, job=job(root),
+                    history=published(root / BASE / key, cerra["revision"]) or {"ready": False})
     folder = root / FOLDER
     files = [folder / name for name in ("terrain.npz", "weather.npz")]
     ready = all(p.is_file() for p in files)
@@ -55,7 +61,7 @@ def status(root):
             data = {"error": "Install NumPy and Pillow in the viewer Python environment, then restart."}
             ready = False
     revision = _revision(root) if ready else ""
-    return dict(data, ready=ready, busy=busy, revision=revision, scales={
+    return dict(data, overview=overview, ready=ready, busy=busy, revision=revision, scales={
         q: {"unit": unit, "legend": [
             {"text": LABELS[v] if q == "dominant" else str(v), "color": c}
             for v, c in zip(values, colors)]}
@@ -153,14 +159,20 @@ def _index(cells, lon, lat):
 
 
 def profile(root, body, ecology=False):
-    if body.get("source") == "cerra":
+    source = body.get("source", "cerra")
+    if source == "cerra":
         if not ecology:
             from fog_reader import profile as history
             return history(root, body)
+        # The ecology worker validates the point against the current municipalities.
+        # Its vegetation and rain measurements are independent of the ERA5 reference.
+        from eco_api import worker
+        first, last = _range(body["first"], body["last"])
         if body.get("roiId"):
-            from eco_api import worker
-            first, last = _range(body["first"], body["last"])
             return worker(root, "fog-ecology", dict(region=body["roiId"], first=first, last=last))
+        return worker(root, "fog-ecology", dict(lon=float(body["lon"]), lat=float(body["lat"]), first=first, last=last))
+    if source != "legacy":
+        raise ValueError("Choose CERRA history or the ERA5 reference for a fog profile.")
     lon, lat = float(body["lon"]), float(body["lat"])
     first, last = _range(body["first"], body["last"])
     kind = body["type"]

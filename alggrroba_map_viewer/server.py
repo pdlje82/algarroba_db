@@ -244,6 +244,15 @@ class Handler(BaseHTTPRequestHandler):
                 mime, image = tile or ("image/png", TRANSPARENT)
                 self.respond(200, image, mime, CACHE_TILES if revision.startswith("mb-") else "no-store")
                 return
+            if asset.startswith("site-aerial-"):
+                import site_aerial
+                try:
+                    image = site_aerial.tile(self.server.archives, asset, zoom, x, y)
+                except (ValueError, OSError):
+                    self.json(404, {"error": "Could not read the saved aerial photograph."})
+                    return
+                self.respond(200, image or TRANSPARENT, "image/png", CACHE_TILES if image else "no-store")
+                return
             if asset.startswith("fog-"):
                 import fog
                 try:
@@ -548,6 +557,9 @@ class Handler(BaseHTTPRequestHandler):
         if action == "base-start":
             import regional_base
             return regional_base.start(root, body)
+        if action in ("site-aerial-plan", "site-aerial-start", "site-aerial-status"):
+            import site_aerial
+            return site_aerial.request(root, action, body)
         if action in ("fog-plan", "fog-build", "fog-cancel"):
             import fog_jobs
             return fog_jobs.request(root, action, body)
@@ -576,6 +588,7 @@ class Handler(BaseHTTPRequestHandler):
         analysis = self.path in {"/api/eco/" + a for a in (
             "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
             "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "base-start",
+            "site-aerial-plan", "site-aerial-start", "site-aerial-status",
             "fog-plan", "fog-build", "fog-cancel", "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):
             self.close_connection = True

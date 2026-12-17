@@ -42,11 +42,25 @@ try {
   page.setDefaultTimeout(30000);
   await page.goto(home + "/?area=andarax");
   await search.fill("fog");
-  const tile = page.waitForResponse(r => r.url().includes("/fog-") && r.status() === 200);
+  const plan = page.waitForResponse(r => r.url().endsWith("/fog-plan") && r.status() === 200);
   await row("fog-all").locator(".layer-button").click();
+  const state = await (await plan).json();
+  assert.equal(await page.getByLabel("Historical weather source",{exact:true}).inputValue(),"cerra");
+  if (!state.history.ready) await page.getByTestId("display-date").filter({hasText:"Prepare CERRA"}).waitFor();
+  await page.locator(".fx-summary").click();
+  const preparation = page.getByRole("region", {name:"Fog data and preparation"});
+  await preparation.getByText("Shared weather archive", {exact:false}).first().waitFor();
+  if (state.cerra.progress && state.job.state === "running") {
+    const steps = preparation.getByRole("region", {name:"CERRA download steps"});
+    await steps.getByText(/parts saved/).waitFor();
+    assert.ok([4,5].includes(await steps.locator("li").count()));
+  }
+  await preparation.getByRole("button",{name:"Close fog data"}).click();
+  const tile = page.waitForResponse(r => /\/fog-[0-9a-f]{12}-/.test(r.url()) && r.status() === 200);
+  const pick = (name, value) => page.getByLabel(name,{exact:true}).selectOption(value);
+  await pick("Historical weather source","legacy");
   await tile;
   await page.getByTestId("display-date").filter({hasText:"January"}).waitFor();
-  const pick = (name, value) => page.getByLabel(name,{exact:true}).selectOption(value);
   await pick("Fog perspective","daily");
   await pick("Daily cycle month","7");
   await page.getByText("00:00 UTC · July",{exact:true}).waitFor();

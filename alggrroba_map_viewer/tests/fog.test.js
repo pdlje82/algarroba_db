@@ -63,11 +63,32 @@ test("historical dates include leap day and avoid unsupported initial cooling es
   assert.equal(frames({...hourly,quantity:"speed"}).length,24);
 });
 
-test("four potential maps share a single source and continue to explain preparation when unavailable", () => {
+test("CERRA is the default even when the ERA5 reference is already present", () => {
+  const reference = {ready:true,revision:"0123456789ab"};
+  const overview = {scope:"0123456789abcdef",history:{ready:true,revision:"111111111111"}};
+  assert.equal(initialFog.source, "cerra");
+  for (const layer of withFog([],reference,initialFog)) {
+    assert.equal(layer.frames[0].asset,"fog-empty");
+    assert.equal(layer.fog.status.ready,false);
+    assert.match(layer.source,/CERRA/);
+  }
+  const saved = {...reference,overview};
+  for (const layer of withFog([],saved,initialFog)) {
+    assert.equal(layer.frames.length,12);
+    assert.match(layer.frames[0].asset,/^fog-h2-0123456789abcdef-111111111111-/);
+  }
+  const roi = {...initialFog,region:"garden"};
+  assert.equal(withFog([],saved,roi)[0].frames[0].asset,"fog-empty");
+  const other = {scope:"fedcba9876543210",job:{kind:"history",scope:overview.scope,state:"failed",error:"Elsewhere"}};
+  assert.equal(withFog([],{...saved,explorer:other},roi)[0].fog.status.error,"");
+});
+
+test("the optional ERA5 reference stays available for all four mechanisms", () => {
   assert.deepEqual(withFog([],null,initialFog),[]);
-  assert.equal(withFog([],{ready:false},initialFog).filter(l=>!l.frames.length).length,4);
+  const legacy = {...initialFog,source:"legacy"};
+  assert.equal(withFog([],{ready:false},legacy).filter(l=>!l.frames.length).length,4);
   for (const quantity of Object.keys(quantities)) {
-    const layers = withFog([],{ready:true,revision:"0123456789ab"},{...initialFog,quantity});
+    const layers = withFog([],{ready:true,revision:"0123456789ab"},{...legacy,quantity});
     assert.equal(layers.length,4);
     for(const l of layers) {
       assert.equal(l.frames.length,["cold","immersion"].includes(quantity) ? 1 : 12);

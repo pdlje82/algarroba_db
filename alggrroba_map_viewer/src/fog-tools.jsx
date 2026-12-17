@@ -26,7 +26,7 @@ export function useFog(manifest) {
   const [snapshot, setSnapshot] = useState(null);
   const publish = useCallback(info => setSnapshot(old => {
     // Keep playback stable while the background worker reports progress.
-    const identity = i => [i?.scope, i?.history?.revision, i?.forecast?.revision, i?.job?.state].join("/");
+    const identity = i => [i?.scope, i?.history?.revision, i?.forecast?.revision, i?.job?.state, i?.job?.error].join("/");
     return identity(old) === identity(info) ? old : info;
   }), []);
   const view = useMemo(() => data && {...data, canExplore:true, explorer:snapshot}, [data, snapshot]);
@@ -104,13 +104,14 @@ export function FogGuide({item, prepare}) {
     {!legacy && <section className="field-block">
       <h3>{outlook ? "Next 48 hours" : "CERRA history · 2021–2025"}</h3>
       <p>{region ? "30 m terrain in the saved region and its surroundings. Only cells inside the polygon enter the statistics." : "Regional terrain averaged over about 490 m. Choose a saved polygon for 30 m terrain."}</p>
-      <p>{outlook ? "Select Agreement to compare both models at the same place and hour. Choose an individual model for its air, wind and terrain maps. Refresh manually before a visit." : "Use the toolbar to check your weather archive or prepare a region. Use Fog profile for comparisons and summer vegetation."}</p>
+      <p>{outlook ? "Select Agreement to compare both models at the same place and hour. Choose an individual model for its air, wind and terrain maps. Refresh manually before a visit." : status.ready ? "Compare probes or regions in Fog profile. All four fog maps share the same CERRA weather." : "Open the preparation menu above the map to check progress or calculate all four fog maps together. The map stays blank until this area has a verified CERRA history."}</p>
+      {!outlook && !status.ready && status.referenceReady && <p>To see the older, coarser estimates while you wait, choose ERA5 · reference in Historical weather source.</p>}
     </section>}
     {!status.ready && legacy && <section className="field-block">
-      <h3>Prepare all four fog maps</h3>
-      <p>Use the toolbar for CERRA or an independent 48 h forecast. This button downloads the original five-year ERA5 reference for all four maps.</p>
+      <h3>Optional ERA5 reference</h3>
+      <p>This separate download reproduces the older estimates. CERRA history and the 48 h forecast work independently.</p>
       {status.busy ? <><p role="status">{status.message}</p><progress value={status.total ? status.done : undefined} max={status.total || 1}/></> :
-        <button type="button" onClick={prepare}>{status.error ? "Retry fog preparation" : "Prepare fog maps"}</button>}
+        <button type="button" onClick={prepare}>{status.error ? "Retry ERA5 reference" : "Prepare ERA5 reference"}</button>}
       {status.error && <p role="alert">{status.error}</p>}
     </section>}
     <section className="field-block">
@@ -192,7 +193,7 @@ export function FogTools({layer, settings:s, update, chooseLayer, profile, publi
     <div className="fog-short">
       <button aria-expanded={expanded} type="button" onClick={()=>setExpanded(!expanded)}>
         {expanded ? "Close settings" : quantities[q][0] + (outlook ? " · 48 h" : fixed ? "" : " · " + perspectives[s.perspective]) + " ▾"}</button>
-      {!outlook && <button type="button" onClick={profile}>Fog profile</button>}
+      {!outlook && layer.fog.status.ready && <button type="button" onClick={profile}>Fog profile</button>}
     </div>
     <FogExplorer settings={s} {...{change, explorer, regions, position, seek}}/>
     <div className="rain-row">
@@ -226,7 +227,7 @@ export function FogTools({layer, settings:s, update, chooseLayer, profile, publi
         <input aria-label={"Cloud "+key} type="range" min={i?s.base+50:0} max={i?5000:s.top-50} step="50"
           value={s[key]} onChange={e=>change({[key]:+e.target.value})}/></label>)}
       <button type="button" aria-expanded={learn} onClick={()=>setLearn(!learn)}>Guide</button>
-      {!outlook && <button type="button" className="fog-profile-link" onClick={profile}>Fog profile</button>}
+      {!outlook && layer.fog.status.ready && <button type="button" className="fog-profile-link" onClick={profile}>Fog profile</button>}
     </div>
     {learn && <div className="fog-tips">
       <button aria-label="Close fog guide" onClick={()=>setLearn(false)}>×</button>
