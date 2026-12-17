@@ -7,6 +7,7 @@ from unittest.mock import patch
 from archive import preparation_lock, read_record, write_record
 from eco_api import selection, preview
 from eco_worker import prepare
+from ndvi_series import archive_name
 from regional_jobs import LOCK, STATUS, status
 from regional_ndvi import FOLDER
 from regional_landsat_repair import JOB, requests
@@ -70,10 +71,45 @@ class RepairTests(unittest.TestCase):
             self.assertEqual(result["done"], 1)
             self.assertIn("1 new", result["detail"])
             self.assertEqual(status(self.root)["landsatRepair"], result)
-            self.assertIn("0 new", prepare(self.root, self.body)["detail"])
+            self.assertIn("0 new crops saved · 1 already saved", prepare(self.root, self.body)["detail"])
             self.assertEqual(read.call_count, 4)
         self.assertEqual(len(list(self.work.rglob("*.npz"))), 1)
         self.assertEqual(before, [p.read_bytes() for p in (self.path, self.root / STATUS)])
+
+    def test_recovery_prices_only_missing_files_on_the_published_grid(self):
+        import numpy as np
+        from landsat_history import crop_folder
+        from regional_landsat_repair import _crop_name
+        (self.work / archive_name("monthly")).touch()
+        entry = dict(boundary={}, regionalKey="grid")
+        self.enterContext(patch("regional_landsat_repair.read_manifest", return_value=entry))
+        target = crop_folder(self.work, self.study) / _crop_name(SCENE_DATA)
+        bands = {name: np.ones((1, 2), dtype="uint16") for name in SCENE_DATA["assets"]}
+        def check_missing():
+            plan = preview(self.root, self.body)
+            self.assertEqual(plan["downloadBytes"], 20_000_000)
+            self.assertEqual(plan["savedCrops"], 0)
+            self.assertFalse(plan["awaitingValidation"])
+        check_missing()
+        target.write_bytes(b"truncated")
+        check_missing()
+        np.savez(target, red=bands["red"])
+        check_missing()
+        np.savez(target, **bands)
+        self.space.return_value["blocked"] = "Out of space"
+        plan = preview(self.root, self.body)
+        self.assertNotIn("blocked", plan)
+        self.assertTrue(plan["awaitingValidation"])
+        self.assertEqual(plan["savedCrops"], 1)
+        self.assertEqual(plan["reportedCrops"], 1)
+        for field in ("downloadBytes", "retainedBytes", "workingBytes"):
+            self.assertEqual(plan[field], 0)
+        entry["regionalKey"] = "other"
+        check_missing()
+        entry["regionalKey"] = "grid"
+        for items in ([], [dict(SCENE_DATA, assets=dict(SCENE_DATA["assets"], red="revised"))]):
+            write_record(self.catalogue, {"boundary": {}, "items": items})
+            check_missing()
 
     def test_absent_or_mismatched_scene_cannot_be_fetched(self):
         with patch("regional_ndvi_worker.baseline", return_value=(None, None)), \

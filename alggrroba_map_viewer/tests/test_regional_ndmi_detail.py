@@ -93,7 +93,7 @@ class RegionalMoistureTests(unittest.TestCase):
         with patch("regional_detail.with_extra_observations", side_effect=AssertionError("NDVI is unrelated")):
             result = self.build()
         self.assertEqual(self.catalogue.call_args.args[1:], (date.fromisoformat(FIRST), date.fromisoformat(LAST), ("ndmi",)))
-        self.assertCountEqual([c.args[1] for c in self.read.call_args_list], ["scl", "scl", "nir08", "swir16"])
+        self.assertCountEqual([c.args[1] for c in self.read.call_args_list], ["scl", "nir08", "swir16"])
         self.assertEqual(result["coverage"], [[FIRST, FIRST], [LAST, LAST]])
         layer, = result["layers"]
         self.assertEqual(layer["id"], "ndmi")
@@ -117,6 +117,7 @@ class RegionalMoistureTests(unittest.TestCase):
         np.testing.assert_array_equal(values != NODATA, valid)
         self.assertTrue(np.allclose(values[valid], .5))
         self.assertEqual(frame["coverage"], round(100 * valid.sum() / inside.sum(), 2))
+        self.assertEqual(frame["selectionCoverage"], round((inside & (row >= 12)).sum() / inside.sum() * 100, 2))
         self.assertGreater(frame["selectionCoverage"], frame["coverage"])
         # The missing listing was checked. The later-inserted date was not.
         self.original([FIRST, MIDDLE, LAST])
@@ -125,6 +126,15 @@ class RegionalMoistureTests(unittest.TestCase):
         self.assertEqual(updated["coverage"], [[FIRST, FIRST], [MIDDLE, MIDDLE], [LAST, LAST]])
         self.assertEqual([f["captured"] for f in updated["layers"][0]["frames"]], [FIRST, MIDDLE])
         self.assertEqual(updated["retainedDates"], [FIRST])
+
+    def test_selection_counts_overlapping_clear_pixels_once_before_infrared_checks(self):
+        self.catalogue.return_value = {FIRST: [scene(FIRST, "partial"), scene(FIRST, "empty")]}
+        frame, = self.build()["layers"][0]["frames"]
+        self.assertEqual(frame["sourceIds"], ["partial", "empty"])
+        self.assertEqual([c.args[0]["id"] for c in self.read.call_args_list if c.args[1] == "scl"],
+                         ["partial", "empty"])
+        self.assertEqual(frame["selectionCoverage"], 100)
+        self.assertLess(frame["coverage"], 100)
 
     def test_clouds_and_invalid_infrared_are_checked_without_blank_assets(self):
         self.catalogue.return_value = {FIRST: [scene(FIRST, "cloudy")], LAST: [scene(LAST, "empty")]}

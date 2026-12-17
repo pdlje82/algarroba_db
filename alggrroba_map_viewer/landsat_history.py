@@ -32,13 +32,12 @@ from regional import grid_for, normalized_difference
 from satellite_inventory import LANDSAT_COLLECTION, PLANETARY, pages
 from satellite_progress import log_message
 from wildfire_data import DIRECTORY, HISTORY, HISTORY_LAYER
+from wildfire_data import LANDSAT_BANDS as BANDS, LANDSAT_CROP_VERSION as VERSION
 
 START = date(2008, 1, 1)
 END = date(2016, 12, 31)
 ORIGIN = date(2007, 1, 1)
-VERSION = "landsat-c2-l2-monthly-v1"
 PLATFORMS = ("landsat-5", "landsat-7", "landsat-8", "landsat-9")
-BANDS = ("qa_pixel", "qa_radsat", "red", "nir08")
 SOURCE = "USGS Landsat Collection 2 Level-2 surface reflectance"
 SOURCE_URL = "https://www.usgs.gov/landsat-missions/landsat-collection-2-level-2-science-products"
 MAX_ZOOM = 12

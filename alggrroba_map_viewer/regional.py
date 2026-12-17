@@ -359,11 +359,16 @@ def select_scene(bounds, window, grid, requested, *, latest=False, receive=None)
     return best
 
 
-def mosaic(items, names, grid, progress):
+def mosaic(items, names, grid, progress, *, clear_union=None):
     values = np.full((len(names), grid["height"], grid["width"]), NODATA, dtype=np.float32)
     filled = np.zeros_like(grid["mask"])
     for item in items:
-        valid = np.isin(read_asset(item, "scl", grid, progress.bytes_received), (4, 5, 6)) & grid["mask"] & ~filled
+        valid = np.isin(read_asset(item, "scl", grid, progress.bytes_received), (4, 5, 6)) & grid["mask"]
+        if clear_union is not None:
+            # Selection coverage counts clear pixels even when a spectral
+            # band is missing or the final normalized difference is invalid.
+            clear_union |= valid
+        valid &= ~filled
         if not valid.any():
             progress.bands_skipped(len(names))
             continue
@@ -399,10 +404,13 @@ def scene_assets(writer, captured, score, items, grids, region, requested, progr
         progress.stage(f"Reused prepared maps for {captured}")
         return known
     capture = frame(
-        captured, captured, selectionCoverage=round(score * 100, 2), sourceIds=item_ids,
+        captured, captured, sourceIds=item_ids,
         acquisitionTimestamps=[item["properties"]["datetime"] for item in items],
         sourceUrl=f"https://earth-search.aws.element84.com/v1/collections/{items[0]['collection']}/items/{item_ids[0]}",
     )
+
+    if score is not None:
+        capture["selectionCoverage"] = round(score * 100, 2)
 
     def with_coverage(grid, valid):
         return {**capture, "coverage": round(100 * np.count_nonzero(valid) / np.count_nonzero(grid["mask"]), 2)}
@@ -434,7 +442,13 @@ def scene_assets(writer, captured, score, items, grids, region, requested, progr
     if need_ndmi:
         grid = grids[20]
         progress.stage("Reading 20 m satellite bands", receiving=True)
-        values, mask = mosaic(items, BANDS_20, grid, progress)
+        clear_union = np.zeros_like(grid["mask"]) if score is None else None
+        values, mask = mosaic(items, BANDS_20, grid, progress, clear_union=clear_union)
+        if clear_union is not None:
+            score = np.count_nonzero(clear_union) / np.count_nonzero(grid["mask"])
+            capture["selectionCoverage"] = round(score * 100, 2)
+            if not score and allow_empty_ndmi:
+                return known
         progress.stage("Rendering vegetation moisture")
         ndmi = normalized_difference(values[0], values[1], mask)
         if allow_empty_ndmi and not (ndmi != NODATA).any():

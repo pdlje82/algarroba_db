@@ -143,9 +143,11 @@ def _sentinel(writer, base, grid, windows, report, key):
                     frames.append(saved)
                 continue
             transfer.new_window(day, day)
-            score = coverage_score(items, native, transfer.bytes_received)
+            # Moisture uses a fixed date and the very same 20 m grid for
+            # selection and rendering. Count clear pixels during the mosaic.
+            score = None if key == "ndmi" else coverage_score(items, native, transfer.bytes_received)
             result = None
-            if score:
+            if score is None or score:
                 result = scene_assets(writer, day, score, items, grids, base, (key,), transfer,
                                       allow_empty_ndmi=key == "ndmi")[key]
             if result:

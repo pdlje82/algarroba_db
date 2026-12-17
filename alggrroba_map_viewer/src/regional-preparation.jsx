@@ -56,7 +56,7 @@ function IndependentUpdate({ job, task, token, refresh, disabled }) {
       if (action === "start") refresh();
     }
   }
-  const confirm = plan && !plan.blocked;
+  const confirm = plan && !plan.blocked && !plan.awaitingValidation;
   const title = osm ? "OpenStreetMap update" : "Landsat recovery";
   const action = osm ? (confirm ? "Confirm OpenStreetMap update" : "Check OpenStreetMap update")
     : (confirm ? "Recover Landsat files" : "Check missing Landsat files");
@@ -75,17 +75,19 @@ function IndependentUpdate({ job, task, token, refresh, disabled }) {
     </div>}
     {plan && <>
       {plan.steps?.map(step => <p key={step}>{step}</p>)}
-      <p>Estimated download {size(plan.downloadBytes)} · Keep {size(plan.retainedBytes)}
-        {osm && Number.isFinite(plan.workingBytes) && " · Working space " + size(plan.workingBytes)}</p>
+      {plan.awaitingValidation ? <strong role="status">Landsat files saved · Awaiting monthly validation</strong> :
+        <p>Estimated download {size(plan.downloadBytes)} · Keep {size(plan.retainedBytes)}
+          {osm && Number.isFinite(plan.workingBytes) && " · Working space " + size(plan.workingBytes)}</p>
+      }
       {plan.blocked && <p className="eco-caution">{plan.blocked}</p>}
     </>}
     {error && <p className="eco-caution" role="alert">{error}</p>}
-    {!pending && <button type="button" className={confirm ? "eco-primary" : undefined}
-      disabled={disabled || !!request || !token} onClick={() => prepare(confirm ? "start" : "preview")}>
+    {!pending && !plan?.awaitingValidation && <button type="button" className={confirm ? "eco-primary" : undefined}
+      disabled={(disabled && (osm || !!confirm)) || !!request || !token} onClick={() => prepare(confirm ? "start" : "preview")}>
       {request === "preview" ? "Checking files…" : request === "start" ? (osm ? "Starting update…" : "Starting recovery…") : action}
     </button>}
-    {plan && <button type="button" disabled={!!request} onClick={() => setPlan(null)}>Cancel</button>}
-    {!osm && <p>Recovery saves missing Landsat crops. The monthly import checks them during its final retry or when you resume it.</p>}
+    {plan && <button type="button" disabled={!!request} onClick={() => setPlan(null)}>{plan.awaitingValidation ? "Close" : "Cancel"}</button>}
+    {!osm && !plan && <p>Check which files are already saved before downloading. The monthly import validates them during its final retry or when you resume it.</p>}
   </div>;
 }
 
