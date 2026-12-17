@@ -305,7 +305,10 @@ export function FieldLibrary(props) {
   const prepareEco = id => itemsById.get(id)?.dynamicsScope ?
     regionalPreparation(null, "monthly") : itemsById.get(id)?.regional
     ? regionalPreparation(null, id.startsWith("eco-rain") ? "rain" : "structure") : prepare(jobForLayer(id));
-  const openAnalysis = () => showPanel("overview");
+  const openAnalysis = () => {
+    const active = itemsById.get(selected)?.fog;
+    showPanel(active?.source === "cerra" && active.status.ready ? "fog" : "overview");
+  };
   return <>
     <aside className="sidebar field-library" aria-label="Map layers" data-collapsed={collapsed} data-dock={layers.dock}>
       {collapsed ? <>{layers.handle}<button className="field-reopen" onClick={() => { layers.activate(); setCollapsed(false); }} aria-expanded="false">

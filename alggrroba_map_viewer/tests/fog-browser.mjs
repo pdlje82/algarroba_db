@@ -9,7 +9,7 @@ const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? 
 const readOnly = [
   "import server, regional_runtime",
   "regional_runtime.active = lambda root: regional_runtime.APPROVED",
-  "post = server.Handler.do_POST; server.Handler.do_POST = lambda self: post(self) if self.path in ('/api/eco/fog-plan','/api/eco/fog-profile','/api/eco/fog-ecology','/api/eco/atmosphere-profile','/api/eco/pixels') else self.send_error(405)",
+  "post = server.Handler.do_POST; server.Handler.do_POST = lambda self: post(self) if self.path in ('/api/eco/fog-plan','/api/eco/fog-profile','/api/eco/fog-timeline','/api/eco/fog-ecology','/api/eco/atmosphere-profile','/api/eco/pixels') else self.send_error(405)",
   "import threading",
   "app = server.open_server(0, server.data_directory().resolve(), server.ROOT / 'dist', False)",
   "get = server.Handler.do_GET",
@@ -33,7 +33,7 @@ try {
   await page.route("**/*", route => {
     const url = route.request().url();
     if (/^(blob:|data:)/.test(url)) return route.continue();
-    if (url.startsWith(home + "/") && (route.request().method() === "GET" || ["/api/eco/fog-plan","/api/eco/fog-profile","/api/eco/fog-ecology","/api/eco/atmosphere-profile","/api/eco/pixels"].includes(new URL(url).pathname))) return route.continue();
+    if (url.startsWith(home + "/") && (route.request().method() === "GET" || ["/api/eco/fog-plan","/api/eco/fog-profile","/api/eco/fog-timeline","/api/eco/fog-ecology","/api/eco/atmosphere-profile","/api/eco/pixels"].includes(new URL(url).pathname))) return route.continue();
     return route.abort();
   });
   const sidebar = page.locator(".sidebar");
@@ -71,6 +71,36 @@ try {
     assert.ok([4,5].includes(await steps.locator("li").count()));
   }
   await preparation.getByRole("button",{name:"Close fog data"}).click();
+  if (state.history.ready) {
+    const reading = page.waitForResponse(r=>r.url().endsWith("/fog-timeline"),{timeout:90000});
+    await sidebar.getByRole("button",{name:"Open analysis",exact:true}).click();
+    const response = await reading;
+    const timeline = await response.json();
+    assert.ok(response.ok(),timeline.error);
+    assert.ok(timeline.cells>1 && timeline.valid.length>=743);
+    const panel = page.locator(".ft-history");
+    const plot = panel.locator(".ft-plot svg");
+    await plot.waitFor();
+    await panel.getByRole("button",{name:"Show frequency by hour of day"}).click();
+    await panel.getByLabel("Fog season").selectOption("winter");
+    await page.waitForFunction(()=>document.querySelectorAll(".ft-plot .ft-bar, .ft-plot .ft-missing").length===24);
+    assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    if (process.env.FOG_CHART_PREVIEW) await panel.screenshot({path:process.env.FOG_CHART_PREVIEW});
+    await plot.press("Home");
+    await plot.press("ArrowRight");
+    assert.equal(await plot.getAttribute("aria-valuenow"),"1");
+    if (state.history.partial) {
+      await page.getByLabel("Fog time step",{exact:true}).selectOption("day");
+      await panel.getByLabel("Fog time grouping").selectOption("day");
+      await plot.press("Home");
+      await plot.press("ArrowRight");
+      await plot.press("Enter");
+      await page.getByTestId("display-date").filter({hasText:"2021-01-02"}).waitFor();
+      await page.getByLabel("Fog time step",{exact:true}).selectOption("month");
+    }
+    console.log("Verified winter hour-of-day bars across",timeline.cells,"cells.");
+    await page.locator(".eco-dock-tabs button[aria-label^=Close]").click();
+  }
   const tile = page.waitForResponse(r => /\/fog-[0-9a-f]{12}-/.test(r.url()) && r.status() === 200);
   const pick = (name, value) => page.getByLabel(name,{exact:true}).selectOption(value);
   await pick("Historical weather source","legacy");

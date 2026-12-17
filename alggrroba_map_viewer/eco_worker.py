@@ -117,6 +117,9 @@ def execute(root, mode, body):
     if mode == "atmosphere-profile":
         from atmosphere_profile import analyze
         return analyze(root, body)
+    if mode == "fog-timeline":
+        from fog_timeline import analyze
+        return analyze(root, body)
     if mode == "fog-ecology" and body.get("region"):
         from fog_ecology import ecology
         return ecology(root, body)

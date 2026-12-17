@@ -1069,6 +1069,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     showPanel("fog");
   } : null;
   const fogProfile = profileReady && {
+    view:layer.fog.view, frame:entry?.frame, frames:series, seek,
     regions:fogRegions, region:fog.settings.region, source:fog.settings.source, revision:layer.fog.status.revision,
     points:fogPoints, setPoints:setFogPoints, activeSlot:fogSlot, setActiveSlot:setFogSlot,
     mechanism:layer.fog.type, first:layer.fog.view.first, last:layer.fog.view.last, partial:layer.fog.status.partial,

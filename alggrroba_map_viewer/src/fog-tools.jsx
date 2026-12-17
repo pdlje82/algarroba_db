@@ -88,7 +88,7 @@ export function FogLocations({player, points}) {
   useEffect(() => {
     if (!player) return;
     const markers = points.map((point,i) => {
-      if (!point || point.roiId) return null;
+      if (!point || point.roiId || point.all) return null;
       const element = document.createElement("span");
       element.className = "fog-location";
       element.textContent = i ? "B" : "A";
@@ -108,7 +108,7 @@ export function FogGuide({item, prepare}) {
       <h3>{outlook ? "Next 48 hours" : "CERRA history · " + publishedFogRange(status)}</h3>
       {status.partial && <p>Partial history · {status.months} of 60 months mapped. Monthly, daily and hourly views use the published dates. Annual comparisons unlock after all 60 months are ready.</p>}
       <p>{region ? "30 m terrain in the saved region and its surroundings. Only cells inside the polygon enter the statistics." : "Regional terrain averaged over about 490 m. Choose a saved polygon for 30 m terrain."}</p>
-      <p>{outlook ? "Select Agreement to compare both models at the same place and hour. Choose an individual model for its air, wind and terrain maps. Refresh manually before a visit." : status.ready ? "Compare probes or regions in Fog profile. All four fog maps share the same CERRA weather." : "Open the preparation menu above the map to check progress or calculate all four fog maps together. The map stays blank until this area has a verified CERRA history."}</p>
+      <p>{outlook ? "Select Agreement to compare both models at the same place and hour. Choose an individual model for its air, wind and terrain maps. Refresh manually before a visit." : status.ready ? "Open Fog profile for a timeline of the study area, saved regions or probes. Select Hour of day and a season to find the most favourable time. Site comparison adds wind and ecology charts." : "Open the preparation menu above the map to check progress or calculate all four fog maps together. The map stays blank until this area has a verified CERRA history."}</p>
       {!outlook && !status.ready && status.referenceReady && <p>To see the older, coarser estimates while you wait, choose ERA5 · reference in Historical weather source.</p>}
     </section>}
     {!status.ready && legacy && <section className="field-block">

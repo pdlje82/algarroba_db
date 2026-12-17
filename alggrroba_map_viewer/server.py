@@ -565,7 +565,7 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("fog-plan", "fog-build", "fog-cancel"):
             import fog_jobs
             return fog_jobs.request(root, action, body)
-        if action == "atmosphere-profile":
+        if action in ("atmosphere-profile", "fog-timeline"):
             return eco_api.worker(root, action, body)
         if action in ("fog-start", "fog-profile", "fog-ecology"):
             import fog
@@ -591,7 +591,7 @@ class Handler(BaseHTTPRequestHandler):
         terrain = next((action for action in TERRAIN_ACTIONS if self.path == TERRAIN_ENDPOINT + "/" + action), None)
         analysis = self.path in {"/api/eco/" + a for a in (
             "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
-            "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "atmosphere-profile", "base-start",
+            "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "fog-timeline", "atmosphere-profile", "base-start",
             "site-aerial-plan", "site-aerial-start", "site-aerial-status",
             "fog-plan", "fog-build", "fog-cancel", "regional-plan", "regional-start", "regional-history", "terrain-analysis")}
         if not (area or saved_item or extra_ndvi or series_source or wildfires or terrain or analysis):

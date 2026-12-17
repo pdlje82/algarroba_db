@@ -90,13 +90,47 @@ over their shared period. Seasonal cycles and yearly summaries become available
 when all five years are ready. To compare with the earlier estimates, choose
 **ERA5 · reference** in the weather source selector.
 Choose **Guide** for a short exercise. Follow a valley through a daily cycle
-and compare it with a nearby ridge in **Fog profile**. With the hand tool,
+and compare it with a nearby ridge in **Fog profile → Site comparison**. With the hand tool,
 click for A, choose **Place B**, then click again. Profiles follow saved probes
 when you move them. Deleting a probe clears its selection. Redrawing a saved
 polygon clears the previous result until the new footprint has been checked.
 Annual and daily cycles pool matching dates.
 Historical dates reconstruct a specific period. Profiles always cover the
 date range printed above the charts, regardless of the current animation frame.
+
+### When does the model favour fog?
+
+On a CERRA fog layer, choose **Open analysis** or **Fog profile → Fog timeline**.
+The first chart covers the active mainland study area. Choose a saved probe,
+map point or region for A and optionally another location for B.
+Changing the dates, grouping or season inside the chart uses the hourly
+counts already loaded. The chart follows the selected fog type even when
+you display a supporting variable such as wind on the map.
+
+* **Months** keeps January of each year separate. **Days** pages by
+  month and **Hours** by day. If the bar and map cover the same interval,
+  click the bar or press Enter to move the map. Use the arrow keys to
+  inspect bars, drag an axis to zoom and drag the plot to pan.
+* **Seasons** shows one bar for each successive three-month season.
+  Winter includes December of the previous year plus January and February.
+  The season selector also filters other charts. Partial bars flag missing
+  inputs or a window that cuts through a season or month.
+* **Hour of day** groups matching Madrid hours across dates. Select
+  summer to see how often, for example, conditions favour fog at 07:00
+  across the available summer days. Both occurrences of the repeated
+  autumn hour count. A missing hour has a cross. Zero has a baseline mark.
+* **Frequency** is the percentage of usable terrain cell-hours favourable
+  to the selected mechanism. **Favourable hours** adds the favourable
+  fraction of each hour. For example, two hours affecting half the area
+  each contribute one area-average hour in total. **Widespread** counts
+  the percentage of fully observed hours with at least a quarter of the
+  cells favourable, the rule used by **Site comparison**.
+
+Saved regions use their own 30 m terrain history if it covers the full
+requested period. Otherwise the chart identifies the regional overview
+sample, including when a tiny polygon requires one interior point. The
+surrounding ring is excluded. These estimates describe potential fog.
+Measuring water deposited on trees would require additional observations.
 
 ### Choose the weather source
 

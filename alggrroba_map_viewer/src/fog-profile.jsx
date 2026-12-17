@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, number } from "./eco.js";
 import { LayerHint } from "./layer-hint.jsx";
 import { terms } from "./terms.jsx";
+import { FogTimeline } from "./fog-timeline.jsx";
 import "./fog-profile.css";
 
 const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
@@ -340,6 +341,22 @@ function ChartPanel({sites, view, mechanism, first, last, zone}) {
 }
 
 export function FogProfile(props) {
+  const [comparison,setComparison] = useState(false);
+  const legacy = props.source !== "cerra";
+  return <div className="fog-profile">
+    {!legacy && <div className="fp-switch" role="group" aria-label="Fog analysis">
+      <button type="button" aria-pressed={!comparison} onClick={()=>setComparison(false)}>Fog timeline</button>
+      <button type="button" aria-pressed={comparison} onClick={()=>setComparison(true)}>Site comparison</button>
+      <strong>{labels[props.mechanism]} · Madrid time</strong>
+      {props.partial && <small>Partial CERRA history</small>}
+    </div>}
+    {legacy || comparison
+      ? <SiteComparison {...props} points={props.points.map(p => p?.all ? null : p)}/>
+      : <FogTimeline {...props}/>}
+  </div>;
+}
+
+function SiteComparison(props) {
   const {mechanism, activeSlot} = props;
   const left = useComparisonHistory(props.points[0], props);
   const right = useComparisonHistory(props.points[1], props);
