@@ -33,7 +33,7 @@ export function observationScope(layer, municipalities) {
   // Keep the original moisture dates even when the visible selection has no tiles yet.
   const source = job === "ndmi" ? {
     first: frames[0].captured, through: frames.at(-1).captured,
-    next: frames.find(f => f.regionalCoverage.checked < total)?.captured,
+    next: frames.find(f => f.regionalCoverage.checked < total || f.regionalCoverage.retained > 0)?.captured,
   } : null;
   return { job, total, dates, checked, available, started, provisional, retained, preview, source,
     complete: checked === dates && !provisional && !retained && !preview };

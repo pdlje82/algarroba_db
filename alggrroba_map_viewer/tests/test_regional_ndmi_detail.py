@@ -141,11 +141,28 @@ class RegionalMoistureTests(unittest.TestCase):
         result = self.build()
         self.assertEqual(result["coverage"], [[FIRST, FIRST], [LAST, LAST]])
         self.assertEqual(result["layers"][0]["frames"], [])
+        self.assertEqual(self.report.call_args.kwargs["blockProgress"],
+                         dict(ready=1, total=1, dates=2, withMaps=0))
         self.assertEqual(list(self.work.rglob("*.tif")), [])
         self.assertEqual([c.args[1] for c in self.read.call_args_list if c.args[0]["id"] == "cloudy"], ["scl"])
         self.read.reset_mock()
         self.build()
         self.read.assert_not_called()
+
+    def test_published_blocks_accumulate_without_counting_clouds_as_maps(self):
+        import regional_ndvi_worker
+        blocks = list(regional_ndvi_worker.study_blocks(self.root, [CODE], require_calibration=False))
+        code, work, base, grid, profile = blocks[0]
+        second = work.parent / "mainland-100-200"
+        second.mkdir()
+        blocks.append((code, second, base, grid, profile))
+        self.catalogue.return_value = {FIRST: [scene(FIRST, "clear")], LAST: [scene(LAST, "cloudy")]}
+        with patch.object(regional_ndvi_worker, "study_blocks", return_value=iter(blocks)):
+            self.build()
+        updates = [call.kwargs["blockProgress"] for call in self.report.call_args_list]
+        self.assertEqual([u["ready"] for u in updates], sorted(u["ready"] for u in updates))
+        self.assertEqual({u["ready"] for u in updates}, {0, 1, 2})
+        self.assertEqual(updates[-1], dict(ready=2, total=2, dates=2, withMaps=2))
 
     def test_interrupt_resume_keep_stronger_map_then_recover(self):
         self.catalogue.return_value = {FIRST: [scene(FIRST, "first")], LAST: [scene(LAST, "last")]}
@@ -158,6 +175,7 @@ class RegionalMoistureTests(unittest.TestCase):
         self.read.side_effect = interrupted
         with self.assertRaises(TimeoutError):
             self.build()
+        self.assertEqual(self.report.call_args.kwargs["blockProgress"]["ready"], 0)
         self.assertFalse(self.target.exists())
         self.assertTrue(self.target.with_suffix(".partial").is_file())
         self.read.reset_mock()

@@ -50,6 +50,15 @@ test("disjoint selections show only regional moisture dates and the original sou
   assert.equal(frames.length, 3);
 });
 
+test("NDMI retries the earliest retained map even when every date has been checked", () => {
+  const kept = capture("2017-03-07", 1, 1);
+  kept.regionalCoverage.retained = 1;
+  const { layer } = fixture(2, [capture("2017-02-15", 1), kept, capture("2017-06-08", 1, 1)]);
+  assert.equal(layer.regionalMoisture.checked, 3);
+  assert.equal(observationBadge(layer.regionalMoisture).label, "Previous maps kept");
+  assert.deepEqual(detailInterval(layer.regionalMoisture.source), {first:"2017-03-01", through:"2017-03-31"});
+});
+
 test("mixed NDMI selections keep source dates and distinguish checked clouds from usable pixels", () => {
   const { layer, manifest } = fixture(2, [capture("2024-01-10", 1), capture("2024-03-02", 1, 1)]);
   assert.equal(layer.frames.length, 2);

@@ -398,7 +398,7 @@ def execute(root, request):
             raise ValueError("This job would leave less than 50 GB free on the archive drive.")
         with writes:
             # Ordinary image and map progress updates must not erase pending work.
-            summary.update({key: event[key] for key in ("pendingCount", "pending", "recoveredCount", "batchProgress")
+            summary.update({key: event[key] for key in ("pendingCount", "pending", "recoveredCount", "batchProgress", "blockProgress")
                             if key in event})
             if event.get("retainedFrames"):
                 summary["retainedFrames"] = summary.get("retainedFrames", 0) + event.pop("retainedFrames")

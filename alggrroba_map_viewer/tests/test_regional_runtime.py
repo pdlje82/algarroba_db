@@ -140,6 +140,7 @@ class RegionTest(unittest.TestCase):
             self.assertIn("50 GB", jobs.plan(self.root, body)["blocked"])
             self.usage.return_value.free = 250 * jobs.GB
             def simulate(root, ids, job, first, through, report):
+                report(stage="Preparing moisture", blockProgress=dict(ready=1, total=3, dates=2, withMaps=1))
                 report(stage="Preparing moisture")
                 live = jobs.activity(root)
                 self.assertEqual(live.pop("moisture")["stage"], "Preparing moisture")
@@ -151,6 +152,7 @@ class RegionTest(unittest.TestCase):
             self.assertEqual(result["state"], "complete")
             self.assertEqual(jobs.status(self.root), primary)
             self.assertEqual(jobs.activity(self.root)["moisture"], result)
+            self.assertEqual(result["blockProgress"], dict(ready=1, total=3, dates=2, withMaps=1))
             write_record(self.root / jobs.STATUS, dict(primary, job="hls"))
             self.assertRaises(PreparationBusy, jobs.plan, self.root, body)
         with preparation_lock(self.root / jobs.MOISTURE_LOCK):

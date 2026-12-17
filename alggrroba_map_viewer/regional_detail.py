@@ -173,9 +173,17 @@ def build(root, ids, source, first, through, progress):
     # Record only dates actually checked, including clouds and absent listings.
     checked = ([[f["captured"], f["captured"]] for f in selected] if source == "ndmi"
                else [[str(first), str(through)]])
-    for code, work, base, grid, _profile in study_blocks(root, sorted(set(ids)), require_calibration=source != "ndmi"):
+    # Count the actual mainland cutlines before opening imagery. Some towns
+    # need no extension and others span more than one satellite grid.
+    blocks = list(study_blocks(root, sorted(set(ids)), require_calibration=source != "ndmi"))
+    requested = {f["captured"] for f in selected}
+    published = dict(ready=0, total=len(blocks), dates=len(requested), withMaps=0)
+    if not blocks:
+        progress(stage="No additional blocks required", blockProgress=published)
+    for code, work, base, grid, _profile in blocks:
         def report(**event):
             event["detail"] = " · ".join(filter(None, (base["title"], work.name, event.get("detail"))))
+            event["blockProgress"] = published.copy()
             progress(**event)
 
         target = work / FILES[source]
@@ -189,7 +197,6 @@ def build(root, ids, source, first, through, progress):
                 else:
                     frames = _sentinel(writer, base, grid, selected, report, layer["id"])
                 refreshed = {f["captured"]: f for f in frames}
-                requested = {f["captured"] for f in selected}
                 retained = {day for day in requested & rows.keys() if _keep_previous(rows[day], refreshed.get(day))}
                 rows.update({day: row for day, row in refreshed.items() if day not in retained})
                 warnings = (set(previous.get("retainedDates", [])) - requested) | retained
@@ -207,7 +214,13 @@ def build(root, ids, source, first, through, progress):
                     "start": covered[0][0], "end": covered[-1][1],
                     "retainedDates": sorted(warnings), "preparedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 })
+            # Only advance after the archive has been published successfully.
+            # Cloudy and absent dates count as checked, never as new imagery.
+            published["ready"] += 1
+            published["withMaps"] += len(requested & rows.keys())
             if retained:
                 report(stage="Kept saved maps after an incomplete refresh", retainedFrames=len(retained),
                        detail=f"{len(retained)} dates · {min(retained)} – {max(retained)}")
+            else:
+                report(stage="Regional block saved")
     return products(root, ids)

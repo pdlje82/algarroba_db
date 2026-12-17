@@ -362,7 +362,7 @@ def select_scene(bounds, window, grid, requested, *, latest=False, receive=None)
 def mosaic(items, names, grid, progress, *, clear_union=None):
     values = np.full((len(names), grid["height"], grid["width"]), NODATA, dtype=np.float32)
     filled = np.zeros_like(grid["mask"])
-    for item in items:
+    for index, item in enumerate(items, start=1):
         valid = np.isin(read_asset(item, "scl", grid, progress.bytes_received), (4, 5, 6)) & grid["mask"]
         if clear_union is not None:
             # Selection coverage counts clear pixels even when a spectral
@@ -384,6 +384,12 @@ def mosaic(items, names, grid, progress, *, clear_union=None):
         for i, band in enumerate(bands):
             values[i][valid] = band[valid]
         filled |= valid
+        # A complete regional moisture crop already has both bands at every
+        # in-bounds pixel. Later scenes cannot add values or clear coverage.
+        if (clear_union is not None and names == BANDS_20 and index < len(items)
+                and np.array_equal(filled, grid["mask"])):
+            progress.bands_skipped((len(items) - index) * len(names))
+            break
     return values, filled
 
 

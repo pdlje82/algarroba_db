@@ -50,7 +50,8 @@ try {
       if (url !== "/api/eco/regional-start") throw new Error("Unexpected request");
       window.starts.push(body);
       window.jobs.moisture = {job:"ndmi", ids:body.ids, first:body.first, through:body.through,
-        state:"running", stage:"Moisture progress", done:1, total:8};
+        state:"running", stage:"Moisture progress", done:1, total:8, progressUnit:"observation dates checked",
+        blockProgress:{ready:1, total:3, dates:8, withMaps:6}};
       return Response.json(window.jobs);
     };
   });
@@ -103,6 +104,11 @@ try {
   await page.getByText(/NDMI.*20 m · 2020-02-12 – 2020-02-21/).waitFor();
   assert.equal(await progress.getAttribute("value"), "1");
   assert.equal(await progress.getAttribute("max"), "8");
+  const blocks = page.getByRole("progressbar", {name:"Mainland blocks checked"});
+  assert.equal(await blocks.getAttribute("max"), "3");
+  assert.equal(await blocks.getAttribute("value"), "1");
+  await page.getByText(/1 of 8 observation dates checked in this block/).waitFor();
+  await page.getByText(/6 of 8 checks have maps/).waitFor();
   assert.ok(await from.isDisabled());
   assert.deepEqual(await page.evaluate(() => window.starts), [{jobs:["ndmi"], ids:["east"],
     first:"2020-02-12", through:"2020-02-21", confirmed:["ndmi"]}]);
@@ -110,6 +116,7 @@ try {
   await polls();
   assert.equal(await product.inputValue(), "monthly");
   assert.equal(await progress.getAttribute("value"), "4", "Monthly progress remains independent of moisture");
+  await page.getByText(/Vegetation moisture · Moisture progress · 1\/3 blocks/).waitFor();
   await button("View moisture").click();
   await polls();
   assert.equal(await product.inputValue(), "ndmi");

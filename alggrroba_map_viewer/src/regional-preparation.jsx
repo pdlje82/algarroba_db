@@ -165,6 +165,20 @@ function DownloadSources({ status }) {
   </section>;
 }
 
+function BlockProgress({ blocks }) {
+  if (!blocks) return null;
+  const { ready, total, dates, withMaps } = blocks;
+  if (!total) return <small>No areas outside the original archive need extending.</small>;
+  const checked = ready * dates;
+  return <div className="regional-batches">
+    <strong>{number(ready)} of {number(total)} mainland blocks checked</strong>
+    <progress aria-label="Mainland blocks checked" max={total} value={ready} />
+    <small>{number(dates)} {dates === 1 ? "date" : "dates"} per block · Large municipalities can span several blocks.</small>
+    {checked > 0 && <small>{number(withMaps)} of {number(checked)} checks have maps, including saved maps.
+      {withMaps < checked && " Some dates have no usable observation in a block."}</small>}
+  </div>;
+}
+
 function BatchProgress({ status }) {
   const batches = status.batchProgress;
   if (!batches) return null;
@@ -320,7 +334,8 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
       </p>}
       {taskPending(other) && <p className="eco-progress" role="status">
         {viewingMoisture ? "Monthly NDVI" : "Vegetation moisture"} · {other.stage || other.state}
-        {other.total > 0 && " · " + number(other.done || 0) + "/" + number(other.total)}{" "}
+        {other.blockProgress?.total > 0 ? " · " + number(other.blockProgress.ready) + "/" + number(other.blockProgress.total) + " blocks"
+          : other.total > 0 && " · " + number(other.done || 0) + "/" + number(other.total) + (other.job === "ndmi" ? " in this block" : "")}{" "}
         <button type="button" disabled={busy} onClick={() => setJob(viewingMoisture ? "monthly" : "ndmi")}>
           {viewingMoisture ? "View monthly NDVI" : "View moisture"}
         </button>
@@ -339,10 +354,12 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
       {status && status.state !== "idle" && <div className="eco-progress" role="status" data-state={status.state}>
         {status.job === "ndmi" && <small>{choices.ndmi} · {status.first} – {status.through}</small>}
         <BatchProgress status={status} />
+        <BlockProgress blocks={status.blockProgress} />
         <strong>{status.stage || status.state}</strong>
         <p>{status.detail}</p>
         {running && <><progress aria-label="Regional progress" max={status.total || 1} value={status.total ? status.done : undefined} />
-          <small>{status.total ? (status.done || 0) + " of " + status.total + " " + (status.progressUnit || "in this step") + " · " : ""}
+          <small>{status.total ? (status.done || 0) + " of " + status.total + " " + (status.progressUnit || "in this step") +
+            (status.job === "ndmi" ? " in this block" : "") + " · " : ""}
             {Math.floor((status.seconds || 0)/3600)} h {Math.floor((status.seconds || 0)/60)%60} min elapsed</small></>}
         {!running && <button onClick={() => loadMaps([])}>Load saved maps</button>}
       </div>}
