@@ -81,7 +81,7 @@ def _satellite_index(blocks, layer, extensions, product):
     table = defaultdict(list)
     months = {}
     for code, parts in municipalities.items():
-        # A municipality can have several mainland blocks and a separate island.
+        # A municipality can have several mainland blocks.
         # A single block can contribute pixels, but all blocks must be checked.
         checked = None
         usable, provisional, retained = set(), set(), set()

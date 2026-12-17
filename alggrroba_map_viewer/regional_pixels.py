@@ -11,7 +11,7 @@ from ndvi_extras import ARCHIVE as EXTRA
 from ndvi_series import archive_name
 from regional_detail import FILES
 from regional_dynamics import FOLDER as DYNAMICS_FOLDER, LAYERS as DYNAMICS_LAYERS
-from regional_ndvi import BLOCK, FOLDER
+from regional_ndvi import BLOCK, FOLDER, mainland_blocks
 from regional_runtime import REGIONAL_ASSET, decode
 
 DYNAMICS = {layer.removeprefix("eco-"): layer for layer in DYNAMICS_LAYERS}
@@ -82,7 +82,7 @@ def _archives(root, town, layer):
         if layer == "ndvi":
             yield root / EXTRA, None
     folder = root / FOLDER / town
-    for key, revision in read_record(folder / "blocks.json").get("blocks", {}).items():
+    for key, revision in mainland_blocks(read_record(folder / "blocks.json")).items():
         if not BLOCK.fullmatch(key):
             raise ValueError("Invalid municipal grid.")
         yield folder / key / name, revision

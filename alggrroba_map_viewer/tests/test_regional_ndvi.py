@@ -58,14 +58,31 @@ class RegionalNdviTests(unittest.TestCase):
         return _write_observation(self.work, path, self.grid, data, {
             "date": "2008-01-15", "family": "landsat-5", "sourceIds": ["LT5-local"]})
 
-    def test_island_separated_and_base_overlap_excluded(self):
+    def test_island_and_base_overlap_excluded(self):
         self.assertEqual(self.grid["mask"].sum(), 5000)
         self.assertTrue(all(v % 30 == 0 for v in self.grid["bounds"]))
         island = box(534000, 3980100, 534300, 3980400)
         rows = list(blocks(feature(union_all([self.land, island])), self.existing))
-        self.assertEqual([(k, grid["mask"].sum()) for k, _, grid in rows], [("mainland", 5000), ("alboran", 100)])
+        self.assertEqual([(k, grid["mask"].sum()) for k, _, grid in rows], [("mainland", 5000)])
         with self.assertRaises(ValueError):
             products(self.root, ["../x"])
+
+    def test_existing_offshore_block_is_ignored_without_invalidating_the_mainland(self):
+        island = box(534000, 3980100, 534300, 3980400)
+        town = feature(union_all([self.land, island]))
+        write_record(self.root / "regional/municipalities.geojson", {"features": [town]})
+        path = self.work.parent / "blocks.json"
+        mainland = next(blocks(town, self.existing))[1]["revision"]
+        saved = {"blocks": {"mainland": mainland, "alboran": "old"}}
+        write_record(path, saved)
+        with patch.object(worker, "baseline", return_value=(self.existing, PROFILE)):
+            self.assertEqual([w.name for _, w, *_ in worker.study_blocks(self.root, [CODE])], ["mainland"])
+            self.assertEqual(read_record(path), saved)
+            self.assertFalse((self.work.parent / "alboran").exists())
+            saved["blocks"]["mainland"] = "changed"
+            write_record(path, saved)
+            with self.assertRaisesRegex(ValueError, "footprint changed"):
+                list(worker.study_blocks(self.root, [CODE]))
 
     def test_schedule_has_no_silent_holes_or_double_votes(self):
         last = date(2026, 11, 30)

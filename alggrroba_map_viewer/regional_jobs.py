@@ -77,12 +77,12 @@ def usage(root):
 
 def _saved_monthly_bytes(root, ids):
     """A resume already pays for saved source crops in the regional usage total."""
-    from regional_ndvi import FOLDER as monthly_folder, BLOCK
+    from regional_ndvi import FOLDER as monthly_folder, BLOCK, mainland_blocks
     saved = 0
     for code in ids:
         folder = root / monthly_folder / code
         credit = 0
-        for key in read_record(folder / "blocks.json").get("blocks", {}):
+        for key in mainland_blocks(read_record(folder / "blocks.json")):
             if not BLOCK.fullmatch(key):
                 raise ValueError("Invalid municipality block.")
             if not (folder / key / "batches").is_dir():

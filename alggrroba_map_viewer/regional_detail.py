@@ -7,7 +7,7 @@ from uuid import uuid4
 from archive import ArchiveWriter, preparation_lock, read_manifest, read_record, write_record
 from ndvi_extras import with_extra_observations
 from ndvi_series import MAX_SPAN, MIRROR_START, REPORTS, START, archive_name, layer_id, ready_series, report_name
-from regional_ndvi import BLOCK, CODE, FOLDER
+from regional_ndvi import BLOCK, CODE, FOLDER, mainland_blocks
 
 FILES = {"hls": archive_name("hls"), "sentinel-2": "regional-sentinel-2.sqlite", "ndmi": "regional-ndmi.sqlite"}
 
@@ -18,7 +18,7 @@ def products(root, ids):
         if not CODE.fullmatch(code):
             raise ValueError("Invalid municipality.")
         folder = Path(root) / FOLDER / code
-        plan = read_record(folder / "blocks.json").get("blocks", {})
+        plan = mainland_blocks(read_record(folder / "blocks.json"))
         for key in plan:
             if not BLOCK.fullmatch(key):
                 raise ValueError("Invalid regional detail block.")

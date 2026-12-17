@@ -27,7 +27,7 @@ from ndvi_series import MIRROR_START, MONTHLY_LAYER, MONTHLY_START, REPORTS, TIT
 from regional import grid_for, merge_ranges
 from regional_fire_data import REGIONAL_FIRES
 from regional_detail import FILES as DETAIL_FILES
-from regional_ndvi import FOLDER, native_signature, products, release_current
+from regional_ndvi import FOLDER, mainland_blocks, native_signature, products, release_current
 from study_boundaries import project
 
 # Bound the largest working grid to 32.4 km across. Grid origin and pixel centres
@@ -51,28 +51,28 @@ def baseline(root):
 def blocks(feature, existing):
     """Split at land boundaries, excluding cells already in the monthly archive."""
     missing = project(feature["geometry"]).difference(existing)
-    parts = [g for g in get_parts(missing) if g.area > 0]
-    for region, offshore in [("mainland", False), ("alboran", True)]:
-        shape = union_all([g for g in parts if (g.bounds[1] < 4020000) == offshore])
-        if shape.is_empty:
-            continue
-        west, south, east, north = normalized_bounds(shape.bounds, 30)
-        for x in range(west, east, SIDE):
-            for y in range(south, north, SIDE):
-                chunk = shape.intersection(box(x, y, x + SIDE, y + SIDE))
-                if not chunk.area:
-                    continue
-                chunk = union_all([g for g in get_parts(chunk) if g.area > 0])
-                geom = ogr.CreateGeometryFromWkb(to_wkb(chunk))
-                grid = grid_for({"utm": geometry_bounds(geom), "cutline": geom}, 30)
-                if not grid["mask"].any():
-                    continue
-                boundary = transform_geometry(geom, ANALYSIS_CRS, 4326)
-                geo = json.loads(boundary.ExportToJson())
-                key = region if east - west <= SIDE and north - south <= SIDE else f"{region}-{x}-{y}"
-                spec = {"title": feature["properties"]["name"], "bounds": list(geometry_bounds(boundary)),
-                        "boundary": geo, "revision": signature([METHOD, geo, grid["bounds"]]), "layers": []}
-                yield key, spec, grid
+    # Same ETRS89 northing split as src/mainland.js. Preserve coastal islets
+    # and build exactly the previous mainland geometry, including its grid key.
+    shape = union_all([g for g in get_parts(missing) if g.area > 0 and g.bounds[3] >= 4020000])
+    if shape.is_empty:
+        return
+    west, south, east, north = normalized_bounds(shape.bounds, 30)
+    for x in range(west, east, SIDE):
+        for y in range(south, north, SIDE):
+            chunk = shape.intersection(box(x, y, x + SIDE, y + SIDE))
+            if not chunk.area:
+                continue
+            chunk = union_all([g for g in get_parts(chunk) if g.area > 0])
+            geom = ogr.CreateGeometryFromWkb(to_wkb(chunk))
+            grid = grid_for({"utm": geometry_bounds(geom), "cutline": geom}, 30)
+            if not grid["mask"].any():
+                continue
+            boundary = transform_geometry(geom, ANALYSIS_CRS, 4326)
+            geo = json.loads(boundary.ExportToJson())
+            key = "mainland" if east - west <= SIDE and north - south <= SIDE else f"mainland-{x}-{y}"
+            spec = {"title": feature["properties"]["name"], "bounds": list(geometry_bounds(boundary)),
+                    "boundary": geo, "revision": signature([METHOD, geo, grid["bounds"]]), "layers": []}
+            yield key, spec, grid
 
 
 def study_blocks(root, ids, *, require_calibration=True):
@@ -92,7 +92,7 @@ def study_blocks(root, ids, *, require_calibration=True):
         planned = list(blocks(by_code[code], existing))
         record = {"blocks": {key: base["revision"] for key, base, _ in planned}}
         previous = read_record(folder / "blocks.json")
-        if previous and previous != record:
+        if previous and mainland_blocks(previous) != record["blocks"]:
             raise ValueError("The monthly footprint changed. Review the existing regional grids before rebuilding.")
         if not previous:
             write_record(folder / "blocks.json", record)

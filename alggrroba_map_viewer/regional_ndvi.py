@@ -15,8 +15,14 @@ from ndvi_series import MONTHLY_START, REPORTS, archive_name, report_name, signa
 from regional_fire_data import REGIONAL_FIRES
 
 FOLDER = Path("regional/ndvi")
-BLOCK = re.compile(r"(mainland|alboran)(-\d+-\d+)?")
+BLOCK = re.compile(r"mainland(-\d+-\d+)?")
+_OFFSHORE = re.compile(r"alboran(-\d+-\d+)?")
 CODE = re.compile(r"[0-9]{11}")
+
+
+def mainland_blocks(record):
+    """Read legacy indices without counting Alborán or rewriting an active job's files."""
+    return {k: v for k, v in record.get("blocks", {}).items() if not _OFFSHORE.fullmatch(k)}
 
 
 @lru_cache(maxsize=3)
@@ -64,19 +70,19 @@ def products(root, ids):
         if not CODE.fullmatch(code):
             raise ValueError("Unknown municipality code.")
         folder = Path(root) / FOLDER / code
-        plan = read_record(folder / "blocks.json")
-        for key in plan.get("blocks", []):
+        plan = mainland_blocks(read_record(folder / "blocks.json"))
+        for key in plan:
             if not BLOCK.fullmatch(key):
                 raise ValueError("Invalid municipality block.")
             path = folder / key / archive_name("monthly")
             if not path.is_file():
                 continue
             manifest = read_manifest(path)
-            if manifest.get("regionalKey") != plan["blocks"][key]:
+            if manifest.get("regionalKey") != plan[key]:
                 continue
             latest_release = release_current(path.parent, manifest, latest, fire_revision, profile)
             result.append({"id": code, "key": key, "path": path, "manifest": manifest,
-                           "complete": latest_release, "blockCount": len(plan["blocks"])})
+                           "complete": latest_release, "blockCount": len(plan)})
     return result
 
 
