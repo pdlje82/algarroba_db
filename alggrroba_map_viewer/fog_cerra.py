@@ -200,12 +200,12 @@ def _intact(folder, month, files, verify=False):
         return False
 
 
-def archive_status(root):
+def archive_status(root, *, verify=False):
     """Check local data without reading credentials or launching a second interpreter."""
     folder = Path(root) / FOLDER
     record = _index(folder)
     files = record["files"]
-    checked = [month for month in (WARMUP, *MONTHS) if _intact(folder, month, files)]
+    checked = [month for month in (WARMUP, *MONTHS) if _intact(folder, month, files, verify)]
     missing = [month for month in MONTHS if month not in checked]
     done = len(MONTHS) - len(missing)
     ready = not missing and WARMUP in checked
@@ -216,9 +216,9 @@ def archive_status(root):
     return dict(ready=ready, done=done, total=len(MONTHS), revision=revision), checked, files
 
 
-def status(root):
+def status(root, *, verify=False):
     """Only the preparation worker and reader hash the actual arrays."""
-    state, checked, files = archive_status(root)
+    state, checked, files = archive_status(root, verify=verify)
     access = _access()
     remaining = [m for m in (WARMUP, *MONTHS) if m not in checked]
     estimate = int(sum(_cost(m) for m in remaining))

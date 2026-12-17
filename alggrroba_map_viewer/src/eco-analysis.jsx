@@ -369,7 +369,7 @@ export function AnalysisDock(props) {
     if (last.current !== preparation) setVersion(v => v + 1);
     last.current = preparation;
   }, [preparation]);
-  if (!panel) return null;
+  if (!panel || (panel === "fog" && !props.fogProfile)) return null;
   function available(id) {
     if (id === "fog") return !!props.fogProfile;
     if (id === "fires") return props.fire.available;

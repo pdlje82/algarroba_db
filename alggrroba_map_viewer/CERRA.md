@@ -21,6 +21,12 @@ Every transfer must advertise a size within the limit for the requested fields. 
 
 Allow approximately **2.9 GB of transfer** based on measured field sizes in the first cycle. The unpacked time series occupies about **2.3 GB** before compression. The estimate excludes the later terrain calculations. Each month requires 50 GB of free space plus a 500 MB working margin. Preparation resumes from verified months and saved parts of an interrupted month. Weather files and their provenance are in `regional/fog/cerra` under the map archive. Keep `manifest.json` with these files.
 
+Each calculated region keeps a separate monthly file index. Resuming verifies
+checksums for both the weather archive and the calculated maps. If a map file
+is damaged, preparation can rebuild that month from the saved weather.
+Changing the fog calculation can require rebuilding the maps while keeping
+the same weather archive.
+
 ## Interpreting the weather inputs
 
 The [ECMWF CERRA product guide](https://confluence.ecmwf.int/spaces/CKB/pages/272323672/Copernicus%2BEuropean%2BRegional%2BReAnalysis%2BCERRA%2Bproduct%2Buser%2Bguide) describes the two products in sections 5.1.1 and 5.1.2 and Tables 1 and 2. CERRA reconstructs atmospheric conditions using a model and observations. A terrain estimate of fog still requires local validation.

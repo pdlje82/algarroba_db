@@ -2,6 +2,7 @@
 import calendar
 import datetime as dt
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -171,6 +172,26 @@ class FogPublication(unittest.TestCase):
         with patch("fog_cerra.status", return_value=dict(ready=True, revision="stub")):
             self.assertEqual(fog.profile(self.root, dict(opts, source="cerra", lon=self.cells["lon"][0],
                                                         lat=self.cells["lat"][0]))["height"], 50)
+        # A truncated month must be repaired even though the path still exists.
+        bad = saved.parent/"core-2022-05.npz"
+        untouched = saved.parent/"core-2022-06.npz"
+        stamp = untouched.stat().st_mtime_ns
+        bad.write_bytes(b"partial")
+        self.assertFalse(jobs.published(self.folder, "stub"))
+        with patch("fog_cerra.status", return_value=dict(ready=True, revision="stub")), \
+                patch("fog_cerra.months", months), patch("fog_jobs.RESERVE", 0), \
+                patch("fog_physics.compute", wraps=physics.compute) as compute:
+            rebuild(lambda: None)
+            self.assertEqual(compute.call_count, 1)
+            self.assertEqual(untouched.stat().st_mtime_ns, stamp)
+            self.assertTrue(jobs.published(self.folder, "stub")["contextReady"])
+            # A size-preserving error is detected by the checksum on resume.
+            raw, before = bad.read_bytes(), bad.stat()
+            bad.write_bytes(b"x" + raw[1:])
+            os.utime(bad, ns=(before.st_atime_ns, before.st_mtime_ns))
+            rebuild(lambda: None)
+            self.assertEqual(compute.call_count, 2)
+            self.assertEqual(bad.read_bytes(), raw)
         (saved.parent/"ring-2022-05.npz").unlink()
         core = jobs.published(self.folder, "stub")
         self.assertTrue(core["ready"])

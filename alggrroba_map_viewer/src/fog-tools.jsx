@@ -3,10 +3,10 @@ import { FogExplorer } from "./fog-explorer.jsx";
 import maplibregl from "maplibre-gl";
 import { MapImports } from "./map-imports.jsx";
 import { api } from "./eco.js";
-import { fogTypes, quantities, monthNames, staticFog, hourly, initialFog, fogRange } from "./fog.js";
+import { fogTypes, quantities, monthNames, staticFog, hourly, initialFog, fogRange, fogScopeKey } from "./fog.js";
 import "./fog-tools.css";
 
-export function useFog(manifest) {
+export function useFog(manifest, regions) {
   const {status} = useContext(MapImports);
   const [data, set] = useState(manifest.fog);
   const [settings, update] = useState(initialFog);
@@ -24,12 +24,15 @@ export function useFog(manifest) {
     catch (error) { set({...data, busy:false, error:error.message}); }
   }
   const [snapshot, setSnapshot] = useState(null);
+  const key = useMemo(() => fogScopeKey(settings, regions), [settings.source, settings.region, regions]);
   const publish = useCallback(info => setSnapshot(old => {
+    if (!info) return null;
     // Keep playback stable while the background worker reports progress.
     const identity = i => [i?.scope, i?.history?.revision, i?.forecast?.revision, i?.job?.state, i?.job?.error].join("/");
-    return identity(old) === identity(info) ? old : info;
-  }), []);
-  const view = useMemo(() => data && {...data, canExplore:true, explorer:snapshot}, [data, snapshot]);
+    return old?.key === key && identity(old.info) === identity(info) ? old : {key, info};
+  }), [key]);
+  const explorer = snapshot?.key === key ? snapshot.info : null;
+  const view = useMemo(() => data && {...data, canExplore:true, explorer}, [data, explorer]);
   function change(next) {
     if (next.region !== settings.region || next.source !== settings.source) setSnapshot(null);
     update(next);
@@ -46,8 +49,7 @@ function useExplorer(s, type, regions, publish) {
   const [busy, setBusy] = useState(false);
   const serial = useRef(0);
   const kind = s.source === "forecast" ? "forecast" : "history";
-  const geometry = regions.find(f=>f.id === s.region)?.geometry;
-  const key = JSON.stringify([s.source, s.region, geometry, type]);
+  const key = useMemo(() => fogScopeKey(s, regions) + type, [s.source, s.region, regions, type]);
   const active = result.key === key ? result : {};
   const request = useCallback(async (action, scope) => {
     if (!token) return;
@@ -66,7 +68,7 @@ function useExplorer(s, type, regions, publish) {
   }, [key, token, publish, kind, type, s.region]);
   useEffect(() => {
     if (s.source !== "legacy") {
-      if (s.region && !geometry) publish(null);
+      if (s.region && !regions.some(item => item.id === s.region)) publish(null);
       request("fog-plan");
     }
     else setBusy(false);

@@ -25,6 +25,28 @@ export const quantities = {
 };
 export const initialFog = { source:"cerra", region:"", threshold:25, model:"agreement", perspective:"annual", annual:"month", history:"month", quantity:"frequency",
   first:"2021-01-01", last:"2025-12-31", day:"2025-07-01", month:0, base:900, top:1500 };
+
+// A redraw preserves the note id. The old terrain and weather no longer
+// describe this polygon, even while the viewer is checking the new scope.
+export function fogScopeKey({source, region}, regions) {
+  const geometry = region && regions.find(item => item.id === region)?.geometry;
+  return JSON.stringify([source, region, geometry]);
+}
+
+export function fogProbes(notes) {
+  return notes.filter(note => note.geometry.type === "Point").map(note => ({
+    probeId:note.id, name:note.properties.name, lon:note.geometry.coordinates[0], lat:note.geometry.coordinates[1],
+  }));
+}
+
+export function fogLocations(sites, probes) {
+  return sites.map(site => site?.probeId ? probes.find(p => p.probeId === site.probeId) ?? null : site);
+}
+
+export function canProfile(fog) {
+  return !!fog?.status.ready && fog.source !== "forecast";
+}
+
 export const monthNames = "January February March April May June July August September October November December".split(" ");
 const seasons = [["Winter", [12,1,2]], ["Spring", [3,4,5]], ["Summer", [6,7,8]], ["Autumn", [9,10,11]]];
 const iso = d => new Date(d).toISOString().slice(0,10);

@@ -1,5 +1,6 @@
 """Synthetic CERRA fixtures. No CDS account, network, jobs or study data."""
 from pathlib import Path
+import os
 import sys
 import tempfile
 import unittest
@@ -129,6 +130,18 @@ class CerraTests(unittest.TestCase):
             list(cerra.months(self.root))
         self.assertTrue(self.prepare()["ready"])
         self.assertEqual(self.requests.call_count, len(tasks)+4)
+
+    def test_full_weather_check_detects_same_size_corruption_on_resume(self):
+        self.assertTrue(self.prepare()["ready"])
+        count = self.requests.call_count
+        path = self.folder / "2024-01.npz"
+        before, data = path.stat(), path.read_bytes()
+        path.write_bytes(b"x" + data[1:])
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+        self.assertFalse(cerra.status(self.root, verify=True)["ready"])
+        self.assertTrue(self.prepare()["ready"])
+        self.assertEqual(self.requests.call_count, count + 4)
+        self.assertEqual(path.read_bytes(), data)
 
     def test_first_month_interruption_preserves_all_earlier_batches(self):
         def stop(label, done, total):

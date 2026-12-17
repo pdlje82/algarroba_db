@@ -80,7 +80,7 @@ function SitePicker({site, controls}) {
   const local = source === "cerra";
   const saved = local ? regions : [];
   const selected = !point ? "" : point.roiId ? local && roi ? "roi-" + point.roiId : -1 :
-    probes.findIndex(p => p.lat === point.lat && p.lon === point.lon && p.name === point.name);
+    point.probeId ? "probe-" + point.probeId : -1;
   const coords = point?.roiId ? "ROI · " + (roi?.properties.name || point.name) :
     point && [point.lat, point.lon].map(n => number(n,5)).join(", ");
   return <div className="fp-site" data-slot={i}>
@@ -90,13 +90,14 @@ function SitePicker({site, controls}) {
       value={selected} onChange={event => {
         const pick = event.target.value;
         const area = saved.find(r => "roi-" + r.id === pick);
-        const next = area ? {roiId:area.id, name:area.properties.name} : probes[pick] || null;
+        const probe = probes.find(p => "probe-" + p.probeId === pick);
+        const next = area ? {roiId:area.id, name:area.properties.name} : probe ? {probeId:probe.probeId} : null;
         setPoints(previous => previous.map((p,j) => i === j ? next : p));
       }}>
       <option value="">{point ? "Clear location " + mark(i) : local ? "Map, probe or ROI" : "Map or saved probe"}</option>
       {selected === -1 && <option value={-1}>{point.roiId ? coords : point.name || coords}</option>}
-      {!!probes.length && <optgroup label="Saved probes">{probes.map((p,j) =>
-        <option key={j} value={j}>Probe · {p.name}</option>)}</optgroup>}
+      {!!probes.length && <optgroup label="Saved probes">{probes.map(p =>
+        <option key={p.probeId} value={"probe-" + p.probeId}>Probe · {p.name}</option>)}</optgroup>}
       {!!saved.length && <optgroup label="Saved regions">{saved.map(r =>
         <option key={r.id} value={"roi-" + r.id}>ROI · {r.properties.name}</option>)}</optgroup>}
     </select>

@@ -65,7 +65,9 @@ While a history is missing, its map stays blank. To view the older estimates
 while you wait, select **ERA5 · reference** in the weather source selector.
 Choose **Guide** for a short exercise. Follow a valley through a daily cycle
 and compare it with a nearby ridge in **Fog profile**. With the hand tool,
-click for A, choose **Place B**, then click again. Saved probes work too.
+click for A, choose **Place B**, then click again. Profiles follow saved probes
+when you move them. Deleting a probe clears its selection. Redrawing a saved
+polygon clears the previous result until the new footprint has been checked.
 Annual and daily cycles pool matching dates.
 Historical dates reconstruct a specific period. Profiles always cover the
 date range printed above the charts, regardless of the current animation frame.
@@ -99,7 +101,10 @@ calculation publishes the polygon first, then adds a kilometre of surroundings.
 Only cell centres inside the polygon and active mainland count in area totals.
 The 30 m spacing describes terrain detail. Weather inputs are several kilometres apart.
 Nearby weather points are blended by distance, including separate east and north
-wind components. Temperature and dew point follow the estimated vertical profile
+wind components. Temperature and dew point use the same neighbours at each
+level. This avoids creating artificial saturation from unrelated measurements.
+The moving-air test skips an hour if a change in surface data coverage could
+be mistaken for cooling. Temperature and dew point follow the estimated vertical profile
 to two metres above the local ground. Between levels the calculation is linear.
 Beyond the profile it extends the nearest gradient by up to 1 km. The temperature
 gradient is bounded between −9.8 and +10 °C per kilometre. If no upper level is

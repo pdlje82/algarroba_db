@@ -57,14 +57,46 @@ def _blend(field, refs, ratios):
     return np.divide(out, total, out=np.full_like(out, np.nan), where=total > 0)
 
 
-def _vertical(weather, refs, ratios, z, t, d):
+def _paired(fields, refs, ratios, support=None):
+    """Interpolate related measurements over exactly the same neighbours.
+
+    A missing input removes that source for this hour only. Keep the compact
+    singleton time axis of model elevation when all measurements are present.
+    """
+    for field in fields:
+        ok = np.isfinite(field)
+        if not ok.all():
+            support = ok if support is None else support & ok
+    if support is not None:
+        support = np.broadcast_to(support, fields[0].shape)
+    return tuple(_blend(field if support is None else np.where(support, field, np.nan),
+                        refs, ratios) for field in fields), support
+
+
+def _overlap(refs, ratios, *masks):
+    """A screen needs at least one contributor with all its required inputs."""
+    present = [mask for mask in masks if mask is not None]
+    if len(present) < 2:
+        return True  # A single group's finite output already ensures support.
+    shared = present[0]
+    for mask in present[1:]:
+        shared = shared & mask
+    supported = False
+    for indices, w in zip(refs.T, ratios.T):
+        supported = supported | (shared[indices] & (w[:, None] > 0))
+    return supported
+
+
+def _vertical(weather, refs, ratios, z):
     """Interpolate to 2 m above actual terrain along the blended profile.
 
     At either end cap extrapolation to +/- 1 km. Below model ground use
     a bounded near-surface gradient. Flag extrapolation separately from
     an inversion (warming with height on the selected segment).
     """
-    surface = _blend(weather["height"], refs, ratios)[:, None]+2
+    (t, d, ground), air = _paired((weather["t"], weather["d"], weather["height"][:, None]),
+                                 refs, ratios)
+    surface = ground + 2
     target = z[:, None]+2
     dz = target-surface
     prev = np.broadcast_to(surface, t.shape)
@@ -77,10 +109,8 @@ def _vertical(weather, refs, ratios, z, t, d):
     inversion = np.zeros_like(t, bool)
     for k in range(weather["level_z"].shape[-1] if "level_z" in weather else 0):
         raw = [weather[key][..., k] for key in ("level_z", "level_t", "level_d")]
-        # Shared contributors prevent a level's height and temperature
-        # coming from different sides of a mountain.
-        ok = np.isfinite(raw[0]) & np.isfinite(raw[1]) & np.isfinite(raw[2])
-        h, temp, dew = [_blend(np.where(ok, v, np.nan), refs, ratios) for v in raw]
+        # A profile value cannot come from a column discarded at the surface.
+        (h, temp, dew), level = _paired(raw, refs, ratios, air)
         valid = (h > prev+1) & np.isfinite(h)
         gap = np.where(valid, h-prev, 1)
         stay = valid & (target > prev)
@@ -92,8 +122,15 @@ def _vertical(weather, refs, ratios, z, t, d):
         inversion |= valid & (temp > pt) & (((target >= prev) & (target <= h)) |
                                              ((target < surface) & (prev == surface)))
         if "liquid" in weather:
-            amount = _blend(weather["liquid"][..., k], refs, ratios)
-            dist = np.abs(h-target)
+            water = weather["liquid"][..., k]
+            if np.isfinite(water).all():
+                water_h = h
+                amount = _blend(water if level is None else np.where(level, water, np.nan), refs, ratios)
+            else:
+                # Missing liquid must not move that measurement to a different
+                # altitude or remove an otherwise usable temperature level.
+                (water_h, amount), _ = _paired((raw[0], water), refs, ratios, level)
+            dist = np.abs(water_h-target)
             use = valid & np.isfinite(amount) & (dist < nearest) & (dist <= 100)
             liquid[use] = amount[use]
             nearest[use] = dist[use]
@@ -101,22 +138,28 @@ def _vertical(weather, refs, ratios, z, t, d):
     extra = np.clip(np.minimum(0, dz) + np.maximum(0, target-prev), -1000, 1000)
     dt += extra*gt
     dd += extra*gd
-    return t+dt, np.minimum(t+dt, d+dd), dt, extra != 0, inversion, liquid
+    return t+dt, np.minimum(t+dt, d+dd), dt, extra != 0, inversion, liquid, air
 
 
 def classify(weather, cells, refs, ratios):
     """Weather includes one preceding hour for the moving-air test."""
-    def get(name):
-        return _blend(weather[name], refs, ratios)
-
-    t, d, adjustment, extra, inversion, liquid = _vertical(
-        weather, refs, ratios, cells["height"], get("t"), get("d"))
+    t, d, adjustment, extra, inversion, liquid, air = _vertical(weather, refs, ratios, cells["height"])
     prev, t, d = t[:, :-1], t[:, 1:], d[:, 1:]
-    u, v, low, cloud, solar = (get(k)[:, 1:] for k in ("u", "v", "low", "cloud", "solar"))
+    (u, v), wind = _paired((weather["u"][:, 1:], weather["v"][:, 1:]), refs, ratios)
+    (cloud, solar), sky = _paired((weather["cloud"][:, 1:], weather["solar"][:, 1:]), refs, ratios)
+    (low,), low_ok = _paired((weather["low"][:, 1:],), refs, ratios)
     speed, diff = np.hypot(u, v), t-d
     base = np.isfinite(diff) & np.isfinite(speed)
-    valid = [base & np.isfinite(solar) & np.isfinite(cloud),
-             base & np.isfinite(prev) & np.isfinite(low), base & np.isfinite(low)]
+    # A shift between warm and cold neighbours is not evidence of cooling.
+    comparable = True
+    if air is not None:
+        changed = air[:, 1:] != air[:, :-1]
+        for indices, w in zip(refs.T, ratios.T):
+            comparable = comparable & ~(changed[indices] & (w[:, None] > 0))
+        air = air[:, 1:]
+    night = base & np.isfinite(solar) & np.isfinite(cloud) & _overlap(refs, ratios, air, wind, sky)
+    cloudy = base & np.isfinite(low) & _overlap(refs, ratios, air, wind, low_ok)
+    valid = [night, cloudy & np.isfinite(prev) & comparable, cloudy]
     lift = _project(cells, np.arange(len(refs)), u, v)
     hit = [(solar <= 10) & (cloud <= 50) & (speed <= 3) & (diff <= 1+1.5*cells["cold"][:, None]),
            (speed >= 2) & (speed <= 10) & (low >= 30) & (t < prev) &

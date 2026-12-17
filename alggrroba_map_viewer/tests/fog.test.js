@@ -1,8 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initialFog, fogFrames, withFog, quantities } from "../src/fog.js";
+import { canProfile, fogLocations, fogProbes, fogScopeKey, initialFog, fogFrames, withFog, quantities } from "../src/fog.js";
 
 const frames = (changes, type = "all") => fogFrames({...initialFog,...changes}, "0123456789ab", type);
+
+test("redrawing the selected region invalidates the weather snapshot, renaming it does not", () => {
+  const region = {id:"garden", properties:{name:"Garden"}, geometry:{type:"Polygon",
+    coordinates:[[[-2.6,37],[-2.5,37],[-2.5,36.9],[-2.6,37]]]}};
+  const settings = {...initialFog,region:region.id};
+  const key = fogScopeKey(settings,[region]);
+  assert.equal(fogScopeKey(settings,[{...region,properties:{name:"Other"}}]),key);
+  assert.notEqual(fogScopeKey({...settings,source:"forecast"},[region]),key);
+  assert.notEqual(fogScopeKey(settings,[]),key);
+  region.geometry.coordinates[0][1][0] = -2.45;
+  assert.notEqual(fogScopeKey(settings,[region]),key);
+});
+
+test("locations follow saved probes by id, clearing removed probes and retaining manual clicks", () => {
+  const probe = (id,name,lon) => ({id,properties:{name},geometry:{type:"Point",coordinates:[lon,37]}});
+  const click = {name:"Garden",lon:-2.6,lat:37};
+  const sites = [{probeId:"p"},click];
+  const original = probe("p","Garden",-2.6), moved = probe("p","Slope",-2.5);
+  assert.equal(fogLocations(sites,fogProbes([original]))[0].lon,-2.6);
+  assert.deepEqual(fogLocations(sites,fogProbes([probe("q","Garden",-2.6),moved])),
+    [{probeId:"p",name:"Slope",lon:-2.5,lat:37}, click]);
+  assert.deepEqual(fogLocations(sites,[]),[null,click]);
+});
+
+test("the profile tool requires published historical weather", () => {
+  assert.equal(canProfile(undefined), false);
+  for (const source of ["cerra","legacy","forecast"]) {
+    assert.equal(canProfile({source,status:{ready:false}}),false);
+    assert.equal(canProfile({source,status:{ready:true}}),source !== "forecast");
+  }
+});
 
 test("CERRA region hourly playback is unambiguous through both Madrid time changes", () => {
   const explorer = {scope:"0123456789abcdef",history:{ready:true,revision:"0123456789ab"}};

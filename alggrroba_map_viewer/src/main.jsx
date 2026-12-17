@@ -35,7 +35,7 @@ import { calculationFor } from "./calculated-layers.js";
 import "./eco.css";
 import { RainSelector } from "./rain-selector.jsx";
 import { FogTools, FogLocations, useFog } from "./fog-tools.jsx";
-import { quantities, withFog } from "./fog.js";
+import { canProfile, fogLocations, fogProbes, quantities, withFog } from "./fog.js";
 import { initialClimate, liveRainLayers, rainSetting } from "./rain-live.js";
 import { MapTools, PixelInspector, ToolIcon } from "./pixel-inspector.jsx";
 import { SavedProbes } from "./saved-probes.jsx";
@@ -439,9 +439,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [climate, setClimate] = useState(() => initialClimate(manifest, readPreferences(rainSetting)));
   const [playing, setPlaying] = useState(false);
   const {status:dynamicsStatus, snapshot} = useDynamics(manifest.regional,playing,getJSON);
-  const fog = useFog(manifest);
+  const notes = useMapNotes();
+  const fogRegions = useMemo(() => notes.saved.filter(n => n.geometry.type === "Polygon"), [notes.saved]);
+  const fog = useFog(manifest, fogRegions);
   const fogClick = useRef(null);
-  const [fogPoints, setFogPoints] = useState([null, null]);
+  const [fogSites, setFogPoints] = useState([null, null]);
+  const savedFogProbes = useMemo(() => fogProbes(notes.saved), [notes.saved]);
+  const fogPoints = useMemo(() => fogLocations(fogSites, savedFogProbes), [fogSites, savedFogProbes]);
   const [fogSlot, setFogSlot] = useState(0);
   const localLayers = useMemo(() => withFog(liveRainLayers(manifest, climate), fog.data, fog.settings),
     [manifest, climate, fog.data, fog.settings]);
@@ -503,7 +507,6 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [wanted, setWanted] = useState(null);
   const [pinned, setPinned] = useState(null);
   const [pinnedVisible, setPinnedVisible] = useState(null);
-  const notes = useMapNotes();
   const [sitePhoto, setSitePhoto] = useState(null);
   const fire = useWildfires(manifest.wildfires, range.exact ? null : range.years, session.fires, manifest.regional?.ids,
     panel === "fires", () => setPanel("fires"));
@@ -1029,19 +1032,20 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     setPanel(id);
   }, [fireMode, fireMode && position]);
 
-  const fogRegions = notes.saved.filter(n => n.geometry.type === "Polygon");
-  fogClick.current = layer?.fog?.status.ready && fog.settings.source !== "forecast" && !fireFrames && !inspect && (!panel || panel === "fog") ? ({lng:lon,lat}) => {
+  const profileReady = canProfile(layer?.fog);
+  useEffect(() => {
+    if (panel === "fog" && !profileReady) setPanel("");
+  }, [panel, profileReady]);
+  fogClick.current = profileReady && !fireFrames && !inspect && (!panel || panel === "fog") ? ({lng:lon,lat}) => {
     setFogPoints(points => points.map((point,i) => i === fogSlot
       ? {name:lat.toFixed(3) + "°, " + lon.toFixed(3) + "°", lon,lat} : point));
     showPanel("fog");
   } : null;
-  const fogProfile = layer?.fog && fog.settings.source !== "forecast" && {
+  const fogProfile = profileReady && {
     regions:fogRegions, region:fog.settings.region, source:fog.settings.source, revision:layer.fog.status.revision,
     points:fogPoints, setPoints:setFogPoints, activeSlot:fogSlot, setActiveSlot:setFogSlot,
     mechanism:layer.fog.type, first:fog.settings.first, last:fog.settings.last,
-    probes:notes.saved.filter(n => n.geometry.type === "Point").map(n => ({
-      name:n.properties.name, lon:n.geometry.coordinates[0],lat:n.geometry.coordinates[1],
-    })),
+    probes:savedFogProbes,
   };
 
   function regionalPreparation(id, regionalJob) {
@@ -1274,7 +1278,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             reset={() => applyTerrain(allTerrain,"dim",false)} grid={surface.surface} error={surface.error}
             retry={surface.retry} rainfall={rain} disabled={!!fireFrames} />}
           {renderProbes(mainMap, "main", mainSource, filters[1])}
-          {panel === "fog" && layer?.fog && <FogLocations player={mainMap} points={fogPoints}/>}
+          {panel === "fog" && profileReady && <FogLocations player={mainMap} points={fogPoints}/>}
           {split && renderProbes(leftMap, "left", leftSource, filters[0])}
           {!still && inspect && <PixelInspector players={{main:mainMap,left:leftMap}} archive={archiveId}
             main={mainSource} left={leftSource} live={live} initialPoint={typeof inspect === "object" ? inspect : null}

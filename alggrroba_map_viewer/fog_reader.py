@@ -12,7 +12,7 @@ AGREEMENT = ["Neither", "ICON only", "UK only", "Both", "ICON favourable · UK m
 
 def _check(folder, kind, revision):
     info = read_record(folder/f"{kind}.json")
-    if kind == "history" and info.get("revision") != revision:
+    if kind == "history":
         info = published(folder, info.get("source"))
     if not info.get("ready") or info.get("revision") != revision:
         raise ValueError("This fog map changed. Reload the current selection.")
