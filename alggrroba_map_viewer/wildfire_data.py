@@ -14,6 +14,7 @@ HISTORY_LAYER = "ndvi-history"
 LANDSAT_CROP_VERSION = "landsat-c2-l2-monthly-v1"
 LANDSAT_BANDS = ("qa_pixel", "qa_radsat", "red", "nir08")
 COMPARISONS = "andarax.wildfire-ndvi.sqlite"
+COMPARISON_WINDOW = 45
 COMPARISON_LAYER = "wildfire-ndvi"
 SETTINGS = "map-viewer-settings.json"
 NOTICE_SECONDS = 4

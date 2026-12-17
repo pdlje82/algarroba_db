@@ -12,8 +12,8 @@ from download_failure import DownloadFailed
 from eco_api import preview, selection, DATA
 from eco_worker import prepare
 import regional_fire_batch as batch
-from regional_fire_data import EVENTS, REGIONAL_FIRES, event_key
-from wildfire_data import COMPARISONS
+from regional_fire_data import EVENTS, REGIONAL_FIRES, event_key, regional_wildfires, satellite_gap
+from wildfire_data import CATALOG, COMPARISONS, DIRECTORY
 
 
 class FireBatchTests(unittest.TestCase):
@@ -70,6 +70,69 @@ class FireBatchTests(unittest.TestCase):
         self.assertEqual(result["state"], "complete")
         self.assertEqual(result["done"], 4)
         self.assertIn("already", preview(self.root, self.body)["blocked"])
+
+    def test_incompatible_missions_are_distinct_from_download_failures(self):
+        event = self.events[1]
+        folder = self.root / EVENTS / event_key(event["id"]) / DIRECTORY / "landsat"
+        folder.mkdir(parents=True)
+        path = folder / "catalog-2014-01-01-2014-12-31.json"
+        items = [dict(date="2014-03-26", platform="landsat-7"),
+                 dict(date="2014-04-04", platform="landsat-7"),  # day of fire
+                 dict(date="2014-04-16", platform="landsat-8"),
+                 dict(date="2014-06-02", platform="landsat-7")]  # too late
+        saved = dict(boundary=event["geometry"], items=items)
+        write_record(path, saved)
+        plan = preview(self.root, self.body)
+        counts = plan["fireBatch"]
+        self.assertEqual((counts["ready"], counts["remaining"], counts["total"]), (2, 1, 4))
+        gap, = counts["sourceGaps"]
+        self.assertEqual(gap["id"], "clipped")
+        self.assertIn("Landsat 7 before the fire and Landsat 8 after", gap["detail"])
+        with patch("regional_fire_data.read_manifest", side_effect=read_record), \
+                patch("wildfire_data.read_manifest", side_effect=read_record):
+            self.assertEqual(regional_wildfires(self.root, {})["analysis"]["clipped"]["comparisonGap"], gap["detail"])
+        with patch("regional_fire_comparison.build", side_effect=lambda r, key, cb: self.publish(key)) as rebuild:
+            result = prepare(self.root, self.body)
+        self.assertEqual([c.args[1] for c in rebuild.call_args_list], ["later"])
+        self.assertEqual(result["state"], "partial")
+        self.assertEqual(result["fireIssues"], [])
+        plan = preview(self.root, self.body)
+        self.assertEqual(plan["downloadBytes"], 0)
+        self.assertIn("matching satellite", plan["blocked"])
+        # A newly available same-sensor scene must make the fire eligible again.
+        items.append(dict(date="2014-04-17", platform="landsat-7"))
+        write_record(path, saved)
+        self.assertEqual([e.id for e in batch.inventory(self.root)[1]], ["clipped"])
+        self.assertNotIn("sourceGaps", batch.inventory(self.root)[0])
+
+    def test_no_inference_from_stale_partial_or_unreadable_catalogues(self):
+        event = self.events[1]
+        folder = self.root / EVENTS / event_key(event["id"]) / DIRECTORY / "landsat"
+        folder.mkdir(parents=True)
+        path = folder / "catalog-2014-01-01-2014-12-31.json"
+        path.write_text("{")
+        self.assertIsNone(satellite_gap(self.root, event))
+        items = [dict(date="2014-03-30", platform="landsat-7"),
+                 dict(date="2014-04-15", platform="landsat-8")]
+        for boundary, scenes in (({}, items), (event["geometry"], items[:1]), (event["geometry"], items + [{}])):
+            write_record(path, dict(boundary=boundary, items=scenes))
+            self.assertIsNone(satellite_gap(self.root, event))
+        write_record(path, dict(boundary=event["geometry"], items=items))
+        (self.root / CATALOG).parent.mkdir(parents=True)
+        write_record(self.root / CATALOG, dict(features=[event]))
+        self.assertIsNone(satellite_gap(self.root, event))
+
+    def test_year_boundaries_and_post_2016_sentinel_alternative(self):
+        event = self.events[1]
+        folder = self.root / EVENTS / event_key(event["id"]) / DIRECTORY / "landsat"
+        folder.mkdir(parents=True)
+        for year in (2014, 2017):
+            event["properties"]["start"] = f"{year}-01-09"
+            for y, day, platform in [(year, "01-20", "landsat-8"), (year-1, "12-20", "landsat-7")]:
+                self.assertIsNone(satellite_gap(self.root, event))
+                write_record(folder / f"catalog-{y}-01-01-{y}-12-31.json",
+                             dict(boundary=event["geometry"], items=[dict(date=f"{y}-{day}", platform=platform)]))
+            self.assertEqual(bool(satellite_gap(self.root, event)), year < 2017)
 
     def test_storage_and_catalogue_lock_stop_before_reading_sources(self):
         with patch("regional_fire_comparison.build") as build:

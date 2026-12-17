@@ -268,7 +268,7 @@ export function WildfirePanel({ fire, rois, locate, mode, day, setMode, select, 
       {partial && <p className="fire-caution">The original study covers {hectares(study.areaHa)} of {hectares(region.studyAreaHa)}.
         Earlier recovery data and original comparisons cover only that footprint.</p>}
       {region && prepareFire && info.start && feature.geometry.type !== "Point" && !study?.regional && (!option || partial) &&
-        <button onClick={() => prepareFire(feature.id)}>Prepare regional comparison</button>}
+        <button onClick={() => prepareFire(feature.id)}>{study?.comparisonGap ? "Recheck saved imagery" : "Prepare regional comparison"}</button>}
       {option ? <section className="wildfire-comparison-controls" aria-label="Wildfire NDVI comparison">
         <h3>Greenness before and after the fire</h3>
         <label>Comparison
@@ -299,7 +299,7 @@ export function WildfirePanel({ fire, rois, locate, mode, day, setMode, select, 
             <a href={geoTiff(option.frames.after)} download>After GeoTIFF</a>
           </> : <a href={geoTiff(option.frames.change)} download>Change GeoTIFF</a>}
         </p>}
-      </section> : <p>{terms(fire.comparison?.reason || "No paired NDVI maps are available for this event.")}</p>}
+      </section> : <p>{terms(study?.comparisonGap || fire.comparison?.reason || "No paired NDVI maps are available for this event.")}</p>}
       </div>
     </>}
     <details className="wildfire-coverage">

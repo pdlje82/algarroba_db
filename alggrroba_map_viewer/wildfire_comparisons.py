@@ -19,12 +19,12 @@ from ndvi_reconstruction import valid
 from satellite_progress import log_message
 from wildfire_catalog import ALHAMA, TERQUE
 from wildfire_data import COMPARISONS, COMPARISON_LAYER
+from wildfire_data import COMPARISON_WINDOW as WINDOW
 
 VERSION = "wildfire-ndvi-observed-v2"
 SENTINEL = "Copernicus Sentinel-2 L2A"
 CHANGE = [(-.6, "#8c302c"), (-.3, "#cc6440"), (-.1, "#ebbc8e"), (0, "#f5eded"),
           (.1, "#becf99"), (.3, "#6b9b69"), (.6, "#225f4c")]
-WINDOW = 45
 MIN_PAIRED = .1
 TARGET_PAIRED = .65
 PILOTS = {TERQUE: ("2019-07-10", "2019-07-18"), ALHAMA: ("2014-03-23", "2014-04-08")}

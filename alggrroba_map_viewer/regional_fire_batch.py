@@ -9,7 +9,7 @@ from time import monotonic, sleep
 from archive import preparation_lock, read_manifest
 from download_failure import DownloadFailed, InvalidSourceFile, describe_download_failure
 import provider_status as providers
-from regional_fire_data import EVENTS, REGIONAL_FIRES, _catalog, event_key
+from regional_fire_data import EVENTS, REGIONAL_FIRES, _catalog, event_key, satellite_gap
 from wildfire_data import COMPARISONS
 
 JOB = "fireComparisons"
@@ -37,6 +37,7 @@ def inventory(root):
     original = _records(root / COMPARISONS)
     year = date.today().year
     pending = []
+    gaps = []
     reused = ready = 0
     for event in _catalog(root).get("features", []):
         props = event["properties"]
@@ -49,11 +50,18 @@ def inventory(root):
         if original.get(key, (None,))[0] == revision:
             reused += 1
             ready += 1
-        elif _records(root / EVENTS / event_key(key) / "pair.sqlite").get(key) == (revision, year):
-            ready += 1
         else:
-            pending.append(_Event(key, props["name"], props["start"]))
-    return dict(total=ready + len(pending), ready=ready, remaining=len(pending), reused=reused), pending
+            path = root / EVENTS / event_key(key) / "pair.sqlite"
+            if _records(path).get(key) == (revision, year):
+                ready += 1
+            elif not path.is_file() and (reason := satellite_gap(root, event)):
+                gaps.append(dict(id=key, name=f'{props["start"]} · {props["name"]}', detail=reason))
+            else:
+                pending.append(_Event(key, props["name"], props["start"]))
+    counts = dict(total=ready + len(pending) + len(gaps), ready=ready, remaining=len(pending), reused=reused)
+    if gaps:
+        counts["sourceGaps"] = gaps
+    return counts, pending
 
 
 def preview(root):
@@ -72,6 +80,9 @@ def preview(root):
         retainedBytes=retained, usedBytes=budget["used"], limitBytes=budget["limit"])
     if not counts["total"]:
         plan["blocked"] = "Prepare the regional wildfire catalogue first."
+    elif not pending and counts.get("sourceGaps"):
+        plan["blocked"] = "All perimeters checked. The remaining fires lack a matching satellite pair."
+        plan.update(workingBytes=0, steps=plan["steps"][:1])
     elif not pending:
         plan["blocked"] = "All dated perimeters already have matching comparisons."
     elif budget["blocked"]:
@@ -126,7 +137,8 @@ def run(root, progress):
 
     with preparation_lock(root / REGIONAL_FIRES), providers.tracking():
         counts, pending = inventory(root)
-        ready, total = counts["ready"], counts["total"]
+        total = counts["total"]
+        checked = total - len(pending)
         issues = []
         last_check = None
 
@@ -138,7 +150,7 @@ def run(root, progress):
                     raise StorageLimit(budget["blocked"])
                 last_check = monotonic()
 
-        for index, event in enumerate(pending, start=ready):
+        for index, event in enumerate(pending, start=checked):
             def report(**fields):
                 check_space()
                 detail = fields.get("detail", "")
@@ -164,6 +176,10 @@ def run(root, progress):
         _published.cache_clear()
         current, _ = inventory(root)
         ready = current["ready"]
+        if current.get("sourceGaps") and not current["remaining"]:
+            return dict(state="partial", jobs=[JOB], stage="All fire perimeters checked",
+                        detail=f"{ready} of {total} have comparisons. Others lack a matching satellite pair.",
+                        done=total, total=total, fireIssues=[])
         return dict(state="partial" if ready < total else "complete", jobs=[JOB],
                     stage="Fire comparisons ready" if ready == total else "Some fire comparisons remain unavailable",
                     detail=f"{ready} of {total} perimeters have observed comparisons. Load results and choose Browse fires.",

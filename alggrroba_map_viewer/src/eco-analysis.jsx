@@ -225,7 +225,13 @@ function Preparation({ notes, fire, preparation, token, loadMaps, manifest }) {
         <label><input type="checkbox" checked={firesOnly}
           onChange={event => setSeparateJob(event.target.checked ? "fireComparisons" : null)} />
           Wildfire comparisons only · all approved municipalities</label>
-        <small>{number(fireBatch.ready)} of {number(fireBatch.total)} ready · {number(fireBatch.remaining)} remaining</small>
+        <small>{number(fireBatch.ready)} of {number(fireBatch.total)} ready · {number(fireBatch.remaining)} to check
+          {fireBatch.sourceGaps?.length > 0 && " · " + number(fireBatch.sourceGaps.length) + " without a matching satellite"}</small>
+        {fireBatch.sourceGaps?.length > 0 && <details className="eco-caution">
+          <summary>Why some fires have no comparison</summary>
+          {fireBatch.sourceGaps.map(({id, name, detail}) => <p key={id}><b>{name}</b> · {detail}</p>)}
+          <p>These fires stay on the map. If the saved catalogue gains matching imagery, they return to the preparation list.</p>
+        </details>}
       </>}
       {canRefreshRain && <>
         <label><input type="checkbox" checked={regionalRainOnly}
