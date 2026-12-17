@@ -16,7 +16,7 @@ export function DynamicsGuide({layer, frame}) {
   const first = Math.min(...byYear.keys()), last = Math.max(...byYear.keys());
   const years = byYear.size ? Array.from({length: last - first + 1}, (_, i) => first + i) : [];
   return <section className="dynamics-coverage" aria-label="Regional vegetation coverage">
-    <strong>{current ? (trend ? "" : current.captured.slice(0,4) + " · ") + dynamicsFrameText(layer, current)
+    <strong>{current ? (trend ? "" : (current.vegetationPeriod || current.captured.slice(0,4)) + " · ") + dynamicsFrameText(layer, current)
       : extended ? extended + (extended === 1 ? " map" : " maps") + " with added areas"
       : previewOnly ? "Preview only" : layer.outside || !layer.frames.length ? "Waiting for regional maps" : "Original area only"}</strong>
     {years.length > 1 && <div className="dynamics-years" role="group"
@@ -24,7 +24,7 @@ export function DynamicsGuide({layer, frame}) {
       {years.map(year => {
         const f = byYear.get(year);
         const info = f?.regionalDynamics;
-        const label = year + " · " + (f ? annualCaption(info) : "Unavailable") +
+        const label = (f?.vegetationPeriod || year) + " · " + (f ? annualCaption(info) : "Unavailable") +
           (info ? " · " + info.municipalities.length + " of " + layer.dynamicsScope.additional + " added areas" : "");
         return <span key={year} aria-label={label} title={label} role="img"
           data-active={!!f && frame?.captured === f.captured} data-state={!f ? "empty" : info?.complete ? "ready" :

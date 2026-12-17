@@ -30,7 +30,8 @@ try {
   await page.addInitScript(key => localStorage.setItem(key, JSON.stringify({ layerId: "eco-annual" })), workspaceKey);
 
   const errors = [], tiles = new Set();
-  const ids = ["eco-annual", "eco-amplitude", "eco-summer", "eco-median", "eco-trend", "eco-sensitivity"];
+  const ids = ["eco-annual", "eco-amplitude", "eco-summer", "eco-median", "eco-trend", "eco-sensitivity",
+    "eco-stability", "eco-winter", "eco-contrast", "eco-quality"];
   const status = { state: "running", revision: "initial", done: 1, total: 2, detail: "Testing regional update" };
   let release, delayed, publish = false, updates = 0, manifests = 0, revision;
   page.on("pageerror", e => errors.push(e.message));
@@ -127,6 +128,12 @@ try {
       assert.ok((await current.getAttribute("aria-label")).includes(year(f)));
     }
     if (id === "eco-sensitivity") assert.match(description, /validated gap fills/);
+    if (id === "eco-stability") assert.match(description, /three consecutive valid years/);
+    if (id === "eco-quality") assert.match(description, /zero observed months/);
+    if (id === "eco-winter" || id === "eco-contrast") {
+      const period = await page.getByTestId("display-date").innerText();
+      assert.ok(period.includes("Dec " + (Number(year(f))-1) + "–Feb " + year(f)), period);
+    }
     await button("Check regional monthly NDVI").waitFor();
     if (id === "eco-annual") await capture("coverage");
     await button("Close layer details").click();

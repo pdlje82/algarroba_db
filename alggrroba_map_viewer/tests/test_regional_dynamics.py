@@ -68,7 +68,15 @@ class RegionalPublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             dynamics.eligible_years(monthly)
 
-    def test_complete_release_mosaics_all_six_with_original_exports_and_immutable_sources(self):
+    def test_upgrade_keeps_older_outputs_visible_until_new_layers_are_published(self):
+        older = result(self.block, [2019,2020,2021], ["eco-annual"])
+        self.assertTrue(dynamics.fits(older, self.block["manifest"]))
+        self.assertFalse(dynamics.current(older, self.block["manifest"], {"revision": "burns"}))
+        frames = self.view(older)
+        self.assertIn("regionalTile", frames["eco-annual"][0])
+        self.assertNotIn("regionalTile", frames["eco-winter"][0])
+
+    def test_complete_release_mosaics_all_ten_with_original_exports_and_immutable_sources(self):
         self.block["manifest"]["monthlyRelease"] = True
         built = result(self.block, [2019,2020,2021], dynamics.LAYERS)
         frames = self.view(built)
@@ -89,6 +97,7 @@ class RegionalPublicationTests(unittest.TestCase):
         frames = self.view(built, fire="new-catalogue")
         self.assertNotIn("regionalTile", frames["eco-sensitivity"][0])
         self.assertNotIn("regionalTile", frames["eco-median"][0])
+        self.assertNotIn("regionalTile", frames["eco-stability"][0])
         self.assertEqual(frames["eco-annual"][0]["regionalDynamics"]["provisional"],1)
         self.assertFalse(frames["eco-annual"][0]["regionalDynamics"]["complete"])
         # An updated 2019 input leaves the ordinary 2021 map available.
@@ -96,6 +105,7 @@ class RegionalPublicationTests(unittest.TestCase):
         frames = self.view(built)
         self.assertIn("regionalTile", frames["eco-annual"][0])
         self.assertNotIn("regionalTile", frames["eco-median"][0])
+        self.assertNotIn("regionalTile", frames["eco-stability"][0])
         self.assertNotIn("regionalTile", frames["eco-trend"][0])
 
     def test_outside_selected_original_area_exposes_no_other_towns_or_exports(self):

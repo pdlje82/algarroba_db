@@ -2,7 +2,7 @@
 // have different inputs, especially for tree scores and their support.
 const monthly = "Monthly NDVI from USGS Landsat, Copernicus Sentinel-2 and NASA HLS on the 30 m grid.";
 const observed = "The main map uses calibrated months with direct observations. Validated maps also have a separate band with supported gap estimates. Provisional regional maps use observations alone.";
-const validYear = "A year needs at least nine months, with two or more in July–September and two in the preceding December through February.";
+const validYear = "A cell needs observations in at least nine calendar months. At least two months must be observed in each season, July–September and the preceding December–February.";
 const threeYears = "The viewer uses three consecutive annual NDVI medians ending in the displayed year. It excludes cells with a mapped fire in those years.";
 const fireData = "Observed monthly NDVI, mapped fire perimeters and local terrain. The viewer also uses pre-fire land use when available.";
 const treeData = "The 10 m score uses dated crown cover, laser survey heights and indicators of summer greenness, seasonal fluctuation and three-year variability. Mainland cover uses Su et al. for 2017–2021 and can use Copernicus Tree Cover Density for later years.";
@@ -36,12 +36,12 @@ const vegetation = {
     "Compare winter greenness for the seasonal difference and crown cover for evidence of trees.",
   ),
   "eco-winter": annual(
-    "The viewer takes the median NDVI from December of the previous year through February of the displayed year.",
+    "The viewer takes the median NDVI from December of the previous year through February of the displayed year. If December is missing, January and February must both be observed.",
     "Identify winter growth, including grasses that turn green after rain.",
     "Summer persistence shows which areas stay green later in the dry season.",
   ),
   "eco-contrast": annual(
-    "The viewer subtracts the July–September median NDVI from the preceding December–February median.",
+    "The viewer subtracts the July–September median NDVI from the preceding December–February median. A winter value of 0.45 and a summer value of 0.30 give a contrast of +0.15 NDVI.",
     "Positive values mean greener winters. Negative values mean greener summers. Near zero can mean consistently green or consistently bare.",
     "Seasonal fluctuation measures the range across the year, including peaks in spring or autumn.",
   ),
@@ -51,7 +51,7 @@ const vegetation = {
     "Annual greenness preserves single-year changes. Three-year variability measures how much the years differ.",
   ),
   "eco-stability": annual(
-    threeYears + " The map shows their standard deviation in NDVI units.",
+    threeYears + " The map shows their standard deviation in NDVI units. Both tree models can use smaller differences as evidence of stable greenness.",
     "Find areas with similar greenness from year to year. Low variability can also occur on persistently bare land.",
     "Three-year greenness gives the typical level. Seasonal fluctuation measures variation within a year.",
   ),
@@ -62,8 +62,8 @@ const vegetation = {
   ),
   "eco-quality": guide(
     monthly, observed,
-    "The viewer divides the number of months with a usable observation by 12 and expresses the result as a percentage.",
-    "Check how much of the year has direct observations. For example, 75% means nine observed months.",
+    "The viewer counts calendar months with a calibrated direct observation and divides by 12. It can show a percentage even where the annual greenness map lacks enough observations.",
+    "Check how much of the year has direct observations. A value of 75% means nine observed months, 0% means none. Blank cells have no result.",
     "Gap sensitivity shows how much the annual result changes when supported estimates are included.",
   ),
   "eco-sensitivity": guide(

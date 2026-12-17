@@ -167,6 +167,10 @@ export function FieldFacts({ item, manifest, calculation, frame, active, wildfir
 const links = {
   "ndmi": [monthlyId, "eco-rain"], "ndvi": [monthlyId, "ndmi"], "ndvi-3day-hls": [monthlyId, "ndvi"],
   [monthlyId]: ["ndvi-3day-hls", "eco-annual"], "eco-score": ["eco-support", "eco-history-score"],
+  "eco-winter": [monthlyId, "eco-summer", "eco-contrast"],
+  "eco-contrast": [monthlyId, "eco-winter", "eco-summer"],
+  "eco-stability": [monthlyId, "eco-annual", "eco-score"],
+  "eco-quality": [monthlyId, "eco-annual", "eco-sensitivity"],
   "eco-support": ["eco-score"], "eco-history-score": ["eco-history-support", "eco-score"],
   "eco-history-support": ["eco-history-score"], "eco-canopy": ["eco-score", "eco-height"],
   "eco-height": ["eco-score", "eco-canopy"], "eco-controls": ["eco-recovery", monthlyId],

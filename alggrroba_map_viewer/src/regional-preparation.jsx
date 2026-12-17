@@ -333,8 +333,9 @@ export function RegionalPreparation({ manifest, preparation, loadMaps, token, fi
         </>}
         {job === "monthly" && <p>Saved maps are checked first. When a provider fails, the viewer tries matching imagery elsewhere.
           HLS before 2020 requires NASA Earthdata. Incomplete maps show observations only.</p>}
-        {job === "monthly" && region.dynamics && <p>The six vegetation layers update automatically from saved monthly maps.
-          Annual maps need a full calendar year. Gap sensitivity waits for gap filling and validation.</p>}
+        {job === "monthly" && region.dynamics && <p>All ten vegetation dynamics layers update automatically from saved monthly maps.
+          Annual maps need a full calendar year. Three-year greenness and variability need three consecutive years and the fire catalogue.
+          Gap sensitivity waits for gap filling and validation.</p>}
         {["terrain", "osm"].includes(job) && <p>Includes a 20 km margin beyond the approved area. Changing the active municipalities reuses the saved maps.</p>}
       </fieldset>
       {monthlyRunning && separate && !viewingMoisture && !moistureRunning && <p>

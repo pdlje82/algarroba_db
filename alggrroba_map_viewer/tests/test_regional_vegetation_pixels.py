@@ -19,7 +19,7 @@ import regional_runtime
 CODE = "34010404013"
 OTHER = "34010404088"
 KEY = regional_runtime.selection_key([CODE])
-VIEWS = ("annual", "amplitude", "summer", "median", "sensitivity", "trend")
+VIEWS = ("annual", "amplitude", "summer", "median", "sensitivity", "trend", "winter", "contrast", "quality", "stability")
 
 
 def polygon(left, right):
@@ -36,7 +36,7 @@ def source(path, left, value, regional=False):
         for i, view in enumerate(VIEWS):
             layer = "eco-" + view
             day = "2021-12-31" if regional and view == "trend" else "2025-12-31"
-            unit = "NDVI/decade" if view == "trend" else "NDVI"
+            unit = {"trend": "NDVI/decade", "quality": "%"}.get(view, "NDVI")
             asset = layer + "-" + day[:4] + ("-extension" if regional else "-base")
             raster = np.full((2, 2, 2), .99, dtype=np.float32)
             raster[0] = [[value + i / 100, NODATA], [0., value]]
@@ -80,7 +80,7 @@ class VegetationReadings(unittest.TestCase):
         self.enterContext(patch.object(eco_pixels, "_many",
             lambda *args: eco_pixels._inspect_many(*args)["readings"]))
 
-    def test_six_displayed_layers_and_each_local_trend_endpoint(self):
+    def test_all_displayed_layers_and_each_local_trend_endpoint(self):
         for i, view in enumerate(VIEWS):
             with self.subTest(view=view):
                 body = request(view, lon=-2.75, lat=37.05)
@@ -91,7 +91,7 @@ class VegetationReadings(unittest.TestCase):
                 original = eco_pixels.block(self.root, {**body, "lon": -2.95})
                 self.assertAlmostEqual(original["values"][0], .1+i/100)
                 self.assertFalse(original["provisional"])
-                self.assertEqual(data["unit"], "NDVI/decade" if view=="trend" else "NDVI")
+                self.assertEqual(data["unit"], {"trend": "NDVI/decade", "quality": "%"}.get(view, "NDVI"))
                 if view == "trend":
                     self.assertEqual(data["captured"], "2021-12-31")
                     self.assertEqual(data["eligibleYears"], [*range(2008, 2015), 2021])

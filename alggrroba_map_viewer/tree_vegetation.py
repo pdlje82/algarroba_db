@@ -38,22 +38,25 @@ def _vegetation(root, revision, fire_revision):
     """Reuse the display's validity checks for every monthly-derived block."""
     catalog = defaultdict(lambda: defaultdict(list))
     medians = {}
+    variability = set()
     blocks = products(root, APPROVED)
     for key, _, frame, db, _, _ in _published(root, blocks, fire_revision):
         year = int(frame["captured"][:4])
-        if key not in ("eco-summer", "eco-amplitude", "eco-annual", "eco-median"):
+        if key not in ("eco-summer", "eco-amplitude", "eco-stability", "eco-annual", "eco-median"):
             continue
         patch = _published_patch(db.parent, frame)
         if not patch:
             continue
-        if key in ("eco-summer", "eco-amplitude"):
+        if key in ("eco-summer", "eco-amplitude", "eco-stability"):
             catalog[year][key[4:]].append(patch)
+            if key == "eco-stability":
+                variability.add((db, year))
         else:
             medians[db, year, key] = patch
-    # The published three-year median supplies the same wildfire and missing
-    # year exclusions used by the original three-year standard deviation.
+    # Older blocks only published medians. Keep their tree inputs available
+    # during the upgrade, then use the exact displayed standard deviation.
     for (db, year, key), mask in medians.items():
-        if key != "eco-median":
+        if key != "eco-median" or (db, year) in variability:
             continue
         annual = [medians.get((db, y, "eco-annual")) for y in range(year - 2, year + 1)]
         if all(a and a.bounds == mask.bounds and a.cell == mask.cell for a in annual):

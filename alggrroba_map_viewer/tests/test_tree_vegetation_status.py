@@ -53,6 +53,15 @@ class TreeVegetationStatus(unittest.TestCase):
         refreshed = vegetation.vegetation_check(self.root, saved, weights)
         self.assertEqual(vegetation.changed_years(self.root, refreshed, weights), [])
 
+    def test_published_variability_supersedes_reconstruction_once_per_block(self):
+        old = [self.frame("annual", year) for year in range(2018, 2021)] + [self.frame("median", 2020)]
+        self.publish(*old)
+        self.assertEqual(len(vegetation.published_vegetation(self.root)[2020]["stability"][0].files), 4)
+        self.publish(*old, self.frame("stability", 2020))
+        single, = vegetation.published_vegetation(self.root)[2020]["stability"]
+        file, = single.files
+        self.assertEqual(file.stem, "eco-stability-2020-v1")
+
     def test_stability_needs_a_median_and_all_three_annual_maps(self):
         weights = {"canopy": 90, "stability": 10}
         annual = {year: self.frame("annual", year) for year in range(2017, 2023)}

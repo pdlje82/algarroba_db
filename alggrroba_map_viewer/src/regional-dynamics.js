@@ -1,3 +1,22 @@
+// The archive date identifies the output year. Keep it as the selection and
+// probe key even when the observations span several calendar years.
+function displayFrame(id, frame) {
+  const y = Number(frame.captured.slice(0,4));
+  const winter = "Dec " + (y-1) + "–Feb " + y;
+  const summer = "Jul–Sep " + y;
+  const period = {
+    "eco-winter": winter,
+    "eco-summer": summer,
+    "eco-contrast": winter + " minus " + summer,
+    "eco-median": (y-2) + "–" + y,
+    "eco-stability": (y-2) + "–" + y,
+    "eco-quality": "Jan–Dec " + y,
+  }[id];
+  if (!period && frame.asset) return frame;
+  return { ...frame, asset: frame.asset || frame.regionalTile,
+    ...(period && { label:period, vegetationPeriod:period }) };
+}
+
 // A prepared annual block may still contain blank cells. Track the number of
 // municipalities with additional mapped land separately from pixel coverage.
 export function scopeDynamicsLayer(layer, region) {
@@ -8,13 +27,14 @@ export function scopeDynamicsLayer(layer, region) {
   const previewOnly = !additional.length;
   const extended = layer.frames.filter(f => f.regionalTile);
   const visible = outside ? extended : layer.frames;
-  const frames = visible.map(frame => frame.asset ? frame : { ...frame, asset: frame.regionalTile });
+  const frames = visible.map(frame => displayFrame(layer.id,frame));
   const provisional = extended.some(f => f.regionalDynamics?.provisional > 0);
   const complete = extended.length > 0 && !provisional && layer.frames.every(f => f.regionalDynamics?.complete);
   const missingYears = layer.frames.filter(f => !f.regionalTile).map(f => Number(f.captured.slice(0,4)));
   const note = layer.id === "eco-sensitivity"
     ? "New areas appear after monthly gap filling and validation."
-    : "Added areas update automatically from saved monthly observations. Provisional values can change after validation.";
+    : "Added areas update automatically from saved monthly observations." +
+      (provisional ? " Provisional values can change after validation." : "");
   return {
     ...layer, frames, kind: frames.length ? layer.kind || "event" : undefined,
     archiveScope: true, partialArea: !complete, outside, archiveStatus: undefined,
@@ -95,7 +115,11 @@ export function dynamicsFrameText(layer, frame) {
 
 export function dynamicsRule(id) {
   switch (id) {
-    case "eco-median": return "A cell needs three consecutive valid years without a mapped fire.";
+    case "eco-median":
+    case "eco-stability": return "A cell needs three consecutive valid years without a mapped fire. The timeline selects the last year.";
+    case "eco-winter": return "Winter runs from the preceding December through February. At least two of these months need observations and the full year must qualify.";
+    case "eco-contrast": return "Winter minus summer needs at least two observed months in each season and nine in the calendar year. Positive values mean greener winters.";
+    case "eco-quality": return "Each area needs twelve monthly maps. A cell can have zero observed months. Blank areas have no result.";
     case "eco-trend": return "A slope needs at least eight valid years. Available years can vary across the map.";
     case "eco-sensitivity": return "This map needs validated gap fills. It stays blank where the two annual medians cannot be compared.";
     default: return "Each added area needs a full calendar year of monthly maps. Cells with too few observations stay blank.";

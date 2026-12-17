@@ -1,4 +1,4 @@
-"""Assemble the six annual vegetation products over a selected set of municipalities."""
+"""Assemble vegetation products over a selected set of municipalities."""
 
 from collections import Counter, defaultdict
 from functools import lru_cache
@@ -6,7 +6,7 @@ import math
 import sqlite3
 
 from archive import read_manifest, read_record
-from regional_dynamics import LAYERS, destination, eligible_years, fits, read_status, signature, year_inputs
+from regional_dynamics import LAYERS, WINDOW, destination, eligible_years, fits, read_status, signature, year_inputs
 from regional_fire_data import regional_fire_status
 
 
@@ -36,7 +36,8 @@ def _published(root, blocks, fire_revision):
                 continue
             if key == "eco-sensitivity" and not built["monthlyRelease"]:
                 continue
-            if key == "eco-median" and (not fire_revision or built.get("fireRevision") != fire_revision):
+            three_year = key.removeprefix("eco-") in WINDOW
+            if three_year and (not fire_revision or built.get("fireRevision") != fire_revision):
                 continue
             if key == "eco-trend" and saved != wanted:
                 continue
@@ -44,7 +45,7 @@ def _published(root, blocks, fire_revision):
                 year = int(frame["captured"][:4])
                 if year not in valid:
                     continue
-                if key == "eco-median" and not {year-2, year-1}.issubset(valid):
+                if three_year and not {year-2, year-1}.issubset(valid):
                     continue
                 yield key, layer, frame, path, block, built
 
@@ -156,7 +157,7 @@ def attach(root, manifest, blocks):
 
 
 def refresh(root):
-    """Fetch only the six layers. Never invalidate the map camera, timeline or analysis."""
+    """Fetch vegetation layers without invalidating the camera, timeline or analysis."""
     from regional_runtime import active, selection_key, products
     ids = active(root)
     display = read_record(root / "regional/display.json")

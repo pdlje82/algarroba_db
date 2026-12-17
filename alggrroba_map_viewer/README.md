@@ -1006,13 +1006,26 @@ nine observations, including two in July–September and two from the preceding
 December through February. **Seasonal fluctuation** is the 90th minus 10th
 percentile. **Seasonal contrast** subtracts summer from winter greenness.
 **Observation quality** shows the observed fraction of all twelve months.
+For example, 75% means nine months with direct calibrated observations.
+A pixel with zero such months shows 0%. A blank area has no published result.
+Winter uses the year in which February falls. When the preceding December
+is missing, both January and February must be observed.
 **Gap sensitivity** subtracts the observed-only annual median from the median
 including supported monthly estimates. Blank cells lack one or both results.
 
 Three-year maps use the median and standard deviation of three consecutive
 annual medians and exclude cells burned during the window. **Long-term trend**
 uses the median of all pairwise slopes, in NDVI per decade, across at least
-eight valid years. It includes disturbances. Select a saved point or polygon in the
+eight valid years. It includes disturbances.
+
+All ten maps follow the monthly imports across the mainland. The viewer
+prepares eligible years from saved files in the background. You can keep
+using older results while each block is upgraded. Provisional blocks use
+observations only. Gap sensitivity waits for the validated monthly release.
+The tree models read the same three-year variability map shown here. Previously
+prepared scores may need recalculation after an input changes.
+
+Select a saved point or polygon in the
 analysis panel for its history. Rainfall cells represent the coarser native
 weather grid. Vegetation height averages use available vegetation returns only.
 

@@ -369,6 +369,37 @@ class RegionalRainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             regional_stats.aggregate(self.root, ["B"], terrain={"directions": [42]}, rain_only=True)
 
+    def test_filtered_probe_keeps_its_rainfall_cell_across_a_terrain_centre(self):
+        self.terrain_fixture()
+        # Both points share a north-facing 30 m terrain cell whose centre
+        # falls just west of the rainfall grid edge at -2.475 degrees.
+        for lon, amount in [(-2.47501, 1.), (-2.47499, 3.)]:
+            point = {"type": "Point", "coordinates": [lon, 37.01]}
+            result = regional_stats.aggregate(self.root, ["B"], point, terrain={"minElevation": 400}, rain_only=True)
+            self.assertEqual(result["terrain"]["elevation"], 500)
+            self.assertEqual(result["series"][0]["rain"], 31 * amount)
+            self.assertEqual(result["series"][0]["rain"], read.spatial_history(self.root, ["B"], point)["series"][0]["rain"])
+            daily = regional_stats.aggregate(self.root, ["B"], point, compare=True, daily=True)
+            self.assertEqual(daily["series"]["north"], [amount] * 63)
+            self.assertEqual(daily["series"]["south"], [None] * 63)
+
+    def test_filtered_municipality_and_roi_exclude_offshore_terrain(self):
+        from archive import write_record
+        grid, _ = self.terrain_fixture()
+        mainland = regional_stats.aggregate(self.root, ["B"], compare=True, rain_only=True)
+        island = box(-3.04, 35.93, -3.03, 35.94)
+        combined = self.east.union(island).__geo_interface__
+        write_record(self.root / "regional/municipalities.geojson", {"features": [
+            {"properties": {"id": "B"}, "geometry": combined}]})
+        clipped = next(_grids(self.root, ["B"], None))[1]
+        self.assertEqual(clipped["bounds"], grid["bounds"])
+        np.testing.assert_array_equal(clipped["mask"], grid["mask"])
+        self.assertEqual(regional_stats.aggregate(self.root, ["B"], compare=True, rain_only=True), mainland)
+        roi = regional_stats.aggregate(self.root, ["B"], combined, compare=True, rain_only=True)
+        self.assertEqual(roi["totalCells"], mainland["totalCells"])
+        self.assertEqual(roi["series"], mainland["series"])
+        self.assertEqual(list(_grids(self.root, ["B"], island.__geo_interface__)), [])
+
     def test_terrain_filter_matches_greenness_cells_and_preserves_estimate_flags(self):
         grid, north = self.terrain_fixture()
         source = {"boundary": self.east.__geo_interface__, "layers": [{"frames": [

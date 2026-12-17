@@ -66,13 +66,14 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
   const value = Number.isFinite(detail?.raw);
   const share = data?.unit === "percentage points";
   const dateList = detail?.dates.length ? detail.dates : data?.sourceDates ?? [];
-  const vegetation = vegetationDetail(data);
+  const vegetation = vegetationDetail(data,detail);
   const failed = failure?.key===key && failure.point===point;
   return <div className="probe-reading">
     <strong>{prefix}{layer?.title || "Wildfire comparison"}</strong>
     <div>{[when, native].filter(Boolean).join(" · ")}</div>
     {!source.asset ? "No frame" : failed ? failure.message :
-      !data ? "Reading…" : !data.available ? (weather ? "Outside the selected weather grid" : "No numerical raster for this layer") : <>
+      !data ? "Reading…" : !data.available ? (weather ? "Outside the selected weather grid" :
+        layer?.dynamicsScope ? "No vegetation map here for this period" : "No numerical raster for this layer") : <>
         <b>{pixelText(data,detail)}</b>
         {vegetation && <div>{vegetation}</div>}
         {detail?.status && detail.label !== detail.status && (value || detail.status !== "Missing") && <span>{detail.status}</span>}

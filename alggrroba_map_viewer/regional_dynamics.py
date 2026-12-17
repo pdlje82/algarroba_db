@@ -21,7 +21,9 @@ METHOD = "regional-vegetation-v1"
 FOLDER = Path("regional/dynamics")
 STATUS = FOLDER / "status.json"
 LOCK = FOLDER / "writer"
-LAYERS = tuple("eco-" + name for name in ("annual", "amplitude", "summer", "trend", "median", "sensitivity"))
+ANNUAL = ("annual", "amplitude", "summer", "winter", "contrast", "quality")
+WINDOW = ("median", "stability")
+LAYERS = tuple("eco-" + name for name in (*ANNUAL, *WINDOW, "trend", "sensitivity"))
 
 
 def signature(data):
@@ -72,7 +74,10 @@ def fits(result, monthly):
 
 
 def current(result, monthly, catalog):
+    # Older six-layer releases can still be displayed while the missing maps
+    # are being computed. Absence of a rendered frame can also mean no support.
     return (fits(result, monthly) and result.get("inputs") == year_inputs(monthly)
+            and result.get("calculatedLayers") == list(LAYERS)
             and result.get("fireRevision") == catalog.get("revision"))
 
 

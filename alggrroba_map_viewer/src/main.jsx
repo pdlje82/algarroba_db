@@ -332,6 +332,7 @@ function frameChoice(frame) {
 }
 
 function referenceLabel(frame) {
+  if (frame.vegetationPeriod) return frame.vegetationPeriod;
   if (frame.fog) return frame.label;
   if (frame.periodStart && frame.periodEnd) return niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
   const date = frame.label || niceDate(frame.captured);

@@ -1,4 +1,4 @@
-"""Build the six regional vegetation layers from already published 30 m NDVI.
+"""Build regional vegetation layers from already published 30 m NDVI.
 
 Monthly extensions arrive out of calendar order. Each year's input fingerprint
 includes the previous December. Only the small annual arrays, never the full
@@ -18,9 +18,7 @@ from archive import ArchiveWriter, read_manifest
 import eco_dynamics as eco
 from geodata import ANALYSIS_CRS, cutline_mask, raster_bounds, transform_geometry
 from ndvi_observations import open_local, signature
-from regional_dynamics import METHOD, year_inputs
-
-ANNUAL = ("annual", "summer", "amplitude")
+from regional_dynamics import ANNUAL, LAYERS, METHOD, year_inputs
 
 
 def _grid(monthly, first):
@@ -131,11 +129,15 @@ def build_block(root, block, target, catalog, progress):
             if i >= 2 and years[i-2] == year-2 and fires is not None:
                 # A three-year window must contain all three consecutive
                 # calendar years, including a supported median in each cell.
-                median = np.median(history[:, i-2:i+1], axis=1)
+                window = history[:, i-2:i+1]
+                median = np.median(window, axis=1)
+                variability = window.std(axis=1)
                 for fire_year, pixels in fires:
                     if year-2 <= fire_year <= year:
                         median[:, pixels] = np.nan
+                        variability[:, pixels] = np.nan
                 publish(layers, "median", year, median)
+                publish(layers, "stability", year, variability)
         if len(years) >= 8:
             progress(stage="Estimating long-term greenness", done=len(years), total=len(years))
             publish(layers, "trend", years[-1], [eco.theil_sen(data, np.asarray(years)) for data in history])
@@ -143,12 +145,13 @@ def build_block(root, block, target, catalog, progress):
         # An empty layer records a checked block without inventing a blank
         # measurement or forcing a new scan each time a map opens.
         layers.setdefault("annual", {"id": "eco-annual", "frames": []})
-        revision = signature([METHOD, monthly["regionalKey"], monthly["revision"], inputs, catalog.get("revision")])
+        revision = signature([METHOD, LAYERS, monthly["regionalKey"], monthly["revision"], inputs, catalog.get("revision")])
         manifest = dict(title=monthly["title"], bounds=monthly["bounds"], boundary=monthly["boundary"],
                         regionalKey=monthly["regionalKey"], sourceRevision=monthly["revision"], method=METHOD,
                         revision=revision, fireRevision=catalog.get("revision"), monthlyRelease=bands == 2,
                         hasValidatedEstimates=monthly.get("hasValidatedEstimates", False),
-                        years=years, inputs=inputs, start=f"{years[0]}-01-01", end=f"{years[-1]}-12-31",
+                        years=years, inputs=inputs, calculatedLayers=list(LAYERS),
+                        start=f"{years[0]}-01-01", end=f"{years[-1]}-12-31",
                         coverage=[[f"{y}-01-01", f"{y}-12-31"] for y in years], base="eco-annual",
                         preparedAt=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                         layers=list(layers.values()))

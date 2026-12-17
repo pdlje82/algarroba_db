@@ -8,11 +8,12 @@ from osgeo import ogr
 from pyproj import Transformer
 from shapely import from_wkb, to_wkb
 
-from archive import read_record, readonly
+from archive import readonly
 from analysis_progress import report
 from eco_terrain import subsets, summary
 from geodata import ANALYSIS_CRS, transform_geometry
 from regional import grid_for
+from regional_base_weather import mainland_towns
 import regional_rain
 import regional_terrain
 from study_boundaries import project
@@ -25,12 +26,10 @@ def _grids(root, ids, geometry):
         if not obj or obj.IsEmpty() or not obj.IsValid():
             raise ValueError("Choose a valid point or region.")
         selection = from_wkb(bytes(transform_geometry(obj, 4326, ANALYSIS_CRS).ExportToWkb()))
-    features = read_record(root / "regional/municipalities.geojson").get("features", [])
-    for feature in features:
-        code = feature["properties"]["id"]
-        if code not in ids:
-            continue
-        shape = project(feature["geometry"])
+    # Share the weather archive's mainland cutline. In particular, Almería's
+    # offshore island must not enlarge the terrain grid or its denominator.
+    for code, town in mainland_towns(root, ids).items():
+        shape = project(town.__geo_interface__)
         if selection is not None:
             shape = shape.intersection(selection)
         if shape.is_empty:
@@ -109,7 +108,14 @@ def climate(root, ids, geometry, limits, compare, daily):
         total += len(rows)
         samples = regional_terrain.sample(root, grid)[rows, cols]
         if weights:
-            indices = _indices(transformer, grid, rows, cols, rain["grid"])
+            if geometry and geometry["type"] == "Point":
+                # The terrain cell decides eligibility. Its centre may lie
+                # across a rainfall boundary from the actual probe.
+                version = regional_rain._version(root / regional_rain.ARCHIVE)
+                point = regional_rain._point_index(version, ids, *geometry["coordinates"])
+                indices = np.full(rows.shape, -1 if point is None else point, dtype=int)
+            else:
+                indices = _indices(transformer, grid, rows, cols, rain["grid"])
         for name, mask in subsets(samples, limits, compare).items():
             terrain[name].append(samples[mask])
             if weights:

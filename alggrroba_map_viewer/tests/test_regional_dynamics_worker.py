@@ -79,9 +79,18 @@ class RegionalDynamicsTests(unittest.TestCase):
         for year in reversed(years):
             self.add(year)
         layers = self.build()
-        self.assertEqual(set(layers), {"annual", "summer", "amplitude", "median", "trend"})
+        self.assertEqual(set(layers), {"annual", "summer", "amplitude", "median", "trend",
+                                       "winter", "contrast", "quality", "stability"})
         self.assertEqual(sorted(layers["annual"]), years)
         self.assertEqual(sorted(layers["median"]), [2012, 2017, 2018, 2019])
+        self.assertEqual(sorted(layers["stability"]), [2012, 2017, 2018, 2019])
+        self.assertAlmostEqual(self.values(layers, "winter", 2010)[0, 5, 5], .215)
+        self.assertAlmostEqual(self.values(layers, "winter", 2011)[0, 5, 5], .23)
+        self.assertAlmostEqual(self.values(layers, "contrast", 2010)[0, 5, 5], -.065)
+        self.assertAlmostEqual(self.values(layers, "quality", 2010)[0, 1, 1], 100 * 10 / 12, places=4)
+        stability = self.values(layers, "stability", 2012)[0]
+        self.assertEqual(stability[5, 5], NODATA)
+        self.assertAlmostEqual(stability[5, 30], np.std([.265, .275, .285]))
         self.assertAlmostEqual(self.values(layers, "annual", 2010)[0, 5, 5], .265)
         self.assertAlmostEqual(self.values(layers, "summer", 2010)[0, 5, 5], .28)
         self.assertAlmostEqual(self.values(layers, "amplitude", 2010)[0, 5, 5], .088)
@@ -99,6 +108,7 @@ class RegionalDynamicsTests(unittest.TestCase):
         with patch.object(worker.eco, "_observations", side_effect=AssertionError("read monthly data again")):
             layers = self.build()
         self.assertAlmostEqual(self.values(layers, "median", 2012)[0, 5, 5], .275)
+        self.assertAlmostEqual(self.values(layers, "stability", 2012)[0, 5, 5], np.std([.265, .275, .285]))
 
     def test_release_unlocks_sensitivity_and_retires_changed_rasters(self):
         self.add(2010, estimate=True)
@@ -111,6 +121,9 @@ class RegionalDynamicsTests(unittest.TestCase):
         observed, estimates = self.values(layers, "annual", 2010)
         self.assertAlmostEqual(observed[1, 2], .27)
         self.assertAlmostEqual(estimates[1, 2], .265)
+        direct, supported = self.values(layers, "quality", 2010)
+        self.assertAlmostEqual(direct[1, 2], 100 * 11 / 12, places=4)
+        self.assertEqual(supported[1, 2], 100)
         sensitivity = self.values(layers, "sensitivity", 2010)[0]
         self.assertAlmostEqual(sensitivity[1, 2], -.005)
         self.assertEqual(sensitivity[1, 1], NODATA)
@@ -130,14 +143,15 @@ class RegionalDynamicsTests(unittest.TestCase):
         self.assertEqual(before["annual"][2012], after["annual"][2012])
         self.assertNotIn("median", after)
 
-    def test_incomplete_or_unsupported_year_has_no_rendered_tiles(self):
+    def test_incomplete_year_waits_and_unsupported_year_publishes_zero_quality(self):
         self.add(2011, range(1, 12), uncalibrated=True)
         with self.assertRaisesRegex(ValueError, "complete calendar year"):
             self.build()
         self.add(2011, [12], uncalibrated=True)
-        self.assertEqual(self.build(), {"annual": {}})
-        with closing(readonly(self.target)) as db:
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM tiles").fetchone()[0], 0)
+        layers = self.build()
+        self.assertEqual(set(layers), {"annual", "quality"})
+        self.assertEqual(layers["annual"], {})
+        self.assertTrue((self.values(layers, "quality", 2011) == 0).all())
 
     def test_interruption_restores_completed_annual_outputs(self):
         self.add(2011)

@@ -1,5 +1,6 @@
 import { api, number } from "./eco.js";
 import { pixelDetails, pixelIndex } from "./landscape.js";
+import { yearRuns } from "./regional-dynamics.js";
 
 export const MAX_PROBE_FPS = 4;
 export const showReadings = (playing, fps) => !playing || fps <= MAX_PROBE_FPS;
@@ -10,27 +11,23 @@ export function pixelFrame(archive, {frame, layer, mode}) {
   return {archive, asset:frame?.regionalTile ?? frame?.asset, layer:layer?.id,
     ...(frame?.regionalRevision && {regionalRevision:frame.regionalRevision}),
     captured:frame?.captured, interval:frame?.interval,
-    mode:layer?.id === "ndmi" ? "ndmi" : mode};
+    mode:layer?.id === "ndmi" ? "ndmi" : layer?.dynamicsScope ? "ndvi" : mode};
 }
 
 // A trend tile can include a shorter or interrupted record in one municipality.
 // These are eligible years for the block. Each pixel can have additional gaps.
-export function vegetationDetail(data) {
-  const spans = [];
-  for (const year of data?.eligibleYears ?? []) {
-    const last = spans.at(-1);
-    if (last && last.end + 1 === year) last.end = year;
-    else spans.push({start:year,end:year});
-  }
-  const years = spans.map(({start,end})=>start===end ? start : start+"–"+end).join(", ");
-  return [data?.provisional && "Provisional", years && "Local map years "+years].filter(Boolean).join(" · ");
+export function vegetationDetail(data, detail) {
+  const years = yearRuns(data?.eligibleYears ?? []);
+  const observed = data?.layer === "eco-quality" && Number.isFinite(detail?.raw)
+    ? Math.round(detail.raw * 12 / 100) + " of 12 months observed" : "";
+  return [data?.provisional && "Provisional", observed, years && "Local map years "+years].filter(Boolean).join(" · ");
 }
 
 export function pixelText(data, detail) {
   if (!Number.isFinite(detail?.raw)) return "No data";
   if (detail.label != null) return detail.label;
   const unit = data.unit === "dimensionless" ? "" : data.unit;
-  const digits = unit?.startsWith("mm") || unit === "percentage points" || unit === "%/decade" ? 1 : 4;
+  const digits = data.layer === "eco-quality" || unit?.startsWith("mm") || unit === "percentage points" || unit === "%/decade" ? 1 : 4;
   return number(detail.raw, digits) + (unit ? " "+unit : "");
 }
 
@@ -41,7 +38,7 @@ function summarize(data, {lon,lat}) {
   const dates = detail?.dates.length ? detail.dates : data.sourceDates;
   return {
     text: pixelText(data, detail),
-    info: [detail?.status, vegetationDetail(data), dates?.join(" – ")].filter(Boolean).join(" · "),
+    info: [detail?.status, vegetationDetail(data,detail), dates?.join(" – ")].filter(Boolean).join(" · "),
   };
 }
 
