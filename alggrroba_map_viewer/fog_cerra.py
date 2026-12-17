@@ -200,6 +200,23 @@ def _intact(folder, month, files, verify=False):
         return False
 
 
+def _revision(record, dates):
+    keys = [record["source"], [record["files"][m]["sha256"] for m in dates]]
+    return sha256(json.dumps(keys, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def prefix_revision(root, count):
+    """A later download must not invalidate earlier, already mapped weather."""
+    if type(count) is not int or not 1 <= count <= len(MONTHS):
+        return ""
+    folder = Path(root) / FOLDER
+    record = _index(folder)
+    dates = (WARMUP, *MONTHS[:count])
+    if not all(_intact(folder, m, record["files"]) for m in dates):
+        return ""
+    return _revision(record, dates)
+
+
 def archive_status(root, *, verify=False):
     """Check local data without reading credentials or launching a second interpreter."""
     folder = Path(root) / FOLDER
@@ -209,10 +226,7 @@ def archive_status(root, *, verify=False):
     missing = [month for month in MONTHS if month not in checked]
     done = len(MONTHS) - len(missing)
     ready = not missing and WARMUP in checked
-    revision = ""
-    if ready:
-        keys = [record["source"], [files[m]["sha256"] for m in checked]]
-        revision = sha256(json.dumps(keys, sort_keys=True).encode()).hexdigest()[:20]
+    revision = _revision(record, checked) if ready else ""
     return dict(ready=ready, done=done, total=len(MONTHS), revision=revision), checked, files
 
 
@@ -429,7 +443,7 @@ def _terrain(root):
     raise ValueError("Check fog terrain for all 72 mainland municipalities before requesting CERRA.")
 
 
-def fetch(root, stage, cancelled):
+def fetch(root, stage, cancelled, *, on_month=None):
     """Check both real products on a single origin. Only then allow a full pilot month and continuation."""
     root = Path(root)
     folder = root / FOLDER
@@ -440,9 +454,11 @@ def fetch(root, stage, cancelled):
         record = _index(folder)
         files = record["files"]
         done = sum(_intact(folder, m, files) for m in MONTHS)
-        for month in (WARMUP, *MONTHS):
+        for index, month in enumerate((WARMUP, *MONTHS)):
             _check(cancelled)
             if _intact(folder, month, files, verify=True):
+                if index and on_month:
+                    on_month(month, _revision(record, (WARMUP, *MONTHS[:index])))
                 continue
             if month in MONTHS and _intact(folder, month, files):
                 done -= 1
@@ -467,10 +483,12 @@ def fetch(root, stage, cancelled):
             if month != WARMUP:
                 done += 1
                 stage(f"CERRA {month} verified", done, len(MONTHS))
+                if on_month:
+                    on_month(month, _revision(record, (WARMUP, *MONTHS[:index])))
         return status(root)
 
 
-def months(root):
+def months(root, *, only=None):
     """Yield one month at a time, [terrain-independent source cell, UTC hour, optional height]."""
     import numpy as np
     from fog_cds_fetch import coordinates
@@ -478,13 +496,19 @@ def months(root):
     files = _index(folder)["files"]
     lat, lon = coordinates(AREA)
     previous = {}
-    for month in (WARMUP, *MONTHS):
+    # One period only needs orography, its preceding cycle and its own file.
+    # This avoids opening the entire archive on each new arrival.
+    dates = MONTHS
+    if only is not None:
+        index = MONTHS.index(only)
+        dates = MONTHS[max(0, index-1):index+1]
+    for month in (WARMUP, *dates):
         if not _intact(folder, month, files, verify=True):
             raise ValueError(f"Missing or damaged CERRA data for {month}. Resume preparation.")
         current = _read(folder / (month + ".npz"), month)
         if month == WARMUP:
             height = current.pop("height")
-        else:
+        elif only is None or month == only:
             result = dict(lat=lat, lon=lon, height=height)
             for key, values in current.items():
                 # Forecast-only values start at 01 UTC, so take both 23 and

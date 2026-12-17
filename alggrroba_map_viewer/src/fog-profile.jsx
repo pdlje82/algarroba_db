@@ -43,8 +43,9 @@ const views = {
 function useFogData(path, point, {first, last, mechanism, token, source = "cerra", region = "", regions = [], revision}) {
   const [response, setResponse] = useState({});
   const [attempt, setAttempt] = useState(0);
-  const body = point && JSON.stringify({lon:point.lon, lat:point.lat, roiId:point.roiId,
-    source, region, first, last, type:mechanism});
+  const plan = path === "fog-plan";
+  const body = point && JSON.stringify(plan ? {kind:"history", type:mechanism, region:point.roiId}
+    : {lon:point.lon, lat:point.lat, roiId:point.roiId, source, region, first, last, type:mechanism});
   // Edits can change the polygon without changing its id. Only send the id to the viewer.
   const area = source === "cerra" && regions.find(r => r.id === (point?.roiId || region));
   const request = body && JSON.stringify([body, area?.geometry, revision]);
@@ -54,24 +55,46 @@ function useFogData(path, point, {first, last, mechanism, token, source = "cerra
     const update = result => {
       if (!controller.signal.aborted) setResponse({ request, attempt, ...result });
     };
-    api(path, JSON.parse(body), token, controller.signal).then(data => update({data}))
-      .catch(error => update({error: error.message}));
-    return () => controller.abort();
-  }, [path, body, request, token, attempt]);
+    let timer;
+    const read = () => api(path, JSON.parse(body), token, controller.signal).then(data => {
+      update({data});
+      if (plan && data.job?.state === "running" && data.job.scope === data.scope && !controller.signal.aborted) {
+        timer = setTimeout(read, 2500);
+      }
+    }).catch(error => update({error: error.message}));
+    read();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [path, body, request, token, attempt, plan]);
   if (!request) return {};
   if (!token || response.request !== request || response.attempt !== attempt) return {loading: true};
   return {...response, retry: () => setAttempt(n => n + 1)};
 }
 
-function useSite(i, controls, ecology) {
+// A comparison region may have fewer published months than the map.
+// Check that region locally before requesting a pair of aligned histories.
+function useComparisonHistory(point, controls) {
+  const check = controls.source === "cerra" && point?.roiId && point.roiId !== controls.region &&
+    controls.regions.some(r => r.id === point.roiId);
+  const result = useFogData("fog-plan", check && point, controls);
+  if (!check) return {};
+  const history = result.data?.history;
+  if (result.loading) return {loading:true};
+  if (!history?.ready || history.last < controls.first || history.first > controls.last) {
+    return {error:result.error || "Choose this region in CERRA history and calculate the selected dates first.", retry:result.retry};
+  }
+  return {history};
+}
+
+function useSite(i, controls, ecology, selection) {
   const {points, first, last, source, regions = []} = controls;
   const point = points[i];
   const roi = point?.roiId && regions.find(r => r.id === point.roiId);
   const unsupported = point?.roiId && (source !== "cerra" || !roi);
-  const profile = useFogData("fog-profile", !unsupported && point, controls);
+  const profile = useFogData("fog-profile", !unsupported && !selection.error && !controls.checking && point,
+    selection.history ? {...controls, revision:selection.history.revision} : controls);
   const include = ecology && profile.data?.years.some(r => summerIncluded(r.year,first,last));
   const summer = useFogData("fog-ecology", include && point, controls);
-  return {i, point, roi, ...profile, summer};
+  return {i, point, roi, ...profile, ...selection, summer};
 }
 
 function SitePicker({site, controls}) {
@@ -317,10 +340,16 @@ function ChartPanel({sites, view, mechanism, first, last, zone}) {
 }
 
 export function FogProfile(props) {
-  const {first, last, mechanism, activeSlot} = props;
+  const {mechanism, activeSlot} = props;
+  const left = useComparisonHistory(props.points[0], props);
+  const right = useComparisonHistory(props.points[1], props);
+  const ranges = [left.history,right.history].filter(h => h?.partial);
+  const first = ranges.reduce((date,h) => h.first > date ? h.first : date, props.first);
+  const last = ranges.reduce((date,h) => h.last < date ? h.last : date, props.last);
+  const controls = {...props, first, last, checking:left.loading || right.loading};
   const [view,setView] = useState("monthly");
-  const a = useSite(0,props,view === "years");
-  const b = useSite(1,props,view === "years");
+  const a = useSite(0,controls,view === "years",left);
+  const b = useSite(1,controls,view === "years",right);
   const sites = [a,b].filter(s => s.data);
   const local = props.source === "cerra";
   const zone = local ? "Madrid" : "UTC";
@@ -334,7 +363,8 @@ export function FogProfile(props) {
     </div>
     <div className="fp-notes">
       <span>Choose {local ? "a probe or region" : "a probe"} or click with the hand to set {mark(activeSlot)}. Use Place {mark(1-activeSlot)} to switch.</span>
-      <span>Modelled potential across the full date range. Frame filters apply only to the map.</span>
+      <span>{props.partial || ranges.length ? "Partial CERRA history. Profiles use only the published dates shared by the map and available sites." :
+        "Modelled potential across the selected date range."} Frame filters apply only to the map.</span>
       {local && <span>Each region uses its own 30 m history. An hour needs complete data and favourable conditions over at least 25% of the polygon to count.</span>}
       {sites.map(({i,data}) => <small key={i} data-slot={i}>{mark(i)} · {number(data.validHours)} usable h</small>)}
     </div>

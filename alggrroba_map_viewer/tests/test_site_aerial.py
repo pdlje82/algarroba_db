@@ -231,10 +231,47 @@ class PhotoWorkerTests(unittest.TestCase):
             self.assertFalse(list((self.root / photos.FOLDER / "work").rglob("*.png")))
 
     @patch("regional_jobs.space", return_value={"blocked": None})
+    def test_blank_block_is_rechecked_once_without_replacing_saved_photos(self, space):
+        requests = []
+
+        def fetch(url, params):
+            bounds = params["BBOX"]
+            requests.append(bounds)
+            # Only the first window fails initially. The next one has no coverage.
+            blank = len(requests) == 1 or (len(requests) >= 3 and bounds == requests[2])
+            return self.photograph(url, params, opacity=0 if blank else 255)
+
+        with patch("regional_base_raster.fetch", side_effect=self.photograph):
+            prior = photos.build(self.root, self.task())["asset"]
+        path = self.root / photos.FOLDER / (prior + ".sqlite")
+        previous = path.read_bytes()
+        task = self.task(radius=1000)
+        with patch("regional_base_raster.fetch", side_effect=fetch) as provider:
+            asset = photos.build(self.root, task)["asset"]
+            self.assertEqual(len(set(requests)), 4)
+            self.assertEqual(len(requests), 6)
+            self.assertEqual(requests[0], requests[1])
+            self.assertEqual(requests[2], requests[3])
+            spec, alpha = self.source(asset)
+            self.assertGreater(spec["reusedCells"], 0)
+            self.assertGreater(spec["coverage"], 50)
+            self.assertLess(spec["coverage"], 100)
+            # A point well inside each of the top two blocks, beyond the
+            # reused 250 m circle. Only the real survey gap must stay blank.
+            self.assertEqual(alpha[600, 600], 255)
+            self.assertEqual(alpha[600, 1500], 0)
+            provider.reset_mock()
+            photos.build(self.root, task)
+            photos.build(self.root, self.task())
+            provider.assert_not_called()
+        self.assertEqual(path.read_bytes(), previous)
+
+    @patch("regional_jobs.space", return_value={"blocked": None})
     def test_empty_response_can_be_retried(self, space):
-        with patch("regional_base_raster.fetch", side_effect=lambda *a: self.photograph(*a, opacity=0)):
+        with patch("regional_base_raster.fetch", side_effect=lambda *a: self.photograph(*a, opacity=0)) as fetch:
             with self.assertRaisesRegex(ValueError, "no imagery"):
                 photos.build(self.root, self.task())
+            self.assertEqual(fetch.call_count, 2)
         self.assertFalse(self.status()["maps"])
         with patch("regional_base_raster.fetch", side_effect=self.photograph) as fetch:
             photos.build(self.root, self.task())

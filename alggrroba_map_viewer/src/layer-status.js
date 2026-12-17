@@ -347,9 +347,10 @@ export function layerStatus(item, manifest, status) {
     ]};
   }
   if (item.fog) {
-    const {ready, busy, error} = item.fog.status;
+    const {ready, busy, error, partial, months} = item.fog.status;
     return {ready, sourceSummary:item.source, history:{}, inputs:[],
-      badge:ready ? mark("Ready", "ready") : mark(busy ? "Preparing" : error ? "Retry" : "Prepare fog", "muted")};
+      badge:partial ? mark("Partial · " + months + "/60 months", "muted") :
+        ready ? mark("Ready", "ready") : mark(busy ? "Preparing" : error ? "Retry" : "Prepare fog", "muted")};
   }
   if (item.kind === "online") return {
     ready: true, badge: mark("Internet required", "muted"), sourceSummary: item.source, history: {}, inputs: [],

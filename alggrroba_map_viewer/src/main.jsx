@@ -1044,7 +1044,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const fogProfile = profileReady && {
     regions:fogRegions, region:fog.settings.region, source:fog.settings.source, revision:layer.fog.status.revision,
     points:fogPoints, setPoints:setFogPoints, activeSlot:fogSlot, setActiveSlot:setFogSlot,
-    mechanism:layer.fog.type, first:fog.settings.first, last:fog.settings.last,
+    mechanism:layer.fog.type, first:layer.fog.view.first, last:layer.fog.view.last, partial:layer.fog.status.partial,
     probes:savedFogProbes,
   };
 
@@ -1340,7 +1340,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                 {dynamic && entry?.date && <span className="map-date-label">{ecology ? hintTerms(layer.title) : calendarLabel}{entry.partial ? " · provisional" : ""}</span>}
                 <strong data-testid="display-date">{terms(shown)}</strong>
                 <div className="capture-note" data-testid="capture-note">{terms(layer.fog
-                  ? ["Fog potential", quantities[layer.fog.quantity][0], layer.unit].filter(Boolean).join(" · ")
+                  ? ["Fog potential", quantities[layer.fog.quantity][0], layer.unit, layer.fog.status.partial &&
+                      "Partial CERRA · " + layer.fog.status.months + "/60 months"].filter(Boolean).join(" · ")
                   : layer.dynamicsScope && entry?.frame
                   ? [layer.title, dynamicsFrameText(layer,entry.frame)].join(" · ")
                   : entry?.frame?.historySources

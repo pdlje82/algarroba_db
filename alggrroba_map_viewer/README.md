@@ -61,8 +61,12 @@ Open **Water, moisture & local climate → Fog potential → All fog types**.
 History opens with CERRA. Its preparation menu above the map shows how many
 months are verified, the current step, space requirements and any access issues.
 One calculation prepares radiation, advection, orographic and combined fog.
-While a history is missing, its map stays blank. To view the older estimates
-while you wait, select **ERA5 · reference** in the weather source selector.
+After the first month is calculated, **Historical dates** opens with January
+2021. The timeline adds each calculated month automatically. A partial label
+shows the available dates. You can inspect each day and hour or compare sites
+over their shared period. Seasonal cycles and yearly summaries become available
+when all five years are ready. To compare with the earlier estimates, choose
+**ERA5 · reference** in the weather source selector.
 Choose **Guide** for a short exercise. Follow a valley through a daily cycle
 and compare it with a nearby ridge in **Fog profile**. With the hand tool,
 click for A, choose **Place B**, then click again. Profiles follow saved probes
@@ -276,6 +280,9 @@ For the full set of 72 municipalities, run `..\.venv\Scripts\python.exe -B ndmi_
 from this folder to preview missing dates. Add `--run` to queue only moisture
 observations after the current moisture job finishes. It checks each year,
 skips completed dates and locations, and respects the regional storage allowance.
+If a whole year would exceed that allowance, the queue tries smaller sets of
+observations for the same municipalities. If even one date needs space reserved
+for an active monthly import, it waits until that import finishes and checks again.
 Use `--first YYYY-MM-DD` and `--through YYYY-MM-DD` for a shorter interval.
 `--stop` prevents another batch starting and leaves the active batch alone.
 Remove the reported hold file before restarting the queue.

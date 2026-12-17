@@ -42,7 +42,7 @@ def status(root):
     key, _, _ = scope(root, "")
     cerra, _, _ = archive_status(root)
     overview = dict(scope=key, cerra=cerra, job=job(root),
-                    history=published(root / BASE / key, cerra["revision"]) or {"ready": False})
+                    history=published(root / BASE / key, cerra["revision"], root=root) or {"ready": False})
     folder = root / FOLDER
     files = [folder / name for name in ("terrain.npz", "weather.npz")]
     ready = all(p.is_file() for p in files)

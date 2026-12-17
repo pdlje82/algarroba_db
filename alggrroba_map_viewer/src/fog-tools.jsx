@@ -3,7 +3,8 @@ import { FogExplorer } from "./fog-explorer.jsx";
 import maplibregl from "maplibre-gl";
 import { MapImports } from "./map-imports.jsx";
 import { api } from "./eco.js";
-import { fogTypes, quantities, monthNames, staticFog, hourly, initialFog, fogRange, fogScopeKey } from "./fog.js";
+import { fogTypes, quantities, monthNames, staticFog, hourly, initialFog, fogRange, fogScopeKey,
+  changePartialFog, publishedFogRange } from "./fog.js";
 import "./fog-tools.css";
 
 export function useFog(manifest, regions) {
@@ -28,7 +29,7 @@ export function useFog(manifest, regions) {
   const publish = useCallback(info => setSnapshot(old => {
     if (!info) return null;
     // Keep playback stable while the background worker reports progress.
-    const identity = i => [i?.scope, i?.history?.revision, i?.forecast?.revision, i?.job?.state, i?.job?.error].join("/");
+    const identity = i => [i?.scope, i?.history?.revision, i?.history?.last, i?.forecast?.revision, i?.job?.state, i?.job?.error].join("/");
     return old?.key === key && identity(old.info) === identity(info) ? old : {key, info};
   }), [key]);
   const explorer = snapshot?.key === key ? snapshot.info : null;
@@ -104,7 +105,8 @@ export function FogGuide({item, prepare}) {
   const legacy = source === "legacy", outlook = source === "forecast";
   return <div className="field-stack fog-guide">
     {!legacy && <section className="field-block">
-      <h3>{outlook ? "Next 48 hours" : "CERRA history · 2021–2025"}</h3>
+      <h3>{outlook ? "Next 48 hours" : "CERRA history · " + publishedFogRange(status)}</h3>
+      {status.partial && <p>Partial history · {status.months} of 60 months mapped. Monthly, daily and hourly views use the published dates. Annual comparisons unlock after all 60 months are ready.</p>}
       <p>{region ? "30 m terrain in the saved region and its surroundings. Only cells inside the polygon enter the statistics." : "Regional terrain averaged over about 490 m. Choose a saved polygon for 30 m terrain."}</p>
       <p>{outlook ? "Select Agreement to compare both models at the same place and hour. Choose an individual model for its air, wind and terrain maps. Refresh manually before a visit." : status.ready ? "Compare probes or regions in Fog profile. All four fog maps share the same CERRA weather." : "Open the preparation menu above the map to check progress or calculate all four fog maps together. The map stays blank until this area has a verified CERRA history."}</p>
       {!outlook && !status.ready && status.referenceReady && <p>To see the older, coarser estimates while you wait, choose ERA5 · reference in Historical weather source.</p>}
@@ -161,8 +163,9 @@ const perspectives = {annual:"Annual cycle",daily:"Daily cycle",history:"Histori
 const aggregation = {annual:{month:"Monthly",season:"Seasonal",year:"Annual",custom:"Custom period"},
   history:{hour:"Hourly",day:"Daily",month:"Monthly",year:"Annual"}};
 const groups = [["Fog characteristics",["frequency","duration","dominant"]],["Atmosphere",["humidity","spread","speed","direction","cloud"]],["Terrain",["cold","exposure","lift","immersion"]]];
-export function FogTools({layer, settings:s, update, chooseLayer, profile, publish, regions, seek, position, locate}) {
-  const {type,quantity:q,model} = layer.fog;
+export function FogTools({layer, settings, update, chooseLayer, profile, publish, regions, seek, position, locate}) {
+  const {type,quantity:q,model,view:s,status} = layer.fog;
+  const partial = s.source === "cerra" && status.partial;
   const explorer = useExplorer(s, type, regions, publish);
   const outlook = s.source === "forecast";
   const choices = s.source === "legacy" ? groups : [...groups, ["Vertical profile",["support","adjustment","inversion",...(outlook ? [] : ["liquid"])]]];
@@ -178,7 +181,7 @@ export function FogTools({layer, settings:s, update, chooseLayer, profile, publi
       next.first = s.first.slice(0,4)+"-01-01";
       next.last = s.last.slice(0,4)+"-12-31";
     }
-    update(next);
+    update(partial ? changePartialFog(settings, values, next.quantity) : next);
   }
   const custom = s.perspective === "annual" && s.annual === "custom";
   const single = s.perspective === "history" && s.history === "hour";
@@ -208,20 +211,23 @@ export function FogTools({layer, settings:s, update, chooseLayer, profile, publi
       </select>}
       {s.region && regions.some(f => f.id === s.region) && <button type="button" onClick={()=>locate(regions.find(f=>f.id===s.region))}>Fit region</button>}
       {!fixed && !outlook && <>
-        <select aria-label="Fog perspective" title={help} value={s.perspective} onChange={e => change({perspective:e.target.value})}>
-          {Object.entries(perspectives).map(([v,text]) => <option value={v} key={v}>{text}</option>)}
+        <select aria-label="Fog perspective" title={partial ? "Annual and daily cycles need the complete history." : help}
+          value={s.perspective} onChange={e => change({perspective:e.target.value})}>
+          {Object.entries(perspectives).map(([v,text]) => <option value={v} key={v} disabled={partial && v !== "history"}>{text}</option>)}
         </select>
         {s.perspective === "daily" ? <select aria-label="Daily cycle month" value={s.month} onChange={e=>change({month:+e.target.value})}>
           <option value="0">All months</option>{monthNames.map((name,i)=><option value={i+1} key={name}>{name}</option>)}
         </select> : <select aria-label="Fog time step" value={s[s.perspective]} onChange={e=>change({[s.perspective]:e.target.value})}>
-          {Object.entries(aggregation[s.perspective]).map(([v,text])=><option key={v} value={v}>{text}</option>)}
+          {Object.entries(aggregation[s.perspective]).map(([v,text])=><option key={v} value={v} disabled={partial && v === "year"}>{text}</option>)}
         </select>}
         {single ? <input aria-label={s.source === "cerra" ? "Historical Madrid day" : "Historical UTC day"} type="date" min={s.first} max={s.last} value={[s.first,s.day,s.last].sort()[1]} onChange={setDate("day")}/> :
           <span className="fog-years">{["first","last"].map((key,i) => <React.Fragment key={key}>{!!i && "–"}
             {custom ? <input type="date" aria-label={i ? "End date" : "Start date"} value={s[key]} min={i?s.first:initialFog.first}
               max={i?initialFog.last:s.last} onChange={setDate(key)}/> :
               <select aria-label={i?"Last fog year":"First fog year"} value={s[key].slice(0,4)} onChange={e=>change({[key]:e.target.value+(i?"-12-31":"-01-01")})}>
-                {[2021,2022,2023,2024,2025].map(y=><option key={y} disabled={i? y<+s.first.slice(0,4) : y>+s.last.slice(0,4)}>{y}</option>)}
+                {[2021,2022,2023,2024,2025].map(y=><option key={y} disabled={
+                  (partial && (y < +status.first.slice(0,4) || y > +status.last.slice(0,4))) ||
+                  (i ? y < +s.first.slice(0,4) : y > +s.last.slice(0,4))}>{y}</option>)}
               </select>}
           </React.Fragment>)}</span>}
       </>}
@@ -233,7 +239,7 @@ export function FogTools({layer, settings:s, update, chooseLayer, profile, publi
     </div>
     {learn && <div className="fog-tips">
       <button aria-label="Close fog guide" onClick={()=>setLearn(false)}>×</button>
-      <b>{fogTypes[type][0]} · {outlook?"48 h forecast":fixed?"Terrain scenario":fogRange(s)}</b>
+      <b>{fogTypes[type][0]} · {outlook?"48 h forecast":fixed?"Terrain scenario":partial?publishedFogRange(status):fogRange(s)}</b>
       <p>{fogTypes[type][1]}</p><p>{quantities[q][1]}</p>{help && <p>{help}</p>}
       <p>Frequency, duration and the profile follow the selected mechanism. The remaining maps explain conditions shared by all three types.</p>
       <p>{outlook ? "The chart counts only the saved polygon. View both models before planning a visit." : "Use the hand to click a site or compare regions in Fog profile."} A favourable hour is a model estimate and needs field observations to confirm fog.</p>

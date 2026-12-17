@@ -43,10 +43,25 @@ try {
   await page.goto(home + "/?area=andarax");
   await search.fill("fog");
   const plan = page.waitForResponse(r => r.url().endsWith("/fog-plan") && r.status() === 200);
+  const januaryTiles = [];
+  page.on("response", response => {
+    if (response.status() === 200 && /\/fog-h2-.*-all-frequency-20210101-20210131-/.test(response.url())) {
+      januaryTiles.push(response);
+    }
+  });
   await row("fog-all").locator(".layer-button").click();
   const state = await (await plan).json();
   assert.equal(await page.getByLabel("Historical weather source",{exact:true}).inputValue(),"cerra");
   if (!state.history.ready) await page.getByTestId("display-date").filter({hasText:"Prepare CERRA"}).waitFor();
+  if (state.history.partial) {
+    await page.getByTestId("display-date").filter({hasText:"January 2021"}).waitFor();
+    await page.getByTestId("capture-note").filter({hasText:"Partial CERRA"}).waitFor();
+    for (let i=0; i<100 && !januaryTiles.length; i++) await sleep(100);
+    assert.ok(januaryTiles.length, "No January CERRA tiles returned");
+    const sizes = await Promise.all(januaryTiles.map(async tile => (await tile.body()).length));
+    assert.ok(Math.max(...sizes) > 400, "Expected a non-empty image on the January map");
+    console.log("January 2021 is on the partial timeline with a rendered tile of",Math.max(...sizes),"bytes.");
+  }
   await page.locator(".fx-summary").click();
   const preparation = page.getByRole("region", {name:"Fog data and preparation"});
   await preparation.getByText("Shared weather archive", {exact:false}).first().waitFor();
@@ -104,7 +119,7 @@ try {
   await region.waitFor();
   if (await region.locator("option").count()>1) {
     await region.selectOption({index:1});
-    await page.getByRole("button",{name:/^Get 48 h forecast|Refresh 48 h forecast/}).waitFor();
+    await page.getByRole("button",{name:/^Get 48 h forecast|Refresh 48 h forecast|Preparing…/}).waitFor();
     await page.getByRole("button",{name:"Close fog data"}).click();
     await page.getByRole("button",{name:"Fit region",exact:true}).waitFor();
   }

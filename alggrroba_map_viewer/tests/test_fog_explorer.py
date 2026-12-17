@@ -150,7 +150,17 @@ class FogPublication(unittest.TestCase):
                 patch("fog_cerra.months", months), patch("fog_jobs.RESERVE", 0):
             with self.assertRaises(InterruptedError):
                 rebuild(stop)
-            self.assertFalse((self.folder/"history.json").exists())
+            preview = jobs.published(self.folder, "stub")
+            self.assertTrue(preview["partial"])
+            # Cancellation landed after the second file was written but
+            # before its publication. The previous index is still usable.
+            self.assertEqual(preview["months"], 1)
+            self.assertEqual(preview["last"], "2021-01-31")
+            self.assertFalse(preview["contextReady"])
+            early = f"fog-h2-{self.key}-{preview['revision']}-all-frequency-20210101-20210131-fff-24-900-1500"
+            self.assertEqual(self.pixel(early), [100])
+            with self.assertRaisesRegex(ValueError, "2021-01-31"):
+                self.pixel(early.replace("20210131", "20210331"))
             saved = next(self.folder.glob("*/core-*.npz"))
             before = saved.stat().st_mtime_ns
             rebuild(lambda: None)

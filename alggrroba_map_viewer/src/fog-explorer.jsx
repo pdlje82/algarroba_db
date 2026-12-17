@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { freshness, localHour, visitWindows } from "./fog-outlook.js";
+import { publishedFogRange } from "./fog.js";
 import "./fog-explorer.css";
 
 const mb = 1024 ** 2;
@@ -61,8 +62,9 @@ function History({cerra, history, region, job}) {
     </details>}
     <div className="fx-source">
       <strong>2 · {region ? "30 m region" : "490 m overview"} · all four maps</strong>
-      <span>{history.ready ? "Ready" : "To calculate"}</span>
+      <span>{history.partial ? history.months + " / 60 months" : history.ready ? "Ready" : "To calculate"}</span>
     </div>
+    {history.partial && <p className="fx-warning">Partial history · {publishedFogRange(history)}. The timeline adds each month once its maps are calculated. Use the monthly, daily or hourly view now. Cycles and annual summaries wait for the full record.</p>}
     {region ? <p>The polygon comes first. The surrounding kilometre adds map context only and stays out of the region totals. {history.ready && (history.contextReady ? "Surroundings ready." : "Surroundings pending.")}</p> :
       <p>Choose a saved region to calculate finer terrain detail from the same archive. To save one, use Probes &amp; Regions → Draw ROI.</p>}
     <details>
@@ -202,13 +204,14 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
   const running = job.state === "running", failed = currentJob && job.state === "failed";
   const setup = !outlook && !cerra.ready && cerra.configured === false;
   const blocked = running || busy || invalid || !info || estimate?.blocked || setup;
-  const resume = currentJob && (failed || job.state === "cancelled");
+  const partial = !outlook && !legacy && history.partial;
+  const resume = partial || currentJob && (failed || job.state === "cancelled");
   const action = outlook ? ready ? "Refresh 48 h forecast" : "Get 48 h forecast" :
     !cerra.ready ? (resume || cerra.done ? "Resume" : "Download") + " CERRA & calculate" :
     (resume || ready && region && !history.contextReady ? "Resume" : "Calculate") + (region ? " 30 m history" : " overview");
-  const alarm = error || failed || warning || single || (!legacy && !ready && !running);
+  const alarm = error || failed || warning || single || partial || (!legacy && !ready && !running);
   const summary = running && currentJob ? (!outlook && !cerra.ready ? "CERRA · " + cerra.done + "/" + cerra.total + " months" : job.stage || "Preparing") : error || failed ? "Check status" :
-    legacy ? "Data sources" : invalid ? "Choose region" : warning || (single ? "One model only" : !ready ? outlook ? "Prepare forecast" : "Prepare CERRA" : outlook ? "Visit windows" : "Data & storage");
+    legacy ? "Data sources" : invalid ? "Choose region" : partial ? "Resume CERRA" : warning || (single ? "One model only" : !ready ? outlook ? "Prepare forecast" : "Prepare CERRA" : outlook ? "Visit windows" : "Data & storage");
   const close = () => { setOpen(false); trigger.current?.focus(); };
   function source(value) {
     if ((s.source || "cerra") === value) return;
@@ -240,12 +243,13 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
         <option value="agreement" disabled={!!single}>Agreement</option>
         {Object.entries(models).map(([key,label])=><option key={key} value={key} disabled={!forecast.models?.[key]?.available}>{label}</option>)}
       </select>}
+      {partial && <span className="fx-warning">Partial · {publishedFogRange(history)}</span>}
       <button type="button" ref={trigger} className="fx-summary" aria-expanded={open} data-warning={!!alarm}
         title={summary} onClick={()=>setOpen(!open)}>{summary} {open ? "▴" : "▾"}</button>
     </div>
     {open && <section className="fx-panel" aria-label="Fog data and preparation">
       <div className="fx-heading">
-        <strong>{outlook ? "48 h outlook" : "History · 2021–2025"}{region && !legacy ? " · " + region.properties.name : ""}</strong>
+        <strong>{outlook ? "48 h outlook" : "History · " + publishedFogRange(history)}{region && !legacy ? " · " + region.properties.name : ""}</strong>
         <button type="button" aria-label="Close fog data" onClick={close}>×</button>
       </div>
       {error && <p role="alert">{error} <button type="button" onClick={explorer.refresh} disabled={busy}>Retry status</button></p>}
@@ -257,8 +261,8 @@ export function FogExplorer({settings:s, change, explorer, regions = [], positio
           {!outlook && <History {...{cerra, history, region, job:currentJob ? job : null}}/>}
           {!outlook && !cerra.ready && !running && <p>{!cerra.cropReady && "Preparation stops if Copernicus would require a Europe-wide download. "}<button type="button" disabled={busy} onClick={explorer.refresh}>Recheck setup</button></p>}
           <Storage estimate={estimate} overview={!region}/>
-          {(!ready || outlook || region && !history.contextReady) && <div className="fx-action">
-            <button type="button" disabled={!!blocked} onClick={()=>prepare(kind)}>{action}</button>
+          {(!ready || outlook || partial || region && !history.contextReady) && <div className="fx-action">
+            <button type="button" disabled={!!blocked} onClick={()=>prepare(kind)}>{running && currentJob ? "Preparing…" : action}</button>
             {setup && <span className="fx-warning">Set up Copernicus access first.</span>}
           </div>}
           {outlook && <Outlook {...{forecast, warning, settings:s, change, seek, position, now}}/>}

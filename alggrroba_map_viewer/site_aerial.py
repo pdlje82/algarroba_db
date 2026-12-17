@@ -239,12 +239,18 @@ def _fill(root, maps, task, endpoint, layer, extent, mask, progress):
         west, north = extent[0] + x, extent[3] - y
         bounds = (west, north - height, west + width, north)
         path = work / ("-".join(map(str, bounds)) + ".png")
-        patch = _request(path, endpoint, layer, bounds, width, height)
         inside = missing[y:y+height, x:x+width]
-        if not patch[3][inside].any():
-            # A temporary blank response must not permanently block a later retry.
+        # A published site is immutable. Recheck a wholly blank WMS rectangle
+        # once before publishing a permanent gap alongside valid neighbours.
+        for attempt in range(2):
+            if attempt:
+                progress(f"Rechecking blank IGN block {i+1} of {len(windows)}", i, len(windows)+1)
+            patch = _request(path, endpoint, layer, bounds, width, height)
+            if patch[3][inside].any():
+                np.copyto(pixels[:, y:y+height, x:x+width], patch, where=inside)
+                break
+            # Evict only this blank checkpoint. Persistent gaps stay transparent.
             path.unlink(missing_ok=True)
-        np.copyto(pixels[:, y:y+height, x:x+width], patch, where=inside)
     if not pixels[3].any():
         raise ValueError("IGN returned no imagery for this site and survey. Check coverage or retry later.")
     progress("Rendering local map tiles", len(windows), len(windows)+1)

@@ -154,6 +154,57 @@ class CerraTests(unittest.TestCase):
         self.assertTrue(self.prepare()["ready"])
         self.assertEqual(self.requests.call_count, 13)
 
+    def test_january_map_is_published_before_february_and_reused_on_resume(self):
+        import fog
+        import fog_jobs as jobs
+        import fog_physics
+        months = ("2021-01", "2021-02", "2021-03")
+        self.enterContext(patch.object(cerra, "MONTHS", months))
+        self.enterContext(patch.object(jobs, "MONTHS", list(months)))
+        key = jobs.scope(self.root, "")[0]
+        folder = self.root/jobs.BASE/key
+        folder.mkdir(parents=True)
+        (self.folder.parent/"terrain.npz").touch()
+        x, y = np.array([32312]), np.array([25509])
+        cells = dict(height=np.array([456.]), inside=np.array([True]), x=x, y=y,
+                     lon=(x+.5)*360/65536-180, lat=np.degrees(np.arctan(np.sinh(np.pi*(1-2*(y+.5)/65536)))),
+                     cold=np.ones(1), slope=np.zeros(1), aspect=np.zeros(1), exposure=np.ones(1))
+        jobs.save(folder/"terrain.npz", cells)
+        def build(stage):
+            jobs.reconstruct(self.root, folder, cells, stage, lambda: False, lambda: None)
+        def stop(label, done, total):
+            if "2021-02" in label:
+                raise InterruptedError()
+        with self.assertRaises(InterruptedError):
+            build(stop)
+        jan = jobs.plan(self.root, {})["history"]
+        self.assertTrue(jan["ready"] and jan["partial"])
+        self.assertEqual(jan["last"], "2021-01-31")
+        self.assertFalse(cerra.status(self.root)["ready"])
+        self.assertEqual(fog.status(self.root)["overview"]["history"], jan)
+        loc = dict(lon=cells["lon"][0], lat=cells["lat"][0])
+        opts = dict(first="2021-01-01", last="2021-01-31", type="all")
+        profile = fog.profile(self.root, {**loc, **opts})
+        self.assertEqual(profile["validHours"], 743)
+        with self.assertRaisesRegex(ValueError, "2021-01-31"):
+            fog.profile(self.root, {**loc, **opts, "last": "2021-02-01"})
+        with patch.object(fog_physics, "compute", wraps=fog_physics.compute) as compute:
+            build(lambda *args: None)
+            self.assertEqual(compute.call_count, 2)
+        full = jobs.plan(self.root, {})["history"]
+        self.assertFalse(full["partial"])
+        self.assertEqual(full["months"], 3)
+        self.assertNotEqual(full["revision"], jan["revision"])
+        self.assertEqual(full["cache"], jan["cache"])
+        self.assertEqual(full["source"], cerra.status(self.root)["revision"])
+        for month, expected in cerra.months(self.root):
+            arrived, data = next(cerra.months(self.root, only=month))
+            self.assertEqual(arrived, month)
+            for field in cerra.SAVED:
+                np.testing.assert_array_equal(data[field], expected[field])
+        (self.folder/"2021-01.npz").unlink()
+        self.assertFalse(jobs.plan(self.root, {})["history"]["ready"])
+
     def test_progress_distinguishes_saved_and_requested_parts_without_revealing_job_id(self):
         folder = self.folder / ("pending-" + cerra.WARMUP)
         folder.mkdir(parents=True)

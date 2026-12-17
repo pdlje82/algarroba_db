@@ -1,8 +1,50 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canProfile, fogLocations, fogProbes, fogScopeKey, initialFog, fogFrames, withFog, quantities } from "../src/fog.js";
+import { canProfile, changePartialFog, fogLocations, fogProbes, fogScopeKey, initialFog, fogFrames, withFog,
+  publishedFogRange, quantities } from "../src/fog.js";
 
 const frames = (changes, type = "all") => fogFrames({...initialFog,...changes}, "0123456789ab", type);
+
+function partialHistory(months, settings = initialFog) {
+  const history = {ready:true,partial:true,months,first:"2021-01-01",
+    last:new Date(Date.UTC(2021,months,0)).toISOString().slice(0,10),revision:String(months).padStart(12,"0")};
+  const info = {scope:"0123456789abcdef",history};
+  return withFog([],settings.region ? {explorer:info} : {overview:info},settings);
+}
+
+test("a single published January opens immediately and later revisions append only calculated months", () => {
+  const prior = {...initialFog, first:"2025-01-01", perspective:"annual", annual:"season"};
+  const january = partialHistory(1,prior);
+  for (const layer of january) {
+    assert.equal(layer.fog.view.perspective,"history");
+    assert.equal(layer.fog.view.last,"2021-01-31");
+    assert.equal(layer.frames.length,1);
+    assert.equal(layer.frames[0].label,"January 2021");
+    assert.match(layer.frames[0].asset,/-20210101-20210131-/);
+    assert.equal(publishedFogRange(layer.fog.status),"Jan 2021");
+  }
+  const longer = partialHistory(14,prior)[0];
+  assert.equal( longer.frames.length,14);
+  assert.notEqual(longer.frames[0].asset,january[0].frames[0].asset);
+  assert.equal(longer.frames.at(-1).periodEnd,"2022-02-28");
+  assert.equal(publishedFogRange(longer.fog.status),"Jan 2021 – Feb 2022");
+});
+
+test("partial dates stay inside the selected history without changing full-record settings", () => {
+  const saved = {...initialFog,region:"roi",perspective:"daily",month:7};
+  const narrowed = changePartialFog(saved,{first:"2022-01-01",last:"2022-12-31"}, "frequency");
+  assert.equal(partialHistory(14,narrowed)[0].frames.length,2);
+  assert.equal(partialHistory(25,narrowed)[0].frames.length,12);
+  const daily = changePartialFog(narrowed,{history:"day"},"frequency");
+  assert.equal(partialHistory(14,daily)[0].frames.length,59);
+  const hourly = changePartialFog(daily,{history:"hour",day:"2025-01-01"},"frequency");
+  assert.ok(partialHistory(14,hourly)[0].frames.every(frame => frame.captured === "2022-01-01"));
+  const full = withFog([],{explorer:{scope:"0123456789abcdef",history:{ready:true,revision:"0123456789ab"}}},hourly)[0];
+  assert.equal(full.fog.view.perspective,"daily");
+  assert.equal(full.fog.view.last,"2025-12-31");
+  assert.equal(full.frames.length,24);
+  assert.equal(partialHistory(1,{...hourly,region:"other"})[0].frames.length,1);
+});
 
 test("redrawing the selected region invalidates the weather snapshot, renaming it does not", () => {
   const region = {id:"garden", properties:{name:"Garden"}, geometry:{type:"Polygon",

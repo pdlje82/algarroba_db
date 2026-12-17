@@ -10,13 +10,18 @@ AGREEMENT = ["Neither", "ICON only", "UK only", "Both", "ICON favourable · UK m
              "UK favourable · ICON missing", "One available · unfavourable"]
 
 
-def _check(folder, kind, revision):
+def _check(root, folder, kind, revision):
     info = read_record(folder/f"{kind}.json")
     if kind == "history":
-        info = published(folder, info.get("source"))
+        info = published(folder, info.get("source"), root=root)
     if not info.get("ready") or info.get("revision") != revision:
         raise ValueError("This fog map changed. Reload the current selection.")
     return info
+
+
+def _available(info, first, last):
+    if info.get("partial") and (first < info["first"] or last > info["last"]):
+        raise ValueError(f'Fog maps are available from {info["first"]} through {info["last"]}.')
 
 
 @lru_cache(maxsize=3)
@@ -73,10 +78,11 @@ def resolve(root, asset):
     mode, key, revision, tail = match.groups()
     folder = root/BASE/key
     kind = "history" if mode == "h" else "forecast"
-    info = _check(folder, kind, revision)
+    info = _check(root, folder, kind, revision)
     if mode == "h":
         import fog_history
         _, opts = fog.parse(f"fog-{revision}-{tail}", local=True)
+        _available(info, opts["first"], opts["last"])
         cells = terrain(folder)
         return cells, fog_history.values(folder, cells, info, opts), opts["quantity"]
     params = re.fullmatch(r"([a-z]+)-(agreement|icon|ukmo)-([a-z]+)-([0-9]{1,2})", tail)
@@ -133,10 +139,11 @@ def profile(root, body):
     key, _, _ = scope(root, roi or body.get("region", ""))
     folder = root/BASE/key
     import fog_cerra
-    data = published(folder, fog_cerra.status(root).get("revision"))
+    data = published(folder, fog_cerra.status(root).get("revision"), root=root)
     if not data.get("ready"):
         raise ValueError("Choose this region in CERRA history and calculate its maps first.")
     first, last = fog._range(body["first"], body["last"])
+    _available(data, first, last)
     kind = body["type"]
     if kind not in BITS:
         raise ValueError("Choose a fog type.")

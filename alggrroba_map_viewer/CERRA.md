@@ -21,6 +21,12 @@ Every transfer must advertise a size within the limit for the requested fields. 
 
 Allow approximately **2.9 GB of transfer** based on measured field sizes in the first cycle. The unpacked time series occupies about **2.3 GB** before compression. The estimate excludes the later terrain calculations. Each month requires 50 GB of free space plus a 500 MB working margin. Preparation resumes from verified months and saved parts of an interrupted month. Weather files and their provenance are in `regional/fog/cerra` under the map archive. Keep `manifest.json` with these files.
 
+The first four January files provide enough weather to calculate the first
+map. Once the calculations for all four fog types are saved, January 2021
+appears in **Historical dates**. Each new month extends the timeline. The
+partial label shows the dates available for analysis. Months still waiting
+for weather or calculation are excluded from both the maps and the profiles.
+
 Each calculated region keeps a separate monthly file index. Resuming verifies
 checksums for both the weather archive and the calculated maps. If a map file
 is damaged, preparation can rebuild that month from the saved weather.

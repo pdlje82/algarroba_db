@@ -97,20 +97,34 @@ def _intact(path, files, *, verify=False):
         return False
 
 
-def published(folder, source):
+def published(folder, source, *, root=None):
     """A missing grid or month must reopen the corresponding prepare action."""
     meta = read_record(folder/"history.json")
-    if (not source or meta.get("source") != source or meta.get("cache") != _cache_key(folder, source)
+    if not meta:
+        return {}
+    count = meta.get("months", len(MONTHS))
+    if type(count) is not int or not 1 <= count <= len(MONTHS) or bool(meta.get("partial")) != (count < len(MONTHS)):
+        return {}
+    if meta.get("incremental") and root is not None:
+        from fog_cerra import prefix_revision
+        source = prefix_revision(root, count)
+    key = _cache_key(folder, "incremental" if meta.get("incremental") else source)
+    if (not source or meta.get("source") != source or meta.get("cache") != key
             or not (folder/"terrain.npz").is_file()):
         return {}
     cache = folder/meta["cache"]
     files = _files(cache)
-    if not all(_intact(cache/f"core-{stamp}.npz", files) for stamp in MONTHS):
+    dates = MONTHS[:count]
+    if not all(_intact(cache/f"core-{stamp}.npz", files) for stamp in dates):
         return {}
-    if meta["contextReady"] and meta.get("ring") and not all(_intact(cache/f"ring-{stamp}.npz", files) for stamp in MONTHS):
+    if meta["contextReady"] and meta.get("ring") and not all(_intact(cache/f"ring-{stamp}.npz", files) for stamp in dates):
         # Switch to a distinct revision so the tile cache cannot show the lost ring.
-        return dict(meta, contextReady=False, revision=hashlib.sha256((meta["cache"]+"core").encode()).hexdigest()[:12])
+        return dict(meta, contextReady=False, revision=_map_revision(key, source, count, "core"))
     return meta
+
+
+def _map_revision(key, source, count, part):
+    return hashlib.sha256(f"{key}/{source}/{count}/{part}".encode()).hexdigest()[:12]
 
 
 def plan(root, body):
@@ -121,7 +135,7 @@ def plan(root, body):
         raise ValueError("Choose history or forecast and a fog mechanism.")
     folder = root / BASE / key
     cerra = fog_cerra.status(root)
-    history = published(folder, cerra.get("revision"))
+    history = published(folder, cerra.get("revision"), root=root)
     forecast = read_record(folder/"forecast.json")
     if forecast and (not (folder/"terrain.npz").is_file() or any(
             state["available"] and not (folder/f"{forecast['revision']}-{model}.npz").is_file()
@@ -277,61 +291,89 @@ def reconstruct(root, folder, cells, stage, cancelled, check):
     from fog_physics import compute
     from fog_history import summary, partition
     status = fog_cerra.status(root, verify=True)
-    if not status["ready"]:
-        # A first-time ROI must not depend on running the ERA5 importer.
-        if not (root/"regional/fog/terrain.npz").is_file():
-            from fog_prepare import terrain
-            terrain(root, stage)
-        status = fog_cerra.fetch(root, stage, cancelled)
-    if not status["ready"] or not status.get("revision"):
-        raise ValueError("The hourly weather archive is incomplete. Resume the missing months.")
-    key = _cache_key(folder, status["revision"])
-    dates = MONTHS
-    inside = cells["inside"]
-    parts = [("core", np.flatnonzero(inside))]
-    if not inside.all():
-        parts.append(("ring", np.flatnonzero(~inside)))
+    if not status["ready"] and not (root/"regional/fog/terrain.npz").is_file():
+        from fog_prepare import terrain
+        terrain(root, stage)
+
+    # A growing archive does not yet have a five-year fingerprint. Use one
+    # stable folder for this area and model, and bind each shard to the exact
+    # weather known through its month. Reuse that folder after month 60.
+    growing = _cache_key(folder, "incremental")
+    incremental = not status["ready"] or (folder/growing).is_dir()
+    key = growing if incremental else _cache_key(folder, status["revision"])
     path = folder / key
     path.mkdir(exist_ok=True)
     files = _files(path)
-    for name, indices in parts:
-        current = published(folder, status["revision"])
-        if (current.get("source") == status["revision"] and (name == "core" or current.get("contextReady"))
-                and all(_intact(path/f"{name}-{stamp}.npz", files, verify=True) for stamp in dates)):
-            continue
-        label = "1 km surroundings" if name == "ring" else ("Region" if len(parts) == 2 else "Selected mainland")
-        stage(label + " · opening hourly weather", 0, len(dates))
-        completed = []
-        for month, weather in fog_cerra.months(root):
-            check()
-            if month != dates[len(completed)]:
-                raise ValueError("CERRA months are incomplete or out of order. Check the weather archive.")
-            y, m = map(int, month.split("-"))
-            hours = calendar.monthrange(y, m)[1]*24
-            if weather["t"].shape[1] != hours+1:
-                raise ValueError("Expected complete hourly data and a preceding hour for " + month)
-            stage(label + " · " + month, len(completed), len(dates))
-            dest = path/f"{name}-{month}.npz"
-            if not _intact(dest, files, verify=True):
-                if shutil.disk_usage(root).free < RESERVE + hours*len(indices)*12:
-                    raise ValueError("Paused to keep 50 GB free. Free space and resume.")
-                result = compute(weather, cells, indices, check, compact=True)
-                check()
-                result["summary"] = summary(result["flags"], month)
-                save(dest, partition(result))
-                del result
-                stat = dest.stat()
-                files[dest.name] = dict(bytes=stat.st_size, mtime=stat.st_mtime_ns, sha256=checksum(dest))
-                write_record(path/"files.json", files)
-            completed.append(month)
-        if completed != dates or not all(_intact(path/f"{name}-{stamp}.npz", files) for stamp in dates):
-            raise ValueError("CERRA needs all 60 months. Resume the weather download.")
+    visible = published(folder, status.get("revision"), root=root)
+    inside = cells["inside"]
+    core = np.flatnonzero(inside)
+    ring = np.flatnonzero(~inside)
+    region = "Region" if len(ring) else "Selected mainland"
+
+    def publish(name, count, source):
+        nonlocal visible
+        # A resume checks older months too. Never shorten an intact timeline.
+        if name == "core" and visible and count <= visible.get("months", len(MONTHS)):
+            return
         check()
-        complete = name == "ring" or len(parts) == 1
-        revision = hashlib.sha256((key+name).encode()).hexdigest()[:12]
-        write_record(folder/"history.json", dict(ready=True, contextReady=complete, ring=len(parts)>1,
-                     source=status["revision"], revision=revision, cache=key))
-        stage(label + " ready", 60, 60)
+        last = MONTHS[count-1]
+        y, m = map(int, last.split("-"))
+        visible = dict(ready=True, contextReady=name == "ring" or not len(ring), ring=bool(len(ring)),
+                       source=source, revision=_map_revision(key, source, count, name), cache=key,
+                       incremental=incremental, months=count, partial=count < len(MONTHS),
+                       first=MONTHS[0]+"-01", last=f"{last}-{calendar.monthrange(y, m)[1]}")
+        write_record(folder/"history.json", visible)
+
+    def calculate(name, indices, month, source, weather=None):
+        check()
+        dest = path/f"{name}-{month}.npz"
+        stamp = files.get(dest.name, {})
+        if (_intact(dest, files, verify=True)
+                and (not incremental or stamp.get("weather") == source)):
+            return
+        label = "1 km surroundings" if name == "ring" else region
+        stage(label + " · " + month, MONTHS.index(month), len(MONTHS))
+        y, m = map(int, month.split("-"))
+        hours = calendar.monthrange(y, m)[1]*24
+        if shutil.disk_usage(root).free < RESERVE + hours*len(indices)*12:
+            raise ValueError("Paused to keep 50 GB free. Free space and resume.")
+        if weather is None:
+            _, weather = next(fog_cerra.months(root, only=month))
+        if weather["t"].shape[1] != hours+1:
+            raise ValueError("Expected complete hourly data and a preceding hour for " + month)
+        result = compute(weather, cells, indices, check, compact=True)
+        check()
+        result["summary"] = summary(result["flags"], month)
+        save(dest, partition(result))
+        stat = dest.stat()
+        files[dest.name] = dict(bytes=stat.st_size, mtime=stat.st_mtime_ns, sha256=checksum(dest), weather=source)
+        write_record(path/"files.json", files)
+
+    completed = []
+    def add_month(month, source, weather=None):
+        if len(completed) >= len(MONTHS) or month != MONTHS[len(completed)] or not source:
+            raise ValueError("CERRA months are incomplete or out of order. Check the weather archive.")
+        calculate("core", core, month, source, weather)
+        completed.append(month)
+        publish("core", len(completed), source)
+
+    if incremental:
+        status = fog_cerra.fetch(root, stage, cancelled, on_month=add_month)
+    else:
+        for month, weather in fog_cerra.months(root):
+            add_month(month, status["revision"], weather)
+    if (completed != MONTHS or not status["ready"] or not status.get("revision")
+            or visible.get("source") != status["revision"]
+            or not all(_intact(path/f"core-{stamp}.npz", files) for stamp in MONTHS)):
+        raise ValueError("CERRA needs all 60 months. Resume the weather download.")
+    stage(region + " ready", len(MONTHS), len(MONTHS))
+    if len(ring):
+        for month, weather in fog_cerra.months(root):
+            calculate("ring", ring, month, status["revision"], weather)
+        if not all(_intact(path/f"ring-{stamp}.npz", files) for stamp in MONTHS):
+            raise ValueError("Incomplete surrounding maps. Resume the calculation.")
+        publish("ring", len(MONTHS), status["revision"])
+        stage("1 km surroundings ready", len(MONTHS), len(MONTHS))
 
 
 def build(root, task):
@@ -378,7 +420,7 @@ def run_overview(root):
     import time
     body = dict(kind="history", type="all", region="")
     info = plan(root, body)
-    if info["history"]["ready"]:
+    if info["history"]["ready"] and not info["history"].get("partial"):
         print("CERRA overview already prepared.")
         return
     request(root, "fog-build", dict(body, scope=info["scope"]))
@@ -393,7 +435,8 @@ def run_overview(root):
     final = job(root)
     if final.get("state") != "complete":
         raise ValueError(final.get("error") or final.get("detail") or "CERRA overview did not finish.")
-    if not plan(root, body)["history"]["ready"]:
+    saved = plan(root, body)["history"]
+    if not saved["ready"] or saved.get("partial"):
         raise ValueError("Check the saved area and history files before continuing.")
     print("CERRA overview verified.")
 

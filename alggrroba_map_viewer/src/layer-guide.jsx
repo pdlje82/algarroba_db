@@ -421,7 +421,8 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
   if (item.fog) return <div className="field-detail" key={item.id}>
     <InspectorHeading {...{field, active, onClose, starred, onStar, pinned, togglePin, moveHandle}} title={item.title}
       primary={status.ready && item.fog.source !== "forecast" && <button className="field-action" type="button" onClick={fogProfile}>Fog profile</button>}
-      actions={children} kind={item.fog.source === "forecast" ? "Fog potential · 48 h forecast" : item.fog.source === "legacy" ? "ERA5 reference · 2021–2025" : "CERRA · 2021–2025"} status={status.badge}>{item.description}</InspectorHeading>
+      actions={children} kind={item.fog.source === "forecast" ? "Fog potential · 48 h forecast" : item.fog.source === "legacy" ? "ERA5 reference · 2021–2025" :
+        item.fog.status.partial ? "CERRA · partial history" : "CERRA · 2021–2025"} status={status.badge}>{item.description}</InspectorHeading>
     <FogGuide item={item} prepare={fogPrepare}/>
   </div>;
   const guide = guideFor(item, manifest, "andarax");

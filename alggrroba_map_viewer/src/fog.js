@@ -54,6 +54,39 @@ const hourText = h => String(h).padStart(2, "0") + ":00";
 export const hourly = s => s.perspective === "daily" || (s.perspective === "history" && s.history === "hour");
 export const staticFog = s => ["immersion", "cold"].includes(s.quantity);
 export const fogRange = s => s.first.slice(0,4) + (s.first.slice(0,4) === s.last.slice(0,4) ? "" : "–" + s.last.slice(0,4));
+
+// Keep partial date choices separate from the full historical and ERA5
+// controls. In particular, never persist the moving end as a user filter.
+export function fogHistoryView(settings, status) {
+  if (settings.source !== "cerra" || !status?.ready || !status.partial) {
+    return hourly(settings) && settings.quantity === "duration" ? {...settings,quantity:"frequency"} : settings;
+  }
+  const saved = settings.partialDates?.region === settings.region ? settings.partialDates : {};
+  const first = saved.first >= status.first && saved.first <= status.last ? saved.first : status.first;
+  const last = saved.last >= first && saved.last <= status.last ? saved.last : status.last;
+  const day = saved.day >= first && saved.day <= last ? saved.day : first;
+  const history = ["day","hour"].includes(saved.history) ? saved.history : "month";
+  const quantity = history === "hour" && settings.quantity === "duration" ? "frequency" : settings.quantity;
+  return {...settings, first, last, day, quantity, perspective:"history", history};
+}
+
+export function changePartialFog(settings, values, quantity) {
+  const partialDates = settings.partialDates?.region === settings.region
+    ? {...settings.partialDates} : {region:settings.region};
+  const next = {...settings, partialDates};
+  for (const [key,value] of Object.entries(values)) {
+    if (["first","last","day","history"].includes(key)) partialDates[key] = value;
+    else next[key] = value;
+  }
+  next.quantity = quantity;
+  return next;
+}
+
+export function publishedFogRange(status) {
+  const label = date => monthNames[Number(date.slice(5,7))-1].slice(0,3) + " " + date.slice(0,4);
+  return status.partial ? [...new Set([label(status.first), label(status.last)])].join(" – ") : "2021–2025";
+}
+
 export function fogFrames(s, revision, type) {
   const {first, last, base, top, quantity} = s;
   const frame = (label, a=first, b=last, mask=4095, hour=24, tick=label) => {
@@ -141,11 +174,12 @@ export function withFog(layers, status, settings) {
   const local = !legacy && !!region;
   const state = legacy ? status : {ready:false, revision:"", busy:!!matches && job.state==="running",
     error:matches ? job.error : "", referenceReady:status.ready, ...(outlook ? info?.forecast : info?.history)};
-  const quantity = model === "agreement" ? "agreement" : settings.quantity;
+  const view = fogHistoryView(settings, state);
+  const quantity = model === "agreement" ? "agreement" : view.quantity;
   const scale = status.scales?.[quantity];
   return layers.concat(Object.entries(fogTypes).map(([type, [title, description]]) => ({
     id:"fog-"+type, title, description, kind:"event", group:"Water, moisture and climate",
-    fog:{type, quantity, status:state, source, region, model}, resolution:local ? 30 : 490,
+    fog:{type, quantity, status:state, source, region, model, view}, resolution:local ? 30 : 490,
     legend:quantity==="agreement" ? scale?.legend.map((v,i)=>({...v,text:modelLabels[i]})) : scale?.legend || [],
     note:quantities[quantity][1], unit:scale?.unit,
     source:legacy ? "ERA5 via Open-Meteo · IGN MDT05" : outlook ? "ICON Europe & UK Met Office via Open-Meteo · IGN MDT05" : "Copernicus CERRA · IGN MDT05",
@@ -153,6 +187,6 @@ export function withFog(layers, status, settings) {
       "https://open-meteo.com/en/docs" : "https://cds.climate.copernicus.eu/datasets/reanalysis-cerra-height-levels",
     frames:legacy ? status.ready ? fogFrames(settings, status.revision, type) : status.canExplore ?
       [{asset:"fog-empty",label:"Choose a fog source",captured:settings.first,minZoom:5,maxZoom:8,fog:true}] : []
-      : v2Frames(settings,info,type,state,model),
+      : v2Frames(view,info,type,state,model),
   })));
 }
