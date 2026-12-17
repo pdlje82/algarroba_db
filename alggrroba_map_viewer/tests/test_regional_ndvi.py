@@ -171,6 +171,7 @@ class RegionalNdviTests(unittest.TestCase):
             self.assertEqual(updates[-1]["pendingCount"], 0 if recover else 1)
             self.assertEqual(updates[-1]["recoveredCount"], int(recover))
             counts = self.progress.call_args.kwargs["batchProgress"]
+            self.assertTrue(counts["mainland"])
             self.assertEqual(counts["total"], 4)
             self.assertEqual(counts["ready"], 4 if recover else 3)
             audit = read_record(self.work / "batches/2008-01-01-2008-01-31.json")

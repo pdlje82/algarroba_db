@@ -63,7 +63,8 @@ try {
     return route.abort();
   });
   await page.goto(home + "/?area=andarax");
-  await page.getByRole("button", { name: "Prepare missing data", exact: true }).click();
+  await page.getByRole("button", { name: "Open analysis", exact: true }).click();
+  await page.locator(".eco-dock").getByRole("button", { name: "Regional data", exact: true }).click();
   await page.getByText(/Progress unavailable/).waitFor();
   outage = false;
   const panel = page.locator(".provider-list");
@@ -71,6 +72,14 @@ try {
   assert.ok(await page.getByLabel("Regional product").isDisabled());
   assert.equal(await page.getByLabel("Regional product").inputValue(), "monthly");
   assert.match(await page.locator(".regional-batches").innerText(), /291 reused/);
+  status.mainlandProgress = {ready:279, total:1323, blocks:63};
+  const mainland = page.getByRole("progressbar", { name: "Mainland source batches saved" });
+  await mainland.waitFor();
+  assert.equal(await mainland.getAttribute("value"), "279");
+  assert.equal(await mainland.getAttribute("max"), "1323");
+  assert.match(await page.locator(".regional-batches").innerText(), /63 blocks.*Alborán excluded/);
+  assert.doesNotMatch(await page.locator(".regional-batches").innerText(), /291 reused/);
+  delete status.mainlandProgress;
   assert.match(await panel.innerText(), /2 alternate reads/);
   assert.match(await panel.innerText(), /Catalogue only/);
   assert.match(await panel.innerText(), /Receiving/);

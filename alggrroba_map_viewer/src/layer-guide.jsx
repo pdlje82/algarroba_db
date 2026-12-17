@@ -9,6 +9,7 @@ import { MapHistory, statusRange, statusDate } from "./map-history.jsx";
 import { MapImports } from "./map-imports.jsx";
 import { LayerActions } from "./layer-actions.jsx";
 import { DynamicsGuide } from "./dynamics-coverage.jsx";
+import { dynamicsBadge } from "./regional-dynamics.js";
 import { observationBadge, observationFrameText } from "./regional-ndvi.js";
 import { calculationFor, historicalTreeEvidence, inputColors, treeEvidence } from "./calculated-layers.js";
 import { coveragePercent } from "./timeline.js";
@@ -36,7 +37,7 @@ function LayerRowText({ item, status }) {
     {status.sourceSummary && <span className="layer-row-source">{hintTerms(status.sourceSummary)}</span>}
     <span className="layer-row-status">
       <StatusMark status={status.badge} pill passive />
-      {additional > 0 && !item.dynamicsScope.complete ?
+      {additional > 0 && !item.dynamicsScope.complete && !status.frameBadge ?
         <span className="layer-row-through">{additional} {additional === 1 ? "map" : "maps"} extended</span>
         : missing > 0 ? <span className="layer-row-missing">{missing.toLocaleString("en-GB")} missing</span>
         : through && !status.frameBadge && <span className="layer-row-through">Through {through}</span>}
@@ -542,6 +543,9 @@ export function useLayerInventory({ groups, selected, activeFrame, terrain, mani
 
   function displayStatus(item) {
     const status = statuses.get(item.id);
+    if (item.id === selected && item.dynamicsScope && activeFrame?.captured) {
+      return { ...status, badge: dynamicsBadge(item,activeFrame), frameBadge:true };
+    }
     if (item.id !== selected || !item.regionalTree || !activeFrame?.year ||
         !["Ready", "Partial area", "Original area"].includes(status.badge?.label)) return status;
     const { year, regionalTree, coverage } = activeFrame;

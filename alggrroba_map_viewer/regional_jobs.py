@@ -277,6 +277,10 @@ def _read_status(path):
 
 def status(root, *, moisture=False):
     state = _read_status(root / (MOISTURE_STATUS if moisture else STATUS))
+    if state.get("job") == "monthly":
+        from regional_ndvi import mainland_progress
+        if counts := mainland_progress(root, state, root / STATUS):
+            state["mainlandProgress"] = counts
     pending = state.get("pending", [])
     # Catalogue-only failures have no individual crops to retrieve. The
     # progress file may omit details beyond its first ten pending batches.
@@ -360,7 +364,8 @@ def execute(root, request):
     moisture = request["jobs"] == ["ndmi"]
     path = root / (MOISTURE_STATUS if moisture else STATUS)
     started = time.monotonic()
-    checked_at = written_at = -10
+    written_at = -10
+    scan_after = scan_below = None
     last_stage = None
     summary = _scope(request)
     current = {}
@@ -384,18 +389,24 @@ def execute(root, request):
                         pass
 
     def report(**event):
-        nonlocal checked_at, written_at, last_stage
+        nonlocal scan_after, scan_below, written_at, last_stage
         now = time.monotonic()
         allocating = event.get("stage") == "Validating regional NDVI"
-        if allocating or now - checked_at > 3:
-            budget = space(root, request["working"] if allocating else min(1_000_000_000, request["working"]))
+        peak = request["working"] if allocating else min(GB, request["working"])
+        free = shutil.disk_usage(root).free
+        if free - peak < RESERVE:
+            raise ValueError("This job would leave less than 50 GB free on the archive drive.")
+        if allocating or scan_after is None or now >= scan_after or free < scan_below:
+            budget = space(root, peak)
             if budget["blocked"]:
                 raise ValueError(budget["blocked"])
-            # Time the interval from completion. Otherwise a slow scan can
-            # force another full scan on every progress event.
-            checked_at = now = time.monotonic()
-        elif shutil.disk_usage(root).free - min(GB, request["working"]) < RESERVE:
-            raise ValueError("This job would leave less than 50 GB free on the archive drive.")
+            # A full scan walks every crop. Check the drive on every report,
+            # rescan early after a burst of writes and before validation, and
+            # keep the short interval near either storage limit.
+            headroom = min(budget["limit"] - budget["used"], budget["free"] - RESERVE) - peak
+            now = time.monotonic()
+            scan_after = now + (30 if headroom >= 5 * GB else 3)
+            scan_below = budget["free"] - min(GB // 2, max(0, headroom // 2))
         with writes:
             # Ordinary image and map progress updates must not erase pending work.
             summary.update({key: event[key] for key in ("pendingCount", "pending", "recoveredCount", "batchProgress", "blockProgress")

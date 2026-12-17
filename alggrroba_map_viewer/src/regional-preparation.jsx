@@ -180,6 +180,15 @@ function BlockProgress({ blocks }) {
 }
 
 function BatchProgress({ status }) {
+  if (status.mainlandProgress) {
+    const { ready, total, blocks } = status.mainlandProgress;
+    return <div className="regional-batches">
+      <strong>{number(ready)} of {number(total)} mainland source batches saved</strong>
+      <progress aria-label="Mainland source batches saved" max={total} value={ready} />
+      <small>{number(blocks)} blocks outside the original archive · Alborán excluded.
+        Maps stay provisional until the source checks and gap filling finish.</small>
+    </div>;
+  }
   const batches = status.batchProgress;
   if (!batches) return null;
   const { ready, total, reused } = batches;

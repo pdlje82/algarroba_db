@@ -27,7 +27,7 @@ from ndvi_series import MIRROR_START, MONTHLY_LAYER, MONTHLY_START, REPORTS, TIT
 from regional import grid_for, merge_ranges
 from regional_fire_data import REGIONAL_FIRES
 from regional_detail import FILES as DETAIL_FILES
-from regional_ndvi import FOLDER, mainland_blocks, native_signature, products, release_current
+from regional_ndvi import FOLDER, mainland_blocks, native_signature, periods, products, release_current
 from study_boundaries import project
 
 # Bound the largest working grid to 32.4 km across. Grid origin and pixel centres
@@ -227,19 +227,6 @@ def interim(work, base, grid, windows, records, profile, progress):
         }, verify=False)
 
 
-def periods(last):
-    # Publish small first batches promptly. Modern HLS is available on the public
-    # mirror even when historical LP DAAC access is temporarily unavailable.
-    yield MONTHLY_START, date(2008, 1, 31)
-    for year in range(MONTHLY_START.year, last.year + 1):
-        first = date(year, 2 if year == 2008 else 1, 1)
-        if year == MIRROR_START.year and first <= last:
-            yield first, date(year, 1, 31)
-            first = date(year, 2, 1)
-        if first <= last:
-            yield first, min(last, date(year, 12, 31))
-
-
 def phases(last):
     batches = list(periods(last))
     public, restricted = [], []
@@ -283,7 +270,7 @@ def prepare(root, ids, progress, last):
     batches_per_block = sum(map(len, schedule))
 
     def counts():
-        return dict(ready=len(ready), reused=reused, retrying=retry and bool(pending),
+        return dict(ready=len(ready), reused=reused, retrying=retry and bool(pending), mainland=True,
                     total=None if phase is schedule[0] else len(blocks_seen) * batches_per_block)
 
     def update(stage, detail):

@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { regionalManifest } from "../src/regional.js";
-import { dynamicsBadge, dynamicsFrameText, dynamicsRule, scopeDynamicsLayer } from "../src/regional-dynamics.js";
+import { dynamicsBadge, dynamicsFrameText, dynamicsInputText, dynamicsRule, scopeDynamicsLayer,
+  trendEvidence, yearRuns } from "../src/regional-dynamics.js";
 import { layerStatus } from "../src/layer-status.js";
 import { frameDescription, timeline } from "../src/timeline.js";
 import { fieldCatalogue } from "../src/field-library.js";
@@ -86,4 +87,32 @@ test("a new trend frame carries a stable asset, regional year span and separate 
   assert.match(dynamicsFrameText(result,result.frames[0]),/2008–2024/);
   assert.match(dynamicsRule(result.id),/eight/);
   assert.match(dynamicsRule("eco-median"),/three consecutive/);
+});
+
+test("the selected date distinguishes original, partial, provisional and validated coverage",()=>{
+  const source = layer("eco-annual",[original(2019), extended(2020,0,false), extended(2021,1), extended(2022,0,true)]);
+  source.dynamicsInputs = {blocks:3,fullYears:2,validated:1};
+  const result = scopeDynamicsLayer(source,region);
+  assert.equal(dynamicsBadge(result).label,"Provisional");
+  assert.deepEqual(result.frames.map(f=>dynamicsBadge(result,f).label),
+    ["2019 · Original area","2020 · Partial area","2021 · Provisional","2022 · Ready"]);
+  assert.match(dynamicsInputText(result),/2 of 3 saved blocks.*1 of 3 validated/);
+  const added = scopeDynamicsLayer(source,outside);
+  assert.deepEqual(added.dynamicsScope.missingYears,[2019]);
+  assert.equal(added.frames.length,3);
+});
+
+test("trend evidence distinguishes year gaps and variable annual support",()=>{
+  const frame = extended(2025);
+  const counts = {2008:2,2009:2,2010:2,2011:2,2012:2,2020:2,2021:2,2022:1,2023:2,2024:2,2025:2};
+  Object.assign(frame.regionalDynamics,{firstYear:2008,lastYear:2025,minYears:10,maxYears:11,yearBlockCounts:counts});
+  const result = scopeDynamicsLayer(layer("eco-trend",[frame]),outside);
+  assert.equal(yearRuns([2009,2008,2009,2012]),"2008–2009, 2012");
+  const evidence = trendEvidence(frame.regionalDynamics);
+  assert.equal(evidence.gaps,"2013–2019");
+  assert.equal(evidence.range,"10–11");
+  assert.deepEqual(evidence.rows.find(row=>row.year === 2022),{year:2022,blocks:1});
+  assert.match(dynamicsFrameText(result,frame),/2008–2012, 2020–2025/);
+  assert.doesNotMatch(dynamicsFrameText(result,frame),/2008–2025/);
+  assert.equal(trendEvidence({firstYear:2008,lastYear:2025}),null);
 });

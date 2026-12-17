@@ -237,6 +237,72 @@ class RegionTest(unittest.TestCase):
         (area / "top").write_bytes(b"three")
         self.assertEqual(jobs.usage(self.root), 11)
 
+    def test_scans_scale_with_available_space_and_write_bursts(self):
+        request = jobs.plan(self.root, self.pilot)
+        clock = [10.]
+
+        def simulate(root, ids, report):
+            report(stage="Preparing")
+            for second in range(1, 30):
+                clock[0] += 1
+                report(stage="Reading")
+            self.assertEqual(scans.call_count, 2)  # admission and first progress
+            clock[0] += 1
+            report(stage="Reading")
+            self.assertEqual(scans.call_count, 3)
+            self.usage.return_value.free -= jobs.GB
+            report(stage="Reading")
+            self.assertEqual(scans.call_count, 4)
+            report(stage="Validating regional NDVI")
+            self.assertEqual(scans.call_count, 5)
+            # Switch to short scans near the regional limit even with a large drive.
+            self.usage.return_value.free -= jobs.GB
+            scans.return_value = jobs.LIMIT - 2*jobs.GB
+            report(stage="Saving")
+            clock[0] += 3
+            scans.return_value = jobs.LIMIT
+            report(stage="Saving")
+
+        with patch("regional_boundaries.prepare"), patch("regional_ndvi.build", side_effect=simulate), \
+                patch.object(jobs.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(jobs, "usage", return_value=0) as scans:
+            self.assertRaisesRegex(ValueError, "regional limit", jobs.execute, self.root, request)
+
+    def test_legacy_monthly_worker_reports_exact_mainland_batches_without_editing_progress(self):
+        from regional_ndvi import FOLDER
+        code = runtime.PILOT[0]
+        folder = self.root / FOLDER / code
+        for key in ("mainland", "alboran"):
+            (folder/key/"batches").mkdir(parents=True)
+        write_record(folder/"blocks.json", {"blocks": {"mainland": "primary", "alboran": "offshore"}})
+        def batch(first, last, key="mainland", revision="primary", complete=True):
+            write_record(folder/key/"batches"/f"{first}-{last}.json",
+                         dict(first=first, last=last, boundaryRevision=revision, complete=complete))
+        batch("2008-01-01", "2008-01-31")
+        batch("2008-01-01", "2008-01-31", "alboran", "offshore")
+        batch("2008-02-01", "2008-12-31", revision="old")
+        batch("2009-01-01", "2009-12-31", complete=False)
+        batch("2013-04-11", "2013-04-30")  # smaller pilot outside the schedule
+        batch("2026-01-01", "2026-11-30")
+        # A long run crossed into January. Its original cutoff was still November.
+        original = dict(job="monthly", state="running", ids=[code], seconds=17*86400,
+                        updated="2027-01-02T03:00:00+01:00", batchProgress=dict(total=42, ready=3))
+        path = self.root/jobs.STATUS
+        write_record(path, original)
+        before = path.read_bytes()
+        with preparation_lock(self.root/jobs.LOCK):
+            live = jobs.status(self.root)
+            self.assertEqual(live["mainlandProgress"], dict(ready=2, total=21, blocks=1))
+            self.assertEqual(live["batchProgress"], original["batchProgress"])
+            self.assertEqual(path.read_bytes(), before)
+            batch("2009-01-01", "2009-12-31")
+            original["batchProgress"]["ready"] += 1
+            write_record(path, original)
+            self.assertEqual(jobs.status(self.root)["mainlandProgress"]["ready"], 3)
+            for progress in (dict(total=21, ready=3), dict(total=42, ready=3, mainland=True)):
+                write_record(path, dict(original, batchProgress=progress))
+                self.assertNotIn("mainlandProgress", jobs.status(self.root))
+
     def test_slow_scan_does_not_repeat_and_free_space_is_checked_between_scans(self):
         request = jobs.plan(self.root, self.pilot)
         clock = [10.]

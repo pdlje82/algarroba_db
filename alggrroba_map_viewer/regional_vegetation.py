@@ -1,12 +1,12 @@
 """Assemble the six annual vegetation products over a selected set of municipalities."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import lru_cache
 import math
 import sqlite3
 
 from archive import read_manifest, read_record
-from regional_dynamics import LAYERS, destination, fits, read_status, signature, year_inputs
+from regional_dynamics import LAYERS, destination, eligible_years, fits, read_status, signature, year_inputs
 from regional_fire_data import regional_fire_status
 
 
@@ -49,12 +49,35 @@ def _published(root, blocks, fire_revision):
                 yield key, layer, frame, path, block, built
 
 
+def _trend_inputs(parts):
+    """Only count years with published annual values in blocks contributing a trend."""
+    counts = Counter()
+    sizes = []
+    for _, _, _, built in parts:
+        # A calendar year can have twelve monthly files yet no valid annual
+        # pixels. The worker omits its annual frame in that case.
+        years = {int(frame["captured"][:4]) for layer in built["layers"]
+                 if layer["id"] == "eco-annual" for frame in layer["frames"]}
+        counts.update(years)
+        sizes.append(len(years))
+    if not counts:
+        return {}
+    return dict(firstYear=min(counts), lastYear=max(counts), minYears=min(sizes),
+                maxYears=max(sizes), yearBlockCounts=dict(sorted(counts.items())))
+
+
 def assemble(root, layers, key, blocks, towns, fire_revision):
     """Return one combined frame per date, with original exports kept separate."""
     originals = {l["id"]: l for l in layers if l["id"] in LAYERS}
     required = {m["id"] for m in towns if m.get("area", 0) > m.get("overlap", 0)}
     if not required:
         return {}, {}
+    # Count the selected extensions only. A published block is one saved
+    # spatial footprint, and a municipality may have several.
+    inputs = [b["manifest"] for b in blocks if b["id"] in required]
+    monthly = dict(blocks=len(inputs),
+                   fullYears=sum(bool(eligible_years(m)) for m in inputs),
+                   validated=sum(bool(m["monthlyRelease"]) for m in inputs))
     original_visible = any(m.get("overlap", 0) > 0 for m in towns)
     table = defaultdict(lambda: defaultdict(list))
     bounds = {}
@@ -71,6 +94,7 @@ def assemble(root, layers, key, blocks, towns, fire_revision):
     mosaics = {}
     for layer_id, layer in originals.items():
         layer["regionalDynamics"] = True
+        layer["dynamicsInputs"] = monthly
         dated = {f["captured"]: f for f in layer["frames"]}
         for date, parts in table[layer_id].items():
             if date == "trend":
@@ -103,10 +127,7 @@ def assemble(root, layers, key, blocks, towns, fire_revision):
             coverage = dict(blocks=len(parts), provisional=provisional,
                             municipalities=sorted(counts), complete=complete)
             if layer_id == "eco-trend":
-                coverage.update(firstYear=min(min(b["years"]) for _, _, _, b in parts),
-                                lastYear=max(max(b["years"]) for _, _, _, b in parts),
-                                minYears=min(len(b["years"]) for _, _, _, b in parts),
-                                maxYears=max(len(b["years"]) for _, _, _, b in parts))
+                coverage.update(_trend_inputs(parts))
             item.update(regionalTile=asset, regionalDynamics=coverage)
             dated[date] = item
             mosaics[asset] = entries

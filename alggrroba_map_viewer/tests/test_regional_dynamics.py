@@ -115,6 +115,36 @@ class RegionalPublicationTests(unittest.TestCase):
         self.assertEqual(frames["eco-annual"][0]["regionalDynamics"]["municipalities"], [CODE])
         self.assertNotIn("regionalTile", frames["eco-annual"][1])
 
+    def test_trend_counts_actual_annual_maps_across_discontinuous_blocks(self):
+        years = [2008, 2009, 2010, 2011, 2012, 2020, 2021, 2022, 2023]
+        self.block = sample_block(years)
+        self.block["blockCount"] = 2
+        second = sample_block(years, final=True, key="mainland-1-2")
+        second["blockCount"] = 2
+        other = sample_block(years, final=True)
+        other["id"] = OTHER
+        extra = dynamics.destination(self.root, second)
+        extra.parent.mkdir(parents=True)
+        extra.touch()
+
+        def published(block, observed):
+            built = result(block, years, ["eco-annual", "eco-trend"])
+            template = built["layers"][0]["frames"][0]
+            built["layers"][0]["frames"] = [dict(template, captured=f"{y}-12-31") for y in observed]
+            return built
+
+        # 2008 has all monthly files in both blocks but only one annual estimate.
+        saved = {self.target: published(self.block, years), extra: published(second, years[1:])}
+        layers = []
+        with patch.object(display, "read_manifest", side_effect=saved.__getitem__):
+            display.assemble(self.root, layers, "test", [self.block, second, other], [self.town], "burns")
+        trend = next(row for row in layers if row["id"] == "eco-trend")
+        self.assertEqual(trend["dynamicsInputs"], dict(blocks=2, fullYears=2, validated=1))
+        info = trend["frames"][0]["regionalDynamics"]
+        self.assertEqual((info["blocks"], info["provisional"]), (2,1))
+        self.assertEqual((info["minYears"], info["maxYears"]), (8,9))
+        self.assertEqual(info["yearBlockCounts"], {y: 1 if y == 2008 else 2 for y in years})
+
     def test_follow_published_inputs_after_new_source_and_skip_unchanged_files(self):
         folder = self.root / monthly_folder / CODE / "mainland"
         folder.mkdir(parents=True)

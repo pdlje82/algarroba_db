@@ -83,7 +83,11 @@ try {
     const text = await note.innerText();
     assert.ok(text.includes(label), text);
     assert.equal(text.includes("Provisional"), !!info?.provisional);
-    if (layer.id === "eco-trend" && info) assert.ok(text.includes(info.firstYear + "–" + info.lastYear));
+    if (layer.id === "eco-trend" && info) {
+      assert.ok(text.includes(String(info.firstYear)) && text.includes(String(info.lastYear)));
+      if (info.yearBlockCounts && Object.keys(info.yearBlockCounts).length < info.lastYear - info.firstYear + 1)
+        assert.ok(!text.includes(info.firstYear + "–" + info.lastYear), "Keep missing trend years visible");
+    }
     assert.ok(links(f).length, layer.title + " loaded tiles");
     if (info) assert.ok(links(f).every(url => url.includes("/tiles/" + f.regionalRevision + "/")));
   }
@@ -106,10 +110,10 @@ try {
     else assert.ok(layer.frames.every(f => !f.regionalDynamics?.provisional), "Gap sensitivity requires validated maps");
     const f = layer.frames[Math.max(i, 0)];
     if (i < 0) assert.match(await target.innerText(), /Original area/);
-    if (f.regionalDynamics?.provisional) assert.match(await target.innerText(), /Provisional/);
     await note.filter({ hasText: layer.title }).waitFor();
     if (layer.frames.length > 1) await slider.fill(String(Math.max(i, 0)));
     await checkMap(layer, f);
+    if (f.regionalDynamics?.provisional) assert.match(await target.innerText(), /Provisional/);
     await button("Inspect " + layer.title).click();
     const guide = page.getByLabel("Regional vegetation coverage");
     await guide.waitFor();
