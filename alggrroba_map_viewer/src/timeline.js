@@ -104,7 +104,8 @@ export function timeline(layer, manifest, { cadence = "slots", filter = "all", f
     const {first,last,prefix,missing} = layer.weatherDays;
     const absent = new Set(missing);
     const build = (start,date,interval,days) => ({
-      asset:prefix + start + "-" + days, minZoom:5,maxZoom:10, captured:date, label:date, start, days, interval,
+      asset:prefix + start + "-" + days, minZoom:5,maxZoom:10, captured:date,
+      label:days > 1 ? start + " to " + date : date, start, days, interval,
       regionalRevision:layer.frames[0]?.regionalRevision,
     });
     if (cadence === "daily" || filter !== "all") {
@@ -184,12 +185,30 @@ export function niceDate(date) {
   return date ? dates.format(new Date(toTime(date))) : "";
 }
 
+// Use the actual frame, including a one-day boundary window or a pinned
+// comparison. The cadence menu alone cannot tell us what a probe measures.
+export function weatherReading(layer, frame) {
+  const field = /^(?:pti|era5-land)-(rain|tmin|tmax)$/.exec(layer?.id)?.[1];
+  if (!field || !frame?.captured) return null;
+  const days = frame.interval === "slot" ? frame.days : 1;
+  const date = days > 1 ? niceDate(frame.start) + " to " + niceDate(frame.captured) : niceDate(frame.captured);
+  const period = days > 1 ? days + "-day" : "Daily";
+  const name = {rain:"rainfall total", tmin:"minimum temperature", tmax:"maximum temperature"}[field];
+  const measure = period + " " + name;
+  const caption = period + " " + {rain:"total", tmin:"low", tmax:"high"}[field];
+  return {date, measure, caption, description:date + " · " + measure};
+}
+
 export function frameDescription(entry, layer) {
   if (!entry) return "Choose dates with available maps";
   if (entry.status === "unprepared") return "This interval is outside prepared satellite coverage";
   if (entry.status === "weather-gap") return "Weather values are unavailable for this interval";
   if (entry.status === "gap") return "Awaiting the first usable capture";
   const { frame } = entry;
+  if (layer.weatherDays) {
+    const reading = weatherReading(layer,frame);
+    if (reading) return reading.measure;
+  }
   if (frame.regionalTree) return frame.label + " · " + coveragePercent(frame.coverage) + " of approved mainland";
   if (layer.dynamicsScope) return dynamicsFrameText(layer, frame);
   if (layer.archiveScope && layer.kind === "satellite") {
@@ -225,6 +244,11 @@ export function frameDescription(entry, layer) {
 export function entryTitle(entry, layer) {
   if (!entry) return layer.title;
   if (layer.kind === "event") return entry.label;
+  if (layer.weatherDays) {
+    const reading = weatherReading(layer,entry.frame);
+    if (reading) return reading.date;
+    if (entry.start && entry.start !== entry.date) return niceDate(entry.start) + " to " + niceDate(entry.date);
+  }
   if (!entry.comparison && entry.frame?.interval === "month") return months.format(new Date(toTime(entry.date)));
   if (entry.date) return niceDate(entry.date);
   return layer.title;

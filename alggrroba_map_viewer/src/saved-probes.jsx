@@ -4,11 +4,12 @@ import maplibregl from "maplibre-gl";
 import { MapImports } from "./map-imports.jsx";
 import { accepted, terrainAt } from "./landscape.js";
 import { pixelFrame, probeReader, readProbes } from "./probe-values.js";
+import { weatherReading } from "./timeline.js";
 import "./saved-probes.css";
 
 // MapLibre follows camera movement and terrain. Reconsider which points need
 // sampling at the end of a move, independently of the timeline's frame rate.
-function useLayout(player, probes) {
+function useLayout(player, probes, weather) {
   const [positions, setPositions] = useState(new Map());
   useLayoutEffect(() => {
     const map = player.map;
@@ -20,12 +21,13 @@ function useLayout(player, probes) {
         const {x,y} = map.project(geometry.coordinates);
         if (x<0 || y<0 || x>w || y>h || properties.showValue===false) continue;
         // Prefer a free side of the pin. Keep labels inside the pane on split maps.
-        const width = Math.min(154,Math.max(92,properties.name.length*7+18));
+        const width = Math.min(154,Math.max(weather ? 104 : 92,properties.name.length*7+18));
+        const height = weather ? 55 : 40;
         const options = [[1,-1],[-1,-1],[1,1],[-1,1]].map(([dx,dy]) => {
-          const left = dx>0 ? x+13 : x-13-width, top = dy<0 ? y-42 : y+4;
-          const overlap = boxes.filter(b=>left<b.right && left+width>b.left && top<b.bottom && top+40>b.top).length;
-          const outside = Math.max(0,-left,left+width-w) + Math.max(0,-top,top+40-h);
-          return {left,top,right:left+width,bottom:top+40,dx,dy,score:overlap+outside};
+          const left = dx>0 ? x+13 : x-13-width, top = dy<0 ? y-height-2 : y+4;
+          const overlap = boxes.filter(b=>left<b.right && left+width>b.left && top<b.bottom && top+height>b.top).length;
+          const outside = Math.max(0,-left,left+width-w) + Math.max(0,-top,top+height-h);
+          return {left,top,right:left+width,bottom:top+height,dx,dy,score:overlap+outside};
         });
         const best = options.sort((a,b)=>a.score-b.score)[0];
         boxes.push(best);
@@ -42,11 +44,11 @@ function useLayout(player, probes) {
       map.off("resize",update);
       map.off("terrain",update);
     };
-  },[player,probes]);
+  },[player,probes,weather]);
   return positions;
 }
 
-function ProbePin({player, note, side, reading, live, source, excluded, action, open, pane, editing}) {
+function ProbePin({player, note, side, reading, live, source, weather, excluded, action, open, pane, editing}) {
   const {properties:{name,showSymbol=true,showValue=true}, geometry:{coordinates}} = note;
   const [host] = useState(() => {
     const element = document.createElement("div");
@@ -79,6 +81,7 @@ function ProbePin({player, note, side, reading, live, source, excluded, action, 
     {caption && <span className={"saved-probe-label"+side}>
       <span className="saved-probe-name">{name}</span>
       {text && <span className={"saved-probe-value"+(reading?.failed ? " failed" : "")}>{text}</span>}
+      {text && weather && <small>{weather.caption}</small>}
       {excluded && <small>Filtered out</small>}
     </span>}
   </button>,host);
@@ -87,7 +90,8 @@ function ProbePin({player, note, side, reading, live, source, excluded, action, 
 export const SavedProbes = React.memo(function SavedProbes({player, probes, batch, archive, source, filter, surface, action, open, pane, editing}) {
   const live = !!source;
   const token = useContext(MapImports).status?.token;
-  const positions = useLayout(player, probes);
+  const weather = weatherReading(source?.layer,source?.frame);
+  const positions = useLayout(player, probes, !!weather);
   const points = useMemo(()=>probes.filter(p=>positions.has(p.id)).map(({geometry})=>{
     const [lon,lat] = geometry.coordinates;
     return {lon,lat};
@@ -101,7 +105,7 @@ export const SavedProbes = React.memo(function SavedProbes({player, probes, batc
     reader.request(key,values=>setAnswer({key,reader,values}));
   },[reader,key]);
   const readings = reader.cached(key) ?? (answer?.reader===reader && answer.key===key ? answer.values : null);
-  const description = live ? [source.layer?.title, source.frame?.label || source.frame?.captured].filter(Boolean).join(" · ") : "";
+  const description = live ? [source.layer?.title, weather?.description || source.frame?.label || source.frame?.captured].filter(Boolean).join(" · ") : "";
   let index = 0;
   return probes.map(note=>{
     const side = positions.get(note.id);
@@ -110,6 +114,6 @@ export const SavedProbes = React.memo(function SavedProbes({player, probes, batc
     const cell = filter && terrainAt(surface,{lng,lat});
     const excluded = cell && !accepted(surface.data,cell.index,filter);
     const reading = !frame?.asset ? {text:"No frame"} : readings?.[i] ?? (readings?.[0]?.failed ? readings[0] : null);
-    return <ProbePin key={note.id} {...{player,note,side,reading,live,excluded,action,open,pane,editing}} source={description} />;
+    return <ProbePin key={note.id} {...{player,note,side,reading,live,weather,excluded,action,open,pane,editing}} source={description} />;
   });
 });

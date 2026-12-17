@@ -17,6 +17,7 @@ from shapely.geometry import shape
 from shapely.ops import transform, unary_union
 
 from archive import preparation_lock
+from regional_base_weather import _insert, mainland_towns
 from eco_rain import monthly_totals
 from rain_maps import totals, trend_maps, period_means
 from rain_periods import PRESETS, defaults, MIN_TREND, end_of_month, validate_rain, year_range
@@ -27,15 +28,6 @@ STEP = .025
 START = date(1961, 1, 1)
 # Extending the archive must not silently change existing monthly anomaly maps.
 ANOMALY_YEARS = (2008, 2025)
-
-
-def _municipalities(root):
-    collection = json.loads((root / "regional/municipalities.geojson").read_bytes())
-    municipalities = {f["properties"]["id"]: shape(f["geometry"]) for f in collection["features"]
-                      if f["properties"]["proposed"]}
-    if not municipalities or any(not geometry.is_valid or geometry.is_empty for geometry in municipalities.values()):
-        raise ValueError("Check the official municipal polygons before preparing rainfall.")
-    return municipalities
 
 
 def _grid(municipalities):
@@ -88,17 +80,10 @@ def _gaps(covered, wanted):
             yield slice(top + iy.min(), top + iy.max() + 1), slice(left + ix.min(), left + ix.max() + 1)
 
 
-def _load(file, first, last, y, x, result, covered):
+def _load(file, first, last, y, x, result, covered, *, saved_subset=False):
     _, yp, xp, rain = read_subset(file, "pr", first, last, 0)
-    iy, jy = np.where(np.isclose(y[:, None], yp[None, :], atol=1e-6, rtol=0))
-    ix, jx = np.where(np.isclose(x[:, None], xp[None, :], atol=1e-6, rtol=0))
-    if not len(iy) or not len(ix):
-        raise ValueError("Unexpected PTI-grid coordinates in " + file.name)
     rain[rain < 0] = np.nan
-    rows, cols = np.meshgrid(iy, ix, indexing="ij")
-    use = ~covered[rows, cols]
-    result[:, rows[use], cols[use]] = rain[:, jy[:, None], jx[None, :]][:, use]
-    covered[rows, cols] = True
+    _insert(result, y, x, rain, yp, xp, covered, saved_subset=saved_subset)
 
 
 def _download(folder, first, last, latitude, longitude, local_only):
@@ -118,11 +103,11 @@ def _read_period(root, first, last, y, x, wanted, local_only, pool, cached):
     result = np.full(((last - first).days + 1, len(y), len(x)), np.nan, np.float32)
     covered = np.zeros(wanted.shape, bool)
     for path in cached:
-        _load(path, first, last, y, x, result, covered)
+        _load(path, first, last, y, x, result, covered, saved_subset=True)
         if np.all(covered[wanted]):
             break
     reused = int((covered & wanted).sum())
-    # Separate the mainland from Alborán instead of downloading 80 km of sea.
+    # Do not request rows outside the selected coverage.
     covered[~wanted.any(axis=1)] = True
     pending = [pool.submit(_download, root / "regional/rain/pti", first, last, y[rows], x[cols], local_only)
                for rows, cols in _gaps(covered, wanted)]
@@ -164,7 +149,7 @@ def _read_year(root, first, last, y, x, wanted, local_only, pool):
 
 
 def observations(root, progress, local_only=False):
-    municipalities = _municipalities(root)
+    municipalities = mainland_towns(root)
     y, x = _grid(municipalities)
     weights = _weights(municipalities, y, x)
     wanted = np.sum(list(weights.values()), axis=0).reshape(len(y), len(x)) > 0
@@ -292,7 +277,7 @@ def _publish(db, municipalities, daily, weights, info, progress, request=None):
         CREATE TABLE means(cadence TEXT, id TEXT, amounts BLOB, PRIMARY KEY(cadence,id)) WITHOUT ROWID;
     """)
     # Keep one fixed support for all dates. Some PTI sea cells along the
-    # coastline contain no observations, including Almería's offshore island.
+    # coastline contain no observations.
     support = np.isfinite(daily).any(axis=0).ravel()
     db.execute("INSERT INTO support VALUES(?)", (support.tobytes(),))
     info["periods"] = {}

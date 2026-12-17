@@ -277,6 +277,43 @@ class RegionalRainTests(unittest.TestCase):
         self.assertEqual(result["rainMissing"], [])
         self.assertNotIn("rain", vegetation[0])
 
+    def test_weather_and_analysis_share_mainland_boundary(self):
+        from regional_base_weather import _region
+        from archive import write_record
+        archipelago = self.west.union(box(-3.04, 35.93, -3.03, 35.94))
+        write_record(self.root / "regional/municipalities.geojson", {"features": [
+            {"properties": {"id": "A", "proposed": True}, "geometry": archipelago.__geo_interface__},
+            {"properties": {"id": "B", "proposed": False}, "geometry": self.east.__geo_interface__},
+        ]})
+        towns = build.mainland_towns(self.root)
+        weather, _, lat, lon = _region(self.root, {"ids": ["A"]}, build.STEP)
+        self.assertEqual(list(towns), ["A"])
+        self.assertTrue(towns["A"].equals(self.west))
+        self.assertTrue(towns["A"].equals(weather["A"]))
+        y, x = build._grid(towns)
+        np.testing.assert_array_equal(y, lat)
+        np.testing.assert_array_equal(x, lon)
+        self.assertGreater(y.min(), 36.5)
+
+    def test_reuse_skips_offshore_cache_but_rejects_misaligned_grid(self):
+        y, x = np.array([37.0125, 36.9875]), np.array([-2.4875])
+        target = np.full((1, 2, 1), np.nan)
+        covered = np.zeros((2, 1), bool)
+        args = (Path("rain.nc"), build.START, build.START, y, x, target, covered)
+        def rectangle(lat):
+            return None, np.array([lat]), x, np.array([[[4.]]])
+        with patch.object(build, "read_subset", side_effect=[
+                rectangle(35.9375), rectangle(35.9375), rectangle(37.), rectangle(y[0])]):
+            build._load(*args, saved_subset=True)
+            self.assertFalse(covered.any())
+            with self.assertRaisesRegex(ValueError, "coordinates"):
+                build._load(*args)
+            with self.assertRaisesRegex(ValueError, "coordinates"):
+                build._load(*args, saved_subset=True)
+            build._load(*args, saved_subset=True)
+            self.assertEqual(target[0, 0, 0], 4)
+            self.assertFalse(covered[1, 0])
+
     def test_missing_blocks_exclude_cached_strips(self):
         cached = np.zeros((4, 9), bool)
         cached[1:3, 2:6] = True

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { layerYears, timeline } from "../src/timeline.js";
+import { entryTitle, frameDescription, layerYears, timeline, weatherReading } from "../src/timeline.js";
+import { pixelFrame } from "../src/probe-values.js";
 import { layerStatus } from "../src/layer-status.js";
 
 const weather = {
@@ -33,4 +34,40 @@ test("weather windows preserve real lengths and blank incomplete observations",(
   assert.equal(history.from,"2019-12-30");
   assert.equal(history.through,"2020-03-03");
   assert.equal(history.frameCount,64);
+});
+
+test("the weather timeline, saved probes and pixel inspector use the same period and statistic",()=>{
+  const fields = [["rain","rainfall total","total"],["tmin","minimum temperature","low"],["tmax","maximum temperature","high"]];
+  for (const [provider,product] of [["pti","pti"],["era5-land","era5"]]) {
+    for (const [field,measure,caption] of fields) {
+      const id = provider + "-" + field;
+      const prefix = "base-" + product + "-1234567890abcdef-" + field + "-";
+      const layer = {...weather,id,regionalBase:product,weatherDays:{...weather.weatherDays,prefix}};
+      const [edge,slot,long] = timeline(layer,{});
+      const daily = timeline(layer,{}, {cadence:"daily",from:slot.date})[0];
+      assert.equal(entryTitle(slot,layer),"31 Dec 2019 to 2 Jan 2020");
+      assert.equal(frameDescription(slot,layer),"3-day " + measure);
+      assert.equal(slot.frame.label,"2019-12-31 to 2020-01-02");
+      assert.deepEqual(weatherReading(layer,slot.frame),{
+        date:"31 Dec 2019 to 2 Jan 2020", measure:"3-day "+measure, caption:"3-day "+caption,
+        description:"31 Dec 2019 to 2 Jan 2020 · 3-day "+measure,
+      });
+      assert.equal(weatherReading(layer,long.frame).caption,"4-day "+caption);
+      assert.equal(weatherReading(layer,edge.frame).caption,"Daily "+caption);
+      assert.equal(entryTitle(daily,layer),"2 Jan 2020");
+      assert.equal(frameDescription(daily,layer),"Daily "+measure);
+      assert.equal(weatherReading(layer,daily.frame).description,"2 Jan 2020 · Daily "+measure);
+      // The dates can end on the same day. Preserve distinct numerical requests.
+      assert.equal(pixelFrame("andarax",{layer,frame:slot.frame}).asset,prefix+"2019-12-31-3");
+      assert.equal(pixelFrame("andarax",{layer,frame:daily.frame}).asset,prefix+"2020-01-02-1");
+    }
+  }
+});
+
+test("a missing weather window keeps its dates and never claims a measurement",()=>{
+  const gap = timeline(weather,{}).at(-2);
+  assert.equal(entryTitle(gap,weather),"28 Feb 2020 to 2 Mar 2020");
+  assert.match(frameDescription(gap,weather),/unavailable/);
+  assert.equal(weatherReading(weather,gap.frame),null);
+  assert.equal(weatherReading({id:"eco-rain"},{captured:"2020-02-01"}),null);
 });

@@ -78,24 +78,36 @@ def pixel(root, body, ids):
                 unit="mm" if field == "rain" else "°C", values=[value if isfinite(value) else None])
 
 
-def _region(root, region, step):
-    import numpy as np
-    from shapely import box, area, intersection
+def mainland_towns(root, ids=None):
+    """Keep the same municipal boundaries for weather maps and rainfall statistics."""
+    from shapely import box
     from shapely.geometry import shape
 
-    selected = set(region["ids"])
+    features = read_record(root / "regional/municipalities.geojson")["features"]
+    selected = set(ids) if ids is not None else {
+        f["properties"]["id"] for f in features if f["properties"]["proposed"]}
     towns = {}
     mainland = box(-5, 36.5, -1, 39)
-    for feature in read_record(root / "regional/municipalities.geojson")["features"]:
+    for feature in features:
         code = feature["properties"]["id"]
         if code in selected:
-            shape_here = shape(feature["geometry"]).intersection(mainland)
-            if shape_here.is_empty or not shape_here.is_valid:
+            polygon = shape(feature["geometry"])
+            if not polygon.is_valid:
+                raise ValueError("Check the mainland geometry for " + code)
+            shape_here = polygon if mainland.covers(polygon) else polygon.intersection(mainland)
+            if shape_here.area <= 0 or not shape_here.is_valid:
                 raise ValueError("Check the mainland geometry for " + code)
             towns[code] = shape_here
     if not towns or set(towns) != selected:
         raise ValueError("Incomplete municipal boundaries for weather preparation.")
+    return towns
 
+
+def _region(root, region, step):
+    import numpy as np
+    from shapely import box, area, intersection
+
+    towns = mainland_towns(root, region["ids"])
     bounds = np.array([s.bounds for s in towns.values()]) / step
     # PTI edges align on quarter tenths of a degree. ERA grid *centres*
     # align on tenths. In both grids north is row zero.
@@ -114,12 +126,17 @@ def _region(root, region, step):
     return towns, masks, y, x
 
 
-def _insert(target, y, x, cached, sy, sx, covered):
+def _insert(target, y, x, cached, sy, sx, covered, *, saved_subset=False):
     """Align a saved rectangular subset to known centre coordinates."""
     import numpy as np
     iy, jy = np.where(np.isclose(y[:, None], sy[None, :], atol=1e-6, rtol=0))
     ix, jx = np.where(np.isclose(x[:, None], sx[None, :], atol=1e-6, rtol=0))
     if not len(iy) or not len(ix):
+        # Older archives contain separate offshore rectangles. Skip those
+        # only when reusing files, never silently accept a wrong download.
+        if saved_subset and sy.size and sx.size and (
+                sy.max() < y.min() or sy.min() > y.max() or sx.max() < x.min() or sx.min() > x.max()):
+            return
         raise ValueError("Unexpected weather grid coordinates.")
     if len(set(jy)) != len(jy) or len(set(jx)) != len(jx) or len(set(iy)) != len(iy) or len(set(ix)) != len(ix):
         raise ValueError("Duplicate weather grid coordinates.")
@@ -151,12 +168,12 @@ def _pti_field(root, field, index, first, last, y, x, wanted):
     for a, b in zip(dates, dates[1:]):
         dest = result[(a-first).days:(b-first).days]
         covered = np.zeros_like(wanted)
-        def load(path):
+        def load(path, *, saved_subset=False):
             _, sy, sx, values = read_subset(path, variable, a, b-DAY, index)
-            _insert(dest, y, x, values, sy, sx, covered)
+            _insert(dest, y, x, values, sy, sx, covered, saved_subset=saved_subset)
         for path, start, stop in cache:
             if start <= a and stop >= b-DAY:
-                load(path)
+                load(path, saved_subset=True)
             if covered[wanted].all():
                 break
         for rows, cols in _gaps(covered, wanted):

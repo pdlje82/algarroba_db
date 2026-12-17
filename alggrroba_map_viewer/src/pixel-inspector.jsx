@@ -3,6 +3,7 @@ import { MapImports } from "./map-imports.jsx";
 import { api, number } from "./eco.js";
 import { accepted, pixelDetails, pixelIndex, terrainAt } from "./landscape.js";
 import { pixelFrame, pixelText, vegetationDetail } from "./probe-values.js";
+import { weatherReading } from "./timeline.js";
 
 const paths = {
   hand: "M5 12V6a1.6 1.6 0 0 1 3.2 0v5V3.8a1.6 1.6 0 0 1 3.2 0V11 3a1.6 1.6 0 0 1 3.2 0v8-6a1.6 1.6 0 0 1 3.2 0v7l1.4-2a1.7 1.7 0 0 1 2.8 2l-4.1 7a6 6 0 0 1-5.3 3h-1A6 6 0 0 1 6 18l-3.5-6a1.5 1.5 0 0 1 2.5 0Z",
@@ -58,7 +59,8 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
   }, [key, token, point, cached, playing]);
   const data = cached?.data;
   const detail = data && pixelDetails(data,pixelIndex(data,point));
-  const when = frame?.label || frame?.captured || "";
+  const weather = weatherReading(layer,frame);
+  const when = weather?.description || frame?.label || frame?.captured || "";
   const native = String(layer?.resolution || "").startsWith("~") ? layer.resolution
     : data?.resolution ? number(data.resolution, 4) + (data.resolutionUnit || " m") : "";
   const value = Number.isFinite(detail?.raw);
@@ -70,7 +72,7 @@ function Reading({token, frame, layer, archive, point, mode, playing, prefix}) {
     <strong>{prefix}{layer?.title || "Wildfire comparison"}</strong>
     <div>{[when, native].filter(Boolean).join(" · ")}</div>
     {!source.asset ? "No frame" : failed ? failure.message :
-      !data ? "Reading…" : !data.available ? "No numerical raster for this layer" : <>
+      !data ? "Reading…" : !data.available ? (weather ? "Outside the selected weather grid" : "No numerical raster for this layer") : <>
         <b>{pixelText(data,detail)}</b>
         {vegetation && <div>{vegetation}</div>}
         {detail?.status && detail.label !== detail.status && (value || detail.status !== "Missing") && <span>{detail.status}</span>}

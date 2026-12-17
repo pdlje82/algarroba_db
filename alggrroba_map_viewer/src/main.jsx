@@ -335,7 +335,7 @@ function referenceLabel(frame) {
   if (frame.fog) return frame.label;
   if (frame.periodStart && frame.periodEnd) return niceDate(frame.periodStart) + " to " + niceDate(frame.periodEnd);
   const date = frame.label || niceDate(frame.captured);
-  return frame.interval === "slot" ? date + " · " + frame.days + " days" : date;
+  return frame.interval === "slot" && frame.days > 1 ? date + " · " + frame.days + " days" : date;
 }
 
 const wildfireSymbols = [
