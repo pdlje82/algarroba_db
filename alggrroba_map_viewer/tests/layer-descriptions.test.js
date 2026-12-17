@@ -1,9 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { guideFor } from "../src/layer-descriptions.js";
+import { guideFor, weatherCoverage } from "../src/layer-descriptions.js";
 import { layerStatus, wildfireSources } from "../src/layer-status.js";
 import { rainfallLayers } from "../src/regional.js";
 import { fields } from "../src/field-library.js";
+
+test("mainland weather uses its real date range and separates absent dates from partial cells", () => {
+  const days = { first:"1990-01-01",last:"1990-01-03",days:2,missing:["1990-01-02"],
+    municipalities:{a:{days:2,completeDays:1},b:{days:2,completeDays:2}} };
+  const layer = {id:"era5-land-tmin",sourceUrl:"https://eodc.eu/product/",weatherDays:days,
+    values:{dayDefinition:"Final through 1990-01-02. Later days are preliminary."}};
+  assert.match(guideFor(layer).processing,/1990-01-01 to 1990-01-03.*hourly/);
+  assert.doesNotMatch(guideFor(layer).processing,/2017/);
+  assert.match(guideFor(layer).preprocessing,/preliminary/);
+  const text = weatherCoverage(days,[{id:"a"},{id:"b"}]);
+  assert.match(text,/2 of 2.*every mapped day/);
+  assert.match(text,/blank.*1 municipality\./);
+  assert.match(text,/entire mainland · 1/);
+  assert.doesNotMatch(weatherCoverage(days,[{id:"b"}]),/blank/);
+});
 
 test("ERA5-Land layers identify the actual archive and explain the final and provisional periods", () => {
   for (const id of ["era5-land-rain", "era5-land-tmin", "era5-land-tmax"]) {

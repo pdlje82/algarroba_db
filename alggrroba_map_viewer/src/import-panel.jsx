@@ -520,8 +520,11 @@ function ProductCard({ product, layer, loadedRevision }) {
     : saved ? "Check for updates" : ndvi ? "Import NDVI" : "Import layer";
 
   return <ImportCard title={label} job={id} state={state} compact={!ndvi} error={requested && errors.selected}>
-    <p className="import-range">{orbit ? terms("Updates · Copernicus ERA5-Land via EODC Orbit · 2017 onward")
+    <p className="import-range">{orbit ? terms("Original Andarax area · Copernicus ERA5-Land via EODC Orbit · 2017 onward")
       : <>{terms(name)}{ndvi && terms(" Level-2A")}{provider && provider !== name && terms(" · " + provider)}</>}</p>
+    {layer?.weatherDays && <p className="import-range">
+      This import updates the original area only. For the mainland record from {layer.weatherDays.first.slice(0,4)}, use Open analysis → Shared maps.
+    </p>}
     {area === "andarax" && id === "ndmi" && <p className="import-range">
       Original Andarax area · 20 m. Load these moisture maps first, then use Regional data to extend their dates to other municipalities.
     </p>}

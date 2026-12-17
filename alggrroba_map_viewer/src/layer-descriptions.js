@@ -10,6 +10,18 @@ function description(source, preprocessing, processing, use, compare) {
   return { source, preprocessing, processing, use, compare };
 }
 
+export function weatherCoverage(days, municipalities) {
+  const rows = municipalities.map(town=>days.municipalities[town.id]).filter(Boolean);
+  const available = rows.filter(row=>row.days === days.days).length;
+  const partial = rows.filter(row=>row.completeDays < row.days).length;
+  return [
+    days.days.toLocaleString("en-GB") + " daily maps · " + days.first + " to " + days.last + ".",
+    available + " of " + municipalities.length + " selected municipalities have readings on every mapped day.",
+    partial && "Some grid cells stay blank on one or more days in " + partial + (partial === 1 ? " municipality." : " municipalities."),
+    days.missing?.length && "Dates missing across the entire mainland · " + days.missing.length + "."
+  ].filter(Boolean).join(" ");
+}
+
 const shadedRelief = description(
   "IGN digital terrain elevations",
   "A terrain model places bare-ground elevations on a regular grid.",
@@ -216,6 +228,16 @@ export function guideFor(layer, manifest = {}, archiveId) {
   if (weather) {
     const [source, preprocessing, otherGrid] = weatherSources[weather[1]];
     const [processing, use, comparison] = weatherVariables[weather[2]];
+    if (layer.weatherDays) {
+      const {first,last} = layer.weatherDays;
+      const aggregation = weather[1] === "era5-land" ? "The viewer calculates daily values from hourly data." :
+        "The viewer uses the daily values on the original climate grid.";
+      return description(layer.values?.sourceRelease || source,
+        [preprocessing, layer.values?.dayDefinition].filter(Boolean).join(" "),
+        "Mainland archive · " + first + " to " + last + ". " + aggregation + " " + processing +
+          " A missing day leaves that cell blank for the whole window.",
+        use, otherGrid + " " + comparison);
+    }
     if (weather[1] === "era5-land" && layer.sourceUrl?.startsWith("https://eodc.eu/")) {
       const release = layer.values?.sourceRelease;
       const day = layer.values?.dayDefinition || layer.note || "Hours after the consolidated period may be provisional.";

@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { layerStatus, osmStatus, wildfireSources } from "./layer-status.js";
-import { gridLabel, guideFor } from "./layer-descriptions.js";
+import { gridLabel, guideFor, weatherCoverage } from "./layer-descriptions.js";
 import { osmDetails, osmDefaults } from "./terrain-osm.js";
 import { terms, hintTerms } from "./terms.jsx";
 import { LayerHint } from "./layer-hint.jsx";
@@ -488,7 +488,7 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
       {mainlandProduct && <><h3>Shared mainland maps</h3>
         <p>{item.regionalBase ? "The map follows the selected municipalities. Downloads cover the approved mainland." :
           "The current map covers the original area. Prepare this product for all approved municipalities."}</p>
-        {item.weatherDays && <p>{item.weatherDays.days.toLocaleString()} daily maps · {item.weatherDays.daysWithGaps.toLocaleString()} days with missing cells.</p>}
+        {item.weatherDays && <p>{weatherCoverage(item.weatherDays, manifest.regional.municipalities)}</p>}
         {item.regionalBase && Number.isFinite(frame?.coverage) && item.id !== "watercourses" && <p>{coveragePercent(frame.coverage)} of mainland cells mapped{item.id === "aspect" && ". Flat terrain has no aspect"}.</p>}
         {item.regionalBase && (frame?.municipalCoverage || item.weatherDays?.municipalities) && <details>
           <summary>Coverage by municipality</summary>
