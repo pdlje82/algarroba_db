@@ -1,0 +1,51 @@
+/* Keep the editor off the drawing surface. Only the readout follows the cursor. */
+.map-note-editor.region-drawing {
+  position: static; transform: none; flex: none; width: 100%; max-width: none;
+  container: region-editor / inline-size;
+  padding: 7px 10px; gap: 6px 12px; box-shadow: none; background: #152724;
+}
+.region-drawing .map-note-actions { margin-left: auto; }
+.region-drawing .map-note-name { flex-wrap: nowrap; white-space: nowrap; }
+.region-drawing .map-note-name input { min-width: 0; width: 166px; }
+.region-drawing .map-note-instruction { color: #b7cfc9; }
+.region-size {
+  flex: 0 0 100%; display: grid; align-items: center; gap: 7px 16px;
+  grid-template-columns: minmax(255px,1.5fr) minmax(184px,1.15fr) repeat(2,minmax(125px,1fr));
+  font-variant-numeric: tabular-nums; line-height: 1.5; font-size: 11.5px;
+  color: #b7cfc9; border-top: 1px solid #37504b; padding-top: 6px;
+}
+.region-footprint > div:first-child {
+  display: flex; align-items: baseline; gap: 8px; color: #d3eee7;
+}
+.region-footprint b { font-size: 14px; color: #f0fff9; }
+.region-size[data-preview=true] .region-footprint span:first-child { color: #ffe18e; }
+.region-limit { min-width: 0; }
+.region-limit > div:first-child {
+  display: flex; flex-wrap: wrap; column-gap: 3px; justify-content: space-between;
+  color: #e3f2ef;
+}
+.region-limit, .region-footprint { --meter: #70e1c4; }
+.region-size [data-over=true] { --meter: #ffad77; }
+.region-size strong { color: var(--meter); font-weight: 600; }
+.region-capacity { height: 4px; background: #405854; border-radius: 2px; margin-top: 3px; }
+.region-capacity span { display: block; height: 100%; background: var(--meter); border-radius: inherit; }
+@container region-editor (max-width: 780px) {
+  .region-size { grid-template-columns: 1.45fr 1fr 1fr; gap: 5px 10px; }
+  .region-footprint { grid-column: 1/-1; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; }
+  .region-footprint [data-over] { align-self: center; }
+}
+@container region-editor (max-width: 570px) {
+  .region-drawing .map-note-actions { margin-left: 0; }
+  .region-drawing .map-note-name { flex: 1; min-width: 60px; }
+  .region-drawing .map-note-name input { flex: 1; width: 60px; }
+  .region-drawing :is(.map-note-name, .map-note-actions button) > span { display: none; }
+  .region-size { font-size: 11px; gap: 4px 8px; line-height: 1.4; }
+  .region-limit > div:first-child { flex-direction: column; }
+  .region-limit strong { min-height: 1.4em; }
+}
+@container region-editor (max-width: 490px) {
+  .region-footprint { display: block; }
+}
+@container map-pane (max-width: 570px) or (max-height: 440px) {
+  .maps:has(+ .region-drawing) .map-label { display: none; }
+}

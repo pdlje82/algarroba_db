@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import "./probe-notes.css";
 import { NoteSymbol } from "./note-symbol.jsx";
 import { noteLocation } from "./location-labels.js";
+import { notePoint } from "./region-size.js";
+import { RegionSize } from "./region-size.jsx";
 import { readPreferences, storePreferences } from "./eco.js";
 import { PhotoControls, SiteAerial } from "./site-aerial.jsx";
 
@@ -165,7 +167,7 @@ export function useMapNotes(previousSelection) {
     click(lngLat) {
       if (!points) return false;
       if (saving) return true;
-      const point = lngLat.wrap().toArray().map((value) => Number(value.toFixed(7)));
+      const point = notePoint(lngLat);
       if (!marker && points.some(([lng, lat]) => lng === point[0] && lat === point[1])) {
         setError("Choose a different corner. The region closes when you save it.");
         return true;
@@ -336,7 +338,7 @@ export function MapNotesMenu({ notes, begin, locate, analyze, photo, changePhoto
   </div>;
 }
 
-export function MapNoteEditor({ notes }) {
+export function MapNoteEditor({ notes, mainMap, leftMap }) {
   const input = useRef(null);
   const id = notes.draft?.id;
   useEffect(() => {
@@ -351,28 +353,32 @@ export function MapNoteEditor({ notes }) {
   const marker = kind === "marker";
   const enough = points !== null && points.length >= (marker ? 1 : 3);
   const canSave = Boolean(name.trim()) && (points === null ? name.trim() !== originalName : enough);
-  return <form className="map-note-editor" aria-label={marker ? "Edit probe" : "Edit region of interest"} onSubmit={(event) => {
+  const measuring = !marker && points !== null;
+  const nameLabel = marker ? "Probe name" : "ROI name";
+  return <form className={"map-note-editor" + (measuring ? " region-drawing" : "")} aria-label={marker ? "Edit probe" : "Edit region of interest"} onSubmit={(event) => {
     event.preventDefault();
     if (canSave && !notes.saving) notes.saveDraft();
   }}>
     <label className="map-note-name">
-      {marker ? "Probe name" : "ROI name"}
-      <input ref={input} type="text" value={name} maxLength={maxNameLength} autoComplete="off" disabled={notes.saving}
+      <span>{nameLabel}</span>
+      <input ref={input} type="text" aria-label={nameLabel} value={name} maxLength={maxNameLength} autoComplete="off" disabled={notes.saving}
         onChange={(event) => notes.name(event.target.value)} />
     </label>
     {points && <div className="map-note-instruction" aria-live="polite">
       {marker ? (enough ? "Save this probe or click again to move it." : "Click the map to place the probe.")
-        : points.length === 0 ? "Click the map to add at least three corners."
+        : points.length === 0 ? "Add 3+ corners"
         : points.length + (points.length === 1 ? " corner" : " corners")}
     </div>}
     <div className="map-note-actions">
       {points === null && <button type="button" disabled={notes.saving} onClick={notes.redraw}>{marker ? "Move probe" : "Redraw ROI"}</button>}
-      {points && !marker && <button type="button" disabled={!points.length || notes.saving} onClick={notes.undo}>Undo corner</button>}
+      {points && !marker && <button type="button" aria-label="Undo corner" disabled={!points.length || notes.saving}
+        onClick={notes.undo}>Undo<span> corner</span></button>}
       <button type="submit" className="map-note-save" disabled={!canSave || notes.saving}>
         {notes.saving ? "Saving…" : marker ? "Save probe" : "Save ROI"}
       </button>
       <button type="button" disabled={notes.saving} onClick={notes.cancel}>Cancel</button>
     </div>
+    {measuring && <RegionSize points={points} mainMap={mainMap} leftMap={leftMap} saving={notes.saving}/>}
     {notes.error && <p className="map-note-error" role="alert">{notes.error}</p>}
   </form>;
 }

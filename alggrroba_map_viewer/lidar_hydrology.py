@@ -1,11 +1,15 @@
 """Terrain-only screening at the native half-metre spacing. No site or probe inputs."""
 from collections import deque
 from heapq import heapify, heappop, heappush
+import json
+from pathlib import Path
 
 import numpy as np
 from scipy import ndimage as ndi
 
-STEP = .5
+# The drawing preview and the terrain worker must use the same grid.
+GRID = json.loads((Path(__file__).parent / "src/lidar-grid.json").read_bytes())
+STEP = GRID["step"]
 # Clockwise from east in row/column coordinates. 8 = outlet, 255 = missing.
 OFFSETS = ((0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1))
 MIN_AREA = 50

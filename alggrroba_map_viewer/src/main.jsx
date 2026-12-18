@@ -773,6 +773,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }, [sitePhoto, mainMap, leftMap, soloResults]);
 
   const drawingNote = notes.drawing;
+  const drawingRegion = drawingNote && notes.draft.kind === "roi";
   const mapNotes = useMemo(() => manifest.regional ? selectedNotes(notes.overlay, manifest.boundary) : notes.overlay,
     [notes.overlay, manifest]);
   const regions = useMemo(() => mapNotes.features.filter(note =>
@@ -1500,8 +1501,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
             </div>}
             {!cacheProgress && loading && <div className="map-status" role="status">{playing ? "Buffering the next map…" : "Loading map tiles"}</div>}
           </section>
-          <MapNoteEditor notes={notes} />
+          {!drawingRegion && <MapNoteEditor notes={notes} />}
         </div>
+        {drawingRegion && <MapNoteEditor notes={notes} mainMap={mainMap} leftMap={leftMap}/>}
         {fire.labels.error && <div className="error" role="alert">{fire.labels.error} <button onClick={fire.labels.retry}>Retry</button></div>}
         {terrainError && <div className="error" role="alert">{terms(terrainError)} <button onClick={() => setTerrainError("")}>Dismiss</button></div>}
         {imageryFailed && <div className="error" role="alert">
@@ -1513,7 +1515,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           if (fireFrames) changeFireMode(null);
           else seek(wanted ?? Math.max(position, 0));
         }}>{fireFrames ? "Return to timeline" : "Retry date"}</button></div>}
-        {playable && !fireFrames && !localReading && (
+        {playable && !fireFrames && !localReading && !drawingRegion && (
           <section className="timeline" aria-label="Timeline" data-more={timeOptions}>
             <div className="timeline-tools">
               <div className="timeline-playback">

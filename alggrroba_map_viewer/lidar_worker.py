@@ -13,13 +13,13 @@ from osgeo import osr, ogr, gdal
 from scipy import ndimage as ndi
 
 from archive import write_record, preparation_lock
-from lidar_hydrology import STEP, MIN_AREA, WEIGHTS, TERMS, route, accumulate, terrain, screen
+from lidar_hydrology import GRID, STEP, MIN_AREA, WEIGHTS, TERMS, route, accumulate, terrain, screen
 from lidar_local import BASE, MODEL, INDEX, CATALOGUE, TILE
 
 SHEET_ESTIMATE = 110_000_000  # Planning only. Compressed sheet sizes vary.
-MARGIN = 150
-MAX_GRID = 9_000_000
-MAX_SIDE = 4096  # cells
+MARGIN = GRID["margin"]
+MAX_GRID = GRID["maxCells"]
+MAX_SIDE = GRID["maxSideCells"]
 
 
 class GridSizeError(ValueError):

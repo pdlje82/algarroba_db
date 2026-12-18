@@ -11,6 +11,7 @@ import { imageryReference, imagerySource } from "./online-imagery.js";
 const backgroundColor = "#1c2623";
 const tileGrid = "{z}/{x}/{y}";
 const noteSource = "map-notes";
+const cornerSource = "next-region-corner";
 const fireSource = "wildfires";
 const noFires = [];
 export const mapSymbolColors = {
@@ -75,6 +76,8 @@ const noteLayers = [
       "line-width": ["case", ["==", ["get","selected"], true], 3.5, 2.4] } },
   { id: "region-draft", type: "line", source: noteSource, filter: ["==", ["geometry-type"], "LineString"],
     paint: { "line-color": "#b6fff4", "line-width": 2.2, "line-dasharray": [2, 1.5] } },
+  { id: "region-preview", type: "line", source: cornerSource,
+    paint: { "line-color": "#ffe18e", "line-width": 2, "line-dasharray": [3, 2] } },
   { id: "map-note-corners", type: "circle", source: noteSource,
     filter: ["all", ["==", ["geometry-type"], "Point"], ["==", ["get", "draft"], true]],
     paint: { "circle-color": ["case", ["==", ["get", "marker"], true], mapSymbolColors.marker, "#b6fff4"],
@@ -167,6 +170,7 @@ export class MapPlayer {
           ...(manifest.regional && { municipalities: { type: "geojson", data: { type: "FeatureCollection",
             features: manifest.regional.municipalities.map(({ geometry, name }) => ({ type: "Feature", properties: { name }, geometry })) } } }),
           [noteSource]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+          [cornerSource]: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           [fireSource]: { type: "geojson", promoteId: "id", data: { type: "FeatureCollection", features: [] } },
           ...(clipped && { outside: { type: "geojson", data: outsideBoundary(manifest.boundary) } }),
           ...(preview && { previous: { type: "geojson", data: { type: "Feature", properties: {}, geometry: preview.previous } } }),
@@ -363,6 +367,15 @@ export class MapPlayer {
     this.map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 350,
       pitch: this.map.getPitch(), bearing: this.map.getBearing() });
     this.settleTerrain();
+  }
+
+  // Only the two proposed edges move. Leave saved features and placed
+  // corners alone while the pointer moves, including on tilted terrain.
+  previewCorner(coordinates) {
+    if (this.closed) return;
+    this.map.getSource(cornerSource)?.setData(coordinates
+      ? {type:"Feature", properties:{}, geometry:{type:"LineString", coordinates}}
+      : {type:"FeatureCollection", features:[]});
   }
 
   setNotes(notes, drawing) {

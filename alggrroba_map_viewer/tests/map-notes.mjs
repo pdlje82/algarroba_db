@@ -118,6 +118,8 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     assert.ok(await page.getByRole("checkbox", {name: "Show measurement for Point of interest"}).isChecked());
     await button("Add probe").click();
     await page.getByRole("textbox", { name: "Probe name" }).fill("Olive terrace");
+    const measure = page.getByRole("group", { name: "Region size" });
+    assert.equal(await measure.count(), 0);
     await mapPoint(0.55, 0.47);
     await button("Save probe").click();
     await pin("Olive terrace").waitFor();
@@ -134,11 +136,28 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     await pin("Water tank").waitFor({state:"hidden"});
     await button("Draw ROI").click();
     await page.getByRole("textbox", { name: "ROI name" }).fill("Upper plot");
-    for (const point of [[0.38, 0.35], [0.66, 0.35], [0.66, 0.63], [0.38, 0.63]]) await mapPoint(...point);
+    await measure.waitFor();
+    await mapPoint(0.38, 0.35);
+    await mapPoint(0.66, 0.35);
+    const drawing = playback().locator("canvas.maplibregl-canvas");
+    const bounds = await drawing.boundingBox();
+    const third = {x:Math.floor(bounds.width*0.66),y:Math.floor(bounds.height*0.63)};
+    await drawing.hover({position:third});
+    await measure.getByText("Next corner").waitFor();
+    assert.ok(await button("Save ROI").isDisabled(), "the cursor is not a placed vertex");
+    const preview = await measure.innerText();
+    assert.match(preview,/m²|ha/);
+    await drawing.click({position:third});
+    await measure.getByText("Placed").waitFor();
+    const triangle = await measure.innerText();
+    assert.equal(triangle,preview.replace("Next corner","Placed"));
+    await mapPoint(0.38, 0.63);
     await button("Undo corner").click();
+    assert.equal(await measure.innerText(),triangle);
     await mapPoint(0.38, 0.64);
     await button("Save ROI").click();
     await button("Edit Upper plot").waitFor();
+    assert.equal(await measure.count(),0);
     await button("Draw ROI").click();
     await page.getByRole("textbox", { name: "ROI name" }).fill("Southern slope");
     for (const point of [[0.46, 0.66], [0.62, 0.66], [0.63, 0.76]]) await mapPoint(...point);
@@ -165,10 +184,12 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
 
     await button("Edit Upper plot").click();
     await button("Redraw ROI").click();
+    await measure.waitFor();
     for (const point of [[0.38, 0.35], [0.66, 0.64], [0.66, 0.35], [0.38, 0.64]]) await mapPoint(...point);
     await button("Save ROI").click();
     await page.getByRole("alert").filter({ hasText: "The region edges must not cross." }).waitFor();
     await page.keyboard.press("Escape");
+    assert.equal(await measure.count(),0);
     assert.deepEqual(await notes(), saved, "canceling an invalid redraw preserves all saved notes");
 
     await button("Probes & Regions").click();

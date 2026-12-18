@@ -16,7 +16,7 @@ export function accepted(data, index, filter) {
 
 // Transverse Mercator for ETRS89 / UTM zone 30N in the Andarax study area.
 // The browser uses longitude/latitude for both tilted and flat map picks.
-export function gridXY(grid, lng, lat) {
+export function surveyXY(lng, lat) {
   const rad = Math.PI / 180, phi = rad * lat;
   const e2 = 0.0066943800229, ep2 = e2 / (1 - e2), e4 = e2 * e2, e6 = e2 * e4;
   const t = Math.tan(phi), T = t * t, C = ep2 * Math.cos(phi) ** 2;
@@ -27,6 +27,11 @@ export function gridXY(grid, lng, lat) {
     + (15*e4/256 + 45*e6/1024) * Math.sin(4*phi) - 35*e6/3072 * Math.sin(6*phi));
   const x = 500000 + .9996*N*(A + (1-T+C)*A**3/6 + (5-18*T+T*T+72*C-58*ep2)*A**5/120);
   const y = .9996*(M + N*t*(A*A/2 + (5-T+9*C+4*C*C)*A**4/24 + (61-58*T+T*T+600*C-330*ep2)*A**6/720));
+  return [x, y];
+}
+
+export function gridXY(grid, lng, lat) {
+  const [x,y] = surveyXY(lng, lat);
   return [(x-grid.bounds[0])/grid.resolution, (grid.bounds[3]-y)/grid.resolution];
 }
 

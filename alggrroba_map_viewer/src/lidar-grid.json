@@ -1,0 +1,6 @@
+{
+  "step": 0.5,
+  "margin": 150,
+  "maxCells": 9000000,
+  "maxSideCells": 4096
+}
