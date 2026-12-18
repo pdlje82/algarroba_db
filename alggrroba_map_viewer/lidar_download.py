@@ -20,10 +20,13 @@ def prepare(root, task, worker):
     base = root/BASE
     cancel = base/"cancel"
 
-    def stage(label):
+    def stage(label, transfer=None):
         if cancel.exists():
             raise ValueError("Stopped by user.")
-        write_record(base/"progress.json", dict(key=task["key"], step=0, label=label))
+        progress = dict(key=task["key"], step=0, label=label)
+        if transfer:
+            progress["transfer"] = transfer
+        write_record(base/"progress.json", progress)
 
     def boundary():
         current = resolve(root, task["region"])
@@ -53,14 +56,17 @@ def prepare(root, task, worker):
         # Never publish a partial transfer or overwrite a sheet supplied during the job.
         with tempfile.TemporaryDirectory(dir=folder, prefix="transfer-") as tmp:
             part = Path(tmp)/"sheet.part"
-            stage("Downloading " + label)
+            transfer = dict(sheet=name, number=i, total=len(missing), attempt=1)
+            stage("Downloading " + label, transfer)
             try:
                 sec = cnig.download(name, part, cancel)
-            except cnig.TransferFailed:
-                stage("Retrying " + label)
+            except cnig.TransferFailed as exc:
+                transfer.update(previousError=str(exc)[:320])
+                stage("Waiting to retry " + label, transfer)
                 part.unlink(missing_ok=True)
                 time.sleep(2)
-                stage("Retrying " + label)
+                transfer.update(attempt=2)
+                stage("Retrying " + label, transfer)
                 sec = cnig.download(name, part, cancel)
             stage("Validating " + label)
             details = worker(root, "lidar-validate", {

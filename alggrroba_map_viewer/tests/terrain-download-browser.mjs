@@ -34,11 +34,14 @@ try {
     geometry:{type:"Polygon",coordinates:[[...corners,corners[0]]]}};
   const sheets = [1,2].map(n=>"MDT50CM-ETRS89-H30-1044-7-"+n+"-COB3-V1.tif");
   const key = count=>String(count).repeat(24);
-  let count=0, job={state:"idle"}, account={available:true,state:"idle",connected:false};
+  let count=0, job={state:"failed",region,key:key(0),label:"Retrying CNIG 1/2 · "+sheets[0],
+    error:"Could not complete the CNIG request. Check the portal and retry."};
+  let account={available:true,state:"idle",connected:false};
   let finishLogin=false;
   const estimate = ()=>({region,name, key:key(count), cells:40000,covered:count*20000, margin:150,
     width:800,height:800,metres:.5,marginCells:600000,marginCovered:count*300000,
     index:true,missing:sheets.slice(count),sources:sheets.slice(0,count).map(name=>({name,year:2024})),
+    catalogue:"https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-terreno-mdt50cm",
     downloadBytes:110e6*(2-count),maxBytes:30e6});
   await page.route("**/*",route=>{
     const req = route.request(), url = req.url();
@@ -95,7 +98,10 @@ try {
     }
     if (action==="lidar-status") {
       if (starts.length===2) job={...job,state:"failed",needsAuth:true,error:"Please sign in again."};
-      if (starts.length===3) {
+      if (starts.length===3) job={...job,state:"failed",needsAuth:false,
+        error:"Opening the CNIG 0.5 m catalogue\nThe connection closed without a response (ERR_EMPTY_RESPONSE).\nWait a few minutes, then select Download & analyse.",
+        transfer:{number:1,total:1,attempt:2,sheet:sheets[1],previousError:"CNIG reported a server error (HTTP 503)."}};
+      if (starts.length===4) {
         count=2;
         job={...job,state:"complete",resultKey:key(count),step:7};
       }
@@ -143,6 +149,10 @@ try {
   }
   await place.selectOption(region);
   await dock.getByText("Est. 220 MB",{exact:true}).waitFor();
+  const previous=dock.getByRole("alert").filter({hasText:"earlier attempt did not record the cause"});
+  await previous.waitFor();
+  assert.match(await previous.innerText(),/Sheet 1 of 2 · Retried once/);
+  assert.ok((await previous.innerText()).includes(sheets[0]));
   assert.equal(await warning.count(),0);
   assert.equal(await button(dock,"Prepare available area").count(),0);
   assert.deepEqual(starts,[],"Planning never starts a download");
@@ -163,6 +173,19 @@ try {
   await button(dock,"Reconnect").click();
   await login(dock);
   await download.click();
+  const problem=dock.getByRole("alert").filter({hasText:"ERR_EMPTY_RESPONSE"});
+  await problem.waitFor();
+  assert.match(await problem.innerText(),/Opening the CNIG[\s\S]*Wait a few minutes[\s\S]*Sheet 1 of 1 · Retried once/);
+  assert.ok((await problem.innerText()).includes(sheets[1]));
+  await problem.getByText("First attempt",{exact:true}).click();
+  assert.match(await problem.innerText(),/HTTP 503/);
+  for (const [width,height] of [[420,900],[1440,940]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await problem.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight));
+  }
+  assert.equal(await problem.getByRole("link").getAttribute("href"),estimate().catalogue);
+  assert.equal(await download.isEnabled(),true,"Network errors do not require another login");
+  await download.click();
   await button(dock,"Fit survey").waitFor();
   assert.equal(await place.inputValue(),region);
   await button(page,"Clear selected location").click();
@@ -171,7 +194,7 @@ try {
   await button(dock,"Survey").click();
   assert.match(await dock.innerText(),/100% surveyed/);
   assert.equal(await download.count(),0);
-  assert.deepEqual(starts,[0,1,1].map(n=>({region,key:key(n),covered:n*20000,download:true})));
+  assert.deepEqual(starts,[0,1,1,1].map(n=>({region,key:key(n),covered:n*20000,download:true})));
   assert.deepEqual(actions,["cnig-connect","cnig-cancel","cnig-connect","cnig-disconnect","cnig-connect"]);
   assert.deepEqual(errors,[]);
   console.log("CNIG account controls, empty cache, cancelled transfer, changed plan, authentication retry and final study passed.");

@@ -25,15 +25,15 @@ const folder = await mkdtemp(join(tmpdir(), "cnig-test-"));
 const cancel = join(folder, "cancel");
 const request = {action: "download", name, destination: join(folder, "tile.part"), cancel};
 const hits = [];
-function fakePortal(html, returnedName = name, interceptLogin, beforeLogin) {
+function fakePortal(html, returnedName = name, interceptPage, beforeNavigation) {
   return {
     async newContext(options) {
       const context = await browser.newContext(options);
-      if (beforeLogin) context.on("page", tab => {
+      if (beforeNavigation) context.on("page", tab => {
         // Inspect before navigation. Chromium blocks page.title() during a pending GET.
         const navigate = tab.goto.bind(tab);
         tab.goto = async (url, options) => {
-          if (url.endsWith("/registrate")) await beforeLogin(tab, options);
+          if (url !== "about:blank") await beforeNavigation(tab, options);
           return navigate(url, options);
         };
       });
@@ -41,7 +41,7 @@ function fakePortal(html, returnedName = name, interceptLogin, beforeLogin) {
       await context.route("**/*", route => {
         const url = new URL(route.request().url());
         hits.push(url.pathname);
-        if (interceptLogin && url.pathname === "/CentroDescargas/registrate") return interceptLogin(route);
+        if (interceptPage && route.request().isNavigationRequest()) return interceptPage(route);
         if (url.pathname.endsWith("/download/2")) {
           return route.fulfill({ contentType: "application/octet-stream", body: "test raster",
             headers: {"Content-Disposition": `attachment; filename="${returnedName}"`} });
@@ -102,6 +102,30 @@ try {
   assert.equal(signedIn.session.guest, false);
   assert.deepEqual(signedIn.session.cookies.map(c => c.name), ["test"]);
   assert.deepEqual(signedIn.session.origins, []);
+  const saved = {...request,session:signedIn.session};
+  for (const [status,code] of [[401,"auth"],[403,"unavailable"],[429,"unavailable"],[503,"failed"]]) {
+    const unavailable = fakePortal("",name,route=>route.fulfill({status,body:"private server response"}));
+    await assert.rejects(runPortal(unavailable,saved),error=>{
+      assert.equal(error.code,code);
+      assert.match(error.message,/Opening the CNIG 0.5 m catalogue/);
+      assert.ok(error.message.includes("HTTP "+status));
+      assert.doesNotMatch(error.message,/private server response/);
+      return true;
+    });
+  }
+  const empty = fakePortal("",name,null,()=>{
+    throw new Error("page.goto: net::ERR_EMPTY_RESPONSE at https://private.test/?token=hidden");
+  });
+  await assert.rejects(runPortal(empty,saved),error=>{
+    assert.equal(error.code,"failed");
+    assert.match(error.message,/Opening the CNIG 0.5 m catalogue[\s\S]*ERR_EMPTY_RESPONSE[\s\S]*Download & analyse/);
+    assert.doesNotMatch(error.message,/private|token|hidden/);
+    return true;
+  });
+  const reset = fakePortal("",name,route=>route.abort("connectionreset"));
+  await assert.rejects(runPortal(reset,saved),{code:"failed",message:/ERR_CONNECTION_RESET/});
+  const changed = fakePortal(logout + page + '<input id="keySearch" value="sensitive text">');
+  await assert.rejects(runPortal(changed,saved),{code:"unavailable",message:/Searching the CNIG catalogue[\s\S]*More than one/});
   await assert.rejects(runPortal(fakePortal(login + page), {...request, session: signedIn.session}), {code:"auth"});
   const result = await runPortal(fakePortal('<a title="Sign out">Exit</a>' + page), {...request, session: signedIn.session});
   assert.equal(result.sec, "2");

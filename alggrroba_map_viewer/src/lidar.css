@@ -32,6 +32,9 @@
 .lidar-warning .lidar-check b { color: #ffce8b; }
 .lidar-warning > div:first-of-type { margin-bottom: 6px; }
 .lidar-warning > div:last-child { margin-top: 6px; }
+.lidar-warning .lidar-transfer { display: grid; gap: 3px; border-top: 1px solid #665139; padding-top: 6px; }
+.lidar-transfer code { display: block; font-size: 11px; }
+.lidar-transfer p { white-space: pre-line; }
 @container (min-width: 866px) {
   .lidar-work > .lidar-warning:has(+ .lidar-help) { grid-column: span 2; }
 }

@@ -12,8 +12,55 @@ const sheet = /^MDT50CM-ETRS89-H30-\d{4}-[1-8]-[1-8]-COB3-V\d+\.tif$/i;
 class PortalError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
-const signIn = () => new PortalError("auth", "CNIG requires sign-in or verification. Connect your account and retry.");
+const signIn = () => new PortalError("auth", "CNIG requires sign-in or verification. Connect your account, then retry the download.");
 const stopped = () => new PortalError("cancelled", "CNIG connection stopped.");
+
+// Never forward a Playwright message, URL, website text or stack trace. A
+// controlled description and the current operation are safe for the job log.
+const retry = "Wait a few minutes, then select Download & analyse.";
+function browserFailure(error) {
+  if (error instanceof PortalError) return error;
+  const message = String(error?.message ?? "");
+  const net = message.match(/\bnet::(ERR_[A-Z0-9_]+)\b/)?.[1];
+  if (net === "ERR_EMPTY_RESPONSE") {
+    return new PortalError("failed", "The connection closed without a response (ERR_EMPTY_RESPONSE).\n" + retry);
+  }
+  if (["ERR_CONNECTION_CLOSED","ERR_CONNECTION_RESET","ERR_NETWORK_CHANGED","ERR_CONNECTION_ABORTED"].includes(net)) {
+    return new PortalError("failed", "The connection was interrupted (" + net + ").\n" + retry);
+  }
+  if (net === "ERR_NAME_NOT_RESOLVED" || net === "ERR_INTERNET_DISCONNECTED" || net === "ERR_CONNECTION_REFUSED") {
+    return new PortalError("failed", "Cannot reach CNIG (" + net + ").\nCheck your connection and try opening the CNIG catalogue.");
+  }
+  if (/^ERR_(CERT_|SSL_)/.test(net)) {
+    return new PortalError("unavailable", "The browser could not verify the secure connection to CNIG.\nCheck the computer clock and try again later.");
+  }
+  if (error?.name === "TimeoutError" || net?.endsWith("TIMED_OUT")) {
+    return new PortalError("failed", "CNIG did not respond in time.\n" + retry);
+  }
+  if (/\b(ENOSPC|FILE_NO_SPACE)\b/.test(message)) {
+    return new PortalError("unavailable", "The download ran out of disk space.\nFree space on the Windows temporary drive and map drive, then retry.");
+  }
+  if (/\b(EPERM|EACCES|FILE_ACCESS_DENIED)\b/.test(message)) {
+    return new PortalError("unavailable", "Windows denied access to the download file.\nCheck write access to the map and temporary folders.");
+  }
+  if (error?.name === "TargetClosedError" || message.includes("browser has been closed")) {
+    return new PortalError("failed", "The browser closed before the request finished.\nCheck Edge or Chrome and try again.");
+  }
+  if (message.includes("strict mode violation")) {
+    return new PortalError("unavailable", "More than one catalogue control matched.\nUse Survey files to download the exact sheet manually.");
+  }
+  return new PortalError("failed", "The browser could not finish this step.\nCheck the CNIG catalogue. If it opens, use Survey files to import the sheet manually.");
+}
+
+function httpFailure(status) {
+  if (status === 401) return new PortalError("auth", "CNIG requested sign-in (HTTP 401).\nSelect Reconnect, then retry the download.");
+  if (status === 429) return new PortalError("unavailable",
+    "CNIG limited requests (HTTP 429).\nWait before retrying. Your saved sign-in is unchanged.");
+  if (status === 403) return new PortalError("unavailable",
+    "CNIG denied access (HTTP 403).\nCheck the catalogue in your browser. Reconnect if CNIG asks you to sign in.");
+  if (status >= 500) return new PortalError("failed", "CNIG reported a server error (HTTP " + status + ").\n" + retry);
+  return new PortalError("unavailable", "CNIG returned HTTP " + status + ".\nCheck the sheet in the catalogue or use Survey files to import it manually.");
+}
 
 // Only retain portal cookies, including the anonymous session for CNIG's guest
 // limit. Never capture the login form, browser profile or third-party storage.
@@ -85,7 +132,9 @@ async function openSignIn(page) {
       const timedOut = error.name === "TimeoutError" || /net::ERR_(CONNECTION_)?TIMED_OUT/.test(error.message);
       const reset = /net::ERR_(CONNECTION_(RESET|CLOSED|ABORTED)|EMPTY_RESPONSE|NETWORK_CHANGED)/.test(error.message);
       if (!attempt && (timedOut || reset)) continue;
-      const reason = timedOut ? "CNIG did not respond in time." : reset ? "The connection to CNIG was interrupted."
+      const reason = timedOut ? "CNIG did not respond in time."
+        : /net::ERR_EMPTY_RESPONSE/.test(error.message) ? "The connection closed without a response (ERR_EMPTY_RESPONSE)."
+        : reset ? "The connection to CNIG was interrupted."
         : /net::ERR_(CERT_|SSL_)/.test(error.message) ? "The browser could not verify the secure connection to CNIG."
         : "The browser could not reach centrodedescargas.cnig.es.";
       throw new PortalError("failed", reason + " Check your connection and try signing in again later.");
@@ -93,7 +142,8 @@ async function openSignIn(page) {
   }
 }
 
-async function findDownload(page, name) {
+async function findDownload(page, name, step) {
+  step("Searching the CNIG catalogue");
   await page.locator("#keySearch").fill(name);
   await page.locator("#bFiltroArchSerie").click();
   // The full filename search also returns neighbouring sheets. Scope the
@@ -101,8 +151,9 @@ async function findDownload(page, name) {
   const row = page.getByRole("row").filter({has: page.getByRole("cell", { name, exact: true })});
   await row.first().waitFor({state: "visible", timeout: 75000}).catch(e => {
     if (e.name !== "TimeoutError") throw e;
-    throw new PortalError("unavailable", "CNIG did not list the requested edition. Recheck the index or import the sheet manually.");
+    throw new PortalError("unavailable", "No exact sheet appeared within 75 seconds.\nCheck the filename in the catalogue or import the sheet manually.");
   });
+  step("Checking the matching CNIG sheet");
   if (await row.count() !== 1) throw new PortalError("unavailable", "Multiple CNIG records match this sheet.");
   const href = await row.locator('a[href*="detalleArchivo?sec="]').getAttribute("href");
   const details = new URL(href, catalogue);
@@ -114,7 +165,7 @@ async function findDownload(page, name) {
 }
 
 async function fetchFile(page, {name, destination}, progress) {
-  const {link, sec} = await findDownload(page, name);
+  const {link, sec} = await findDownload(page, name, progress);
   progress("Waiting for the CNIG download");
   const [file] = await Promise.all([
     page.waitForEvent("download", {timeout: 180000}),
@@ -124,7 +175,10 @@ async function fetchFile(page, {name, destination}, progress) {
     await file.cancel();
     throw new PortalError("unavailable", "CNIG returned a different filename. The sheet was rejected.");
   }
-  progress("Downloading the CNIG GeoTIFF");
+  progress("Receiving the CNIG terrain file");
+  const failure = await file.failure();
+  if (failure) throw new Error(failure);
+  progress("Saving the CNIG terrain file");
   await file.saveAs(destination);
   return sec;
 }
@@ -145,32 +199,51 @@ async function closeContext(context) {
 export async function runPortal(browser, request, progress = () => {}) {
   const login = request.action === "connect";
   const session = login ? null : request.session;
-  const context = await browser.newContext({
-    locale: "es-ES", acceptDownloads: !login,
-    storageState: session ? {cookies: portalCookies(session.cookies), origins: []} : undefined,
-  });
-  const page = await context.newPage();
-  page.setDefaultTimeout(30000);
-  let interval, deadline;
+  let context, interval, deadline, stage = "Starting the CNIG browser";
+  function step(label) {
+    stage = label;
+    progress(label);
+  }
   try {
+    context = await browser.newContext({
+      locale: "es-ES", acceptDownloads: !login,
+      storageState: session ? {cookies: portalCookies(session.cookies), origins: []} : undefined,
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(30000);
     const interrupt = new Promise((_, reject) => {
       interval = setInterval(() => { if (existsSync(request.cancel)) reject(stopped()); }, 350);
       deadline = setTimeout(() => reject(new PortalError("failed",
         login ? "Sign-in timed out. Connect again." : "CNIG transfer timed out. Retry the download.")),
         (login ? 10 : 18) * 60000);
-      page.once("close", () => reject(stopped()));
-      if (!login) page.on("dialog", dialog => { reject(signIn()); dialog.dismiss().catch(() => {}); });
+      page.once("close", () => reject(login ? stopped() : new PortalError("failed", "The download browser closed unexpectedly. Check Edge or Chrome and retry.")));
+      if (!login) {
+        page.on("dialog", dialog => {
+          const auth = /registrar|iniciar sesi[oó]n|l[ií]mite de (descargas|ficheros)|captcha|sign in|log in|download limit/i.test(dialog.message());
+          reject(auth ? signIn() : new PortalError("unavailable", "CNIG displayed a notice instead of the sheet.\nOpen the catalogue in your browser and check the download."));
+          dialog.dismiss().catch(() => {});
+        });
+        // A download can turn into an HTTP error page instead of a file.
+        // Ignore unrelated resources such as analytics and thumbnails.
+        page.on("response", response => {
+          if (response.status() >= 400 && response.url().startsWith(root) &&
+              response.request().isNavigationRequest() && response.frame() === page.mainFrame()) {
+            reject(httpFailure(response.status()));
+          }
+        });
+      }
     });
     const visit = async () => {
-      progress(login ? "Connecting to CNIG" : "Looking up the exact CNIG sheet");
+      step(login ? "Connecting to CNIG" : "Opening the CNIG 0.5 m catalogue");
       const response = login ? await openSignIn(page) : await page.goto(catalogue, {
         waitUntil: "domcontentloaded", timeout: 210000,
       });
-      if ([401,403].includes(response?.status())) {
-        if (login) throw new PortalError("failed", "CNIG declined the connection. Try signing in again later.");
-        throw signIn();
+      if (!response?.ok()) {
+        if (!response) throw new PortalError("failed", "CNIG returned no page. Try again later.");
+        if (!login) throw httpFailure(response.status());
+        throw new PortalError("failed", "CNIG declined the connection (HTTP " + response.status() + "). Try signing in again later.");
       }
-      if (!response?.ok() || !page.url().startsWith(root)) throw new PortalError("failed", "CNIG is unavailable. Try again later.");
+      if (!page.url().startsWith(root)) throw new PortalError("unavailable", "CNIG redirected outside its portal. Check the official site before retrying.");
       let sec;
       if (login) {
         await page.waitForFunction(() => document.body?.innerText.trim().length > 0, undefined, {timeout: 45000})
@@ -178,14 +251,16 @@ export async function runPortal(browser, request, progress = () => {}) {
             if (error.name !== "TimeoutError") throw error;
             throw new PortalError("failed", "CNIG returned an empty sign-in page. Try again later.");
           });
-        progress("Sign in on the CNIG page in the new browser window");
+        step("Sign in on the CNIG page in the new browser window");
         await page.waitForFunction(signedIn, undefined, {timeout: 0, polling: 500});
       } else {
         if (session && !session.guest) {
-          // A slow header can render after DOMContentLoaded.
-          await page.waitForFunction(signedIn, undefined, {timeout: 10000, polling: 300}).catch(e => {
-            if (e.name === "TimeoutError") throw signIn();
-            throw e;
+          step("Checking the saved CNIG sign-in");
+          // A slow header or a maintenance page is not evidence of expiry.
+          await page.waitForFunction(signedIn, undefined, {timeout: 10000, polling: 300}).catch(async e => {
+            if (e.name !== "TimeoutError") throw e;
+            if (await page.locator('#linkRegistrate, input[type="password"]').filter({visible:true}).count()) throw signIn();
+            throw new PortalError("failed", "CNIG did not show an account status within 10 seconds.\nYour saved sign-in is unchanged. Check the catalogue and retry.");
           });
         }
         // The invisible reCAPTCHA badge is always present. Interrupt only for a
@@ -195,19 +270,28 @@ export async function runPortal(browser, request, progress = () => {}) {
           .filter({visible: true}).first();
         sec = await Promise.race([
           blocked.waitFor({timeout: 0}).then(() => { throw signIn(); }),
-          fetchFile(page, request, progress),
+          fetchFile(page, request, step),
         ]);
       }
+      step("Checking the CNIG session after " + (login ? "sign-in" : "download"));
       const cookies = portalCookies(await context.cookies(catalogue));
       const guest = !login && (!session || session.guest === true);
       if (!guest && !cookies.length) throw signIn();
       return {type: "ok", sec, session: {cookies, origins: [], guest}};
     };
     return await Promise.race([interrupt, visit()]);
+  } catch (error) {
+    if (login) {
+      if (error instanceof PortalError) throw error;
+      throw new PortalError("failed", "The CNIG sign-in window could not complete this step. Close it and try connecting again.\n" + stage);
+    }
+    const problem = browserFailure(error);
+    if (problem.code === "cancelled") throw problem;
+    throw new PortalError(problem.code, stage + "\n" + problem.message);
   } finally {
     clearInterval(interval);
     clearTimeout(deadline);
-    await closeContext(context);
+    if (context) await closeContext(context);
   }
 }
 
@@ -241,7 +325,7 @@ async function main() {
     browser = await launch(job.action === "download");
     write(await runPortal(browser, job, label => write({type: "progress", label})));
   } catch (e) {
-    const error = e instanceof PortalError ? e : new PortalError("failed", "Could not complete the CNIG request. Check the portal and retry.");
+    const error = e instanceof PortalError ? e : new PortalError("unavailable", "Could not start the CNIG connector. Check Node.js and Edge or Chrome, then retry.");
     write({type: "error", code: error.code, message: error.message});
   } finally {
     // The result is already on the private pipe. Don't leave the viewer

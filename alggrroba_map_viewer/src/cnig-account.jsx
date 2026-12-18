@@ -66,8 +66,9 @@ export function CnigAccount({ account, compact, needsAuth, disabled }) {
     {connecting ? <p className="import-range">Keep the new window open. CNIG can take a few minutes to respond.
       {" "}Sign in only on centrodedescargas.cnig.es. The window closes after sign-in.</p>
       : !compact && <p className="import-range">Local terrain downloads missing survey sheets when you start an analysis.
-        {" "}{connected ? "Disconnect to remove the saved session from this computer. Downloaded maps stay available."
+        {" "}{connected ? "CNIG checks your saved sign-in on the next transfer. Disconnect removes it from this computer and keeps downloaded maps."
           : "Sign in directly with CNIG to continue beyond the guest limit. Your session is encrypted on this computer."}</p>}
+    {compact && connected && !connecting && <p>CNIG checks the saved sign-in on download. Reconnect only if asked.</p>}
     {issue && <p role="alert" className={compact ? "eco-caution" : "import-notice"}>{issue}</p>}
     <div className={compact ? "lidar-actions" : "import-actions"}>
       {connecting ? <button type="button" disabled={pending} onClick={() => act("cancel")}>Cancel sign-in</button> : <>

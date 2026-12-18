@@ -96,12 +96,15 @@ def _run(action, cancel, **fields):
     if reply.get("type") == "ok" and proc.returncode == 0:
         return reply
     code = reply.get("code")
-    if code == "auth":
-        raise SignInRequired("CNIG requires sign-in. Connect your account, then retry the download.")
     if code == "cancelled" or cancel.exists():
         raise ValueError("CNIG operation cancelled.")
-    # The helper returns short, controlled messages without website content.
-    message = str(reply.get("message") or "CNIG could not complete the request.")[:210]
+    # Keep the connector's safe step, reason and recovery action together.
+    # Never include raw browser output or the session in a job.
+    message = str(reply.get("message") or "")[:320]
+    if code == "auth":
+        raise SignInRequired(message or "CNIG requires sign-in. Connect your account and retry.")
+    if not message:
+        message = "CNIG returned no error details. Check the catalogue and retry."
     raise (TransferFailed if code == "failed" else ValueError)(message)
 
 

@@ -149,6 +149,28 @@ class DownloadJob(unittest.TestCase):
         self.assertEqual(job["state"], "cancelled")
         self.assertFalse(list(self.cache.iterdir()))
 
+    def test_failed_retry_keeps_both_reasons_and_exact_sheet(self):
+        first = "Opening the CNIG catalogue\nThe connection closed without a response (ERR_EMPTY_RESPONSE)."
+        last = "Opening the CNIG catalogue\nCNIG reported a server error (HTTP 503)."
+        with patch.object(transfer, "time"):
+            job, fetch = self.run_job([self.before], [cnig.TransferFailed(first), cnig.TransferFailed(last)])
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(job["state"], "failed")
+        self.assertEqual(job["error"], last)
+        self.assertFalse(job["needsAuth"])
+        self.assertEqual(job["transfer"], dict(number=1, total=1, attempt=2, sheet=self.sheet, previousError=first))
+        self.assertEqual(job, local.request(self.root, "lidar-status", {}))
+        self.assertFalse(list(self.cache.iterdir()))
+
+    def test_previous_job_uses_only_its_own_progress(self):
+        label = "Retrying CNIG 1/3 · " + self.sheet
+        job = dict(state="failed", key=self.task["key"], error="original error")
+        write_record(self.base/"job.json", job)
+        write_record(self.base/"progress.json", dict(key="b"*24, label=label))
+        self.assertEqual(local._job(self.base), job)
+        write_record(self.base/"progress.json", dict(key=job["key"], label=label, error="wrong", state="running"))
+        self.assertEqual(local._job(self.base), dict(job, label=label))
+
     def test_incomplete_margin_requires_explicit_partial_choice(self):
         job, _ = self.run_job([self.before, {}, dict(self.after, marginCovered=9)], self.fake_transfer)
         self.assertEqual(job["state"], "failed")

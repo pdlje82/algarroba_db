@@ -30,14 +30,16 @@ def resolve(root, region):
 
 def _job(base):
     job = read_record(base/"job.json")
-    if job.get("state") == "running":
+    if job.get("state") == "running" and not any(preparation_active(base/lock) for lock in ("worker", "compute")):
+        job = read_record(base/"job.json")
+        if job.get("state") == "running":
+            job.update(state="failed", error="Preparation interrupted. Run it again.")
+    if job.get("state") in ("running", "failed"):
+        # Older jobs kept the last sheet and retry stage only in progress.json.
+        # Never attach the progress of a different study or replace its error.
         progress = read_record(base/"progress.json")
         if job["key"] == progress.get("key"):
-            job.update(progress)
-        if not any(preparation_active(base/lock) for lock in ("worker", "compute")):
-            job = read_record(base/"job.json")
-            if job.get("state") == "running":
-                job.update(state="failed", error="Preparation interrupted. Run it again.")
+            job.update({k: progress[k] for k in ("label", "step", "transfer") if k in progress})
     return job
 
 

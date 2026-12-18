@@ -15,7 +15,7 @@ const coverage = p=>percent(p.covered,p.cells);
 const errorText=e=>/Unknown import endpoint|Unknown analysis/.test(e.message)
   ? "Reopen the viewer from its launcher once to enable the new terrain tools." : e.message;
 
-function TerrainWarning({message}) {
+function TerrainWarning({message,children}) {
   const [title,...lines]=message.split("\n");
   return <div className="lidar-warning" role="alert">
     <strong>{title}</strong>
@@ -25,7 +25,37 @@ function TerrainWarning({message}) {
         ? <div className="lidar-check" key={i}><span>{parts[0]}</span><b>{parts[1]}</b></div>
         : <div key={i}>{line}</div>;
     })}
+    {children}
   </div>;
+}
+
+function TerrainFailure({job,plan}) {
+  const {label, error} = job;
+  const previous = /^(Downloading|Retrying) CNIG (\d+)\/(\d+) · (.+)$/.exec(label);
+  const transfer = job.transfer || (previous && {
+    number:previous[2], total:previous[3], attempt:previous[1]==="Retrying" ? 2 : 1, sheet:previous[4],
+  });
+  if (!transfer && !error?.includes("CNIG")) {
+    return <TerrainWarning message={error || "Terrain preparation stopped."}/>;
+  }
+  // Existing viewers and older jobs may only have a message, without a
+  // recorded cause or filename. Distinguish the next sheet from a failed one.
+  const legacy = error === "Could not complete the CNIG request. Check the portal and retry.";
+  const reason = legacy ? "This earlier attempt did not record the cause.\nOnce the catalogue opens, select Download & analyse to retry." : error;
+  return <TerrainWarning message={"CNIG download stopped\n" + (reason || label)}>
+    <div className="lidar-transfer">
+      {transfer ? <>
+        <b>Sheet {transfer.number} of {transfer.total} · {transfer.attempt===2 ? "Retried once" : "First attempt"}</b>
+        <code>{transfer.sheet}</code>
+        {transfer.previousError && transfer.previousError!==error && <details>
+          <summary>First attempt</summary>
+          <p>{transfer.previousError}</p>
+        </details>}
+      </> : plan.missing?.[0] &&
+        <span>Next missing sheet <code>{plan.missing[0]}</code></span>}
+      {plan.catalogue && <a target="_blank" rel="noreferrer" href={plan.catalogue}>Open CNIG catalogue ↗</a>}
+    </div>
+  </TerrainWarning>;
 }
 
 async function get(url,signal) {
@@ -131,7 +161,7 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
         <progress aria-label="Terrain preparation" value={job.step || undefined} max="7"/>
         {current && <button onClick={()=>run(true)} disabled={busy}>Stop calculation</button>}</> : <>
         {current && job.state==="cancelled" && <p role="status">{job.label}</p>}
-        {failed && (!job.needsAuth || needsAuth) && <TerrainWarning message={job.error || "Terrain preparation stopped."}/>}
+        {failed && (!job.needsAuth || needsAuth) && <TerrainFailure job={job} plan={plan}/>}
         {!!missing && <>
           <div className="lidar-row"><b>{missing} missing {missing===1?"sheet":"sheets"}</b>
             <span>Est. {size(plan.downloadBytes)}</span></div>
