@@ -48,10 +48,17 @@ def checksum(path):
 
 
 def read_record(path):
-    try:
-        return json.loads(path.read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        return {}
+    # Windows can briefly deny a poll while a worker replaces progress.json.
+    # Match the bounded retry in write_record. Never treat a lock as no job.
+    for attempt in range(3):
+        try:
+            return json.loads(path.read_text(encoding="utf-8-sig"))
+        except FileNotFoundError:
+            return {}
+        except PermissionError:
+            if attempt == 2:
+                raise
+            time.sleep(.04)
 
 
 def write_record(path, payload):

@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from archive import ArchiveWriter, PreparationBusy, WILDFIRE_LABELS, preparation_lock, read_manifest, relocate_archive, write_record
+from archive import ArchiveWriter, PreparationBusy, WILDFIRE_LABELS, preparation_lock, read_manifest, read_record, relocate_archive, write_record
 from andarax_boundary import MARKED_GAPS, boundary_key, compatible_boundary, local_bookmarks, publish_boundary
 from ndvi_extras import ARCHIVE as EXTRA_ARCHIVE, LANDSAT_FILES, REPORT_DIR
 from ndvi_fill import ARCHIVE as NDVI_ARCHIVE, LAYER as NDVI_FILLED, PREVIEW_ARCHIVE, PREVIEW_PREFIX
@@ -27,6 +27,19 @@ from wildfire_labels import read_labels, store_label
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_progress_read_during_replacement(self):
+        path = Path("progress.json")
+        with patch.object(Path, "read_text", side_effect=[PermissionError(), '{"step": 3}']), patch("archive.time.sleep") as wait:
+            self.assertEqual(read_record(path), {"step": 3})
+            wait.assert_called_once_with(.04)
+        with patch.object(Path, "read_text", side_effect=PermissionError()) as read, patch("archive.time.sleep"):
+            with self.assertRaises(PermissionError):
+                read_record(path)
+            self.assertEqual(read.call_count, 3)
+        with patch.object(Path, "read_text", side_effect=FileNotFoundError()) as read:
+            self.assertEqual(read_record(path), {})
+            read.assert_called_once()
+
     def manifest(self, frame):
         return {
             "title": "Test region", "start": "2017-01-01", "end": "2017-01-02", "bounds": [-3, 36, -2, 37],
