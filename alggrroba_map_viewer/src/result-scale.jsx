@@ -60,9 +60,13 @@ function Dial({spec,change,label}) {
 const precision = r => Math.min(12,Math.max(2,2-Math.floor(Math.log10(r[1]-r[0]))));
 const rounded = r => r.map(v=>Number(v.toFixed(precision(r))));
 
-export function ColourRamp({kind,mode,domain,preview}) {
+export function ColourRamp({kind,mode,domain,preview,compact=false}) {
   const fog=kind==="fog";
   const colours=fog?fogColours:products[mode][4];
+  if (mode==="flow") return <span className={"flow-compass"+(compact?" flow-compact":"")} aria-label="Flow direction key">
+    {(compact ? [6,7,0,1,2,3,4,5,8] : [5,6,7,4,8,0,3,2,1]).map(code=>
+      <span key={code}><i style={{background:colours[code]}}/>{reading(mode,code)}</span>)}
+  </span>;
   const format=v=>fog?v+"%":reading(mode,v,precision(domain));
   const [lo,hi]=rounded(domain);
   return <span className={"res-ramp"+(preview?" lf-map-key":"")}>

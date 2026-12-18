@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
+import { ReadingGuide } from "./reading-guide.jsx";
 import { api, jobs, modelWeights, number, size } from "./eco.js";
 import { calculationFor, historicalTreeEvidence, treeEvidence } from "./calculated-layers.js";
 import { CalculatedLayerEditor } from "./calculated-layer-editor.jsx";
@@ -106,6 +107,10 @@ function Review({ token, player }) {
       {metrics && <div>
         <strong>{metrics.reviewed} reviewed · {sample.year} default model</strong>
         <p>Accuracy {stat("accuracy")} · Precision {stat("precision")} · Recall {stat("recall")}</p>
+        <ReadingGuide title="the review table" sections={[
+          ["Read across a row","Your labels define the rows. The model calls define the columns. The diagonal counts agreements. A reference tree in the Other column is a missed tree."],
+          ["Read the percentages","Accuracy counts all agreements. Precision asks how many tree calls were labelled trees. Recall asks how many labelled trees the model found. Only the reviewed test sample contributes."],
+        ]}/>
         <table><thead><tr><th>Reference</th><th>Tree call</th><th>Other call</th></tr></thead>
           <tbody><tr><th>Trees</th><td>{number(metrics.tp)}</td><td>{number(metrics.fn)}</td></tr>
           <tr><th>Other</th><td>{number(metrics.fp)}</td><td>{number(metrics.tn)}</td></tr></tbody>

@@ -140,7 +140,7 @@ export const products = {
   slope:["Slope","degrees",0,70,["#193b3c","#65ba91","#ffe5a0","#e15346"]],
   curvature:["Curvature","1/m · hollows positive",-0.6,0.6,["#9a4f26","#fbefd1","#007c99"]],
   area:["Contributing area","m² · logarithmic scale",0,5,["#1b3038","#28565b","#47bbbc","#c1fffb"]],
-  flow:["Flow direction","clockwise from east",0,8,["#f2ab62","#bd5246","#8171c6","#34aadb","#37bb99","#edd75a","#f2ab62"]],
+  flow:["Flow direction","Next cell · grid north at top",0,8,["#f2ab62","#dc6047","#c0529e","#8364cf","#4488ef","#2cc6d7","#37bb82","#d6dc50","#faf2dd"]],
   depth:["Depression depth","m below spill level",0,1,["#303e44","#1c75af","#55eff3","#efffff"]],
 };
 export function reading(mode,value,maximumFractionDigits=2) {
@@ -172,7 +172,8 @@ export function surface(info, data, mode, minArea, streams, picked, domain=ramp(
     const f=flags[i], part=picked?.mask[i] ?? 0;
     if (f===255 || (!(f&1) && !part) || !Number.isFinite(band[i])) continue;
     const value=mode==="area"?Math.log10(Math.max(domain[0],band[i])):band[i];
-    let color=lut[Math.max(0,Math.min(255,Math.round((value-lo)*255/(hi-lo || 1))))];
+    let color=mode==="flow" ? colors[value] : lut[Math.max(0,Math.min(255,Math.round((value-lo)*255/(hi-lo || 1))))];
+    if (!color) continue;
     if (streams && area[i]>=minArea) color=f&2?cut:wet;
     if (part&2) color=route;
     else if (part&4) color=water;

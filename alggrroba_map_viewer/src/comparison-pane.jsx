@@ -61,7 +61,7 @@ function PairedHistory({Chart,metric,setMetric,resolved,token,manifest,kind,esti
     <div>{header(view.rows.length>0 && download)}
       {!data ? <Status state={dry ? view : state}/> : <>
         <HistoryControls view={view} select={setMetric} events/>
-        <Chart key={metric+view.cycle} view={view} day={currentDate} jump={jump}
+        <Chart key={metric+view.cycle} metric={metric} view={view} day={currentDate} jump={jump}
           comparing={kind==="ndvi"?"ndvi":"rain"} groupLabels={resolved.labels}/>
         <small>{dry ? "Longest run of days with average rainfall below the threshold. Select a bar for its starting month. Trends exclude partial years."
           : "Only months available in both groups are compared. Select a period to see it on the map."}</small>

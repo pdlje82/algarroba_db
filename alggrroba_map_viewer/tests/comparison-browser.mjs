@@ -76,6 +76,10 @@ try {
   await button("Totals").click();
   await loaded(history);
   assert.equal(await metric.inputValue(),"Rainfall");
+  const chartHelp=dock.locator(".reading-guide");
+  await chartHelp.locator("summary").click();
+  assert.match(await chartHelp.innerText(),/one rainfall cell/);
+  await chartHelp.locator("summary").click();
   assert.equal(requests[0].rainOnly,true);
 
   await button("Compare groups").click();
@@ -86,6 +90,9 @@ try {
   await dialog.getByRole("button",{name:"Compare groups"}).click();
   await loaded(history.filter({hasText:"A · North"}));
   assert.match(await history.innerText(),/B · South/);
+  await chartHelp.locator("summary").click();
+  assert.match(await chartHelp.innerText(),/B − A is positive/);
+  await chartHelp.locator("summary").click();
   assert.equal(requests.at(-1).matchElevation,true);
   assert.equal(requests.at(-1).kind,"rain");
   await capture("rain");

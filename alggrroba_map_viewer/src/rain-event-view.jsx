@@ -6,6 +6,7 @@ import { LayerHint } from "./layer-hint.jsx";
 import { cycles, monthLabel, monthNames, orderedMonths } from "./rain-choices.js";
 import { Years } from "./rain-selector.jsx";
 import { EventCharts } from "./rain-event-charts.jsx";
+import { ReadingGuide } from "./reading-guide.jsx";
 import { alignEventGroups, compareEvents, defaultPair, defaultRules, eventCsv, eventPresets,
   groupSummary, measureHints, measures, track } from "./rain-event-stats.js";
 import "./rain-event-view.css";
@@ -320,6 +321,11 @@ export function RainEventView({selectors, selection, location, token, revision, 
             </LayerHint>)}
           </div> : <small>{mode==="volume" ? "Each share uses all rain in the selected months. Rain excluded by the event rules can leave a column below 100%." : "Brighter cells mean more wet spells in that size range."} </small>}
           <small>Select a year to open the final month on the rainfall map.</small>
+          <ReadingGuide title={eventViews[mode].label} sections={[
+            ["Reading the chart",eventViews[mode].hint],
+            ...(mode==="charts" ? pair.map(key=>[measures[key][0],hints[key]]) :
+              [["Compare the two heatmaps","One large spell can supply most of the rain while small spells occur more often. Compare the same row and year in both views. Slashes mark unavailable values."]]),
+          ]}/>
         </>}
     </div>
     <div>

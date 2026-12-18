@@ -5,6 +5,7 @@ import { LocationLink } from "./analysis-location.jsx";
 import { cell, coordinates, distance, nearestChannel, products, rank, reading, terms } from "./lidar.js";
 import { observedRange, scaleSpec } from "./result-scale.js";
 import { ScaleControl } from "./result-scale.jsx";
+import { LocalResultGuide } from "./result-guide.jsx";
 import { Profile, useTerrainOverlay } from "./lidar-map.jsx";
 import { surveyGrid } from "./terrain-elevation.js";
 import "./lidar.css";
@@ -320,6 +321,7 @@ function Study({study,token,source,player,click,notes,in3D,enhanced,earlier,publ
         change={setting=>setScale("terrain",mode,setting)}/>
       <small>{products[mode][1]} · {coverage(info)} surveyed{in3D && (enhanced
         ? " · 0.5 m ground in close-up" : " · 5 m regional ground")}</small>
+      <LocalResultGuide kind="terrain" mode={mode} run={info} observed={observed} setting={scales[mode]} editing/>
       {earlier && <p className="eco-caution">Earlier study. Its boundary or source files may differ.</p>}
       {error && <p className="eco-caution" role="alert">{error}</p>}
       {!data[mode] && <small role="status">Reading {products[mode][0]}…</small>}

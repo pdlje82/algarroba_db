@@ -55,7 +55,7 @@ test("MTN25 explains the offline overlay without pointing to the retired Andarax
 test("the field library, fire overlay and regional studies have specific guides", () => {
   const ids = new Set([
     ...fields.flatMap(([, , , groups]) => groups.flatMap(([, , items]) => items))
-      .filter(id => !id.startsWith("gador-") && id !== "wildfire-ndvi"),
+      .filter(id => !id.startsWith("gador-")),
     "wildfires", "topography", "topography-wide", "mtn25", "osm", "rgb", "ndmi", "aerial", "al20-ams-series-b",
     "elevation", "relief", "hillshade", "slope", "aspect", "runoff", "soils", "watercourses", "ragol",
     "eco-winter", "eco-contrast", "eco-quality", "eco-hatch",

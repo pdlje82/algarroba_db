@@ -3,6 +3,7 @@ import { monthlyId, pilots, scopedLayer } from "./eco.js";
 import { groups } from "./gador.js";
 import { GadorRecord, groupHints } from "./gador-overlays.jsx";
 import { InspectorHeading } from "./layer-guide.jsx";
+import { ReadingGuide } from "./reading-guide.jsx";
 import { restorationColors } from "./restoration-map.js";
 import { terms } from "./terms.jsx";
 import { niceDate } from "./timeline.js";
@@ -12,6 +13,12 @@ const sources = {
   plantations: "MITECO · MFE50 forest inventory",
   projects: "Local planting reports and Junta de Andalucía",
   restoration: "Andalusian Parliament and local restoration reports",
+};
+
+const boundaryHints = {
+  plantations:"Dashed outlines trace stands reconstructed from the forest inventory. The edge follows the mapped vegetation unit. The planting work could have covered only part of it.",
+  projects:"A point identifies a reported site. Its symbol size gives no indication of the area planted. A record without a mapped location stays in the archive.",
+  restoration:"The point locates the Sacromonte landmark. Dotted outlines reconstruct overlap with fire perimeters. The exact boundary of work on the ground remains unknown.",
 };
 
 export function gadorLayers(model) {
@@ -95,6 +102,10 @@ export function GadorInspector({ item, model, field, onClose, starred, onStar, i
           <span><i className="map-symbol" data-shape="point" />{group === "projects" ? "Documented site" : "Sacromonte landmark"}</span>}
         {group === "restoration" && <span><i className="map-symbol" data-shape="dotted" />Reconstructed fire overlap</span>}
       </div>
+      <ReadingGuide title="these records" sections={[
+        ["Location evidence",boundaryHints[group]],
+        ["Check the date","Follow map date filters records by their start date. A symbol can remain long after work finished. Compare aerial photos from before and after the record to check what changed."],
+      ]}/>
       {!records.some(r => r.properties.evidence === "documented") &&
         <p className="field-note warning">No verified project boundaries are available for this layer.</p>}
     </section>

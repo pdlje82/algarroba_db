@@ -116,12 +116,12 @@ function ResultInspector({item,results,active,showPanel,openStudy,editingTerrain
       {guide.use}
     </InspectorHeading>
     <section className="field-block">
-      {editingTerrain ? <p>The terrain editor is showing one survey. Use its colour controls or return to Result layers to adjust saved overlays.</p> : run ? <>
-        <label className="event-toggle">Show overlay
+      {editingTerrain ? <p>The terrain editor is showing one survey. Its reading guide follows the selected map. Return to Result layers to adjust saved overlays.</p> : !results.loading && <>
+        {run ? <label className="event-toggle">Show overlay
           <input type="checkbox" role="switch" checked={active} onChange={()=>results.activate(k,true)}/>
-        </label>
+        </label> : <p>Explore the maps below. Save a polygon in Probes &amp; Regions and run a new analysis to add your first result.</p>}
         <ResultStyle kind={k} results={results}/>
-      </> : !results.loading && <p>Save a polygon in Probes &amp; Regions and run a new analysis to add your first result.</p>}
+      </>}
       {(results.errors.index || results.errors[k]) && <p role="status">{results.errors.index || results.errors[k]}</p>}
     </section>
     <section className="field-block">
@@ -440,7 +440,7 @@ export function FieldLibrary(props) {
         {current.result ? <ResultInspector key={current.id} {...header} results={props.results} active={visible(current)}
           showPanel={showPanel} openStudy={props.openStudy} editingTerrain={props.editingTerrain}/> :
         current.id.startsWith("gador-") ? <GadorInspector key={current.id} {...header} model={gador} /> :
-        <FieldInspector key={current.id} {...header} status={status(current)} eventId={eventId}
+        <FieldInspector key={current.id} {...header} status={status(current)} eventId={eventId} monthlyView={props.monthlyView}
           activeFrame={selected === current.id ? activeFrame : null} active={visible(current)}
           reference={references[current.id]} updateReference={updateReference} terrain={terrain}
           manifest={manifest} imports={imports} prepareEco={prepareEco} wildfires={fire}

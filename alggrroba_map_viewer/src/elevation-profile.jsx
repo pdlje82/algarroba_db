@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useObservations } from "./use-observations.js";
+import { ReadingGuide } from "./reading-guide.jsx";
 import { number } from "./eco.js";
 import { cycles, monthLabel } from "./rain-choices.js";
 import { sides, sideColors, profilePeriods, summariseBands, elevationGradient, csvText, downloadCsv } from "./comparison.js";
@@ -94,6 +95,12 @@ export function ElevationProfile({kind,estimated,resolved,token,manifest,header,
         <BandPlot bands={rows} selected={chosen} select={setFocus} unit={unit} paired={pair}/>
         <small>{explain} {pair && "Both groups use the same complete years within each band. "}
           Select a band for coverage. A dash means insufficient evidence.</small>
+        <ReadingGuide title="the elevation profile" sections={[
+          ["Compare bands", "Each row groups ground by elevation. Check which years and how much terrain contribute to each row. Two neighbouring bands can share the same rainfall estimates."],
+          ["What to check",kind==="rain" ? "A fitted change of +15 mm per 100 m means that the fitted rainfall total rises by 15 mm for each 100 m higher across these bands. Check the actual rows for a reversal near the summit." :
+            dry ? "A higher value means longer dry runs on average. A single wet day can split a long run without adding much rain." :
+            "A greener band may contain more irrigated fields or different vegetation. Compare similar slopes within the same period."],
+        ]}/>
         {!years.length && <p className="eco-caution">No complete periods in the selected terrain. Change the groups or period.</p>}
       </>}
     </div>

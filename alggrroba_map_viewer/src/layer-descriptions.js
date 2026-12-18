@@ -32,6 +32,13 @@ const shadedRelief = description(
 );
 
 const guides = {
+  "wildfire-ndvi": description(
+    "Satellite greenness maps selected for the fire. The comparison lists the source and acquisitions for each pair.",
+    "Both dates use a common 30 m grid and exclude unusable pixels.",
+    "The change map subtracts pre-fire greenness from post-fire greenness where both readings are available.",
+    "Compare the same ground before and after the fire. Red marks a decline in greenness and green marks a gain.",
+    "Check the share clear on both dates. Season and rainfall can affect either image. Greenness recovery also considers nearby unburned sites.",
+  ),
   "result-fog": description(
     "Copernicus CERRA weather on a 5.5 km grid and local IGN terrain.",
     "The saved analysis combines hourly weather with 30 m or experimental 5 m terrain. A finer grid adds terrain detail while the weather observations stay the same.",
@@ -164,7 +171,7 @@ const guides = {
     "IGN MDT05 · 5 m ground elevations from the 8 × 8 km Alhama field map.",
     "Across a 16 × 16 km window the model fills depressions, then routes water downhill to one of eight neighbouring cells. This can hide ponding behind a wall.",
     "The 8 × 8 km map shows cells with at least 2 hectares upstream. It excludes catchments touching the outer calculation boundary. Smaller gullies can stay blank.",
-    "Follow the blue paths to find places where water may collect. A probe reads upstream area in hectares. Darker blue means more land drains here.",
+    "Follow blue paths to see where runoff may converge and flow downhill. A probe reads upstream area in hectares. Darker blue means more land drains here. A channel can drain freely without holding water.",
     "IGN and OpenStreetMap show mapped channels. These potential paths can reveal smaller branches. Water flow and retention walls need field verification.",
   ),
   soils: description(

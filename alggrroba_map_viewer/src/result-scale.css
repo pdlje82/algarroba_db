@@ -46,6 +46,12 @@
 .map-label .result-key:hover { color:white; background:#24443e; }
 .result-key .res-ramp { margin:0; flex:1 0 auto; gap:4px; }
 .result-key .res-ramp i { min-width:35px; }
+.flow-compass {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin:6px 0}
+.flow-compass > span {display:inline-flex; align-items:center; justify-content:center; gap:4px; color:#e4f2ee; font-size:11px}
+.flow-compass i {width:11px; height:11px; border-radius:3px}
+.flow-compact {display:flex; align-items:center; flex-wrap:wrap; gap:2px 6px; margin:0}
+.flow-compact > span {font-size:10px; gap:2px}
+.flow-compact i {width:7px; height:8px}
 @container map-pane (max-height: 310px) {
   .has-analysis .map-label .result-key { display:none; }
 }

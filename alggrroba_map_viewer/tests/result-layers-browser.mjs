@@ -92,6 +92,25 @@ try {
   await controls.locator(".res-run").first().waitFor();
   assert.ok(terrain && fog,"Prepare one terrain and one fog study before this check.");
   assert.equal(bands,0);
+  const checkGuide=async (where,expected)=>{
+    const summary=where.locator(".reading-guide summary");
+    await summary.focus();
+    await summary.press("Enter");
+    const entries=where.locator(".reading-guide details[open] .reading-entry");
+    await entries.first().waitFor();
+    assert.match((await entries.allTextContents()).join(" "),expected);
+    await summary.press("Enter");
+  };
+  await checkGuide(controls,/below the local surface/);
+  const mode=controls.getByLabel("Local terrain map");
+  for (const id of await mode.locator("option").evaluateAll(items=>items.map(o=>o.value))) {
+    await mode.selectOption(id);
+    const name=await mode.locator("option:checked").textContent();
+    assert.equal(await controls.locator(".reading-guide summary").textContent(),"How to read "+name);
+    if (id==="flow") assert.equal(await controls.locator(".flow-compass i").count(),9);
+  }
+  await mode.selectOption("relief");
+  assert.equal(bands,0,"Reading an inactive layer must not trigger terrain band downloads.");
   await controls.getByLabel("Reference below results").selectOption("al20-pnoa-current");
   const firstBand=page.waitForResponse(r=>r.url().endsWith("/relief.bin") && r.ok());
   await button("Show Local terrain").click();
@@ -103,7 +122,10 @@ try {
   await controls.getByText("Range from ",{exact:false}).first().waitFor();
   await button("Custom",controls).click();
   await controls.getByLabel("Terrain scale minimum").fill("-0.4");
+  await checkGuide(controls,/away from zero/);
   await controls.getByLabel("Terrain scale maximum").fill("0.4");
+  await checkGuide(controls,/Blue lies below/);
+  assert.match(await controls.locator(".reading-key").first().textContent(),/Cream · 0 m/);
   assert.deepEqual((await stored()).terrain.scales.relief.custom,[-.4,.4]);
   await slider("Local terrain").press("Home");
   await slider("Local terrain").press("ArrowRight");
@@ -127,6 +149,7 @@ try {
   assert.equal(bands,count,"Blending or swiping must reuse the computed raster.");
   await button("Open analysis",controls).click();
   await dock.locator(".lidar-work .scale-dial").waitFor();
+  await checkGuide(dock.locator(".lidar-work"),/Trace a point/);
   await dock.getByLabel("Local terrain region").waitFor();
   assert.equal(await dock.getByLabel("Local terrain region").inputValue(),terrain.region);
   assert.equal(await button("Candidates").getAttribute("aria-pressed"),"true");
@@ -149,6 +172,7 @@ try {
   assert.equal((await stored()).fog.hidden.includes(fixture),true);
   await page.waitForFunction(key=>window.rasters.filter(r=>r.key===key).length>=2,fog.key);
   const initial=await lastPaint(fog.key), readsAtStart=fogReads;
+  await checkGuide(details,/100 usable hours/);
   await button("Local scale",details).click();
   await page.waitForFunction(key=>window.rasters.findLast(r=>r.key===key)?.max===235,fog.key);
   const local=await lastPaint(fog.key);
@@ -182,6 +206,7 @@ try {
     await versions.selectOption({index:0});
   }
   await controls.getByLabel("Local fog map").selectOption("radiation");
+  await checkGuide(controls,/sheltered hollows/);
   await slider("Local fog").press("ArrowLeft");
   await page.reload();
   await button("Result layers",library).click();
@@ -200,6 +225,7 @@ try {
   }
   await button("Open analysis").click();
   await dock.locator(".lf-stats").waitFor();
+  await checkGuide(dock.locator(".lf-raster"),/sheltered hollows/);
   await button("Custom").click();
   await dock.locator(".lf-raster canvas").waitFor();
   await button("Local scale").click();

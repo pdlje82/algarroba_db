@@ -1054,6 +1054,15 @@ contain a small gully. Compare with **Mapped watercourses** or the
    The viewer finds completed terrain and local fog studies in the archive,
    including studies saved before this update. Each result keeps the grid
    and footprint it had when it was calculated. No rerun or import is needed.
+   Expand **How to read** under the colour key for the selected map. The
+   same guide follows the chosen terrain or fog view in the editor. Local
+   relief compares ground with the neighbouring hillside. To check a blue
+   hollow, trace its contributing area and check depression depth for an
+   exit. Flow direction uses a compass with a separate outlet colour.
+   Fog frequency counts favourable hours with usable input at each cell.
+   A single-hour result instead shows which cells passed the test.
+   Other calculated maps have reading notes in **Layer details**. On a
+   time series, expand the guide below the plot for units and comparisons.
 2. Select **Local terrain** or **Local fog**. The first activation fits the
    results. The eyes combine layers, and choosing a visible name brings it to
    the front. Under **Saved regions**, use each eye to show or hide a survey,

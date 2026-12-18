@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useId, useMemo, useRef, useState } from "
 import { createPortal } from "react-dom";
 import { layerStatus, osmStatus, wildfireSources } from "./layer-status.js";
 import { gridLabel, guideFor, weatherCoverage } from "./layer-descriptions.js";
+import { MapReading } from "./map-reading.jsx";
 import { osmDetails, osmDefaults } from "./terrain-osm.js";
 import { terms, hintTerms } from "./terms.jsx";
 import { LayerHint } from "./layer-hint.jsx";
@@ -307,6 +308,7 @@ function LayerGuide({ detail, item, guide, status, id, activeFrame, active, refe
         </div>
       </div>
       <p className="layer-description" id={id + "-description"}>{terms(guide.use)}</p>
+      <MapReading {...{item,guide}}/>
       {calculation && <div className="calc-open">
         <button type="button" className="eco-primary" onClick={() => { dismiss(); editCalculation(calculation.id); }}>
           <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" viewBox="0 0 20 20" aria-hidden="true">
@@ -416,7 +418,7 @@ function InspectorSources({ item, status, inViewer, guide, activeFrame }) {
 import { FogGuide } from "./fog-tools.jsx";
 import { AtmosphereGuide } from "./atmosphere-tools.jsx";
 
-export function FieldInspector({item, status, activeFrame, active, reference, updateReference, terrain, manifest, imports, eventId, fogPrepare, fogProfile,
+export function FieldInspector({item, status, activeFrame, active, reference, updateReference, terrain, manifest, imports, eventId, fogPrepare, fogProfile, monthlyView,
   prepareEco, regionalPreparation, editCalculation, field, onClose, starred, onStar, inspectLayer, children, analyze, wildfires, pinned, togglePin, moveHandle}) {
   const calculation = calculationFor(item.id);
   if (item.atmosphere) return <div className="field-detail" key={item.id}>
@@ -458,7 +460,10 @@ export function FieldInspector({item, status, activeFrame, active, reference, up
       aria-label={"Open " + metric.toLowerCase() + " analysis"}>Analyze</button> : null;
   return <div className="field-detail" key={item.id}>
     <InspectorHeading {...{field, active, onClose, starred, onStar, pinned, togglePin, moveHandle}} title={item.title}
-      primary={primary} actions={item.id !== "wildfires" && children}
+      primary={primary} actions={<>
+        <MapReading item={item} guide={guide} view={monthlyView}/>
+        {item.id !== "wildfires" && children}
+      </>}
       kind={[kind, gridLabel(item.resolution)].filter(Boolean).join(" · ")} status={status.badge}>
       {terms(guide.use)}
     </InspectorHeading>

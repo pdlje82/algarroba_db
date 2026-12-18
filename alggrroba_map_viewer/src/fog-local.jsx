@@ -5,6 +5,7 @@ import { fogTypes } from "./fog.js";
 import { LocationLink } from "./analysis-location.jsx";
 import { FogBars } from "./fog-timeline.jsx";
 import { ScaleControl } from "./result-scale.jsx";
+import { LocalResultGuide } from "./result-guide.jsx";
 import { drawFog, readFog, scaleSpec } from "./result-scale.js";
 import { ChartNavigation, useChartView } from "./chart-navigation.jsx";
 import "./fog-local.css";
@@ -255,6 +256,7 @@ function Raster({file,result,type,setting,change}) {
       <ScaleControl kind="fog" mode={type} run={result} observed={observed} setting={setting} preview
         change={value=>{setError(false);change(type,value);}}/>}
     <small>{result.metres} m terrain · {single?"Conditions at this hour":"Frequency over full run"} · Blank outside coverage</small>
+    <LocalResultGuide kind="fog" mode={type} run={result} observed={observed} setting={setting}/>
   </section>;
 }
 

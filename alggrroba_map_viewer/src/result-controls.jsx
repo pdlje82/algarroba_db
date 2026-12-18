@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, readPreferences, storePreferences } from "./eco.js";
 import { products } from "./lidar.js";
 import { ScaleControl, ColourRamp } from "./result-scale.jsx";
+import { LocalResultGuide } from "./result-guide.jsx";
 import { scaleSpec } from "./result-scale.js";
 import { fogTypes } from "./fog.js";
 import { kinds, resultNames, preferences, groupRuns, visibleRuns, focusRun, fitResults, fogModes, resultKey } from "./result-layers.js";
@@ -176,7 +177,7 @@ export function ResultKeys({results,inspect}) {
       title={title(k)+" · "+name+" · Change colour scale and opacity"}
       onPointerDown={e=>e.stopPropagation()} onClick={()=>inspect({id:"result-"+k})}>
       <span>{title(k)} · {name}</span>
-      <ColourRamp kind={k} mode={mode} domain={domain}/>
+      <ColourRamp kind={k} mode={mode} domain={domain} compact/>
     </button>;
   });
 }
@@ -191,12 +192,13 @@ export function ResultStyle({kind:k,results}) {
             fogModes.map(v=><option key={v} value={v}>{fogTypes[v][0]}</option>)}
         </select>
       </label>
-      <label className="res-control">Opacity<input type="range" min="0" max="100" step="1"
+      {scale.run && <label className="res-control">Opacity<input type="range" min="0" max="100" step="1"
         aria-label={title(k)+" opacity"} value={options.opacity} onChange={e=>change({opacity:+e.target.value})}/>
-        <output>{options.opacity}%</output></label>
+        <output>{options.opacity}%</output></label>}
       {scale.run && <ScaleControl {...scale} change={setting=>results.setScale(k,scale.mode,setting)}/>}
-      <small>{terrain ? products[scale.mode][1] : "Share of usable hours with favourable conditions. Modelled from 5.5 km weather and local terrain."}</small>
-      {terrain && <>
+      {!scale.run && scale.mode==="flow" && <ColourRamp kind={k} mode={scale.mode}/>}
+      <LocalResultGuide {...scale}/>
+      {terrain && scale.run && <>
         <label><input type="checkbox" checked={options.streams} onChange={e=>change({streams:e.target.checked})}/> Runoff paths · ≥{options.minArea.toLocaleString("en-GB")} m²</label>
         <label><input type="checkbox" checked={options.walls} onChange={e=>change({walls:e.target.checked})}/> Potential walls · score ≥{options.minScore}</label>
         <small>{options.streams && "Cyan paths have mapped catchments. Amber paths may continue beyond coverage. "}

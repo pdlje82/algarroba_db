@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChartNavigation, useChartView, usePlotDrag } from "./chart-navigation.jsx";
+import { ReadingGuide } from "./reading-guide.jsx";
 import { timeTicks } from "./chart-window.js";
 import { restricted } from "./landscape.js";
 import { historyCsv, monthlyId, number } from "./eco.js";
@@ -64,9 +65,40 @@ const HistoryBars = React.memo(function HistoryBars({rows, field, start, step, w
       stroke={row.partial ? "inherit" : "none"} strokeDasharray="3,3" />);
 });
 
-function Chart(props) {
-  if (!props.view.rows.length) return <p>No complete periods for this selection.</p>;
-  return <HistoryPlot {...props}/>;
+const historyHelp = {
+  Greenness:["Higher values mean stronger green vegetation signals. Larger periods average the monthly index. The annual greenness map takes the median, so the two can differ.",
+    "Compare like seasons and check coverage. For fires, Expected adjusts the pre-fire pattern using unburned neighbours. A return to that line can come from grasses or shrubs."],
+  Recovery:["The ratio compares greenness on the burned ground with its expected value. At 100% the two match. The dashed 90% line is a reference level.",
+    "Check tree crown cover and height. Fast greening alone cannot establish that the forest returned."],
+  Canopy:["The percentage estimates ground under tree crowns. A rise from 20% to 30% is ten percentage points.",
+    "Read the survey year. A single annual estimate can combine observations from either side of a fire."],
+  Height:["These dated survey readings show vegetation height above the ground in metres.",
+    "The intervals between surveys have no measurement. A height change can also reflect a different survey method or coverage."],
+  Coverage:["Observed gives the share with direct observations. Paired requires evidence for both sides of the comparison.",
+    "A drop in coverage changes which places contribute. Compare periods with similar coverage before interpreting a change."],
+  "Gap sensitivity":["The second series adds supported estimates to observed greenness. If it rises above the observed line, the estimates raise the value for that period.",
+    "Look at months where the lines separate. Agreement in the area average can hide differences between pixels."],
+  Rainfall:["Each bar gives the total rain in millimetres for its labelled period. Taller bars can reflect either more storms or heavier ones.",
+    "A probe uses one rainfall cell. A region can include many cells at different elevations. Check the boundary and terrain coverage before comparing a town with its municipality."],
+};
+
+function Chart({metric,...props}) {
+  const {view,comparing}=props;
+  if (!view.rows.length) return <p>No complete periods for this selection.</p>;
+  const [values,check]=view.dry ? [
+    "Each bar counts the longest run of consecutive days with less than "+view.limit+" mm per day. For an area, the viewer averages daily rain across the selected ground before applying this limit.",
+    "A spell can include light rain. A run touching a reporting boundary could be longer. Soil moisture and plant water stress require additional evidence.",
+  ] : historyHelp[metric];
+  return <>
+    <HistoryPlot {...props}/>
+    <ReadingGuide title={metric} sections={[
+      ["Reading the values",values],
+      ["Comparing locations",comparing && "B − A is positive when the second group has a larger value. Use the same dates for both. Overlapping terrain or shared weather grid cells can make two groups look alike."],
+      ["Trend",view.enabled && view.trend && "A dashed trend summarises complete periods. A 95% interval spanning zero leaves the direction uncertain."+
+        (view.rain && view.monthly ? " On monthly rainfall the line is the fitted annual total divided by 12, so a wet month can stand far above it." : "")],
+      ["What to check",check],
+    ]}/>
+  </>;
 }
 
 function HistoryPlot({ view, day, ignition, jump, comparing, groupLabels, place }) {
@@ -450,11 +482,15 @@ function HistoryInspector({ panel, notes, areas, fire, selection, setSelection, 
                 <span>{item?.title || id}</span><b>{comparison ?
                   "N "+number(annual(comparison.north)?.[id],3)+" · S "+number(annual(comparison.south)?.[id],3) : number(value, 3)}</b></button>;
             })}</div> : <p>No annual observations in {year}. Try a completed year with broader coverage.</p>}
+          {yearData && <ReadingGuide title="annual indicators" sections={[
+            ["Compare like values","Each tile summarises one indicator for the selected location and year. N and S separate north-facing and south-facing terrain. A dash means insufficient evidence."],
+            ["What to check","High fluctuation means a large swing within the year. Low fluctuation can mean either green or bare year-round. Check the annual level and summer value together. Select a tile for its own map key and explanation."],
+          ]}/>}
         </> : directDaily || availableKeys?.length ? <>
           <HistoryControls view={view} select={setMetric} events={canCount} />
           {view.error ? <p role="alert" className="eco-caution">{view.error} <button onClick={view.retry}>Retry</button></p>
             : view.loading ? <AnalysisProgress progress={view.progress} label="Reading saved daily rainfall" cancel={view.cancel}/> : <>
-              <Chart key={active + view.cycle} view={view} comparing={directDaily && terrainCompare ? "rain" : comparison && field}
+              <Chart key={active + view.cycle} metric={active} view={view} comparing={directDaily && terrainCompare ? "rain" : comparison && field}
                 day={currentDate} ignition={study?.start} jump={jump} place={place} />
               <small>{active === "Recovery" ? "Dashed line at 90%. The fire month is excluded. " : ""}
                 {view.dry ? "Daily area mean · Select a bar for the start month. Dashed bars are partial and excluded from trends."

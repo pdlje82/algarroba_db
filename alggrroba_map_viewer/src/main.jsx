@@ -1324,7 +1324,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   return (
     <div className={"workspace" + (ecology ? " eco-workspace" : "") + (panel ? " has-analysis" : "")}>
-        {ecology ? <FieldLibrary legend={legend} tool={panel} fireDay={fireDay} gador={gador} fireComparison={!!fireFrames}
+        {ecology ? <FieldLibrary legend={legend} monthlyView={monthlyView} tool={panel} fireDay={fireDay} gador={gador} fireComparison={!!fireFrames}
           results={results} fieldRequest={fieldRequest} openStudy={openStudy} editingTerrain={!!localReading}
           analyze={metric => { setMetricRequest({ metric }); showPanel("overview"); }}
           preview={preview} groups={studyGroups} selected={layerId}

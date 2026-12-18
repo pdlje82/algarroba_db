@@ -84,7 +84,7 @@ try {
       const checked = new Set();
       await availability.selectOption("");
       await search.fill("");
-      for (const key of ["refs", "land", "water", "veg", "risk"]) {
+      for (const key of ["refs", "land", "water", "veg", "restoration", "risk"]) {
         await field.selectOption(key);
         const rows = sidebar.locator(".field-row:has(.field-info)");
         const count = await rows.count();
@@ -106,6 +106,17 @@ try {
             const panel = el.closest(".field-inspector").getBoundingClientRect();
             return bounds.top >= panel.top && bounds.bottom <= panel.bottom;
           }), title + " description should be visible immediately");
+          if (layer.startsWith("cerra-") || layer.startsWith("fog-")) {
+            const tips = inspector.locator(".fog-guide");
+            await tips.getByRole("heading",{name:layer.startsWith("cerra-") ? "Try it on the map" : "How to read this map"}).waitFor();
+            assert.ok((await tips.innerText()).length>120,title);
+            continue;
+          }
+          const reading=inspector.locator(".reading-guide").first();
+          await reading.locator("summary").click();
+          assert.ok((await reading.locator(".reading-entry").count())>=2, title);
+          assert.doesNotMatch(await reading.innerText(),/undefined|NaN|no description/,title);
+          await reading.locator("summary").click();
           if (layer.startsWith("gador-")) {
             await inspector.locator(".field-gador .event-symbols").waitFor();
             continue;
@@ -121,8 +132,20 @@ try {
           }
         }
       }
-      for (const layer of ["wildfires", "gador-restoration", "ndmi", "eco-rain", "ndvi-3day-hls"]) {
+      for (const layer of ["result-fog","result-terrain","wildfires", "gador-restoration", "ndmi", "eco-rain", "ndvi-3day-hls"]) {
         assert.ok(checked.has(layer), "Missing inspector for " + layer);
+      }
+      await field.selectOption("veg");
+      const monthly=sidebar.locator('[data-layer-id="ndvi-monthly-fused"]');
+      await monthly.locator(".layer-button").click();
+      await monthly.locator(".field-info").click();
+      const reading=inspector.locator(".reading-guide");
+      await reading.locator("summary").click();
+      for (const [view,example] of [["observed",/directly observed/],["difference",/same calendar month/],
+        ["evidence",/linear estimates/],["ndvi",/Grass after rain/]]) {
+        await page.getByLabel("Monthly NDVI view",{exact:true}).selectOption(view);
+        assert.match(await reading.innerText(),example);
+        assert.equal(await reading.locator(".reading-key i").count(),await page.locator(".legend-values li").count());
       }
       console.log(id, checked.size, "layer inspectors checked");
       continue;
@@ -143,6 +166,8 @@ try {
         const card = el.closest(".layer-status-card").getBoundingClientRect();
         return bounds.top >= card.top && bounds.bottom <= card.bottom;
       }), title + " description should be visible immediately");
+      await dialog.locator(".reading-guide summary").click();
+      assert.ok(await dialog.locator(".reading-entry").count()>=2,title);
       await dialog.locator(".layer-processing summary").click();
       const sections = dialog.locator(".layer-processing dt");
       assert.deepEqual(await sections.allTextContents(),
@@ -154,6 +179,8 @@ try {
   }
   assert.deepEqual(errors, []);
 } finally {
-  server.kill();
-  await browser?.close();
+  try {
+    await Promise.race([browser?.close(),sleep(6000,null,{ref:false})]);
+    assert.ok(!browser?.isConnected(),"Browser should have disconnected");
+  } finally { server.kill(); }
 }

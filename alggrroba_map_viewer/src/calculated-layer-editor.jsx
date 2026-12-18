@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, number, readPreferences, storePreferences } from "./eco.js";
 import { evaluate, inputColors as accents, paletteTable, previewRaster, previewYears, readModel, scaled, treeCoverage, validModel } from "./calculated-layers.js";
 import { TreeCoverage } from "./tree-coverage.jsx";
+import { ReadingGuide } from "./reading-guide.jsx";
 import { LocationLink } from "./analysis-location.jsx";
 import { noteLocation } from "./location-labels.js";
 import { terms } from "./terms.jsx";
@@ -348,6 +349,11 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
         ? <>At this point · {terms(location.grid.historySources.join(" · "))}</>
         : <>In view · {terms(preview.historySources.join(" · ") || "No sampled inputs")}</>}</small>}
       <small>{preview ? layer.scope(preview.scope)+" · North up · " : ""}Sampled preview. The main map keeps its published values until you load the rebuilt maps.</small>
+      <ReadingGuide title={quality ? "preview quality" : "the draft score"} sections={[
+        ["Reading the preview",quality ? "Higher values mean more of the selected weight is available and the inputs agree more closely. Removing a conflicting input can raise quality without making the result more accurate." :
+          "Each coloured segment adds points from one input. An input scaled to 80 out of 100 with a used weight of 25% contributes 20 points. The total ranks evidence for trees. Canopy cover is a separate measurement."],
+        ["Compare settings","Use Compare with to hold the location and year fixed. A change between previews comes from the model settings. A blank sample lacks the evidence required by that configuration."],
+      ]}/>
     </aside>
     {sourceStatus}
   </section>;

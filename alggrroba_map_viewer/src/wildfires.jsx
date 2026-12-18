@@ -4,6 +4,8 @@ import { noteLocation } from "./location-labels.js";
 import { intersect } from "@turf/intersect";
 import { niceDate } from "./timeline.js";
 import { terms, hintTerms } from "./terms.jsx";
+import { guideFor } from "./layer-descriptions.js";
+import { MapReading } from "./map-reading.jsx";
 import { firesCrossed, wildfireDay, wildfireWindowStart } from "./wildfire-timeline.js";
 import { useWildfireLabels } from "./use-wildfire-labels.js";
 import { activeFires, filterFires, fireFilters } from "./regional-fires.js";
@@ -284,6 +286,7 @@ export function WildfirePanel({ fire, rois, locate, mode, day, setMode, select, 
         <p>{terms(option.source)} · 30 m<br />{niceDate(option.frames.before.captured)} → {niceDate(option.frames.after.captured)}</p>
         <p>{figure.format(option.beforePercent)}% clear before · {figure.format(option.afterPercent)}% clear after<br />
           {figure.format(option.pairedPercent)}% clear on both dates · mean {terms("ΔNDVI")} {change.format(option.meanChange)}</p>
+        <MapReading item={{id:"wildfire-ndvi"}} guide={guideFor({id:"wildfire-ndvi"})}/>
         <details className="wildfire-acquisitions">
           <summary>Source acquisitions</summary>
           {[option.frames.before, option.frames.after].map((frame) => <div key={frame.asset}>
