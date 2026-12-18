@@ -111,12 +111,15 @@ def execute(root, mode, body):
     if mode == "fog-prepare":
         from fog_prepare import prepare as prepare_fog
         return prepare_fog(root)
-    if mode == "lidar-validate":
-        from lidar_worker import validate
-        return validate(root, body)
-    if mode in ("lidar-build", "lidar-plan"):
-        from lidar_worker import build, plan
-        return (build if mode == "lidar-build" else plan)(root, body)
+    if mode in ("lidar-build", "lidar-plan", "lidar-validate"):
+        from lidar_worker import build, plan, validate, GridSizeError
+        run = {"lidar-build": build, "lidar-plan": plan, "lidar-validate": validate}[mode]
+        try:
+            return run(root, body)
+        except GridSizeError as error:
+            # Keep all three size checks. Unexpected worker errors still use
+            # the short, redacted diagnostic in the outer exception handler.
+            return {"error": str(error)}
     if mode == "fog-local-build":
         from fog_local_worker import build
         return build(root, body)

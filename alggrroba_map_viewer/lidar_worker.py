@@ -19,6 +19,45 @@ from lidar_local import BASE, MODEL, INDEX, CATALOGUE, TILE
 SHEET_ESTIMATE = 110_000_000  # Planning only. Compressed sheet sizes vary.
 MARGIN = 150
 MAX_GRID = 9_000_000
+MAX_SIDE = 4096  # cells
+
+
+class GridSizeError(ValueError):
+    """A complete, user-facing size check containing only grid measurements."""
+
+
+def check_grid_size(w, h):
+    """Check the whole drainage grid before allocating it or looking up sheets."""
+    if w*h <= MAX_GRID and max(w, h) <= MAX_SIDE:
+        return
+
+    def measure(label, value, limit, unit):
+        diff = value - limit
+        comparison = f"{label} {value:,.0f} / {limit:,.0f}{unit}"
+        if diff <= 0:
+            return comparison + " · within limit"
+        percent = 100 * diff / limit
+        excess = "<0.1%" if percent < 0.1 else f"{percent:,.1f}%"
+        return f"{comparison} · {diff:,.0f}{unit} over ({excess})"
+
+    # Keep the shorter side for long, narrow sites. For large sites a
+    # square gives one simple target satisfying all three constraints.
+    if min(w, h) > math.isqrt(MAX_GRID):
+        side = min(MAX_SIDE, math.isqrt(MAX_GRID))*STEP - 2*MARGIN
+        tip = f"Try sections under {side:,.0f} m wide and high before margins."
+    else:
+        target = min(MAX_SIDE, MAX_GRID // min(w, h))*STEP - 2*MARGIN
+        fixed, axis = ("height", "wide") if w > h else ("width", "high")
+        tip = f"At this {fixed}, aim for under {math.floor(target):,} m {axis} before margins."
+
+    raise GridSizeError("\n".join([
+        "Choose a smaller polygon or split this region.",
+        f"The {STEP:g} m grid covers the bounding rectangle plus {MARGIN} m on each side.",
+        measure("Grid", w*h, MAX_GRID, " cells"),
+        measure("Width (east–west)", w*STEP, MAX_SIDE*STEP, " m"),
+        measure("Height (north–south)", h*STEP, MAX_SIDE*STEP, " m"),
+        tip,
+    ]))
 
 
 def crs(epsg):
@@ -40,8 +79,7 @@ def grid(geometry):
     left, top = math.floor(x0)-MARGIN, math.ceil(y1)+MARGIN
     w = int((math.ceil(x1)+MARGIN-left)/STEP)
     h = int((top-math.floor(y0)+MARGIN)/STEP)
-    if w*h > MAX_GRID or max(w, h) > 4096:
-        raise ValueError("Choose a smaller polygon. The region plus a 150 m margin must fit 9 million cells and 2,048 m per side.")
+    check_grid_size(w, h)
     transform = (left, STEP, 0., top, 0., -STEP)
     raster = gdal.GetDriverByName("MEM").Create("", w, h, 1, gdal.GDT_Byte)
     raster.SetGeoTransform(transform)

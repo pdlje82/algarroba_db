@@ -15,6 +15,19 @@ const coverage = p=>percent(p.covered,p.cells);
 const errorText=e=>/Unknown import endpoint|Unknown analysis/.test(e.message)
   ? "Reopen the viewer from its launcher once to enable the new terrain tools." : e.message;
 
+function TerrainWarning({message}) {
+  const [title,...lines]=message.split("\n");
+  return <div className="lidar-warning" role="alert">
+    <strong>{title}</strong>
+    {lines.map((line,i)=>{
+      const parts=line.split(" · ");
+      return parts.length===2
+        ? <div className="lidar-check" key={i}><span>{parts[0]}</span><b>{parts[1]}</b></div>
+        : <div key={i}>{line}</div>;
+    })}
+  </div>;
+}
+
 async function get(url,signal) {
   const r=await fetch(url,{signal});
   if (!r.ok) throw new Error("Cannot read the local terrain result. Check the archive and retry.");
@@ -105,7 +118,6 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
   const source=<div className="lidar-setup">
     {!id && !opened && <p>Terrain needs an area. Choose a saved polygon to check its survey coverage.</p>}
     {id && !plan && !error && <p role="status">Reading survey coverage…</p>}
-    {error && <p className="eco-caution" role="alert">{error}</p>}
     {plan && <>
       <div className="lidar-row"><b>{number(plan.cells/40000,2)} ha · 0.5 m</b>
         <span className={plan.covered<plan.cells?"eco-caution":"lidar-cyan"}>{coverage(plan)} covered</span>
@@ -119,7 +131,7 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
         <progress aria-label="Terrain preparation" value={job.step || undefined} max="7"/>
         {current && <button onClick={()=>run(true)} disabled={busy}>Stop calculation</button>}</> : <>
         {current && job.state==="cancelled" && <p role="status">{job.label}</p>}
-        {failed && (!job.needsAuth || needsAuth) && <p role="alert" className="eco-caution">{job.error}</p>}
+        {failed && (!job.needsAuth || needsAuth) && <TerrainWarning message={job.error || "Terrain preparation stopped."}/>}
         {!!missing && <>
           <div className="lidar-row"><b>{missing} missing {missing===1?"sheet":"sheets"}</b>
             <span>Est. {size(plan.downloadBytes)}</span></div>
@@ -161,7 +173,8 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
       {opened && !linked && targetRegion && targetRegion!==id &&
         <small>Saved result · Link to switch to the selected region.</small>}
     </div>
-    {!opened ? <><div>{source}</div><div><h3>Where does water collect?</h3>
+    {error && <TerrainWarning message={error}/>}
+    {!opened ? <>{(!error || plan) && source}<div className="lidar-help"><h3>Where does water collect?</h3>
       <p>Load a bare-earth survey for a saved region. Follow potential runoff, inspect an elevation profile and check steps that might be retaining walls.</p>
       <p>All terrain products use the original 0.5 m spacing. Large regions can be split into smaller saved polygons.</p></div></> :
       <Study key={opened} study={opened} {...{source,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale,inspectSurvey,missing}} earlier={opened!==plan?.key}/>}

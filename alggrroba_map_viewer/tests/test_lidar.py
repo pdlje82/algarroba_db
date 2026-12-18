@@ -76,6 +76,50 @@ class Hydrology(unittest.TestCase):
 
 
 class LocalFiles(unittest.TestCase):
+    @unittest.skipUnless(gdal, "Requires QGIS")
+    def test_grid_size_exact_limits_and_small_excess(self):
+        worker.check_grid_size(3000, 3000)
+        worker.check_grid_size(4096, 2000)
+        worker.check_grid_size(2000, 4096)
+        with self.assertRaises(worker.GridSizeError) as caught:
+            worker.check_grid_size(3002, 3000)
+        message = str(caught.exception)
+        self.assertIn("9,006,000 / 9,000,000 cells", message)
+        self.assertIn("6,000 cells over (<0.1%)", message)
+        self.assertEqual(message.count("within limit"), 2)
+        self.assertIn("under 1,200 m wide before margins", message)
+
+    @unittest.skipUnless(gdal, "Requires QGIS")
+    def test_grid_size_checks_each_axis_even_below_cell_limit(self):
+        for w, h, axis, direction in [(4098, 2000, "Width", "wide"), (2000, 4098, "Height", "high")]:
+            with self.subTest(w=w, h=h), self.assertRaises(worker.GridSizeError) as caught:
+                worker.check_grid_size(w, h)
+            message = str(caught.exception)
+            self.assertIn("8,196,000 / 9,000,000 cells · within limit", message)
+            self.assertRegex(message, axis + r".*2,049 / 2,048 m · 1 m over")
+            self.assertEqual(message.count("within limit"), 2)
+            self.assertIn(f"under 1,748 m {direction} before margins", message)
+
+    @unittest.skipUnless(gdal, "Requires QGIS")
+    def test_oversized_plan_reports_all_limits_before_opening_sheets(self):
+        from eco_worker import execute
+        # A near-square region in survey metres. The fractional edges round
+        # outwards before the drainage margin is added.
+        to_map = worker.osr.CoordinateTransformation(worker.crs(25830), worker.crs(4326))
+        ring = [to_map.TransformPoint(x, y)[:2] for x, y in (
+            (501100.2, 4085000.2), (504163.8, 4085000.2), (504163.8, 4087963.8),
+            (501100.2, 4087963.8), (501100.2, 4085000.2))]
+        task = {"geometry": {"type": "Polygon", "coordinates": [ring]}}
+        with patch.object(worker, "_sources") as sources, patch.object(worker.gdal, "GetDriverByName") as raster:
+            error = execute(Path("."), "lidar-plan", task)["error"]
+            sources.assert_not_called()
+            raster.assert_not_called()
+        self.assertIn("150 m on each side", error)
+        self.assertIn("43,920,384 / 9,000,000 cells · 34,920,384 cells over (388.0%)", error)
+        self.assertIn("3,364 / 2,048 m · 1,316 m over (64.3%)", error)
+        self.assertIn("3,264 / 2,048 m · 1,216 m over (59.4%)", error)
+        self.assertIn("under 1,200 m wide and high", error)
+
     def test_only_fixed_products_and_recorded_findings(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

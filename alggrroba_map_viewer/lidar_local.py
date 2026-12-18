@@ -67,7 +67,7 @@ def _launch(root, task):
                     if (base/"cancel").exists():
                         job.update(state="cancelled", label="Calculation stopped. Saved surveys are unchanged.")
                     else:
-                        job.update(state="failed", error=str(exc)[:280], needsAuth=isinstance(exc, cnig.SignInRequired))
+                        job.update(state="failed", error=str(exc)[:512], needsAuth=isinstance(exc, cnig.SignInRequired))
                 write_record(base/"job.json", job)
         except (OSError, PreparationBusy) as exc:
             errors.append(exc)

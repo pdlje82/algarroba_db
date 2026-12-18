@@ -71,6 +71,16 @@ try {
       }
       return respond(account);
     }
+    if (action==="lidar-plan" && body.region==="valley") {
+      return route.fulfill({status:400,json:{error:[
+        "Choose a smaller polygon or split this region.",
+        "The 0.5 m grid covers the bounding rectangle plus 150 m on each side.",
+        "Grid 43,920,384 / 9,000,000 cells · 34,920,384 cells over (388.0%)",
+        "Width (east–west) 3,364 / 2,048 m · 1,316 m over (64.3%)",
+        "Height (north–south) 3,264 / 2,048 m · 1,216 m over (59.4%)",
+        "Try sections under 1,200 m wide and high before margins.",
+      ].join("\n")}});
+    }
     if (action==="lidar-plan") return respond({plan:estimate(),job,ready:count===2,previous:[]});
     if (action==="lidar-start") {
       starts.push(body);
@@ -116,18 +126,29 @@ try {
   await button(page,"Map import").click();
 
   await button(page,"Probes & Regions").click();
-  await button(page,"Select region Test ridge").click();
+  await button(page,"Select region Test valley").click();
   await button(page.locator(".field-library"),"Open analysis").click();
   await dock.getByRole("button",{name:/^Landscape/}).click();
   await dock.getByRole("button",{name:/^Terrain .*0\.5 m/}).click();
   const download=button(dock,"Download & analyse");
+  const place=dock.getByLabel("Local terrain region");
+  const warning=dock.getByRole("alert").filter({hasText:"34,920,384 cells over"});
+  await warning.waitFor();
+  assert.equal(await warning.locator(".lidar-check").count(),3);
+  assert.match(await warning.innerText(),/1,316 m over[\s\S]*1,216 m over[\s\S]*before margins/);
+  assert.equal(await download.count(),0);
+  for (const [width,height] of [[420,900],[1440,940]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await warning.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight));
+  }
+  await place.selectOption(region);
   await dock.getByText("Est. 220 MB",{exact:true}).waitFor();
+  assert.equal(await warning.count(),0);
   assert.equal(await button(dock,"Prepare available area").count(),0);
   assert.deepEqual(starts,[],"Planning never starts a download");
   await download.click();
   await button(page,"Probes & Regions").click();
   await button(page,"Select region Test valley").click();
-  const place=dock.getByLabel("Local terrain region");
   assert.equal(await place.inputValue(),region);
   assert.ok(await place.isDisabled());
   await button(dock,"Stop calculation").click();
