@@ -584,6 +584,11 @@ class Handler(BaseHTTPRequestHandler):
         if action in ("site-aerial-plan", "site-aerial-start", "site-aerial-status"):
             import site_aerial
             return site_aerial.request(root, action, body)
+        if action.startswith("cnig-"):
+            import cnig
+            if body:
+                raise ValueError("Sign in on the CNIG website. The viewer accepts no account details.")
+            return cnig.request(action)
         if action.startswith("lidar-"):
             import lidar_local
             return lidar_local.request(root, action, body)
@@ -621,6 +626,7 @@ class Handler(BaseHTTPRequestHandler):
             "preview", "tree-preview", "history-preview", "tree-canopy-resume", "start", "label", "inspect",
             "daily-rain", "rain-events", "pixels", "surface", "fog-start", "fog-profile", "fog-ecology", "fog-timeline", "atmosphere-profile", "base-start",
             "site-aerial-plan", "site-aerial-start", "site-aerial-status",
+            "cnig-status", "cnig-connect", "cnig-cancel", "cnig-disconnect",
             "lidar-plan", "lidar-start", "lidar-cancel", "lidar-status", "lidar-review", "lidar-reviews",
             "fog-local-plan", "fog-local-start", "fog-local-status", "fog-local-cancel",
             "fog-plan", "fog-build", "fog-cancel", "regional-plan", "regional-start", "regional-history", "terrain-analysis")}

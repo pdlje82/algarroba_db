@@ -1052,13 +1052,36 @@ Save a polygon in **Probes & Regions**. Under **01 Landscape, terrain & soils** 
 **Open analysis → Landscape → Terrain · 0.5 m**. Select the region and check
 the coverage before preparing it.
 
-* The viewer caches the [official CNIG sheet index](https://centrodedescargas.cnig.es/CentroDescargas/documentos/Informacion_Auxiliar_MDT50cm.zip).
-  Download the listed missing GeoTIFFs from the [CNIG MDT50cm catalogue](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-terreno-mdt50cm)
-  to Downloads or `regional/lidar/sources` under the map data directory, keeping the
-  original names. Choose **Recheck files** and prepare the available terrain.
-  No fog, satellite or regional terrain job is required. The index covers the
-  Andalusian study region. Only native third-coverage half-metre ground models
-  aligned to EPSG 25830 are used. Derived from MDT50cm-cob3 CC BY 4.0 scne.es.
+* For registered downloads, open **Map import → Data providers → CNIG → Connect account**.
+  Sign in on the CNIG website in the separate Edge or Chrome window. The window
+  closes after sign-in. **Session saved** means this PC has a saved session.
+  The viewer checks it on the next transfer. You can also connect directly
+  from Local terrain when sheets are missing. Guest downloads are subject to
+  [CNIG's guest limit](https://centrodedescargas.cnig.es/CentroDescargas/faqs).
+* The Windows connector requires Node.js, the project's Playwright package
+  (installed by `npm.cmd ci`) and Edge or Chrome. It uses a fresh browser context.
+  Only CNIG cookies are retained, encrypted for the Windows user under
+  `%LOCALAPPDATA%/Algarroba/CNIG`, outside the map archive. Credentials go
+  directly to CNIG. **Disconnect** forgets the local sign-in and keeps the maps.
+* Selecting a polygon checks local files against the
+  [official sheet index](https://centrodedescargas.cnig.es/CentroDescargas/documentos/Informacion_Auxiliar_MDT50cm.zip).
+  The viewer shows polygon and drainage margin coverage separately. Opening a
+  study does not download any elevation sheets. **Download & analyse** fetches
+  missing sheets one at a time, then checks coverage again and starts drainage
+  analysis. The estimate allows about 110 MB per missing sheet. Actual sizes vary.
+  For an existing study, open **Survey** to check for missing sheets.
+* Completed downloads and their catalogue IDs, bounds, dates, versions and
+  SHA-256 checksums stay under `regional/lidar/sources`. The worker checks grid
+  spacing, projection, footprint and raster readability before accepting a file.
+  A stopped transfer keeps completed sheets for the next run. If CNIG requires
+  verification, choose **Reconnect** and retry. If the site cannot be used,
+  download the exact filenames from the [CNIG MDT50cm catalogue](https://centrodedescargas.cnig.es/CentroDescargas/modelo-digital-terreno-mdt50cm)
+  into Downloads or the sources folder. Choose **Recheck files**.
+* **Prepare available area** explicitly runs with partial coverage. Missing cells
+  can interrupt drainage paths. The viewer uses only native 0.5 m ground models
+  from the third survey in EPSG 25830. It never substitutes coarser elevations.
+  No fog, satellite or regional terrain preparation is required.
+  Obra derivada de MDT50cm-cob3 2022-2025 CC-BY 4.0 scne.es.
 * The bounding rectangle plus a 150 m margin on each side must fit 9 million
   cells and 2,048 m per side. The estimate includes the margin. Results and
   reviews persist under `regional/lidar/<study key>`. New sheets or an edited
@@ -1909,6 +1932,11 @@ extremes cover a complete slot of daily observations. PTI-grid and ERA5-Land
 retain distinct provenance and availability. [Earth Search processing documentation](https://github.com/Element84/earth-search/blob/main/docs/collections/sentinel-2-l2a.md) · [AL20 municipality list](https://www.juntadeandalucia.es/organismos/agriculturapescaaguaydesarrollorural/areas/desarrollo-rural/grupos-desarrollo-rural/paginas/gdr-almeria-sierranevada-2023-2027.html)
 
 ## Verification
+
+Run `node tests/cnig-browser.mjs` to test the CNIG connector against an offline
+portal fixture. With Andarax prepared and the viewer built, run
+`node tests/terrain-download-browser.mjs` to check the account and terrain
+controls with simulated transfers. Both tests avoid real sign-ins and downloads.
 
 Run `npm.cmd test` and the Python suite with QGIS Python. With the
 Andarax maps prepared and a fresh production build, `node tests/eco-browser.mjs`

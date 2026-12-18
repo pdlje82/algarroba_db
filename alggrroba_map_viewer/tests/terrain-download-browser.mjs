@@ -1,0 +1,148 @@
+// Run after npm run build with Andarax prepared. Simulate all account,
+// download and GIS requests in memory, without accessing CNIG or saving data.
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {once} from "node:events";
+import {chromium} from "playwright";
+
+const python = process.env.MAP_VIEWER_PYTHON || (process.platform === "win32" ? "../.venv/Scripts/python.exe" : "python");
+const args = process.env.MAP_VIEWER_DATA_DIR ? ["--data-dir",process.env.MAP_VIEWER_DATA_DIR] : [];
+const fixture = [
+  "import archive,sqlite3",
+  "archive.readonly=lambda path: sqlite3.connect(path.resolve().as_uri()+'?mode=ro&immutable=1',uri=True)",
+  "archive.preparation_active=lambda *a, **kw: False",
+  "import server,fog",
+  "fog.status=lambda root: None",
+  "server.Handler.do_POST=lambda s:s.send_error(405)",
+  "server.main()",
+].join("; ");
+const host = spawn(python,["-B","-c",fixture,"--port","0",...args],{windowsHide:true,stdio:["ignore","pipe","inherit"]});
+let browser;
+try {
+  const [ready] = await once(host.stdout,"data",{signal:AbortSignal.timeout(15000)});
+  const origin = String(ready).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  assert.ok(origin);
+  browser = await chromium.launch({channel:process.env.MAP_VIEWER_BROWSER || "msedge",headless:true,
+    args:["--disable-crash-reporter","--disable-crashpad"]});
+  const page = await browser.newPage({viewport:{width:1440,height:940},serviceWorkers:"block"});
+  page.setDefaultTimeout(20000);
+  const errors = [], starts = [], cancellations = [], actions = [];
+  page.on("pageerror",error=>errors.push(error.message));
+  const region = "qa-terrain", name = "Test ridge";
+  const corners = [[-2.59,36.98],[-2.58,36.98],[-2.58,36.97],[-2.59,36.97]];
+  const feature = {type:"Feature",id:region,properties:{name},
+    geometry:{type:"Polygon",coordinates:[[...corners,corners[0]]]}};
+  const sheets = [1,2].map(n=>"MDT50CM-ETRS89-H30-1044-7-"+n+"-COB3-V1.tif");
+  const key = count=>String(count).repeat(24);
+  let count=0, job={state:"idle"}, account={available:true,state:"idle",connected:false};
+  let finishLogin=false;
+  const estimate = ()=>({region,name, key:key(count), cells:40000,covered:count*20000, margin:150,
+    width:800,height:800,metres:.5,marginCells:600000,marginCovered:count*300000,
+    index:true,missing:sheets.slice(count),sources:sheets.slice(0,count).map(name=>({name,year:2024})),
+    downloadBytes:110e6*(2-count),maxBytes:30e6});
+  await page.route("**/*",route=>{
+    const req = route.request(), url = req.url();
+    if (/^(blob:|data:)/.test(url)) return route.continue();
+    if (!url.startsWith(origin+"/")) return route.abort();
+    const path = new URL(url).pathname;
+    const respond = json=>route.fulfill({json});
+    if (req.method()==="GET") {
+      if (path==="/api/map-notes") return respond({notes:{type:"FeatureCollection",features:[feature]}});
+      if (path.startsWith("/api/eco/lidar/")) {
+        assert.ok(path.startsWith("/api/eco/lidar/"+key(2)+"/"),"Open only the final, recomputed study");
+        if (path.endsWith("report.json")) return respond({...estimate(),terms:[],weights:[],hits:[],corners,range:[10,90]});
+        const bytes = /\/(flags|flow)\.bin$/.test(path) ? 1 : 4;
+        return route.fulfill({contentType:"application/octet-stream",body:Buffer.alloc(800*800*bytes,1)});
+      }
+      return route.continue();
+    }
+    if (req.method()!=="POST" || !path.startsWith("/api/eco/")) return route.abort();
+    const action = path.slice("/api/eco/".length), body = req.postDataJSON();
+    if (!req.headers()["x-map-import-token"]) errors.push("Missing viewer token on "+action);
+    if (action.startsWith("cnig-")) {
+      assert.deepEqual(body,{},"The viewer never handles account credentials");
+      if (action!=="cnig-status") actions.push(action);
+      if (action==="cnig-connect") account.state="connecting";
+      if (action==="cnig-cancel") account.state="idle";
+      if (action==="cnig-disconnect") account.connected=false;
+      if (action==="cnig-status" && account.state==="connecting" && finishLogin) {
+        account={available:true,state:"idle",connected:true};
+      }
+      return respond(account);
+    }
+    if (action==="lidar-plan") return respond({plan:estimate(),job,ready:count===2,previous:[]});
+    if (action==="lidar-start") {
+      starts.push(body);
+      job={state:"running",key:body.key,region,label:"Downloading terrain",step:0};
+      return respond(job);
+    }
+    if (action==="lidar-cancel") {
+      cancellations.push(body);
+      count=1; // One sheet has finished. The original job key no longer matches the plan.
+      job={...job,state:"cancelled",label:"Download cancelled"};
+      return respond(job);
+    }
+    if (action==="lidar-status") {
+      if (starts.length===2) job={...job,state:"failed",needsAuth:true,error:"Please sign in again."};
+      if (starts.length===3) {
+        count=2;
+        job={...job,state:"complete",resultKey:key(count),step:7};
+      }
+      return respond(job);
+    }
+    if (action==="lidar-reviews") return respond({});
+    return route.abort();
+  });
+
+  const button = (where,name)=>where.getByRole("button",{name,exact:true});
+  const panel = page.getByRole("region",{name:"Map import",exact:true});
+  const dock = page.locator(".eco-dock");
+  const login = async where=>{
+    await button(where,"Cancel sign-in").waitFor();
+    finishLogin=true;
+    await where.getByText("Session saved",{exact:true}).waitFor();
+    finishLogin=false;
+  };
+  await page.goto(origin+"/?area=andarax");
+  await button(page,"Map import").click();
+  await button(panel,"Data providers").click();
+  await button(panel,"Connect account").click();
+  await button(panel,"Cancel sign-in").click();
+  await button(panel,"Connect account").click();
+  await login(panel);
+  await button(panel,"Disconnect").click();
+  await panel.getByText("Guest",{exact:true}).waitFor();
+  await button(page,"Map import").click();
+
+  await button(page.locator(".field-library"),"Open analysis").click();
+  await dock.getByRole("button",{name:/^Landscape/}).click();
+  await dock.getByRole("button",{name:/^Terrain .*0\.5 m/}).click();
+  const download=button(dock,"Download & analyse");
+  await dock.getByText("Est. 220 MB",{exact:true}).waitFor();
+  assert.equal(await button(dock,"Prepare available area").count(),0);
+  assert.deepEqual(starts,[],"Planning never starts a download");
+  await download.click();
+  await button(dock,"Stop calculation").click();
+  await dock.getByText("Download cancelled",{exact:true}).waitFor();
+  await dock.getByText("Est. 110 MB",{exact:true}).waitFor();
+  await button(dock,"Prepare available area").waitFor();
+  assert.deepEqual(cancellations,[{key:key(0)}]);
+  await download.click();
+  await dock.getByText("Please sign in again.",{exact:true}).waitFor();
+  await button(dock,"Reconnect").waitFor();
+  assert.equal(await download.isDisabled(),true);
+  await button(dock,"Reconnect").click();
+  await login(dock);
+  await download.click();
+  await button(dock,"Fit survey").waitFor();
+  await button(dock,"Survey").click();
+  assert.match(await dock.innerText(),/100% surveyed/);
+  assert.equal(await download.count(),0);
+  assert.deepEqual(starts,[0,1,1].map(n=>({region,key:key(n),covered:n*20000,download:true})));
+  assert.deepEqual(actions,["cnig-connect","cnig-cancel","cnig-connect","cnig-disconnect","cnig-connect"]);
+  assert.deepEqual(errors,[]);
+  console.log("CNIG account controls, empty cache, cancelled transfer, changed plan, authentication retry and final study passed.");
+} finally {
+  await browser?.close();
+  host.kill();
+}

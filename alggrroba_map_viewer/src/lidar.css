@@ -35,7 +35,17 @@
 .lidar-work .lidar-row button[aria-pressed=true], .eco-workspace .lidar-work .lidar-list button[aria-pressed=true] {
   background: #174940; color: #a7ffeb; border-color: #438d81;
 }
-.lidar-work .lidar-primary { background: #83e6cf; color: #0b302e; }
+.lidar-work .lidar-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 5px; }
+.lidar-work .lidar-actions button { min-height: 27px; padding: 4px 8px; }
+.eco-workspace .eco-dock .lidar-work button.lidar-primary { background: #83e6cf; color: #0b302e; }
+.eco-workspace .eco-dock .lidar-work button.lidar-primary:enabled:hover { background: #affbe8; }
+.lidar-work .cnig-account {
+  margin: 6px 0; padding: 3px 8px; background: #193137; border: 1px solid #375963; border-radius: 6px;
+}
+.lidar-work .cnig-account .import-state { color: #b7d8eb; }
+.lidar-work .cnig-account .import-state[data-state=saved] { color: #83e6cf; }
+.lidar-work .cnig-account p { margin: 3px 0; }
+.lidar-work .lidar-setup > select { width: 100%; margin-top: 6px; }
 .lidar-work .lidar-list { overflow: auto; max-height: 124px; scrollbar-width: thin; margin: 5px 0; }
 .eco-workspace .lidar-work .lidar-list button {
   display: grid; width: 100%; grid-template-columns: 32px 1.1fr 1.2fr 1fr;

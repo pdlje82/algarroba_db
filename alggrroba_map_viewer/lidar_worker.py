@@ -14,9 +14,9 @@ from scipy import ndimage as ndi
 
 from archive import write_record, preparation_lock
 from lidar_hydrology import STEP, MIN_AREA, WEIGHTS, TERMS, route, accumulate, terrain, screen
-from lidar_local import BASE, MODEL, INDEX, CATALOGUE
+from lidar_local import BASE, MODEL, INDEX, CATALOGUE, TILE
 
-TILE = re.compile(r"MDT50CM-ETRS89-H30-\d{4}-\d+-\d+-COB3-V\d+\.tif", re.I)
+SHEET_ESTIMATE = 110_000_000  # Planning only. Compressed sheet sizes vary.
 MARGIN = 150
 MAX_GRID = 9_000_000
 
@@ -80,19 +80,79 @@ def _index(folder, bounds):
         db = ogr.Open("/vsizip/"+path.as_posix()+"/"+table)
         layer = db.GetLayer()
         layer.SetSpatialFilterRect(*bounds)
-        return {f.GetField("FICHERO"): str(f.GetField("FECHA")) for f in layer
-                if TILE.fullmatch(f.GetField("FICHERO"))}
+        entries = {}
+        for feature in layer:
+            name = feature.GetField("FICHERO")
+            if not TILE.fullmatch(name or ""):
+                continue
+            left, right, bottom, top = feature.GetGeometryRef().GetEnvelope()
+            # A sheet touching only the outside edge has no pixels to contribute.
+            if left < bounds[2] and top > bounds[1] and right > bounds[0] and bottom < bounds[3]:
+                entries[name] = (str(feature.GetField("FECHA")), (left, bottom, right, top))
+        return entries
     except (RuntimeError, StopIteration, zipfile.BadZipFile, AttributeError):
         return {}
 
 
-def _sources(root, transform, size):
+def _native(path, bounds, expected=None):
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        ds = gdal.OpenEx(str(path), gdal.OF_RASTER, allowed_drivers=["GTiff"])
+        if not ds or ds.RasterCount != 1 or not ds.GetSpatialRef() or not crs(25830).IsSame(ds.GetSpatialRef()):
+            return None
+        left, dx, a, top, b, dy = ds.GetGeoTransform()
+        if (dx, a, b, dy) != (STEP, 0, 0, -STEP) or left%STEP or top%STEP:
+            return None
+        right, bottom = left+ds.RasterXSize*STEP, top-ds.RasterYSize*STEP
+        if left >= bounds[2] or top <= bounds[1] or right <= bounds[0] or bottom >= bounds[3]:
+            return None
+        if expected and not np.allclose((left, bottom, right, top), expected, atol=.01, rtol=0):
+            return None
+        return ds
+    except RuntimeError:
+        return None
+
+
+def _bounds(transform, size):
     h, w = size
     x, _, _, y, _, _ = transform
-    bounds = (x, y-h*STEP, x+w*STEP, y)
+    return (x, y-h*STEP, x+w*STEP, y)
+
+
+def validate(root, task):
+    """Check a staged CNIG GeoTIFF against the official footprint and decode every block."""
     folder = root/BASE
-    folder.mkdir(exist_ok=True, parents=True)
-    names = _index(folder, bounds)
+    name, staging = task["sheet"], task["staging"]
+    if not TILE.fullmatch(name) or not re.fullmatch(r"transfer-[a-zA-Z0-9_-]+", staging):
+        raise ValueError("Invalid CNIG sheet or transfer.")
+    path = folder/"sources"/staging/"sheet.part"
+    if path.resolve().parent.parent != (folder/"sources").resolve() or path.is_symlink():
+        raise ValueError("Invalid CNIG staging directory.")
+    transform, inside = grid(task["geometry"])
+    bounds = _bounds(transform, inside.shape)
+    entry = _index(folder, bounds).get(name)
+    if not entry:
+        raise ValueError("This sheet is no longer in the selected CNIG region. Recheck files.")
+    year, extent = entry
+    ds = _native(path, bounds, extent)
+    if not ds or ds.GetRasterBand(1).DataType != gdal.GDT_Float32:
+        raise ValueError(f"{name} is not the expected native 0.5 m elevation sheet.")
+    band = ds.GetRasterBand(1)
+    valid = False
+    for row in range(0, ds.RasterYSize, 512):
+        if (folder/"cancel").exists():
+            raise ValueError("Stopped by user.")
+        block = band.ReadAsArray(0, row, ds.RasterXSize, min(512, ds.RasterYSize-row))
+        if block is None:
+            raise ValueError(f"The download of {name} is incomplete.")
+        valid |= bool(np.any((block != band.GetNoDataValue()) & (block >= -100) & (block <= 4000)))
+    if not valid:
+        raise ValueError(f"No valid ground elevations found in {name}.")
+    return dict(year=year, epsg=25830, metres=STEP, bounds=extent, version=name.split("-")[-1].split(".")[0])
+
+
+def _roots(folder, root):
     roots = [folder/"sources", Path.home()/"Downloads", Path(root.anchor)/"Downloads"]
     if os.name == "nt":
         import winreg
@@ -102,23 +162,22 @@ def _sources(root, transform, size):
                 roots.append(Path(os.path.expandvars(winreg.QueryValueEx(reg, "{374DE290-123F-4565-9164-39C4925E467B}")[0])))
         except OSError:
             pass
+    return list(dict.fromkeys(roots))
+
+
+def _sources(root, transform, size):
+    folder = root/BASE
+    folder.mkdir(exist_ok=True, parents=True)
+    bounds = _bounds(transform, size)
+    entries = _index(folder, bounds)
+    names = {name: entry[0] for name, entry in entries.items()}
     files = {}
-    seen = set()
-    for d in roots:
-        if d in seen:
-            continue
-        seen.add(d)
+    for d in _roots(folder, root):
         for p in sorted(d.glob("MDT50CM-ETRS89-H30-*.tif")):
             if (not TILE.fullmatch(p.name) or p.name in files or (names and p.name not in names)
                     or p.is_symlink() or not p.is_file()):
                 continue
-            ds = gdal.OpenEx(str(p), gdal.OF_RASTER, allowed_drivers=["GTiff"])
-            if not ds or not ds.GetSpatialRef() or not crs(25830).IsSame(ds.GetSpatialRef()):
-                continue
-            l, dx, a, t, b, dy = ds.GetGeoTransform()
-            if (dx, a, b, dy) != (STEP, 0, 0, -STEP) or l%STEP or t%STEP:
-                continue
-            if l >= bounds[2] or t <= bounds[1] or l+ds.RasterXSize*STEP <= x or t-ds.RasterYSize*STEP >= y:
+            if _native(p, bounds, entries[p.name][1] if entries else None) is None:
                 continue
             files[p.name] = p
     return files, names
@@ -157,8 +216,11 @@ def _plan(root, task, read):
                     modified=p.stat().st_mtime_ns) for name, p in files.items()]
     digest = [MODEL, task["region"], task["geometry"], sources, MARGIN]
     key = hashlib.sha256(json.dumps(digest, sort_keys=True).encode()).hexdigest()[:24]
+    missing = sorted(set(names)-set(files))
     plan = dict(key=key, width=inside.shape[1], height=inside.shape[0], left=transform[0], top=transform[3],
-                cells=size, covered=count, margin=MARGIN, missing=sorted(set(names)-set(files)), sources=sources,
+                cells=size, covered=count, margin=MARGIN, missing=missing, sources=sources,
+                marginCells=int(inside.size-size), marginCovered=int(np.isfinite(z).sum())-count,
+                downloadBytes=len(missing)*SHEET_ESTIMATE,
                 name=task["name"], region=task["region"], metres=STEP, model=MODEL, index=bool(names),
                 maxBytes=int(inside.size*40+1000000), catalogue=CATALOGUE+"modelo-digital-terreno-mdt50cm")
     return plan, transform, inside, z
@@ -174,7 +236,7 @@ def save(folder, name, data, transform, mask=None):
         gdal.GDT_Byte if raw else gdal.GDT_Float32, options=["COMPRESS=DEFLATE", "TILED=YES", "PREDICTOR="+("2" if raw else "3")])
     ds.SetGeoTransform(transform)
     ds.SetProjection(crs(25830).ExportToWkt())
-    ds.SetMetadataItem("TIFFTAG_COPYRIGHT", "Derived from MDT50cm-cob3 CC BY 4.0 scne.es")
+    ds.SetMetadataItem("TIFFTAG_COPYRIGHT", "Obra derivada de MDT50cm-cob3 2022-2025 CC-BY 4.0 scne.es")
     band = ds.GetRasterBand(1)
     band.SetDescription(name)
     band.SetNoDataValue(255 if raw else float("nan"))
@@ -194,11 +256,13 @@ def build(root, task):
                 raise ValueError("Stopped by user.")
         def stage(step, label):
             check()
-            write_record(base/"progress.json", dict(key=task["key"], step=step, label=label))
+            write_record(base/"progress.json", dict(key=task.get("jobKey", task["key"]), step=step, label=label))
         stage(1, "Checking the saved boundary and native terrain")
         info, transform, inside, z = _plan(root, task, True)
         if info["key"] != task["key"] or not info["covered"] or info["covered"] != task["covered"]:
             raise ValueError("Terrain coverage changed. Check the region and its files again.")
+        if task.get("jobKey") and (info["covered"] != info["cells"] or info["marginCovered"] != info["marginCells"]):
+            raise ValueError("Gaps remain in the elevation data. Recheck files to use the available area.")
         if shutil.disk_usage(base).free < info["maxBytes"] + 1_000_000_000:
             raise ValueError("Free some storage for local terrain plus 1 GB of working space.")
         folder = base/info["key"]
@@ -242,6 +306,6 @@ def build(root, task):
             save(folder, name, values, transform, np.isfinite(z))
         check()
         info.update(created=datetime.now(timezone.utc).isoformat(), minArea=MIN_AREA,
-                    weights=WEIGHTS, terms=TERMS, hits=hits, attribution="Derived from MDT50cm-cob3 CC BY 4.0 scne.es")
+                    weights=WEIGHTS, terms=TERMS, hits=hits, attribution="Obra derivada de MDT50cm-cob3 2022-2025 CC-BY 4.0 scne.es")
         write_record(folder/"report.json", info)
         return {"key": info["key"]}

@@ -111,6 +111,9 @@ def execute(root, mode, body):
     if mode == "fog-prepare":
         from fog_prepare import prepare as prepare_fog
         return prepare_fog(root)
+    if mode == "lidar-validate":
+        from lidar_worker import validate
+        return validate(root, body)
     if mode in ("lidar-build", "lidar-plan"):
         from lidar_worker import build, plan
         return (build if mode == "lidar-build" else plan)(root, body)
