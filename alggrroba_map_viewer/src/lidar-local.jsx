@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, number, size } from "./eco.js";
+import { CnigAccount, useCnig } from "./cnig-account.jsx";
 import { cell, coordinates, distance, nearestChannel, products, rank, reading, terms } from "./lidar.js";
 import { observedRange, scaleSpec } from "./result-scale.js";
 import { ScaleControl } from "./result-scale.jsx";
@@ -8,7 +9,8 @@ import "./lidar.css";
 
 const call = (action,body,token,signal)=>api("lidar-"+action,body,token,signal);
 const base = key=>"/api/eco/lidar/"+key+"/";
-const coverage = p=>number(100*p.covered/p.cells,1)+"%";
+const percent = (covered,cells)=>covered < cells && covered/cells >= .9995 ? ">99.9%" : number(100*covered/cells,1)+"%";
+const coverage = p=>percent(p.covered,p.cells);
 const errorText=e=>/Unknown import endpoint|Unknown analysis/.test(e.message)
   ? "Reopen the viewer from its launcher once to enable the new terrain tools." : e.message;
 
@@ -19,14 +21,13 @@ async function get(url,signal) {
 }
 
 function Source({p}) {
-  return <details className="lidar-source" open={!!p.missing?.length || !p.covered}>
+  return <details className="lidar-source" open={!p.index}>
     <summary>Survey files · {p.sources.length} local{p.missing?.length?" · "+p.missing.length+" missing":""}</summary>
     {p.sources.map(s=><div key={s.name}>{s.name} {s.year && "· "+s.year}</div>)}
     {p.missing?.map(name=><div key={name} className="eco-caution">{name}</div>)}
     {!p.index && <p>Sheet index unavailable. Only local survey files can be checked.</p>}
-    <p>Find the exact file name in the <a target="_blank" rel="noreferrer" href={p.catalogue}>CNIG 0.5 m catalogue ↗</a>.
-      Save the original GeoTIFF in Downloads or <code>regional/lidar/sources</code> in the archive and recheck.
-      No gaps are replaced with a coarser map.</p>
+    <p>For a manual download, find the exact filename in the <a target="_blank" rel="noreferrer" href={p.catalogue}>CNIG 0.5 m catalogue ↗</a>.
+      Save the original GeoTIFF in Downloads or <code>regional/lidar/sources</code>, then recheck files.</p>
     <small>IGN · PNOA · MDT50cm-cob3 · CC BY 4.0 scne.es</small>
   </details>;
 }
@@ -43,6 +44,15 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
   const id=chosen?.id;
   const geometry=JSON.stringify(chosen?.geometry);
   const plan=status?.plan, running=job?.state==="running";
+  const missing=plan?.missing?.length || 0;
+  const partial=plan && (plan.covered<plan.cells || plan.marginCovered<plan.marginCells);
+  // A transfer can add sheets before it stops. The study key then changes,
+  // while the running job retains the key from the original estimate.
+  const current=plan && job && (job.key===plan.key || (job.region===id && (running || !!missing || !status.ready)));
+  const failed=current && job.state==="failed";
+  const cnig=useCnig((missing && !running || !regions.length && !opened) ? token : null);
+  const needsAuth=failed && job.needsAuth && !!missing && !cnig.status?.connected;
+  const inspectSurvey=!!(current && (running || failed || job.state==="cancelled") || missing && !launch?.row);
   const recheck=()=>setRequest(v=>v+1);
   useEffect(()=>{
     const saved = !request && launch?.row && launch.row.region === region ? launch.row.key : "";
@@ -64,24 +74,27 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
         const next=await call("status",{},token);
         if (done) return;
         setJob(next);
-        if (next.state==="complete") recheck();
         if (next.state==="running") timer=setTimeout(poll,1200);
+        else recheck();
       } catch(e) { if (!done) {setError(errorText(e));setJob(null);} }
     }
     timer=setTimeout(poll,800);
     return ()=>{done=true;clearTimeout(timer);};
   },[running,token]);
-  async function run(cancel) {
+  async function run(cancel,download=false) {
     setBusy(true);setError("");
     try {
       const result=await call(cancel?"cancel":"start",cancel?{key:job.key}:
-        {region:id,key:plan.key,covered:plan.covered},token);
+        {region:id,key:plan.key,covered:plan.covered,download},token);
       setJob(result);
-      if (result.state==="complete") recheck();
+      if (result.state!=="running") recheck();
     } catch(e) {setError(errorText(e));}
     finally {setBusy(false);}
   }
-  if (!regions.length && !opened) return <p>Use Probes &amp; Regions to draw and save a polygon. Then open Local terrain here.</p>;
+  if (!regions.length && !opened) return <div className="lidar-work"><div>
+    <p>Use Probes &amp; Regions to draw and save a polygon. Then open Local terrain here.</p>
+    <CnigAccount compact account={cnig}/>
+  </div></div>;
   const source=<div className="lidar-setup">
     {!id && !opened && <p>Terrain needs an area. Choose a saved polygon to check its survey coverage.</p>}
     {id && !plan && !error && <p role="status">Reading survey coverage…</p>}
@@ -90,14 +103,32 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
       <div className="lidar-row"><b>{number(plan.cells/40000,2)} ha · 0.5 m</b>
         <span className={plan.covered<plan.cells?"eco-caution":"lidar-cyan"}>{coverage(plan)} covered</span>
       </div>
-      {!status.ready && !running && <><p>{number(plan.covered,0)} surveyed cells in the region. Routing uses a {plan.margin} m margin.
-        Allow up to {size(plan.maxBytes)} for maps.</p>
-        <button className="lidar-primary" disabled={busy || !plan.covered} onClick={()=>run(false)}>
-          {plan.covered<plan.cells?"Prepare available area":"Prepare terrain & drainage"}</button></>}
-      {running && <><p role="status">{job.label} · {job.step} / 7</p><progress value={job.step} max="7"/>
-        {job.key===plan.key && <button onClick={()=>run(true)} disabled={busy}>Stop calculation</button>}</>}
-      {job?.state==="cancelled" && job.key===plan.key && <p role="status">{job.label}</p>}
-      {job?.state==="failed" && job.key===plan.key && <p role="alert" className="eco-caution">{job.error}</p>}
+      <div className="lidar-row">
+        <span>Drainage margin · {plan.margin} m</span>
+        {plan.marginCells>0 && <span className={plan.marginCovered<plan.marginCells?"eco-caution":"lidar-cyan"}>
+          {percent(plan.marginCovered,plan.marginCells)} covered</span>}
+      </div>
+      {running ? <><p role="status">{job.label}</p>
+        <progress aria-label="Terrain preparation" value={job.step || undefined} max="7"/>
+        {current && <button onClick={()=>run(true)} disabled={busy}>Stop calculation</button>}</> : <>
+        {current && job.state==="cancelled" && <p role="status">{job.label}</p>}
+        {failed && (!job.needsAuth || needsAuth) && <p role="alert" className="eco-caution">{job.error}</p>}
+        {!!missing && <>
+          <div className="lidar-row"><b>{missing} missing {missing===1?"sheet":"sheets"}</b>
+            <span>Est. {size(plan.downloadBytes)}</span></div>
+          <CnigAccount compact account={cnig} needsAuth={needsAuth} disabled={busy}/>
+        </>}
+        {(!status.ready || !!missing) && <small>Allow up to {size(plan.maxBytes)} for maps.
+          {partial && " Gaps can cut off upstream drainage."}</small>}
+        <div className="lidar-actions">
+          {!!missing && <button className="lidar-primary" disabled={busy || !cnig.canDownload || needsAuth}
+            onClick={()=>run(false,true)}>Download &amp; analyse</button>}
+          {!status.ready && plan.covered>0 && <button className={missing?"":"lidar-primary"} disabled={busy}
+            onClick={()=>run(false)}>{partial || missing?"Prepare available area":"Prepare terrain & drainage"}</button>}
+        </div>
+        {failed && job.needsAuth && cnig.status?.connected && !!missing && <p role="status">Session saved. You can retry the download.</p>}
+        {!missing && !plan.covered && <p className="eco-caution">No usable terrain in this region. Check the survey files.</p>}
+      </>}
       <Source p={plan}/>
       {!!status.previous?.length && <select aria-label="Saved terrain study" value={opened} onChange={e=>setOpened(e.target.value)}>
         <option value={status.ready?plan.key:""}>{status.ready?"Current survey":"Open earlier study…"}</option>
@@ -122,11 +153,11 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
     {!opened ? <><div>{source}</div><div><h3>Where does water collect?</h3>
       <p>Load a bare-earth survey for a saved region. Follow potential runoff, inspect an elevation profile and check steps that might be retaining walls.</p>
       <p>All terrain products use the original 0.5 m spacing. Large regions can be split into smaller saved polygons.</p></div></> :
-      <Study key={opened} study={opened} {...{source,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale}} earlier={opened!==plan?.key}/>}
+      <Study key={opened} study={opened} {...{source,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale,inspectSurvey,missing}} earlier={opened!==plan?.key}/>}
   </div>;
 }
 
-function Study({study,token,source,player,click,notes,in3D,earlier,publish,launch,showResult,scales,setScale}) {
+function Study({study,token,source,player,click,notes,in3D,earlier,publish,launch,showResult,scales,setScale,inspectSurvey,missing}) {
   const [info,setInfo]=useState(null), [data,setData]=useState(null);
   const [error,fail]=useState(""), [mode,setMode]=useState(launch?.mode || "relief");
   const [weights,setWeights]=useState(null), [reviews,setReviews]=useState({});
@@ -134,6 +165,7 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
   const [streams,setStreams]=useState(launch?.settings?.streams ?? true), [markers,setMarkers]=useState(launch?.settings?.walls ?? true);
   const [opacity,setOpacity]=useState(launch?.settings?.opacity ?? 100), [probe,setProbe]=useState("");
   const [tool,setTool]=useState(launch?.tool || "candidates"), [section,setSection]=useState("map");
+  useEffect(()=>{ if (inspectSurvey) setSection("source"); },[inspectSurvey]);
   const [target,select]=useState(null), [profileMode,setProfile]=useState("along"), [hover,setHover]=useState(null);
   const url=base(study);
   const defaults=entry=>Object.fromEntries(entry.terms.map((k,j)=>[k,entry.weights[j]]));
@@ -293,7 +325,7 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
         <><h3>Follow the water</h3>
         <p>Choose a step or click the terrain to trace its catchment and read the original elevation profile. Select a probe to sort by distance.</p>
         <p>Reduce the score threshold to include less distinct features. A drop can also be a rock ledge, road or terrace. Check the site before identifying a wall.</p>
-        {info.covered<info.cells && <button onClick={()=>setSection("source")}>Check missing survey files</button>}</>}
+        {(info.covered<info.cells || !!missing) && <button onClick={()=>setSection("source")}>Check missing survey files</button>}</>}
     </div>
   </>;
 }

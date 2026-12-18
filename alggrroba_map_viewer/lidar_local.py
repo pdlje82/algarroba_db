@@ -7,11 +7,13 @@ import threading
 
 from archive import preparation_active, preparation_lock, PreparationBusy, read_record, write_record
 from map_notes import read_notes
+import cnig
 
 MODEL = "d8-faces-1"
 BASE = Path("regional/lidar")
 INDEX = "Informacion_Auxiliar_MDT50cm.zip"
 CATALOGUE = "https://centrodedescargas.cnig.es/CentroDescargas/"
+TILE = re.compile(r"MDT50CM-ETRS89-H30-[0-9]{4}-[1-8]-[1-8]-COB3-V[0-9]+\.tif", re.I)
 KEY = re.compile(r"[a-f0-9]{24}")
 ASSET = re.compile(r"/api/eco/lidar/([a-f0-9]{24})/(report\.json|candidates\.geojson|"
                    r"photo-[0-9]{1,8}\.jpg|(?:height|shade|slope|curvature|relief|depth|area|flow|flags)\.(?:tif|bin))")
@@ -51,17 +53,21 @@ def _launch(root, task):
                     raise PreparationBusy("A local terrain study is already running.")
                 (base/"cancel").unlink(missing_ok=True)
                 (base/"progress.json").unlink(missing_ok=True)
-                job = dict(key=task["key"], state="running", label="Opening terrain", step=0)
+                job = dict(key=task["key"], region=task["region"], state="running", label="Opening terrain", step=0)
                 write_record(base/"job.json", job)
                 started.set()
                 try:
-                    worker(root, "lidar-build", task)
-                    job.update(state="complete", step=7, label="Terrain study ready")
+                    build = task
+                    if task.get("download"):
+                        from lidar_download import prepare
+                        build = prepare(root, task, worker)
+                    result = worker(root, "lidar-build", build)
+                    job.update(state="complete", step=7, label="Terrain study ready", resultKey=result["key"])
                 except Exception as exc:
                     if (base/"cancel").exists():
                         job.update(state="cancelled", label="Calculation stopped. Saved surveys are unchanged.")
                     else:
-                        job.update(state="failed", error=str(exc)[:280])
+                        job.update(state="failed", error=str(exc)[:280], needsAuth=isinstance(exc, cnig.SignInRequired))
                 write_record(base/"job.json", job)
         except (OSError, PreparationBusy) as exc:
             errors.append(exc)
@@ -101,10 +107,10 @@ def request(root, action, body):
             return job
         if action == "lidar-start":
             task = resolve(root, body.get("region"))
-            if not isinstance(body.get("covered"), int):
+            if type(body.get("covered")) is not int or type(body.get("download", False)) is not bool:
                 raise ValueError("Check terrain coverage before running.")
             base.mkdir(parents=True, exist_ok=True)
-            _launch(root, {**task, "key": key, "covered": body["covered"]})
+            _launch(root, {**task, "key": key, "covered": body["covered"], "download": body.get("download", False)})
             return _job(base)
         folder = base/key
         if not (folder/"report.json").is_file():

@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MapImports } from "./map-imports.jsx";
+import { CnigAccount, useCnig } from "./cnig-account.jsx";
 import { api } from "./eco.js";
 import { era5InputAction, era5InputStatus, ndviDates, orderedProducts, orderedSeries, weatherStatus } from "./import-order.js";
 import { ImportGuide } from "./import-guide.jsx";
@@ -567,6 +568,8 @@ export function ImportPanel({ layerGroups, loadedRevision, loadedSeries, loadedW
     target: importTarget, openStatus, closeStatus } = useContext(MapImports);
   const open = Boolean(importTarget);
   const batch = importTarget?.job === "selected";
+  const providers = importTarget?.job === "providers";
+  const cnig = useCnig(providers ? status?.token : null);
   const pending = pendingJob === "selected";
   const pendingWildfires = pendingJob === "wildfires";
   const pendingExtra = pendingJob === "extraNdvi";
@@ -625,15 +628,18 @@ export function ImportPanel({ layerGroups, loadedRevision, loadedSeries, loadedW
           <div className="import-heading">
             <h2 id="satellite-import-heading">Map import</h2>
             <div className="import-views" role="group" aria-label="Import view">
-              <button aria-pressed={!batch} onClick={() => openStatus(importTarget.productId)}>By layer</button>
+              <button aria-pressed={!batch && !providers} onClick={() => openStatus(importTarget.productId)}>By layer</button>
               <button aria-pressed={batch} onClick={() => openStatus("selected")}>Batch import</button>
+              <button aria-pressed={providers} onClick={() => openStatus("providers")}>Data providers</button>
             </div>
           </div>
-          <div className="import-body" key={batch ? "batch" : "layers"} ref={panel} tabIndex={-1}>
+          <div className="import-body" key={providers ? "providers" : batch ? "batch" : "layers"} ref={panel} tabIndex={-1}>
             {connectionError && <ImportNotice title="Import status unavailable">{connectionError}</ImportNotice>}
             {!status && !connectionError && <p className="import-range">Reading import status…</p>}
             {status && <div className="import-cards">
-              {batch ? <BatchImport groups={groups} loadedRevision={loadedRevision} /> : <>
+              {providers ? <section className="import-card" aria-label="CNIG">
+                <CnigAccount account={cnig} />
+              </section> : batch ? <BatchImport groups={groups} loadedRevision={loadedRevision} /> : <>
                 {status.wildfires && <WildfireImport status={status.wildfires} loaded={loadedWildfires}
                   pending={pendingWildfires} error={errorFor("wildfires")} offline={unavailable}
                   begin={() => startJob("wildfires")}
