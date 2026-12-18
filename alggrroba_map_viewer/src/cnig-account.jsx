@@ -63,7 +63,8 @@ export function CnigAccount({ account, compact, needsAuth, disabled }) {
       {compact ? <strong>CNIG</strong> : <h3>CNIG · 0.5 m terrain</h3>}
       <span role="status" className="import-state" data-state={connecting ? "running" : connected ? "saved" : "idle"}>{label}</span>
     </div>
-    {connecting ? <p className="import-range">Finish signing in on the CNIG website in the new browser window. It closes when the session is saved.</p>
+    {connecting ? <p className="import-range">Keep the new window open. CNIG can take a few minutes to respond.
+      {" "}Sign in only on centrodedescargas.cnig.es. The window closes after sign-in.</p>
       : !compact && <p className="import-range">Local terrain downloads missing survey sheets when you start an analysis.
         {" "}{connected ? "Disconnect to remove the saved session from this computer. Downloaded maps stay available."
           : "Sign in directly with CNIG to continue beyond the guest limit. Your session is encrypted on this computer."}</p>}

@@ -1053,8 +1053,11 @@ Save a polygon in **Probes & Regions**. Under **01 Landscape, terrain & soils** 
 the coverage before preparing it.
 
 * For registered downloads, open **Map import → Data providers → CNIG → Connect account**.
-  Sign in on the CNIG website in the separate Edge or Chrome window. The window
-  closes after sign-in. **Session saved** means this PC has a saved session.
+  The separate Edge or Chrome window shows **Connecting to CNIG** while it
+  waits for the website. The viewer retries a dropped initial connection once.
+  Enter your credentials only on `centrodedescargas.cnig.es`. Close the window
+  or use **Cancel sign-in** to stop. After sign-in the window closes and
+  **Session saved** means this PC has a saved session.
   The viewer checks it on the next transfer. You can also connect directly
   from Local terrain when sheets are missing. Guest downloads are subject to
   [CNIG's guest limit](https://centrodedescargas.cnig.es/CentroDescargas/faqs).
