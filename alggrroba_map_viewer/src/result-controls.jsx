@@ -143,6 +143,9 @@ function RunRow({group, results, player, active}) {
       <small className={percent < 100 ? "eco-caution" : ""}>{r.metres} m · {percent?.toFixed(1) ?? "—"}% {k==="terrain"?"surveyed":"cell-hours covered"}
         {r.missing>0 && " · "+r.missing+" missing tile"+(r.missing>1?"s":"")}</small>
       {k==="fog" && <small>{period(r)}</small>}
+      {k==="terrain" && <a className="res-terrain-link" href={"?area=andarax&terrain="+encodeURIComponent(r.key)}
+        target="_blank" rel="noopener noreferrer" aria-label={"Open terrain viewer for "+r.name+" in a new tab"}>
+        Open terrain viewer ↗</a>}
       {runs.length>1 ? <select aria-label={"Saved run for "+r.name} value={r.key}
         onChange={e => results.focus(k,runs.find(v=>v.key===e.target.value))}>
         {runs.map((row,i)=><option key={row.key} value={row.key}>

@@ -353,14 +353,8 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
             <label>Score ≥ {minScore} <input aria-label="Minimum candidate score" type="range" min={0} max={100} step={5} value={minScore} onChange={e=>setScore(+e.target.value)}/></label>
           </div>
           <small>{site?"Nearest to "+site.properties.name:"Highest scores first"} · <span className="lidar-gold">Gold &lt;80</span> · <span className="lidar-orange">Orange 80+</span> · <span className="lidar-pink">Pink 90+</span></small>
-          <div className="lidar-list">
-            {results.slice(0,100).map(h=><button key={h.i} aria-pressed={h.i===target} onClick={()=>jump(h.i)}>
-              <b>{h.score.toFixed(1)}</b><span>{site?number(distance(site.i,h.i,info.width),1)+" m away":number(h.span,1)+" m wide"}</span>
-              <span>{h.drop.toFixed(2)} m drop</span><span>{reviews[h.i]?.label || "Inspect"}</span>
-            </button>)}
-            {!results.length && <p>Try a lower score threshold. A blank list cannot establish absence.</p>}
-          </div>
-          <small>{results.length>100 && "First 100 listed. "}Unverified terrain features · <a href={url+"candidates.geojson"} download>All initial scores</a></small>
+          <CandidateList {...{results,site,info,target,reviews,jump}}/>
+          <small>Unverified terrain features · <a href={url+"candidates.geojson"} download>All initial scores</a></small>
         </>}
     </div>
     <div className="lidar-col">
@@ -380,6 +374,44 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
         <p>Choose a step or click the terrain to trace its catchment and read the original elevation profile. Select a probe to sort by distance.</p>
         <p>Reduce the score threshold to include less distinct features. A drop can also be a rock ledge, road or terrace. Check the site before identifying a wall.</p>
         {(info.covered<info.cells || !!missing) && <button onClick={()=>setSection("source")}>Check missing survey files</button>}</>}
+    </div>
+  </>;
+}
+
+// Keep the selected cell when scoring or sorting changes. Only render the
+// current page, even when a large polygon contains thousands of candidates.
+function CandidateList({results,site,info,target,reviews,jump}) {
+  const list=React.useRef(null);
+  const index=results.findIndex(h=>h.i===target);
+  const count=results.length, size=100;
+  const start=Math.floor(Math.max(index,0)/size)*size;
+  useEffect(()=>{
+    const box=list.current, row=box?.children[index-start];
+    if (!box) return;
+    if (!row) { box.scrollTop=0; return; }
+    const top=row.getBoundingClientRect().top-box.getBoundingClientRect().top;
+    if (top<0) box.scrollTop+=top;
+    else if (top+row.offsetHeight>box.clientHeight) box.scrollTop+=top+row.offsetHeight-box.clientHeight;
+  },[index,start]);
+  if (!count) return <p>Try a lower score threshold. A blank list cannot establish absence.</p>;
+  return <>
+    <div className="lidar-row lidar-pager">
+      <button type="button" aria-label="Previous terrain step" disabled={index<=0}
+        onClick={()=>jump(results[index-1].i)}>‹ Previous</button>
+      <small role="status">{index<0 ? number(count,0)+" matches" : number(index+1,0)+" of "+number(count,0)}</small>
+      <button type="button" aria-label="Next terrain step" disabled={index===count-1}
+        onClick={()=>jump(results[index+1].i)}>{index<0?"Start":"Next"} ›</button>
+      {count>size && <select aria-label="Jump to candidate range" value={start}
+        onChange={e=>jump(results[+e.target.value].i)}>
+        {Array.from({length:Math.ceil(count/size)},(_,p)=>
+          <option key={p} value={p*size}>{p*size+1}–{Math.min(count,(p+1)*size)}</option>)}
+      </select>}
+    </div>
+    <div className="lidar-list" ref={list}>
+      {results.slice(start,start+size).map(h=><button key={h.i} aria-pressed={h.i===target} onClick={()=>jump(h.i)}>
+        <b>{h.score.toFixed(1)}</b><span>{site?number(distance(site.i,h.i,info.width),1)+" m away":number(h.span,1)+" m wide"}</span>
+        <span>{h.drop.toFixed(2)} m drop</span><span>{reviews[h.i]?.label || "Inspect"}</span>
+      </button>)}
     </div>
   </>;
 }

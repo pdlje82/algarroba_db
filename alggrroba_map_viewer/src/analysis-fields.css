@@ -92,6 +92,8 @@
 .res-run .res-line { gap:3px; margin-bottom:0; }
 .res-body { padding:0 4px 4px; }
 .res-body select { margin-top:5px; }
+.res-terrain-link { display:block; width:fit-content; color:#88e8d3; font-size:12px; padding:4px 0; text-underline-offset:3px; }
+.res-terrain-link:hover { color:#cbfff4; }
 .maps .res-swipe { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
 .res-swipe * { pointer-events:none !important; }
 .result-controls .res-name { justify-content:flex-start; }

@@ -1137,6 +1137,14 @@ the coverage before preparing it.
   additional contributing area beyond the survey. These paths do not measure
   discharge, rainfall, soil infiltration or actual water storage. The 3D view
   drapes the overlay on regional terrain. Use profiles for half-metre heights.
+* In **Open analysis → Result layers → Local terrain**, choose the saved
+  run for a region, then **Open terrain viewer**. The link opens that exact
+  survey in a new tab with local relief, flow lines and candidate steps. Bookmark
+  it to return while the same local viewer is running. It opens saved data
+  without starting a calculation or downloading survey files.
+  Use **Start**, **Previous** and **Next** to inspect steps in score order.
+  For more than 100 matches, choose a range to jump to its first step.
+  Select a probe to review by distance or use **Scoring** to change the ranking.
 * The detector tests five directions across drainage cells with at least 50 m²
   upstream. A candidate needs a 0.45 m drop over 1.5 m, an extra 0.22 m beyond
   the adjacent grade, a continuous span of 1.5 m and banks above 0.1 m.

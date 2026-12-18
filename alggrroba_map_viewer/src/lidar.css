@@ -79,6 +79,9 @@
 .lidar-work .cnig-account p { margin: 3px 0; }
 .lidar-work .lidar-setup > select { width: 100%; margin-top: 6px; }
 .lidar-work .lidar-list { overflow: auto; max-height: 124px; scrollbar-width: thin; margin: 5px 0; }
+.lidar-work .lidar-pager { flex-wrap:wrap; font-variant-numeric:tabular-nums; }
+.lidar-work .lidar-pager small { color:#99e5d6; }
+.lidar-work .lidar-pager select { min-height:27px; padding:3px 4px; font-size:11px; flex:1 0 86px; max-width:110px; }
 .eco-workspace .lidar-work .lidar-list button {
   display: grid; width: 100%; grid-template-columns: 32px 1.1fr 1.2fr 1fr;
   color: #cde1e0; text-align: left; padding: 3px 4px; min-height: 25px; font-size: 11px;

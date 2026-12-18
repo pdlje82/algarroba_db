@@ -428,6 +428,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [metricRequest, setMetricRequest] = useState(null);
   const [timeOptions, setTimeOptions] = useState(false);
   const [panel, setPanel] = useState("");
+  const [terrainLink,setTerrainLink] = useState(() =>
+    ecology ? new URLSearchParams(location.search).get("terrain") : null);
   const [fieldRequest, setFieldRequest] = useState(null);
   const [swipePosition, setSwipePosition] = useState(50);
   const [terrainReading, setTerrainReading] = useState(null);
@@ -1256,6 +1258,22 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     if (kind === "fog") setLocalSetup(!row);
     showPanel(kind === "terrain" ? "lidar" : "fogLocal");
   }
+  // Resolve the exact saved version through the local inventory. Never start
+  // a calculation, silently choose a newer survey or override a manual choice.
+  useEffect(() => {
+    if (!terrainLink) return;
+    if (panel) { setTerrainLink(null); return; }
+    if (!mainMap || (results.loading && !results.errors.index)) return;
+    setTerrainLink(null);
+    const row = results.groups.terrain.flatMap(group => group.runs).find(run => run.key === terrainLink);
+    if (row) {
+      openStudy("terrain", row, {mode:"relief", settings:{streams:true, walls:true}});
+    } else {
+      results.select("terrain");
+      if (!results.errors.index) results.notify("survey","This terrain study is unavailable in this archive. Choose a saved region.");
+      showPanel("results");
+    }
+  }, [terrainLink, mainMap, panel, results.loading, results.errors.index]);
   const leftSource = split && (terrainCompare ? mainSource : {
     frame:fireFrames ? visibleReferenceFireFrame : pinnedVisible, layer:fireFrames ? null : comparisonLayer || layer,
     mode:comparisonLayer || fireFrames ? "ndvi" : monthlyView});
