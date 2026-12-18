@@ -67,8 +67,12 @@ const fireShapes = [
 const noteLayers = [
   { id: "region-fill", type: "fill", source: noteSource, filter: ["==", ["geometry-type"], "Polygon"],
     paint: { "fill-color": "#63d8d1", "fill-opacity": 0.18 } },
+  { id: "region-halo", type: "line", source: noteSource,
+    filter: ["all", ["==", ["geometry-type"], "Polygon"], ["==", ["get", "selected"], true]],
+    paint: { "line-color": "#032d34", "line-width": 6, "line-opacity": 0.9 } },
   { id: "region-outline", type: "line", source: noteSource, filter: ["==", ["geometry-type"], "Polygon"],
-    paint: { "line-color": mapSymbolColors.region, "line-width": 2.4 } },
+    paint: { "line-color": ["case", ["==", ["get","selected"], true], "#cdfff5", mapSymbolColors.region],
+      "line-width": ["case", ["==", ["get","selected"], true], 3.5, 2.4] } },
   { id: "region-draft", type: "line", source: noteSource, filter: ["==", ["geometry-type"], "LineString"],
     paint: { "line-color": "#b6fff4", "line-width": 2.2, "line-dasharray": [2, 1.5] } },
   { id: "map-note-corners", type: "circle", source: noteSource,

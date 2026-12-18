@@ -11,13 +11,21 @@
   gap: 5px 8px;
   padding: 8px;
 }
-.map-notes-menu .map-note-entry > strong {
+.map-notes-menu .map-note-entry[data-selected=true] { border-color: #67d8c1; background: #173933; }
+.map-notes-menu .map-note-entry > .map-note-pick {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%; min-width: 0; text-align: left; min-height: 28px;
+  padding: 2px 3px; border: 1px solid transparent; background: transparent;
+  grid-column: 1 / -1;
 }
-.map-note-entry > strong svg { flex: none; width: 17px; height: 19px; }
-.map-notes-menu .map-note-entry > span { font-size: 11px; }
+.map-note-pick b { overflow-wrap: anywhere; min-width: 0; }
+.map-note-pick small { margin-left: auto; color: #92ecdb; white-space: nowrap; font-size: 11px; }
+.map-notes-menu .map-note-pick:hover:not(:disabled) { background: #25443f; border-color: #55877d; }
+.map-note-pick svg { flex: none; width: 17px; height: 19px; }
+.map-notes-menu .map-note-entry > span { font-size: 11px; grid-column: 1 / -1; padding-left: 4px; }
+.map-notes-menu p.selection-guide { margin: 0 0 10px; color: #a6dfd6; }
 .probe-note-options label:has(input:disabled) { opacity: .63; cursor: default; }
 .map-notes-menu .probe-note-options {
   grid-column: 1 / -1;

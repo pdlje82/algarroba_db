@@ -100,6 +100,28 @@ try {
       await page.getByLabel("Fog time step",{exact:true}).selectOption("month");
     }
     console.log("Verified winter hour-of-day bars across",timeline.cells,"cells.");
+    const toolbar = name=>page.getByRole("button",{name,exact:true});
+    const slot = letter=>page.getByLabel("Fog timeline location "+letter,{exact:true});
+    const ids = await slot("A").locator('option[value^="probe-"]').evaluateAll(list=>list.map(option=>option.value));
+    if (ids.length>=2) {
+      const chooseProbe = async index=>{
+        await toolbar("Probes & Regions").click();
+        await page.locator('.map-note-pick[aria-label^="Select probe "]').nth(index).click();
+      };
+      await chooseProbe(0);
+      assert.equal(await slot("A").inputValue(),ids[0]);
+      await slot("B").selectOption(ids[1]);
+      await chooseProbe(1);
+      assert.equal(await slot("A").inputValue(),ids[0],"Comparing two sites freezes A");
+      assert.equal(await slot("B").inputValue(),ids[1]);
+      await toolbar("Use selection for fog timeline A").click();
+      assert.equal(await slot("A").inputValue(),ids[1]);
+      await slot("B").selectOption("");
+      await toolbar("Clear selected location").click();
+      await toolbar("Link fog timeline A to toolbar selection").click();
+      assert.equal(await slot("A").inputValue(),"all");
+      console.log("Verified linked fog timeline and independent comparison sites.");
+    }
     await page.locator(".eco-dock-tabs button[aria-label^=Close]").click();
   }
   const tile = page.waitForResponse(r => /\/fog-[0-9a-f]{12}-/.test(r.url()) && r.status() === 200);

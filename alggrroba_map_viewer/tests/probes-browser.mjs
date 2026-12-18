@@ -104,6 +104,10 @@ try {
   const dock = page.locator(".eco-dock");
   const pickField = name=>dock.locator(".analysis-fields nav button").filter({hasText:name}).click();
   const choose = name=>dock.getByRole("button",{name,exact:true}).click();
+  const selectSite = async name=>{
+    await button("Probes & Regions").click();
+    await button("Select "+name).click();
+  };
   async function browsing(name) {
     await dock.locator(".af-location").filter({hasText:name}).waitFor();
     assert.equal(await dock.getAttribute("data-tool"),"fields");
@@ -188,6 +192,13 @@ try {
   await page.screenshot({path:"test-results/region-hidden.png"});
   await button("Compare dates").click();
 
+  await selectSite("probe Ridge");
+  await button("Change selection, Probe · Ridge").waitFor();
+  assert.equal(await label("Ridge").locator("button").getAttribute("data-selected"),"true");
+  assert.equal(await dock.count(),0);
+  assert.equal(history.length,0);
+  await button("Clear selected location").click();
+  assert.equal(await visibility.locator(".map-note-current").count(),0);
   await label("Terrace").locator(".saved-probe-name").click();
   await browsing("Probe · Terrace");
   await pickField("Landscape");
@@ -265,6 +276,7 @@ try {
   await visibility.getByRole("button", {name:"Hide all", exact:true}).click();
   await page.reload();
   await visibility.getByRole("button", {name:"Show all", exact:true}).waitFor();
+  await button("Change selection, Probe · Terrace").waitFor();
   await timeline.waitFor();
   assert.equal(await page.locator(".map-note-marker").count(),0);
   await visibility.getByRole("button", {name:"Show all", exact:true}).click();
@@ -296,6 +308,17 @@ try {
   await dock.locator(".lidar-source").waitFor();
   assert.equal(await field("Local terrain region").inputValue(),"lower");
   assert.deepEqual(terrainPlans,["lower"]);
+  const terrainLink=button("Link local terrain to toolbar selection");
+  await terrainLink.click();
+  await selectSite("region Upper plot");
+  assert.equal(await field("Local terrain region").inputValue(),"lower");
+  assert.deepEqual(terrainPlans,["lower"]);
+  await terrainLink.click();
+  await dock.locator(".lidar-source").waitFor();
+  assert.equal(await field("Local terrain region").inputValue(),"roi");
+  await selectSite("region Lower plot");
+  await dock.locator(".lidar-source").waitFor();
+  assert.equal(await field("Local terrain region").inputValue(),"lower");
   await field("Local terrain region").selectOption("roi");
   await dock.locator(".lidar-source").waitFor();
   await choose("Browse by field");
@@ -305,7 +328,7 @@ try {
   assert.equal(await field("Local terrain region").inputValue(),"roi");
   await field("Local terrain region").selectOption("lower");
   await dock.locator(".lidar-source").waitFor();
-  assert.deepEqual(terrainPlans,["lower","roi","roi","lower"]);
+  assert.deepEqual(terrainPlans,["lower","roi","lower","roi","roi","lower"]);
   await choose("Browse by field");
   await pickField("Water & climate");
   const planReady=page.waitForResponse(r=>r.url().endsWith("/fog-local-plan"));
@@ -315,6 +338,10 @@ try {
   await planReady;
   assert.deepEqual(fogPlans,["lower"]);
   assert.deepEqual(fogStatus,[""]);
+  await button("Link local fog to toolbar selection").click();
+  await field("Local fog region").selectOption("roi");
+  await button("Link local fog to toolbar selection").click();
+  assert.equal(await field("Local fog region").inputValue(),"lower");
   await button("Close local fog setup").click();
   await choose("Close analysis");
   assert.equal(history.length,before);
@@ -326,6 +353,36 @@ try {
   await page.locator(".eco-dock .eco-chart svg").waitFor();
   assert.equal(await field("Analyze location").inputValue(),"note:roi");
   assert.deepEqual(history.at(-1).geometry,region.geometry);
+  const chartLink=button("Link chart to toolbar selection");
+  assert.equal(await chartLink.getAttribute("aria-pressed"),"true");
+  await chartLink.click();
+  const initialReads=history.length;
+  await selectSite("region Lower plot");
+  assert.equal(await field("Analyze location").inputValue(),"note:roi");
+  assert.equal(history.length,initialReads);
+  await chartLink.click();
+  await dock.locator(".eco-chart svg").waitFor();
+  assert.equal(await field("Analyze location").inputValue(),"note:lower");
+  assert.deepEqual(history.at(-1).geometry,original.features[3].geometry);
+  await selectSite("region Upper plot");
+  await dock.locator(".eco-chart svg").waitFor();
+  assert.equal(await field("Analyze location").inputValue(),"note:roi");
+  assert.equal(await main.locator(".saved-region[data-selected=true]").count(),1);
+  await page.screenshot({path:"test-results/linked-location.png"});
+  await choose("Close analysis");
+  await page.setViewportSize({width:390,height:844});
+  await button("Probes & Regions").click();
+  await button("Select region Upper plot").scrollIntoViewIfNeeded();
+  await page.screenshot({path:"test-results/linked-location-narrow.png"});
+  const bounds = await page.locator(".map-notes-menu").boundingBox();
+  assert.ok(bounds.x>=0 && bounds.x+bounds.width<=390);
+  await button("Select region Lower plot").click();
+  await button("Clear selected location").click();
+  await page.reload();
+  await button("Probes & Regions").click();
+  await button("Select region Lower plot").waitFor();
+  assert.equal(await page.locator(".map-note-current").count(),0);
+  assert.deepEqual(starts,[]);
   assert.deepEqual(errors,[]);
   console.log("Verified explicit analysis selection, two saved regions, local terrain and fog, probes, dates, playback and visibility across reload.");
 } catch(error) {

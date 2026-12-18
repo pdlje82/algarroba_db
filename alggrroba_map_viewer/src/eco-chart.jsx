@@ -7,6 +7,7 @@ import { AnalysisProgress } from "./analysis-progress.jsx";
 import { useObservations } from "./use-observations.js";
 import { areasFor, presetConfig, resolveComparison } from "./comparison.js";
 import { ComparisonEditor } from "./comparison-editor.jsx";
+import { LocationLink } from "./analysis-location.jsx";
 import { LocationOptions } from "./location-options.jsx";
 import { ComparisonPane } from "./comparison-pane.jsx";
 import { Icon } from "./eco-sidebar.jsx";
@@ -272,7 +273,26 @@ function TerrainSummary({comparison, field, day}) {
 }
 
 export function Inspector(props) {
-  const {panel,manifest,fire,notes,selection,terrainFilter,terrainCompare,layerId,metricRequest}=props;
+  const {panel,manifest,fire,notes,analysisNote,selectNote,terrainFilter,terrainCompare,layerId,metricRequest}=props;
+  const [linked, setLinked] = useState(!metricRequest?.fireId && !terrainCompare);
+  const follow = linked && !terrainCompare;
+  const active = analysisNote && "note:"+analysisNote.id;
+  // Use the previous chart scope until the first linked selection. Clearing
+  // a site should leave an empty chart instead of requesting the whole region.
+  const [fallback,setFallback] = useState(!active && !props.selection.startsWith("note:") ? props.selection : "");
+  const selection = follow ? active || fallback : props.selection;
+  useEffect(()=>{ if (follow && active) setFallback(""); },[follow,active]);
+  function changeLink(next) {
+    if (!next) props.setSelection(selection);
+    if (next && !active) setFallback(selection);
+    setLinked(next);
+  }
+  function setSelection(id) {
+    if (follow && id.startsWith("note:")) selectNote(id.slice(5));
+    else setLinked(false);
+    if (id.startsWith("fire:")) props.selectEvent(id.slice(5), [EVENTS,DRY,"Rainfall"].includes(metric) ? metric : undefined);
+    else props.setSelection(id);
+  }
   const [metric,setMetric]=useState(metricRequest?.metric ?? (layerId?.startsWith("eco-rain") ? "Rainfall" : "Greenness"));
   const [config,setConfig]=useState(null);
   const [editing,setEditing]=useState(null);
@@ -281,8 +301,8 @@ export function Inspector(props) {
   const enabled=!!region && panel==="overview";
   const resolved=useMemo(()=>enabled && resolveComparison(config,areas),[enabled,config,areas]);
   useEffect(()=>{ if (metricRequest) setMetric(metricRequest.metric); },[metricRequest]);
-  // Explicit actions on the map take precedence over a previous chart comparison.
-  useEffect(()=>{ setConfig(null); setEditing(null); },[selection,terrainCompare,terrainFilter,metricRequest]);
+  // Comparisons have their own location IDs. The toolbar never edits their groups.
+  useEffect(()=>{ setConfig(null); setEditing(null); },[terrainCompare,terrainFilter,metricRequest]);
   const start = mode=>setEditing(presetConfig(mode,selection,terrainFilter,areas));
   useEffect(()=>{
     if (enabled && metricRequest?.compare) start(metricRequest.compare);
@@ -298,15 +318,16 @@ export function Inspector(props) {
     setEditing(null);
   }
   return <>
-    {editing && <ComparisonEditor initial={editing} areas={areas} selection={selection} filter={terrainFilter}
+    {editing && <ComparisonEditor initial={editing} areas={areas} selection={selection} filter={terrainFilter} note={analysisNote}
       save={save} close={()=>setEditing(null)}/>}
     {resolved ? <ComparisonPane {...props} Chart={Chart} metric={metric} setMetric={setMetric}
       config={config} resolved={resolved} edit={()=>setEditing(config)} finish={()=>setConfig(null)}/>
-      : <HistoryInspector {...props} areas={areas} metric={metric} setMetric={setMetric} tools={tools}/>}
+      : <HistoryInspector {...props} {...{selection,setSelection,areas,metric,setMetric,tools}}
+          link={!terrainCompare && <LocationLink label="chart" linked={follow} change={changeLink}/>}/>}
   </>;
 }
 
-function HistoryInspector({ panel, notes, areas, fire, selection, setSelection, selectEvent, player,
+function HistoryInspector({ panel, notes, areas, fire, selection, setSelection, link, player,
   manifest, currentDate, chooseLayer, token, prepare, terrainFilter, terrainCompare, metric, setMetric, tools }) {
   const isFire = selection.startsWith("fire:");
   const eventId = isFire ? selection.slice(5) : null;
@@ -383,11 +404,7 @@ function HistoryInspector({ panel, notes, areas, fire, selection, setSelection, 
 
   const place = areas.find(a=>a.id===selection);
   const selectors = <>
-        <select aria-label="Analyze location" title={place?.label} value={selection} onChange={event => {
-          const id = event.target.value;
-          if (id.startsWith("fire:")) selectEvent(id.slice(5), [EVENTS,DRY,"Rainfall"].includes(metric) ? metric : undefined);
-          else setSelection(id);
-        }}>
+        <select aria-label="Analyze location" title={place?.label} value={selection} onChange={event=>setSelection(event.target.value)}>
           <option value="">Choose a saved location or area…</option>
           <option value="region">Entire study area</option>
           {region && <option value="legacy">Original analysis footprint</option>}
@@ -395,6 +412,7 @@ function HistoryInspector({ panel, notes, areas, fire, selection, setSelection, 
           <optgroup label="Wildfire perimeters">{fire.features.slice().reverse().map(({ id, properties }) =>
             <option key={id} value={"fire:" + id}>{properties.start || properties.visibleFrom} · {properties.name}</option>)}</optgroup>
         </select>
+        {link}
         {geometry && <button aria-label="Locate analysis area" title="Locate analysis area"
           onClick={() => player?.locateFeature({ geometry })}><Icon name="locate" /></button>}
         {(active || canCount) && <select aria-label="Chart metric" value={choice} onChange={event => setMetric(event.target.value)}>

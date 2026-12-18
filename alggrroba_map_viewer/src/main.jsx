@@ -37,7 +37,8 @@ import { calculationFor } from "./calculated-layers.js";
 import "./eco.css";
 import { RainSelector } from "./rain-selector.jsx";
 import { FogTools, FogLocations, useFog } from "./fog-tools.jsx";
-import { canProfile, fogLocations, fogProbes, fogScopeKey, quantities, withFog } from "./fog.js";
+import { canProfile, fogProbes, fogScopeKey, quantities, withFog } from "./fog.js";
+import { useSitePair } from "./analysis-location.jsx";
 import { atmosphereReading, initialAtmosphere, withAtmosphere } from "./atmosphere.js";
 import { AtmosphereTools } from "./atmosphere-tools.jsx";
 import { initialClimate, liveRainLayers, rainSetting } from "./rain-live.js";
@@ -452,8 +453,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [climate, setClimate] = useState(() => initialClimate(manifest, readPreferences(rainSetting)));
   const [playing, setPlaying] = useState(false);
   const {status:dynamicsStatus, snapshot} = useDynamics(manifest.regional,playing,getJSON);
-  const notes = useMapNotes();
-  const analysisNote = notes.saved.find(note => "note:" + note.id === selection);
+  const notes = useMapNotes(session.selection);
+  const analysisNote = notes.active;
   // An empty id asks area-only tools to wait for a polygon when the starting site is a probe.
   const analysisRegion = analysisNote && (analysisNote.geometry.type==="Polygon" ? analysisNote.id : "");
   const fogRegions = useMemo(() => notes.saved.filter(n => n.geometry.type === "Polygon"), [notes.saved]);
@@ -471,13 +472,13 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }), [weatherKey]);
   const weatherData = useMemo(() => fog.data && {...fog.data,
     explorer:weatherPlan?.key === weatherKey ? weatherPlan.info : null}, [fog.data,weatherKey,weatherPlan]);
-  const [weatherSites,setWeatherSites] = useState([null,null]);
   const [weatherSlot,setWeatherSlot] = useState(0);
   const fogClick = useRef(null);
-  const [fogSites, setFogPoints] = useState([null, null]);
   const savedFogProbes = useMemo(() => fogProbes(notes.saved), [notes.saved]);
-  const weatherPoints = useMemo(() => fogLocations(weatherSites,savedFogProbes), [weatherSites,savedFogProbes]);
-  const fogPoints = useMemo(() => fogLocations(fogSites, savedFogProbes), [fogSites, savedFogProbes]);
+  const weatherPair = useSitePair(analysisNote,savedFogProbes);
+  const fogPair = useSitePair(analysisNote,savedFogProbes,fog.settings.source==="cerra");
+  const {points:weatherPoints,setPoints:setWeatherSites} = weatherPair;
+  const {points:fogPoints,setPoints:setFogPoints} = fogPair;
   const [fogSlot, setFogSlot] = useState(0);
   const localLayers = useMemo(() => withAtmosphere(withFog(liveRainLayers(manifest, climate), fog.data, fog.settings),
     weatherData, weatherSettings), [manifest, climate, fog.data, fog.settings, weatherData, weatherSettings]);
@@ -1090,7 +1091,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const fogProfile = profileReady && {
     view:layer.fog.view, frame:entry?.frame, frames:series, seek,
     regions:fogRegions, region:fog.settings.region, source:fog.settings.source, revision:layer.fog.status.revision,
-    points:fogPoints, setPoints:setFogPoints, activeSlot:fogSlot, setActiveSlot:setFogSlot,
+    ...fogPair, activeSlot:fogSlot, setActiveSlot:setFogSlot,
     mechanism:layer.fog.type, first:layer.fog.view.first, last:layer.fog.view.last, partial:layer.fog.status.partial,
     probes:savedFogProbes,
   };
@@ -1105,7 +1106,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const atmosphereProfile = weatherFrame && {
     layer, asset:weatherFrame.asset, frameLabel:weatherFrame.label, frameDate:weatherFrame.captured,
     region:layer.atmosphere.settings.region, regions:fogRegions, municipalities:manifest.regional?.municipalities ?? [],
-    points:weatherPoints, setPoints:setWeatherSites, activeSlot:weatherSlot, setActiveSlot:setWeatherSlot,
+    ...weatherPair, activeSlot:weatherSlot, setActiveSlot:setWeatherSlot,
     probes:savedFogProbes,
   };
 
@@ -1144,10 +1145,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   }
 
   const analyzeNote = React.useCallback(note => {
+    notes.select(note.id);
     setSelection("note:" + note.id);
     setMetricRequest(null);
     showPanel("fields");
-  }, [showPanel]);
+  }, [showPanel,notes.select]);
 
   const analyzeProbes = ecology && !inspect;
   const openProbe = React.useCallback((note, pane) => {
@@ -1165,7 +1167,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   function selectEvent(id, metric = "Greenness") {
     if (!id) { setSelection("region"); showPanel(""); return; }
-    setMetricRequest({ metric });
+    setMetricRequest({ metric, fireId:id });
     setStudyId(id);
     setSelection("fire:" + id);
     fire.toggle(true);
@@ -1247,22 +1249,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     }
   }
   function openStudy(kind, row, preset={}) {
-    results.setLaunch({row, mode:results.state[kind].mode, settings:row && results.state[kind],
-      targetRegion:row ? undefined : analysisRegion, ...preset});
+    results.setLaunch({row, mode:results.state[kind].mode, settings:row && results.state[kind], ...preset});
     if (kind === "fog") setLocalSetup(!row);
     showPanel(kind === "terrain" ? "lidar" : "fogLocal");
-  }
-  function openProfile(kind) {
-    if (analysisNote) {
-      const site = analysisNote.geometry.type === "Polygon"
-        ? {roiId:analysisNote.id, name:analysisNote.properties.name} : {probeId:analysisNote.id};
-      const fog = kind === "fog";
-      const setSites = fog ? setFogPoints : setWeatherSites;
-      const setSlot = fog ? setFogSlot : setWeatherSlot;
-      setSites([site,null]);
-      setSlot(0);
-    }
-    showPanel(kind);
   }
   const leftSource = split && (terrainCompare ? mainSource : {
     frame:fireFrames ? visibleReferenceFireFrame : pinnedVisible, layer:fireFrames ? null : comparisonLayer || layer,
@@ -1589,15 +1578,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         )}
       </main>
       {(ecology || fire.open) && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest} fogProfile={fogProfile} atmosphereProfile={atmosphereProfile}
-        results={results} openStudy={openStudy} analysisNote={analysisNote} openProfile={openProfile}
+        results={results} openStudy={openStudy} analysisNote={analysisNote} selectNote={notes.select}
         split={split} still={still} layer={layer} layers={analysisLayers}
         resultReference={resultReference} backgrounds={backgrounds} chooseResultReference={chooseResultReference}
         requestMap={setFieldRequest} requestMetric={setMetricRequest}
         localTerrain={{regions:fogRegions, player:mainMap, click:terrainClick, publish:setTerrainReading, in3D, launch:results.launch, showResult,
-          targetRegion:analysisRegion, onRegionChange:id=>setSelection("note:"+id),
+          targetRegion:analysisRegion, onRegionChange:notes.select,
           scales:results.state.terrain.scales, setScale:results.setScale}}
         localFog={ecology && {regions:fogRegions, region:results.launch?.row?.region || fog.settings.region,
-          targetRegion:results.launch?.targetRegion,
+          targetRegion:analysisRegion, onRegionChange:notes.select,
           initialKey:results.launch?.row?.key, mechanism:results.launch?.mode || layer?.fog?.type || "all", showResult,
           scales:results.state.fog.scales, setScale:results.setScale,
           frame:layer?.fog && fog.settings.source === "cerra" ? entry?.frame : null, setup:localSetup, setSetup:setLocalSetup}}

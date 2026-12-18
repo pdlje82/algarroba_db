@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, number } from "./eco.js";
+import { ProfileLocation } from "./analysis-location.jsx";
 import { LayerHint } from "./layer-hint.jsx";
 import { terms } from "./terms.jsx";
 import { FogTimeline } from "./fog-timeline.jsx";
@@ -126,6 +127,7 @@ function SitePicker({site, controls}) {
         <option key={r.id} value={"roi-" + r.id}>ROI · {r.properties.name}</option>)}</optgroup>}
     </select>
     {point?.roiId && selected === -1 && <small className="eco-caution">{local ? "Region unavailable" : "ROI requires CERRA"}</small>}
+    <ProfileLocation link={controls.locationLink} index={i} label={"fog profile "+mark(i)}/>
     {site.loading && <small role="status">Reading hourly data…</small>}
     {data && <small title={coords + (roi ? " · Regional terrain summary" : " · Mean elevation, slope and downhill direction of the terrain cell")}>
       {fmt(data.height," m",0)} · {fmt(data.slope,"°",0)} {data.slope >= .5 && Number.isFinite(data.aspect) ? compass[Math.round(data.aspect / 45) % 8] : ""}

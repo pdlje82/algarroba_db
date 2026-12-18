@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, number } from "./eco.js";
 import { profileSite } from "./atmosphere-profile-utils.js";
+import { ProfileLocation } from "./analysis-location.jsx";
 import { ChartNavigation, useChartView, usePlotDrag } from "./chart-navigation.jsx";
 import { LayerHint } from "./layer-hint.jsx";
 import { fogBars } from "./fog-timeline.js";
@@ -64,6 +65,7 @@ function Site({i, location, props}) {
       {regions.length>0 && <optgroup label="Saved regions">{regions.map(r=>
         <option key={r.id} value={"roi-"+r.id}>ROI · {r.properties.name}</option>)}</optgroup>}
     </select>
+    <ProfileLocation link={props.locationLink} index={i} label={"fog timeline "+mark(i)}/>
   </div>;
 }
 

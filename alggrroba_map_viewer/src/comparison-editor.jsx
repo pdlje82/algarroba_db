@@ -3,28 +3,31 @@ import { createPortal } from "react-dom";
 import { bearings, allTerrain, north, south } from "./landscape.js";
 import { presetConfig, resolveComparison, presets, sideColors, directionLabel } from "./comparison.js";
 import { LocationBadge, LocationOptions } from "./location-options.jsx";
+import { UseSelection } from "./analysis-location.jsx";
 import "./comparison.css";
 
-function AreaChoice({areas,value,change,label}) {
+function AreaChoice({areas,value,change,label,note}) {
   const selected = areas.find(a=>a.id===value);
   const fires = areas.filter(a=>a.group==="Wildfires");
-  return <label><span className="location-choice">{label}<LocationBadge place={selected}/></span>
+  return <div className="location-choice-row"><label><span className="location-choice">{label}<LocationBadge place={selected}/></span>
     <select aria-label={label} value={value} title={selected?.label} onChange={e=>change(e.target.value)}>
     <option value="region">Active study area</option>
     <LocationOptions areas={areas}/>
     {fires.length>0 && <optgroup label="Wildfires">
       {fires.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
     </optgroup>}
-  </select></label>;
+  </select></label>
+    <UseSelection note={note} label={label} apply={()=>change("note:"+note.id)}/>
+  </div>;
 }
 
-function Group({id,group,areas,edit,individual,mode}) {
+function Group({id,group,areas,edit,individual,mode,note}) {
   const {terrain:t}=group;
   const dirs=t.directions;
   const change=directions=>edit({directions});
   return <section className="cmp-group" style={{"--tint":sideColors[id==="B"?1:0]}}>
     <h3>{mode==="profile" ? "Selected terrain" : "Group "+id}<span>{directionLabel(dirs)}</span></h3>
-    {individual && <AreaChoice label={"Location "+id} areas={areas} value={group.area} change={area=>edit({area})}/>}
+    {individual && <AreaChoice label={"Location "+id} areas={areas} value={group.area} change={area=>edit({area})} note={note}/>}
     {mode!=="slopes" && <div className="cmp-direction">
       <div>{[allTerrain.directions,north,south].map(d=><button type="button" key={d.join()} onClick={()=>change(d)}
         aria-pressed={directionLabel(d)===directionLabel(dirs)}>{directionLabel(d)}</button>)}</div>
@@ -43,7 +46,7 @@ function Group({id,group,areas,edit,individual,mode}) {
   </section>;
 }
 
-export function ComparisonEditor({initial,areas,selection,filter,save,close}) {
+export function ComparisonEditor({initial,areas,selection,filter,save,close,note}) {
   const dialog=useRef(null);
   const [draft,setDraft]=useState(initial);
   useEffect(()=>{
@@ -82,10 +85,11 @@ export function ComparisonEditor({initial,areas,selection,filter,save,close}) {
       <div className="cmp-body">
         <nav aria-label="Compare by">{Object.entries(presets).map(([key,title])=>
           <button type="button" key={key} aria-pressed={key===mode} onClick={()=>preset(key)}>{title}</button>)}</nav>
-        {!individual && <AreaChoice label="Study location" areas={areas} value={draft.groups[0].area} change={area=>edit(0,{area})}/>}
+        {note && <p className="location-selection">Toolbar selection · {note.geometry.type==="Polygon" ? "Region" : "Probe"} · <b>{note.properties.name}</b></p>}
+        {!individual && <AreaChoice label="Study location" areas={areas} value={draft.groups[0].area} change={area=>edit(0,{area})} note={note}/>}
         <div className={"cmp-groups"+(single?" single":"")}>
           {draft.groups.slice(0,single?1:2).map((group,i)=><Group id={i?"B":"A"} key={i} group={group}
-            areas={areas} individual={individual} mode={mode} edit={patch=>edit(i,patch)}/>)}
+            areas={areas} individual={individual} mode={mode} note={note} edit={patch=>edit(i,patch)}/>)}
         </div>
         {mode==="slopes" && <p>NW, N, NE versus SW, S, SE. Both groups use the same elevation and slope limits. Slopes below 5° count as flat.</p>}
         {mode==="elevation" && <p>Elevation limits include both endpoints. Direction and slope stay linked. Use adjacent ranges such as 400–899 and 900–1,299 m.</p>}

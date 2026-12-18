@@ -765,7 +765,23 @@ second**, probe readings follow playback. Above that speed, visible pins
 and names stay on the map while the numbers disappear. Pause or slow down
 to 4 frames per second or less to see the current readings again.
 
-In **Probes & Regions**, each probe has separate controls for **Symbol**
+In **Probes & Regions**, select a saved name to highlight it without moving
+the camera or opening a tool. Its symbol and name appear in the toolbar.
+The viewer remembers this choice in the same browser. Select **×** beside
+the name to clear it. Hidden locations stay hidden until you show them.
+
+**Linked** charts follow the toolbar selection. Click **Linked** to keep a
+chart at its current location while you explore elsewhere. Click **Unlinked**
+to follow the toolbar again. The tree model preview accepts point probes.
+Runoff, wall detection and local fog require a saved polygon.
+
+Comparisons keep A and B independent of the toolbar. To replace one side of
+a rainfall or greenness comparison, select a location above, open **Edit
+groups → Locations**, choose **Use selection** beside A or B and confirm.
+Fog and weather profiles keep both locations fixed once you add B.
+Changing the toolbar selection never starts a download or a new study.
+
+Each probe has separate controls for **Symbol**
 (the pin) and **Measurement** (the name and value). Turn off both to hide
 a probe and keep it available for analysis. Use **Show** to centre the map,
 **Analyze** to choose a tool, **Edit** to rename it or **Move probe** to
@@ -773,10 +789,10 @@ change its location while editing. **Remove** deletes the saved probe.
 
 For a saved region, choose **Analyze → Landscape → Terrain · 0.5 m** to
 check that polygon's survey coverage. Use **Region of interest** at the top
-of Local terrain to change the polygon, even with a survey open. Runoff paths, potential walls and
-local fog also use the selected polygon. If you start from a point probe,
-these area tools ask you to choose a polygon. **Clear** in Browse by field
-clears the analysis selection and keeps the saved location.
+of Local terrain to change the polygon. A running calculation or an open
+result keeps its original region. To switch from a saved terrain result to
+the toolbar region, click **Unlinked**. For local fog, use **New analysis**.
+Your earlier results remain available.
 
 If the visibility controls are missing in a viewer started before this
 update, run the map viewer launcher again to enable grouped readings and

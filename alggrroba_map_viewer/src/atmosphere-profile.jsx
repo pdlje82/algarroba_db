@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, number } from "./eco.js";
+import { ProfileLocation } from "./analysis-location.jsx";
 import { atmosphereFields } from "./atmosphere.js";
 import { ChartNavigation, useChartView, usePlotDrag } from "./chart-navigation.jsx";
 import { LayerHint } from "./layer-hint.jsx";
@@ -73,6 +74,7 @@ function SitePicker({slot, options, selection, terrain, change, result}) {
         {!!municipalities.length && <optgroup label="Municipalities">{municipalities.map(t =>
           <option key={t.id} value={"town-"+t.id}>Municipality · {t.name}</option>)}</optgroup>}
       </select>
+      <ProfileLocation link={options.locationLink} index={slot} label={"atmosphere "+label}/>
       {selection?.area && <select aria-label={"Slope direction "+label} value={terrain.aspect}
         onChange={e => change({...terrain,aspect:e.target.value})}>
         <option value="all">All slopes</option>

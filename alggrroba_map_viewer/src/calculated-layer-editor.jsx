@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, number, readPreferences, storePreferences } from "./eco.js";
 import { evaluate, inputColors as accents, paletteTable, previewRaster, previewYears, readModel, scaled, treeCoverage, validModel } from "./calculated-layers.js";
 import { TreeCoverage } from "./tree-coverage.jsx";
+import { LocationLink } from "./analysis-location.jsx";
 import { noteLocation } from "./location-labels.js";
 import { terms } from "./terms.jsx";
 import "./calculated-layer-editor.css";
@@ -190,7 +191,7 @@ function Options({items}) {
   return items.map(({id,name}) => <option key={id} value={id}>{name}</option>);
 }
 
-export function CalculatedLayerEditor({definition:layer, session, manifest, notes, player, selection, currentDate,
+export function CalculatedLayerEditor({definition:layer, session, manifest, notes, player, analysisNote, currentDate,
     layerId, chooseLayer, token, prepare, sourceStatus}) {
   const published = useMemo(() => layer.published(manifest),[layer,manifest]);
   const model = useConfigurations(layer,published,session);
@@ -202,12 +203,13 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
   const [year,setYear] = useState(() => onModel && years.includes(currentYear) ? currentYear :
     session.year ?? (years.includes(currentYear) ? currentYear : years.at(-1)));
   const coverage = treeCoverage(manifest, layer.id, year);
-  const [place,setPlace] = useState(session.place ?? (selection?.startsWith("note:") ? selection.slice(5) : ""));
+  const [fixedProbe,setFixedProbe] = useState(session.fixedProbe);
+  const place = fixedProbe ?? (analysisNote?.geometry.type==="Point" ? analysisNote.id : "");
   const [compare,setCompare] = useState(session.compare ?? null);
   const [quality,setQuality] = useState(session.quality ?? false);
   useEffect(() => {
-    Object.assign(session, {year,place,compare,quality});
-  },[session,year,place,compare,quality]);
+    Object.assign(session, {year,fixedProbe,compare,quality});
+  },[session,year,fixedProbe,compare,quality]);
   const [attempt,retry] = useState(0);
   const probes = notes.filter(item => item.geometry.type === "Point");
   const probe = probes.find(item => String(item.id) === place);
@@ -263,10 +265,12 @@ export function CalculatedLayerEditor({definition:layer, session, manifest, note
       </label>
       <div className="calc-control-pair">
         <select value={probe ? place : ""} aria-label="Preview location" title={coordinates}
-          onChange={e => setPlace(e.target.value)}>
+          onChange={e => setFixedProbe(e.target.value)}>
           <option value="">Map cursor</option>
           {probes.map(note => <option key={note.id} value={note.id}>{noteLocation(note).label}</option>)}
         </select>
+        <LocationLink label="preview probe" linked={fixedProbe===undefined} change={next=>setFixedProbe(next ? undefined : place)}
+          reason={analysisNote?.geometry.type==="Polygon" ? "The tree preview uses a probe or the map cursor." : undefined}/>
         <button type="button" aria-label="Refresh preview inputs" title="Read the latest downloaded inputs" onClick={() => retry(n=>n+1)}>↻</button>
       </div>
       <button type="button" className="eco-primary" disabled={!valid || !compatible || !token || !year}

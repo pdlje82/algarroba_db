@@ -1,0 +1,17 @@
+.eco-dock button.location-link, .lf-dialog button.location-link,
+.eco-dock button.location-use, .cmp-dialog button.location-use {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  flex: none; width: auto; padding: 4px 7px; min-height: 26px; border-radius: 7px;
+  white-space: nowrap; color: #b5c9c7; background: #192b2d; border: 1px solid #405954;
+  font-size: 11px; font-weight: 600;
+}
+.eco-dock button.location-link[aria-pressed=true], .lf-dialog button.location-link[aria-pressed=true] {
+  color: #9af4df; background: #163f3a; border-color: #3a8176;
+}
+.cmp-dialog button.location-use, .eco-dock button.location-use {
+  background: #173442; color: #a7e6ff; border-color: #406878;
+}
+.location-choice-row { display: flex; align-items: end; gap: 6px; flex-wrap: wrap; }
+.location-choice-row > label { min-width: 0; flex: 1 1 145px; }
+.cmp-dialog .location-choice-row > button { min-height: 33px; }
+.cmp-dialog .location-selection { color: #9de5d9; overflow-wrap: anywhere; }

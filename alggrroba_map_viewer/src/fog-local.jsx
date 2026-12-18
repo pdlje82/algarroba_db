@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, number, size } from "./eco.js";
 import { fogTypes } from "./fog.js";
+import { LocationLink } from "./analysis-location.jsx";
 import { FogBars } from "./fog-timeline.jsx";
 import { ScaleControl } from "./result-scale.jsx";
 import { drawFog, readFog, scaleSpec } from "./result-scale.js";
@@ -100,9 +101,11 @@ function DateHour({name,value,onChange,min,max}) {
   </div>;
 }
 
-function Setup({regions,region,frame,available,token,running,start,busy,error,onClose,suggested,savedCount}) {
+function Setup({regions,region,targetRegion,onRegionChange,frame,available,token,running,start,busy,error,onClose,suggested,savedCount}) {
   const dialog = useRef(null);
-  const [picked,setPicked] = useState(suggested?.region ?? region ?? regions[0]?.id ?? "");
+  const [fixed,setFixed] = useState(suggested?.region);
+  const linked = fixed===undefined;
+  const picked = fixed ?? targetRegion ?? (region || (regions.length===1 ? regions[0].id : ""));
   const selected = regions.find(r=>r.id===picked);
   const [metres,setMetres] = useState(suggested?.metres ?? 30);
   const [mode,setMode] = useState(suggested?.mode || "hour");
@@ -141,10 +144,12 @@ function Setup({regions,region,frame,available,token,running,start,busy,error,on
     <div className="lf-scroll">
       <div className="lf-form">
         <fieldset><legend>Study region</legend>
-          <select aria-label="Local fog region" value={selected ? picked : ""} onChange={e=>setPicked(e.target.value)}>
+          <select aria-label="Local fog region" value={selected ? picked : ""} disabled={busy}
+            onChange={e=>linked ? onRegionChange(e.target.value) : setFixed(e.target.value)}>
             {!selected && <option value="">Choose a saved region</option>}
             {regions.map(r=><option key={r.id} value={r.id}>{r.properties.name}</option>)}
           </select>
+          <LocationLink label="local fog" linked={linked} change={next=>setFixed(next ? undefined : picked)} disabled={busy}/>
           <small>{estimate?.areaM2 ? number(estimate.areaM2/10000,2)+" ha · " : ""}Only cells centred inside the active part of the polygon count.</small>
         </fieldset>
         <fieldset><legend>Terrain grid</legend>
@@ -389,7 +394,9 @@ function Result({result,mechanism,configure,showResult,scales,setScale}) {
   </>;
 }
 
-export function LocalFog({token,regions,region,targetRegion,mechanism,frame,setup,setSetup,initialKey,showResult,scales,setScale}) {
+export function LocalFog({token,regions,region,targetRegion,onRegionChange,mechanism,frame,setup,setSetup,initialKey,showResult,scales,setScale}) {
+  // Toolbar changes affect new setups, never an open result or an active job.
+  const [initialRegion] = useState(targetRegion);
   const [suggested,preset] = useState(null);
   const [key,select] = useState(initialKey || "");
   const [info,setInfo] = useState(null);
@@ -409,8 +416,8 @@ export function LocalFog({token,regions,region,targetRegion,mechanism,frame,setu
         setError("");
         const running=data.job.state==="running";
         if (!key) {
-          const next = targetRegion === undefined ? (running ? data.job.key : data.results[0]?.key)
-            : data.results.find(row=>row.region===targetRegion)?.key;
+          const next = initialRegion === undefined ? (running ? data.job.key : data.results[0]?.key)
+            : data.results.find(row=>row.region===initialRegion)?.key;
           if (next) { select(next); return; }
         }
         if (running) timer=setTimeout(poll,1600);
@@ -418,7 +425,7 @@ export function LocalFog({token,regions,region,targetRegion,mechanism,frame,setu
     }
     poll();
     return ()=>{control.abort();clearTimeout(timer);};
-  },[token,key,busy,attempt,targetRegion]);
+  },[token,key,busy,attempt,initialRegion]);
   const job=info?.job;
   const running=job?.state==="running";
   const result=info?.result?.key===key ? info.result : null;
@@ -468,7 +475,7 @@ export function LocalFog({token,regions,region,targetRegion,mechanism,frame,setu
       <div className="lf-empty"><CloudIcon/><div><b>What changes from the valley floor to the ridge?</b>
         <p>{regions.length ? "Select New analysis to try one hour in a saved polygon. Use the same hours to compare 30 m and 5 m terrain."
           : "Draw and save a polygon under Probes & Regions. Then start a local analysis here."}</p></div></div>}
-    {setup && info && <Setup {...{regions,region:targetRegion ?? (region || undefined),frame,available:info.available,token,running,busy,suggested}}
+    {setup && info && <Setup {...{regions,region,targetRegion,onRegionChange,frame,available:info.available,token,running,busy,suggested}}
       error={actionError} savedCount={info.results.length} onClose={close} start={(body,saved)=>submit(saved?"status":"start",saved?{key:body.key}:body)}/>}
   </div>;
 }

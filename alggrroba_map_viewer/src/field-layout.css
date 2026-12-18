@@ -292,11 +292,21 @@
 /* The map can be short even on a large screen with both bands open. */
 @container map-pane (max-height: 560px) or (max-width: 530px) or style(--compact-controls: yes) {
   .eco-workspace .compact-tools { display: block; min-height: 31px; font-size: 12px; }
-  .eco-workspace .map-toolbar[data-more=false] :is(.map-toolbar-options, .map-toolbar-actions),
+  /* The analysis dock reduces the map height. Keep the active location
+     available even when the other map options collapse. */
+  .eco-workspace .map-toolbar[data-more=false] :is(.map-toolbar-options, .map-toolbar-actions > button, .map-notes-visibility),
   .eco-workspace .timeline[data-more=false] :is(.timeline-ticks,.speed,.timeline-interval,.filters,.landsat-playback,.timeline-coverage) { display: none; }
   .eco-workspace .map-toolbar-nav { gap: 0; padding: 1px; }
   .eco-workspace .map-toolbar-nav > button, .eco-workspace .map-toolbar-nav summary { padding-inline: 5px; }
-  .eco-workspace .map-toolbar-row > .compact-tools { width: 34px; padding: 0; }
+  .eco-workspace .map-toolbar-row > .compact-tools { width: 34px; padding: 0; order: 2; flex: none; }
+  .eco-workspace .map-toolbar[data-more=false] .map-notes-control > button[aria-expanded] {
+    border-radius: 8px; min-height: 31px; padding: 3px 8px;
+  }
+  .eco-workspace .map-toolbar[data-more=false] .map-notes-control:has(.map-note-current) > button[aria-expanded] {
+    border-radius: 8px 0 0 8px;
+  }
+  .eco-workspace .map-toolbar[data-more=false] .map-note-current { border-radius: 0 8px 8px 0; }
+  .eco-workspace .map-toolbar .map-notes-menu { max-height: min(460px, max(165px, 100cqh - 54px)); }
   .eco-workspace .timeline-playback { width: 100%; justify-content: space-between; }
   .eco-workspace .timeline { padding: 5px 7px; }
   .eco-workspace .timeline-tools { gap: 4px; }
@@ -304,6 +314,23 @@
   .eco-workspace .map-label strong { font-size: 13px; }
   .eco-workspace .map-label .capture-note { font-size: 10px; }
   .eco-workspace .maps { min-height: 150px; }
+}
+@container map-pane (max-width: 720px) {
+  .eco-workspace .map-toolbar-actions, .eco-workspace .map-toolbar-actions .map-notes-control { position: static; }
+  .eco-workspace .map-toolbar .map-notes-menu { max-width: 100%; }
+  .eco-workspace .map-toolbar[data-more=false] .map-notes-control > button[aria-expanded] span { display:none; }
+  .eco-workspace .map-toolbar[data-more=false] .map-notes-control { flex-wrap:nowrap; }
+  .eco-workspace .map-toolbar[data-more=false] .map-note-current { border-left:0; }
+  .eco-workspace .map-toolbar[data-more=false] .map-note-current span { max-width: clamp(60px, 100cqw - 410px, 142px); }
+  .eco-workspace .map-toolbar[data-more=false] .map-toolbar-row { flex-wrap:wrap; }
+}
+@container map-pane (max-width: 465px) {
+  .eco-workspace .map-toolbar[data-more=false] .map-toolbar-actions {
+    order: 3; width: 100%; justify-content: flex-start;
+  }
+  .eco-workspace .map-toolbar[data-more=false] .map-notes-control > button[aria-expanded] span { display:inline; }
+  .eco-workspace .map-toolbar[data-more=false] .map-note-current span { max-width: min(40cqw, 150px); }
+  .eco-workspace .map-toolbar .map-notes-menu { max-height: min(460px, max(165px, 100cqh - 98px)); }
 }
 @container map-pane (max-height: 310px) {
   .workspace.eco-workspace.has-analysis .maps { min-height: 80px; }

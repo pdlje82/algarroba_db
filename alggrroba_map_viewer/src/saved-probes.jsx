@@ -98,7 +98,7 @@ export const RegionBadge = React.memo(function RegionBadge({player, note, analyz
     };
   }, [player, host, corner, name, showLabel]);
   const action = (analyze ? "Analyze region " : "Zoom to region ") + name;
-  return createPortal(<button type="button" className="saved-region" disabled={editing}
+  return createPortal(<button type="button" className="saved-region" disabled={editing} data-selected={note.properties.selected}
     title={action} aria-label={action} onClick={event => {
       event.stopPropagation();
       if (analyze) analyze(note);
@@ -119,7 +119,7 @@ function ProbePin({player, note, side, reading, live, source, weather, excluded,
     action+" probe"].filter(Boolean).join(" · ");
 
   return createPortal(<button type="button" className={"saved-probe" + (excluded ? " excluded" : "")}
-    aria-label={action+" probe "+name} aria-description={info} title={info}
+    aria-label={action+" probe "+name} aria-description={info} title={info} data-selected={note.properties.selected}
     disabled={editing} onClick={event=>{event.stopPropagation();open(note,pane);}}>
     {showSymbol && <NoteSymbol name={name}/>}
     {caption && <span className={"saved-probe-label"+side}>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, number, size } from "./eco.js";
 import { CnigAccount, useCnig } from "./cnig-account.jsx";
+import { LocationLink } from "./analysis-location.jsx";
 import { cell, coordinates, distance, nearestChannel, products, rank, reading, terms } from "./lidar.js";
 import { observedRange, scaleSpec } from "./result-scale.js";
 import { ScaleControl } from "./result-scale.jsx";
@@ -33,14 +34,18 @@ function Source({p}) {
 }
 
 export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale}) {
-  const [region,setRegion]=useState(launch?.row?.region ?? targetRegion);
+  // Undefined follows the toolbar. A saved result or a started job owns its
+  // region until the user deliberately changes or relinks this tool.
+  const [fixed,setFixed]=useState(launch?.row?.region);
+  const linked=fixed===undefined;
+  const region=linked ? targetRegion : fixed;
   const [request,setRequest]=useState(0);
   const [status,setStatus]=useState(null);
   const [job,setJob]=useState(null);
   const [error,setError]=useState("");
   const [opened,setOpened]=useState(launch?.row?.key || "");
   const [busy,setBusy]=useState(false);
-  const chosen=region===undefined ? regions[0] : regions.find(r=>r.id===region);
+  const chosen=region===undefined && regions.length===1 ? regions[0] : regions.find(r=>r.id===region);
   const id=chosen?.id;
   const geometry=JSON.stringify(chosen?.geometry);
   const plan=status?.plan, running=job?.state==="running";
@@ -62,6 +67,7 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
     call("plan",{region:id},token,c.signal).then(result=>{
       if(c.signal.aborted) return;
       setStatus(result);setJob(result.job);
+      if (result.ready || result.job?.state==="running") setFixed(id);
       if (!saved && result.ready) setOpened(result.plan.key);
     }).catch(e=>{if (!c.signal.aborted) setError(errorText(e));});
     return ()=>c.abort();
@@ -82,6 +88,7 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
     return ()=>{done=true;clearTimeout(timer);};
   },[running,token]);
   async function run(cancel,download=false) {
+    setFixed(id);
     setBusy(true);setError("");
     try {
       const result=await call(cancel?"cancel":"start",cancel?{key:job.key}:
@@ -130,7 +137,7 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
         {!missing && !plan.covered && <p className="eco-caution">No usable terrain in this region. Check the survey files.</p>}
       </>}
       <Source p={plan}/>
-      {!!status.previous?.length && <select aria-label="Saved terrain study" value={opened} onChange={e=>setOpened(e.target.value)}>
+      {!!status.previous?.length && <select aria-label="Saved terrain study" value={opened} onChange={e=>{setFixed(id);setOpened(e.target.value);}}>
         <option value={status.ready?plan.key:""}>{status.ready?"Current survey":"Open earlier study…"}</option>
         {status.previous.map(p=><option key={p.key} value={p.key}>{p.created.slice(0,10)} · {coverage(p)} · earlier boundary or files</option>)}
       </select>}
@@ -139,16 +146,20 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
   return <div className="lidar-work">
     <div className="lidar-region">
       <label>Region of interest
-        <select aria-label="Local terrain region" value={id || ""} disabled={busy}
+        <select aria-label="Local terrain region" value={id || ""} disabled={busy || running}
           onChange={e=>{
-            setRegion(e.target.value);
-            onRegionChange(e.target.value);
+            if (linked) onRegionChange(e.target.value);
+            else setFixed(e.target.value);
           }}>
           {!id && <option value="">{opened?"Saved study · Original region removed":"Choose a saved region"}</option>}
           {regions.map(r=><option key={r.id} value={r.id}>{r.properties.name}</option>)}
         </select>
       </label>
+      <LocationLink label="local terrain" linked={linked} change={next=>setFixed(next ? undefined : id || "")}
+        disabled={busy || running} reason={busy || running ? "The current run keeps its original region." : undefined}/>
       <button type="button" onClick={recheck} disabled={!id || busy || running}>Recheck files</button>
+      {opened && !linked && targetRegion && targetRegion!==id &&
+        <small>Saved result · Link to switch to the selected region.</small>}
     </div>
     {!opened ? <><div>{source}</div><div><h3>Where does water collect?</h3>
       <p>Load a bare-earth survey for a saved region. Follow potential runoff, inspect an elevation profile and check steps that might be retaining walls.</p>

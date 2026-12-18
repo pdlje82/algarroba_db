@@ -154,6 +154,25 @@
 .map-toolbar-actions .map-notes-control {
   display: inline-flex;
   align-items: stretch;
+  max-width: 100%;
+}
+
+.map-note-current {
+  display: flex; align-items: stretch; min-width: 0;
+  background: #153734; border-block: 1px solid #5c7053; border-inline-end: 1px solid #5c7053;
+}
+.map-note-current button {
+  display: flex; gap: 5px; align-items: center; padding: 2px 6px; min-width: 0;
+  border: none; background: transparent; color: #adf7e6; border-radius: 4px; font-size: 12px;
+}
+.map-note-current button:last-child { flex: none; font-size: 18px; padding-inline: 5px; }
+.map-note-current svg { flex: none; width: 16px; height: 18px; }
+.map-note-current span { max-width: min(14vw, 155px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-toolbar-actions:has(.map-note-current) { min-width: 0; max-width: 100%; }
+@media (max-width: 480px) {
+  .map-toolbar-actions .map-notes-control:has(.map-note-current) { flex-wrap: wrap; width: 100%; }
+  .map-note-current { order: 2; border: 1px solid #47685d; border-radius: 8px; max-width: 100%; }
+  .map-note-current span { max-width: 42vw; }
 }
 
 .map-toolbar-actions .map-notes-control > button[aria-expanded] {

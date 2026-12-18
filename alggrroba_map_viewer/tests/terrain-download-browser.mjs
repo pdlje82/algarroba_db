@@ -47,7 +47,8 @@ try {
     const path = new URL(url).pathname;
     const respond = json=>route.fulfill({json});
     if (req.method()==="GET") {
-      if (path==="/api/map-notes") return respond({notes:{type:"FeatureCollection",features:[feature]}});
+      if (path==="/api/map-notes") return respond({notes:{type:"FeatureCollection",features:[feature,
+        {...feature,id:"valley",properties:{name:"Test valley"}}]}});
       if (path.startsWith("/api/eco/lidar/")) {
         assert.ok(path.startsWith("/api/eco/lidar/"+key(2)+"/"),"Open only the final, recomputed study");
         if (path.endsWith("report.json")) return respond({...estimate(),terms:[],weights:[],hits:[],corners,range:[10,90]});
@@ -114,6 +115,8 @@ try {
   await panel.getByText("Guest",{exact:true}).waitFor();
   await button(page,"Map import").click();
 
+  await button(page,"Probes & Regions").click();
+  await button(page,"Select region Test ridge").click();
   await button(page.locator(".field-library"),"Open analysis").click();
   await dock.getByRole("button",{name:/^Landscape/}).click();
   await dock.getByRole("button",{name:/^Terrain .*0\.5 m/}).click();
@@ -122,6 +125,11 @@ try {
   assert.equal(await button(dock,"Prepare available area").count(),0);
   assert.deepEqual(starts,[],"Planning never starts a download");
   await download.click();
+  await button(page,"Probes & Regions").click();
+  await button(page,"Select region Test valley").click();
+  const place=dock.getByLabel("Local terrain region");
+  assert.equal(await place.inputValue(),region);
+  assert.ok(await place.isDisabled());
   await button(dock,"Stop calculation").click();
   await dock.getByText("Download cancelled",{exact:true}).waitFor();
   await dock.getByText("Est. 110 MB",{exact:true}).waitFor();
@@ -135,6 +143,10 @@ try {
   await login(dock);
   await download.click();
   await button(dock,"Fit survey").waitFor();
+  assert.equal(await place.inputValue(),region);
+  await button(page,"Clear selected location").click();
+  assert.equal(await place.inputValue(),region);
+  assert.equal(await button(dock,"Link local terrain to toolbar selection").getAttribute("aria-pressed"),"false");
   await button(dock,"Survey").click();
   assert.match(await dock.innerText(),/100% surveyed/);
   assert.equal(await download.count(),0);

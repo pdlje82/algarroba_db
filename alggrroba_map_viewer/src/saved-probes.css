@@ -4,6 +4,14 @@
   z-index: 1;
 }
 .map-note-marker:is(:hover, :focus-within) { z-index: 3; }
+.map-note-marker:has(button[data-selected=true]) { z-index: 2; }
+.map-note-marker button[data-selected=true] svg {
+  outline: 2px solid #b1ffed; outline-offset: 2px; border-radius: 8px;
+  box-shadow: 0 0 0 6px #062427be;
+}
+.map-note-marker button[data-selected=true] :is(.saved-probe-label,.saved-region-name) {
+  background: #053e3c; border-color: #b1ffed; box-shadow: 0 0 0 2px #062427c7;
+}
 .map-note-marker button:is(.saved-probe, .saved-region),
 .map-note-marker button:is(.saved-probe, .saved-region):hover:not(:disabled) {
   position: relative;
