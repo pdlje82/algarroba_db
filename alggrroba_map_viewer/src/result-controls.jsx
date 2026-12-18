@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, readPreferences, storePreferences } from "./eco.js";
-import { products, reading, ramp } from "./lidar.js";
+import { products } from "./lidar.js";
+import { ScaleControl, ColourRamp } from "./result-scale.jsx";
+import { scaleSpec } from "./result-scale.js";
 import { fogTypes } from "./fog.js";
 import { kinds, resultNames, preferences, groupRuns, visibleRuns, focusRun, fitResults, fogModes, resultKey } from "./result-layers.js";
 
@@ -9,6 +11,15 @@ export function useResults(ecology, panel, player, split) {
   const [state, set] = useState(() => preferences(ecology ? readPreferences(resultKey) : {}));
   const [look, setLook] = useState("blend");
   const [errors, setErrors] = useState({});
+  const [ranges, setRanges] = useState({});
+  const reportRange = useCallback((kind,key,mode,values) => {
+    setRanges(prev=>({...prev,[kind]:{key,mode,values}}));
+  },[]);
+  const setScale = (kind,mode,setting) => set(prev => {
+    const layer=prev[kind];
+    return {...prev,[kind]:{...layer,scales:{...layer.scales,[mode]:setting}}};
+  });
+  const select = kind=>set(prev=>({...prev,active:kind}));
   const [revision, refresh] = React.useReducer(n => n+1, 0);
   const [opening, setOpening] = useState(null);
   const [launch, setLaunch] = useState(null);
@@ -79,6 +90,7 @@ export function useResults(ecology, panel, player, split) {
     setLook("blend");
   }
   return {state, groups, visible, modify, activate, focus, errors, notify, enabled, any, look, setLook,
+    ranges, reportRange, setScale, select,
     skipped:inventory?.skipped, refresh, loading:!inventory, launch, setLaunch, opening, setOpening};
 }
 
@@ -92,21 +104,21 @@ function Eye({checked}) {
 const title = k => resultNames[k];
 const stamp = t => t.replace("T"," ")+":00";
 const period = r => stamp(r.first)+(r.hours > 1 ? " – "+stamp(r.last) : "")+" UTC";
-function subtitle(groups) {
+export function subtitle(groups) {
   if (!groups.length) return "No saved regions";
   const sizes = [...new Set(groups.map(g => g.selected.metres))];
   return groups.length+" region"+(groups.length>1 ? "s" : "")+" · "+sizes.join(" / ")+" m";
 }
 
-export function ResultList({results,open,compact=false}) {
-  return <div className={"res-list"+(compact?" res-compact":"")}>
+function ResultList({results}) {
+  return <div className="res-list">
     {kinds.map(kind => {
       const row = results.state[kind], groups = results.groups[kind];
       const shown = row.enabled && !!results.visible[kind].length;
-      return <div key={kind} data-active={results.state.active===kind && (!compact || shown)}>
+      return <div key={kind} data-active={results.state.active===kind}>
         <button type="button" className="res-eye" aria-label={"Show "+title(kind)} aria-pressed={shown}
           disabled={!groups.length} onClick={() => results.activate(kind,true)}><Eye checked={shown}/></button>
-        <button type="button" className="res-name" onClick={()=>{results.activate(kind); open?.();}}>
+        <button type="button" className="res-name" onClick={()=>results.activate(kind)}>
           <i data-kind={kind}/><span><b>{title(kind)}</b><small>{subtitle(groups)}</small></span>
         </button>
       </div>;
@@ -142,20 +154,58 @@ function RunRow({group, results, player, active}) {
   </div>;
 }
 
-function Legend({options,run}) {
-  if (run.kind==="fog") return <><div className="res-ramp">0%<i style={{background:"linear-gradient(90deg,#16334a,#58ebd1)"}}/>100%</div>
-    <small>Share of usable hours with favourable conditions. Modelled from 5.5 km weather and local terrain.</small></>;
-  const product=products[options.mode];
-  const scale=ramp(run,options.mode);
-  return <><div className="res-ramp">{reading(options.mode,scale[0])}<i style={{background:"linear-gradient(90deg,"+product[4].join(",")+")"}}/>{reading(options.mode,scale[1])}</div>
-    <small>{product[1]}{options.mode==="height" && " · Range for the focused survey"}</small></>;
+function displayScale(k,results) {
+  const options = results.state[k], {mode}=options;
+  const run = results.visible[k].at(-1) || results.groups[k][0]?.selected;
+  const reading = results.ranges[k];
+  const observed = reading?.key===run?.key && reading?.mode===mode ? reading.values : undefined;
+  return {kind:k, mode, run, observed, setting:options.scales[mode]};
+}
+
+export function ResultKeys({results,inspect}) {
+  if (results.look==="base") return null;
+  return results.enabled.map(k=>{
+    if (!results.state[k].opacity || results.errors[k]) return null;
+    const {mode,run,observed,setting}=displayScale(k,results);
+    const {domain}=scaleSpec(k,mode,run,observed,setting);
+    const name=k==="fog" ? fogTypes[mode][0] : products[mode][0];
+    return <button type="button" className="result-key" key={k} aria-label={"Edit "+title(k)+" colours"}
+      title={title(k)+" · "+name+" · Change colour scale and opacity"}
+      onPointerDown={e=>e.stopPropagation()} onClick={()=>inspect({id:"result-"+k})}>
+      <span>{title(k)} · {name}</span>
+      <ColourRamp kind={k} mode={mode} domain={domain}/>
+    </button>;
+  });
+}
+
+export function ResultStyle({kind:k,results}) {
+  const options=results.state[k], terrain=k==="terrain", scale=displayScale(k,results);
+  const change = patch=>results.modify(k,patch);
+  return <div className="result-style">
+      <label className="res-control">Map
+        <select value={options.mode} aria-label={title(k)+" map"} onChange={e=>change({mode:e.target.value})}>
+          {terrain ? Object.entries(products).map(([v,[label]])=><option key={v} value={v}>{label}</option>) :
+            fogModes.map(v=><option key={v} value={v}>{fogTypes[v][0]}</option>)}
+        </select>
+      </label>
+      <label className="res-control">Opacity<input type="range" min="0" max="100" step="1"
+        aria-label={title(k)+" opacity"} value={options.opacity} onChange={e=>change({opacity:+e.target.value})}/>
+        <output>{options.opacity}%</output></label>
+      {scale.run && <ScaleControl {...scale} change={setting=>results.setScale(k,scale.mode,setting)}/>}
+      <small>{terrain ? products[scale.mode][1] : "Share of usable hours with favourable conditions. Modelled from 5.5 km weather and local terrain."}</small>
+      {terrain && <>
+        <label><input type="checkbox" checked={options.streams} onChange={e=>change({streams:e.target.checked})}/> Runoff paths · ≥{options.minArea.toLocaleString("en-GB")} m²</label>
+        <label><input type="checkbox" checked={options.walls} onChange={e=>change({walls:e.target.checked})}/> Potential walls · score ≥{options.minScore}</label>
+        <small>{options.streams && "Cyan paths have mapped catchments. Amber paths may continue beyond coverage. "}
+          {options.walls && "Dots mark unverified terrain steps. Open analysis to adjust scores for this layer."}</small>
+      </>}
+  </div>;
 }
 
 export function ResultControls({results,player,base,chooseBase,underlays,split,openStudy,still}) {
   const {state,visible,groups,errors,look,setLook,any} = results;
   const k = state.active, terrain = k==="terrain", options = state[k], selected = visible[k];
   const run = selected.at(-1) || groups[k][0]?.selected;
-  const change = patch => results.modify(k,patch);
   const partial = terrain && selected.some(r=>r.covered<r.cells);
   const mixed = !terrain && new Set(selected.map(r=>r.first+r.last)).size>1;
   return <div className="result-controls">
@@ -171,22 +221,7 @@ export function ResultControls({results,player,base,chooseBase,underlays,split,o
     <section>
       <div className="res-line"><b>{title(k)}</b><button type="button" className="eco-primary" onClick={()=>openStudy(k,run)}>
         {run?"Open analysis":"New analysis"}</button></div>
-      <label className="res-control">Map
-        <select value={options.mode} aria-label={title(k)+" map"} onChange={e=>change({mode:e.target.value})}>
-          {terrain ? Object.entries(products).map(([v,[label]])=><option key={v} value={v}>{label}</option>) :
-            fogModes.map(v=><option key={v} value={v}>{fogTypes[v][0]}</option>)}
-        </select>
-      </label>
-      <label className="res-control">Opacity<input type="range" min="0" max="100" step="1"
-        aria-label={title(k)+" opacity"} value={options.opacity} onChange={e=>change({opacity:+e.target.value})}/>
-        <output>{options.opacity}%</output></label>
-      {run && <Legend options={options} run={run}/>}
-      {terrain && <>
-        <label><input type="checkbox" checked={options.streams} onChange={e=>change({streams:e.target.checked})}/> Runoff paths · ≥{options.minArea.toLocaleString("en-GB")} m²</label>
-        <label><input type="checkbox" checked={options.walls} onChange={e=>change({walls:e.target.checked})}/> Potential walls · score ≥{options.minScore}</label>
-        <small>{options.streams && "Cyan paths have mapped catchments. Amber paths may continue beyond coverage. "}
-          {options.walls && "Dots mark unverified terrain steps. Open analysis to adjust scores for this layer."}</small>
-      </>}
+      <ResultStyle kind={k} results={results}/>
     </section>
     <section>
       <div className="res-line"><b>Saved regions</b><button type="button" disabled={!selected.length}

@@ -1,7 +1,12 @@
 import { gridXY } from "./landscape.js";
 import { products } from "./lidar.js";
+import { savedScale } from "./result-scale.js";
 
 export const resultNames = {terrain:"Local terrain", fog:"Local fog"};
+export const resultItems = [
+  {id:"result-terrain", result:"terrain", title:resultNames.terrain, source:"Saved analysis results · LiDAR elevation runoff paths retention walls"},
+  {id:"result-fog", result:"fog", title:resultNames.fog, source:"Saved analysis results · CERRA fog frequency 5 m 30 m"},
+];
 export const kinds = Object.keys(resultNames);
 export const fogModes = ["all", "radiation", "advection", "orographic"];
 export const resultKey = "algarroba.local-results.v1";
@@ -14,6 +19,8 @@ export function preferences(saved = {}) {
     state[kind] = {
       enabled:item.enabled === true, focus:item.focus || "",
       mode:valid.includes(item.mode) ? item.mode : kind === "terrain" ? "relief" : "all",
+      scales:Object.fromEntries(valid.filter(mode => item.scales?.[mode] && mode!=="flow")
+        .map(mode => [mode,savedScale(item.scales[mode],kind==="fog" ? "fog" : mode)])),
       opacity:Number.isFinite(item.opacity) ? Math.min(100, Math.max(0, item.opacity)) : 70,
       walls:item.walls !== false, streams:item.streams === true,
       minArea:Number.isFinite(item.minArea) ? item.minArea : 2000,

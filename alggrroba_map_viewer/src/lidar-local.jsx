@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api, number, size } from "./eco.js";
-import { cell, coordinates, distance, nearestChannel, products, ramp, rank, reading, terms } from "./lidar.js";
+import { cell, coordinates, distance, nearestChannel, products, rank, reading, terms } from "./lidar.js";
+import { observedRange, scaleSpec } from "./result-scale.js";
+import { ScaleControl } from "./result-scale.jsx";
 import { Profile, useTerrainOverlay } from "./lidar-map.jsx";
 import "./lidar.css";
 
@@ -29,7 +31,7 @@ function Source({p}) {
   </details>;
 }
 
-export function LocalTerrain({regions,player,click,notes,in3D,token,publish,launch,showResult}) {
+export function LocalTerrain({regions,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale}) {
   const [region,setRegion]=useState(launch?.row?.region || "");
   const [request,setRequest]=useState(0);
   const [status,setStatus]=useState(null);
@@ -113,11 +115,11 @@ export function LocalTerrain({regions,player,click,notes,in3D,token,publish,laun
     {!opened ? <><div>{source}</div><div><h3>Where does water collect?</h3>
       <p>Load a bare-earth survey for a saved region. Follow potential runoff, inspect an elevation profile and check steps that might be retaining walls.</p>
       <p>All terrain products use the original 0.5 m spacing. Large regions can be split into smaller saved polygons.</p></div></> :
-      <Study key={opened} study={opened} {...{source,player,click,notes,in3D,token,publish,launch,showResult}} earlier={opened!==plan?.key}/>}
+      <Study key={opened} study={opened} {...{source,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale}} earlier={opened!==plan?.key}/>}
   </div>;
 }
 
-function Study({study,token,source,player,click,notes,in3D,earlier,publish,launch,showResult}) {
+function Study({study,token,source,player,click,notes,in3D,earlier,publish,launch,showResult,scales,setScale}) {
   const [info,setInfo]=useState(null), [data,setData]=useState(null);
   const [error,fail]=useState(""), [mode,setMode]=useState(launch?.mode || "relief");
   const [weights,setWeights]=useState(null), [reviews,setReviews]=useState({});
@@ -170,7 +172,9 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
   },[ranked,minScore,site,info]);
   const active=ranked.find(h=>h.i===target);
   const visible=useMemo(()=>markers?results:[],[markers,results]);
-  const {focus,samples,message}=useTerrainOverlay({player,click,info,data,mode,minArea,streams,opacity,visible,active,
+  const observed=useMemo(()=>data?.[mode] && observedRange(data[mode],data.flags),[data,mode]);
+  const domain=useMemo(()=>info && scaleSpec("terrain",mode,info,observed,scales[mode]).domain,[info,mode,observed,scales]);
+  const {focus,samples,message}=useTerrainOverlay({player,click,info,data,mode,domain,minArea,streams,opacity,visible,active,
     target,select,tool,profileMode,hover,fail});
   useEffect(()=>{
     if (!data?.[mode]) return;
@@ -191,7 +195,6 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
     return ()=>publish(null);
   },[mode,info,data,publish]);
   if (!data) return <>{source}<p role="status">{error || "Preparing the local map and flow directions…"}</p></>;
-  const bounds=ramp(info,mode);
   const channel=active && nearestChannel(info,data,active.i,minArea);
   const nearby=active && channel>=0 && channel!==active.i && data.area[channel]>=minArea;
   const jump=i=>{select(i);player?.bookmark(coordinates(info,i),18);};
@@ -209,7 +212,7 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
         <b>{info.name} · 0.5 m</b>
         <button onClick={fit}>Fit survey</button>
         <button className="lidar-primary" title="Saved in Local terrain · Adds this survey to the result layer"
-          onClick={()=>showResult(info,{mode,streams,walls:markers,minScore,minArea,weights})}>Show on map</button>
+          onClick={()=>showResult(info,{mode,streams,walls:markers,minScore,minArea,weights,opacity})}>Show on map</button>
       </div>
       <div className="lidar-row">
         <select aria-label="Local terrain map" value={mode} onChange={e=>setMode(e.target.value)}>
@@ -217,7 +220,8 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
         </select>
         <label>Opacity <input type="range" min="0" max="100" step="5" value={opacity} onChange={e=>setOpacity(+e.target.value)}/></label>
       </div>
-      <div className="lidar-ramp">{reading(mode,bounds[0])}<i style={{background:"linear-gradient(90deg,"+products[mode][4].join(",")+")"}}/>{reading(mode,bounds[1])}</div>
+      <ScaleControl kind="terrain" mode={mode} run={info} observed={observed} setting={scales[mode]}
+        change={setting=>setScale("terrain",mode,setting)}/>
       <small>{products[mode][1]} · {coverage(info)} surveyed{in3D && " · draped on regional 3D terrain"}</small>
       {earlier && <p className="eco-caution">Earlier study. Its boundary or source files may differ.</p>}
       {error && <p className="eco-caution" role="alert">{error}</p>}

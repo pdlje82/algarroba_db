@@ -63,8 +63,6 @@
 .res-list .res-eye,.res-line .res-eye,.res-list .res-name,.res-run .res-focus {
   border:none; background:none; box-shadow:none; padding:4px; font-size:12px; text-align:left;
 }
-.res-compact > div { background:transparent; border-color:transparent; }
-.res-compact .res-name { padding:2px 3px; }
 .res-list small { color:#a0bfb7; }
 .res-list .res-name, .res-run .res-focus { flex:1; white-space:normal; overflow-wrap:anywhere; }
 .res-list .res-name i { flex:0 0 19px; height:23px; border-radius:4px; background:linear-gradient(140deg,#7bbec5,#e6d9ac,#9c6036); }
@@ -76,10 +74,11 @@
 .result-controls { grid-template-columns:.94fr 1.2fr 1.1fr 1fr; }
 .result-controls section { padding:8px 10px; }
 .result-controls .res-line { justify-content:space-between; margin-bottom:4px; }
-.result-controls label { margin:5px 0; }
-.result-controls :is(input[type=range],select) { min-width:0; max-width:100%; flex:1; }
-.result-controls select { font-size:12px; width:100%; min-height:27px; padding:3px 5px; }
-.result-controls output { min-width:36px; text-align:right; color:#82e8d2; }
+.result-style label { display:flex; align-items:center; gap:7px; margin:5px 0; font-size:12px; }
+.result-style :is(input[type=range],select) { min-width:0; max-width:100%; flex:1; }
+.result-controls select,.result-style select { font-size:12px; width:100%; min-height:27px; padding:3px 5px; }
+.result-style output { min-width:36px; text-align:right; color:#82e8d2; }
+.result-style small { display:block; font-size:11px; line-height:1.45; color:#bdd7d0; }
 .res-ramp { margin:3px 0; color:#c0ded3; font-size:11px; }
 .res-ramp i { height:7px; flex:1; border-radius:5px; }
 .res-actions { margin:7px 0; }

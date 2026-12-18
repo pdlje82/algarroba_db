@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { api, number, size } from "./eco.js";
 import { fogTypes } from "./fog.js";
 import { FogBars } from "./fog-timeline.jsx";
+import { ScaleControl } from "./result-scale.jsx";
+import { drawFog, readFog, scaleSpec } from "./result-scale.js";
 import { ChartNavigation, useChartView } from "./chart-navigation.jsx";
 import "./fog-local.css";
 
@@ -187,7 +189,23 @@ function Setup({regions,region,frame,available,token,running,start,busy,error,on
   </dialog>,document.body);
 }
 
-function Raster({file,result,type}) {
+function CustomFog({file,grid,domain,style}) {
+  const canvas=useRef(null);
+  const [values,setValues]=useState(null);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    const c=new AbortController();
+    readFog(file,grid,c.signal).then(setValues).catch(e=>{if(!c.signal.aborted) setError(e.message);});
+    return ()=>c.abort();
+  },[file,grid.width,grid.height]);
+  useEffect(()=>{
+    if(values) drawFog(canvas.current,values,domain);
+  },[values,domain]);
+  if(error) return <span role="alert">{error}</span>;
+  return values ? <canvas ref={canvas} width={grid.width} height={grid.height} style={style}/> : <span>Reading frequencies…</span>;
+}
+
+function Raster({file,result,type,setting,change}) {
   const [pose,setPose] = useState({x:0,y:0,zoom:1});
   const [error,setError] = useState(false);
   const drag = useRef();
@@ -196,11 +214,10 @@ function Raster({file,result,type}) {
     return z===1 ? {x:0,y:0,zoom:1} : {x:p.x*z/p.zoom,y:p.y*z/p.zoom,zoom:z};
   });
   const single=result.hours===1;
-  const [detail,showDetail] = useState(false);
-  const [low,high]=result.series[type].scale??[];
-  const adjustable=!single && Number.isFinite(low) && Number.isFinite(high) && low<high;
-  const expanded=adjustable && detail;
-  const bound=value=>number(value,high-low<.01?5:2)+"%";
+  const observed=result.series[type].scale ?? null;
+  const {style,domain,local}=scaleSpec("fog",type,result,observed,setting);
+  const expanded=style==="local" && !!local;
+  const transform={transform:"translate("+pose.x+"px,"+pose.y+"px) scale("+pose.zoom+")"};
   return <section className="lf-raster">
     <div className="lf-image">
       <div className="lf-pan" role="img" aria-label="Local fog map. Drag after zooming to pan."
@@ -217,9 +234,10 @@ function Raster({file,result,type}) {
             y:bound(e.clientY-drag.current.y,e.currentTarget.clientHeight*span)});
         }}
         onLostPointerCapture={()=>{drag.current=null;}}>
-        {error ? <span role="alert">Map image unavailable. Reopen this result.</span> :
+        {style==="custom" ? <CustomFog file={file} grid={result.terrain} domain={domain} style={transform}/> :
+          error ? <span role="alert">Map image unavailable. Reopen this result.</span> :
           <img alt={fogTypes[type][0]+" · "+result.name} src={file+(expanded?"-detail":"")+".png"} draggable="false" onError={()=>setError(true)}
-            style={{transform:"translate("+pose.x+"px,"+pose.y+"px) scale("+pose.zoom+")"}}/>}
+            style={transform}/>}
       </div>
       <span className="lf-north">↑ N</span>
       <div className="lf-zoom">
@@ -228,13 +246,10 @@ function Raster({file,result,type}) {
         <button type="button" aria-label="Zoom out of local fog map" disabled={pose.zoom===1} onClick={()=>zoom(.5)}>−</button>
       </div>
     </div>
-    <div className="lf-map-key">
-      {single?"Unfavourable":expanded?bound(low):"0%"}<i data-hour={single}/>{single?"Favourable":expanded?bound(high):"100%"}
-      {adjustable && <label title="Stretch colours between the lowest and highest frequency here. Use the fixed 0–100% scale for comparisons across maps.">
-        <input type="checkbox" checked={expanded} onChange={e=>{setError(false);showDetail(e.target.checked);}}/> Local scale
-      </label>}
-    </div>
-    <small>{result.metres} m terrain · {expanded?"Use 0–100% to compare maps":single?"Conditions at this hour":"Frequency over full run"} · Blank outside coverage</small>
+    {single ? <div className="lf-map-key">Unfavourable<i data-hour="true"/>Favourable</div> :
+      <ScaleControl kind="fog" mode={type} run={result} observed={observed} setting={setting} preview
+        change={value=>{setError(false);change(type,value);}}/>}
+    <small>{result.metres} m terrain · {single?"Conditions at this hour":"Frequency over full run"} · Blank outside coverage</small>
   </section>;
 }
 
@@ -330,7 +345,7 @@ function Methods({result}) {
   </details>;
 }
 
-function Result({result,mechanism,configure,showResult}) {
+function Result({result,mechanism,configure,showResult,scales,setScale}) {
   const [type,choose] = useState(mechanism);
   useEffect(()=>choose(mechanism),[mechanism]);
   const stats=result.series[type];
@@ -346,7 +361,7 @@ function Result({result,mechanism,configure,showResult}) {
       <div><small>{number(result.cells)} cells · {number(result.hours)} h</small><b>{single ? local(result.first) : dateRange(result)}</b></div>
     </div>
     <div className="lf-body" data-single={single}>
-      <Raster key={file} {...{file,result,type}}/>
+      <Raster key={file} {...{file,result,type}} setting={scales[type]} change={(mode,choice)=>setScale("fog",mode,choice)}/>
       <section className="lf-breakdown">
         <b>{single ? "Which conditions fit?" : "Favourable frequency"}</b>
         {Object.entries(fogTypes).map(([k,[name,help]])=>
@@ -374,7 +389,7 @@ function Result({result,mechanism,configure,showResult}) {
   </>;
 }
 
-export function LocalFog({token,regions,region,mechanism,frame,setup,setSetup,initialKey,showResult}) {
+export function LocalFog({token,regions,region,mechanism,frame,setup,setSetup,initialKey,showResult,scales,setScale}) {
   const [suggested,preset] = useState(null);
   const [key,select] = useState(initialKey || "");
   const [info,setInfo] = useState(null);
@@ -448,7 +463,7 @@ export function LocalFog({token,regions,region,mechanism,frame,setup,setSetup,in
       <div role="alert">{job.error || job.stage}</div>}
     {!info && !error && <span role="status">Reading available weather and saved studies…</span>}
     {changed && <div role="alert">This result uses an earlier polygon or municipality selection. A new run will use the current boundaries.</div>}
-    {result ? <Result key={result.key} {...{result,mechanism,configure,showResult}}/> : info && !running && !error &&
+    {result ? <Result key={result.key} {...{result,mechanism,configure,showResult,scales,setScale}}/> : info && !running && !error &&
       <div className="lf-empty"><CloudIcon/><div><b>What changes from the valley floor to the ridge?</b>
         <p>{regions.length ? "Select New analysis to try one hour in a saved polygon. Use the same hours to compare 30 m and 5 m terrain."
           : "Draw and save a polygon under Probes & Regions. Then start a local analysis here."}</p></div></div>}

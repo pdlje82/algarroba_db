@@ -27,8 +27,10 @@ try {
     import {LocalFog} from "./src/fog-local.jsx";
     function Test(){
       const [setup,setSetup]=useState(true);
+      const [scales,setScales]=useState({});
       const frame={periodStart:"2021-02-01",hour:0,asset:"fog-h2-test-fff-26-800-1200"};
       return React.createElement(LocalFog,{setup,setSetup,token:"fixture",mechanism:"all",frame,
+        scales,setScale:(_,type,value)=>setScales(prev=>({...prev,[type]:value})),
         regions:[{id:"a",properties:{name:"Garden"},geometry:{type:"Polygon"}}]});
     }
     createRoot(document.querySelector("#root")).render(React.createElement(Test));
@@ -89,12 +91,12 @@ try {
   assert.equal(await page.locator(".ft-bar").count(),59);
   await page.getByLabel("Local fog chart interval").selectOption("clock");
   assert.equal(await page.locator(".ft-bar").count(),24);
-  const localScale=page.getByLabel("Local scale");
-  assert.equal(await localScale.isChecked(),false);
-  await localScale.check();
+  const localScale=button("Local scale");
+  assert.equal(await localScale.getAttribute("aria-pressed"),"false");
+  await localScale.click();
   assert.ok((await page.locator(".lf-raster img").getAttribute("src")).endsWith("all-detail.png"));
   assert.match(await page.locator(".lf-map-key").textContent(),/2%8%/);
-  await localScale.uncheck();
+  await button("0–100%").click();
   assert.ok((await page.locator(".lf-raster img").getAttribute("src")).endsWith("all.png"));
   await button("Zoom in on local fog map").click();
   assert.equal(await button("Fit local fog map").textContent(),"2×");

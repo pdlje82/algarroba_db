@@ -7,6 +7,7 @@ export const fields = [
     ["refs", "Reference maps", ["mtn25", "ign-imagery", "osm"]],
   ]],
   ["land", "01", "Landscape, terrain & soils", [
+    ["local-terrain", "Terrain & hydrology", ["result-terrain", "lidar"]],
     ["terrain", "Terrain", ["elevation", "hillshade", "relief", "slope", "aspect"]],
     ["soils", "Soils & land use", ["soils", "land-cover", "eco-orchards"]],
     ["imagery", "Imagery", ["al20-pnoa-current", "al20-ams-series-b", "aerial", "rgb"]],
@@ -21,7 +22,7 @@ export const fields = [
       "cerra-spread", "cerra-speed", "cerra-direction", "cerra-low", "cerra-cloud", "cerra-liquid", "cerra-solar"]],
     ["microclimate", "Local microclimate", ["cerra-localtemp", "cerra-localhumidity", "cerra-inversion",
       "cerra-cold", "cerra-exposure", "cerra-lift", "cerra-vpd"]],
-    ["fog", "Fog potential", ["fog-all", "fog-radiation", "fog-advection", "fog-orographic"]],
+    ["fog", "Fog potential", ["fog-all", "fog-radiation", "fog-advection", "fog-orographic", "result-fog"]],
     ["moisture", "Moisture & drainage", ["ndmi", "watercourses", "runoff"]],
     ["weather", "Weather archives", ["pti-rain", "pti-tmin", "pti-tmax",
       "era5-land-rain", "era5-land-tmin", "era5-land-tmax", "ragol"]],
@@ -80,6 +81,7 @@ export function fieldCatalogue(items, eventId) {
 }
 
 const favourites = new Set([
+  "result-terrain", "result-fog", "lidar",
   "osm", "ign-imagery", "elevation", "aspect", "eco-rain-annual", "eco-rain", "eco-rain-trend", "ndmi", "runoff", "fog-all",
   "cerra-temp", "cerra-humidity", "cerra-vpd",
   "ndvi-monthly-fused", "eco-annual", "eco-summer", "ndvi-3day-hls", "eco-score", "eco-support",

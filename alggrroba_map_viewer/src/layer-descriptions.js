@@ -32,6 +32,20 @@ const shadedRelief = description(
 );
 
 const guides = {
+  "result-fog": description(
+    "Copernicus CERRA weather on a 5.5 km grid and local IGN terrain.",
+    "The saved analysis combines hourly weather with 30 m or experimental 5 m terrain. A finer grid adds terrain detail while the weather observations stay the same.",
+    "Each cell shows the share of usable hours with favourable conditions. All fog types counts overlapping hours once. The date range comes from the saved study.",
+    "Explore where conditions favour fog in your saved regions. Actual fog and water deposition require field observations.",
+    "Use matching dates and a fixed colour range to compare regions. The regional fog maps follow the timeline separately.",
+  ),
+  "result-terrain": description(
+    "Local terrain derived from Spanish PNOA LiDAR surveys.",
+    "Each study uses a 0.5 m ground grid. Blank cells have no survey result.",
+    "The viewer traces downslope routes and ranks steps along channels. The focused survey takes priority where valid results overlap.",
+    "Inspect local relief, drainage and potential walls on an aerial photograph. Check candidate steps in the field.",
+    "Regional runoff maps show wider catchments. Routes at the survey boundary may have additional upstream sources.",
+  ),
   topography: description(
     "IGN / CNIG raster topographic maps",
     "The map combines contours, roads, paths, waterways and place names.",
@@ -237,6 +251,7 @@ export function guideFor(layer, manifest = {}, archiveId) {
     "Compare seasonal greenness around Alhama at 10 m resolution. Check the capture date when comparing years.",
     "Aerial photographs show visible landscape features. The regional monthly NDVI series offers more regular dates at 30 m.",
   );
+  if (layer.id==="lidar") return guides["result-terrain"];
   if (guides[layer.id]) return guides[layer.id];
   const weather = /^(pti|era5-land)-(rain|tmin|tmax)$/.exec(layer.id);
   if (weather) {

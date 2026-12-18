@@ -138,7 +138,7 @@ function HistoricalCoverage({ frame, active }) {
   </section>;
 }
 
-function ProcessingGuide({ item, activeFrame, guide }) {
+export function ProcessingGuide({ item, activeFrame, guide }) {
   const scenes = activeFrame?.sourceIds?.filter((scene) => typeof scene === "string" && !scene.includes("/"));
   const sourceUrl = item.regionalTree && activeFrame?.sourceUrl || item.sourceUrl;
   return <details className="layer-processing">

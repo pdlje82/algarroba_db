@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { rank, surface } from "./lidar.js";
 import { corners, overlap } from "./result-layers.js";
 import { firstOsmLayer } from "./terrain-osm.js";
+import { drawFog, readFog, observedRange, scaleSpec } from "./result-scale.js";
 
 async function asset(url, signal) {
   const response = await fetch(url,{signal});
@@ -10,18 +11,13 @@ async function asset(url, signal) {
 }
 
 async function readSurface(row, {mode,streams,minArea,minScore,weights}, signal) {
+  const canvas = document.createElement("canvas");
+  canvas.dataset.study = row.key;
+  canvas.width = row.width;
+  canvas.height = row.height;
   if (row.kind === "fog") {
-    const file = await asset("/api/eco/fog-local/"+row.key+"/"+mode+".png",signal);
-    // Always use the fixed 0–100% colour scale across regions, never a
-    // per-region detail stretch. The original PNG already masks missing cells.
-    const picture = await createImageBitmap(await file.blob());
-    const canvas = document.createElement("canvas");
-    canvas.width = picture.width;
-    canvas.height = picture.height;
-    canvas.getContext("2d").drawImage(picture,0,0);
-    picture.close();
-    if (canvas.width !== row.width || canvas.height !== row.height) throw new Error("Unexpected fog grid.");
-    return {canvas, hits:[]};
+    const values = await readFog("/api/eco/fog-local/"+row.key+"/"+mode,row,signal);
+    return {canvas, hits:[], range:observedRange(values), draw:domain=>drawFog(canvas,values,domain)};
   }
   const base = "/api/eco/lidar/"+row.key+"/";
   const keys = new Set(["flags",mode]);
@@ -35,10 +31,11 @@ async function readSurface(row, {mode,streams,minArea,minScore,weights}, signal)
   const report = await (await asset(base+"report.json",signal)).json();
   signal.throwIfAborted();
   const hits = weights ? rank(report,weights) : report.hits;
-  return {canvas:surface(row,bands,mode,minArea,streams), hits:hits.filter(h => h.score >= minScore)};
+  return {canvas, hits:hits.filter(h => h.score >= minScore), range:observedRange(bands[mode],bands.flags),
+    draw:domain=>surface(row,bands,mode,minArea,streams,null,domain,canvas)};
 }
 
-function cutOverlap(image, higher) {
+function cutOverlap(image, higher, checkHits) {
   if (!higher.length) return;
   const dest = image.canvas.getContext("2d");
   let masked = false;
@@ -55,7 +52,7 @@ function cutOverlap(image, higher) {
   dest.restore();
   // Avoid a synchronous GPU read for each candidate, especially when
   // inspecting thousands of low-scoring steps.
-  if (masked && image.hits.length) {
+  if (checkHits && masked && image.hits.length) {
     const {width,height} = image.canvas;
     const pixels = dest.getImageData(0,0,width,height).data;
     image.hits = image.hits.filter(h => pixels[h.i*4+3]);
@@ -78,12 +75,14 @@ function paint(map, ids, settings) {
   }
 }
 
-function ResultSurface({player,kind,rows,options,top,hide,notify}) {
+function ResultSurface({player,kind,rows,options,top,hide,notify,reportRange}) {
   const ids = useRef([]);
+  const recolour = useRef(null);
   const [stamp, setStamp] = useState(0);
   const settings = useRef(null);
   settings.current = {...options, opacity:hide ? 0 : options.opacity};
   const {mode,streams,minArea,minScore,weights} = options;
+  const scale = options.scales[mode];
   const keys = rows.map(r => r.key).join(",");
   useEffect(() => {
     if (!player || !keys) {
@@ -109,13 +108,12 @@ function ResultSurface({player,kind,rows,options,top,hide,notify}) {
       signal.throwIfAborted();
       const higher = [];
       const failures = [];
-      // Work from the foreground down, one survey at a time. Discard its
-      // numeric bands before reading the next one.
+      // Keep just the displayed bands for re-colouring without fetching
+      // a survey again. The focused run is first in this array.
       for (const row of [...rows].reverse()) {
         try {
           const image = {...await readSurface(row,options,signal),row};
           signal.throwIfAborted();
-          cutOverlap(image,higher);
           higher.push(image);
         } catch (e) {
           signal.throwIfAborted();
@@ -123,7 +121,26 @@ function ResultSurface({player,kind,rows,options,top,hide,notify}) {
         }
       }
       if (player.closed || signal.aborted) return;
-      for (const {row,canvas,hits} of higher.reverse()) {
+      const focused = rows.at(-1);
+      const range = higher.find(image=>image.row.key===focused.key)?.range;
+      reportRange(kind,focused.key,mode,range);
+      let previous;
+      recolour.current = () => {
+        const {domain} = scaleSpec(kind,mode,focused,range,settings.current.scales[mode]);
+        if (previous && domain.every((value,i)=>value===previous[i])) return;
+        const drawn = [];
+        for (const image of higher) {
+          image.draw(domain);
+          cutOverlap(image,drawn,!previous);
+          drawn.push(image);
+          // A static canvas source takes a new snapshot when paused.
+          const source = map.getSource("result-"+kind+"-"+image.row.key);
+          if (source) { source.play(); source.pause(); }
+        }
+        previous = domain;
+      };
+      recolour.current();
+      for (const {row,canvas,hits} of [...higher].reverse()) {
         const id = "result-"+kind+"-"+row.key;
         layers.push(id);
         map.addSource(id,{type:"canvas",canvas,coordinates:corners(row),animate:false});
@@ -149,8 +166,14 @@ function ResultSurface({player,kind,rows,options,top,hide,notify}) {
     draw().catch(e => {
       if (!signal.aborted) { clear(); notify(kind,e.message); }
     });
-    return () => { control.abort(); clear(); };
-  },[player,kind,keys,mode,streams,minArea,minScore,weights,notify]);
+    return () => { control.abort(); recolour.current=null; clear(); };
+  },[player,kind,keys,mode,streams,minArea,minScore,weights,notify,reportRange]);
+
+  useEffect(() => {
+    if (!player || player.closed || !recolour.current) return;
+    const frame = requestAnimationFrame(()=>{ if (!player.closed) recolour.current?.(); });
+    return ()=>cancelAnimationFrame(frame);
+  },[player,scale]);
 
   useEffect(() => {
     if (!player || player.closed || !ids.current.length) return;
@@ -174,5 +197,5 @@ export function ResultMaps({player,results,editing}) {
   if (!player || editing) return null;
   return ["terrain","fog"].map(kind => <ResultSurface key={kind} kind={kind} player={player}
     options={results.state[kind]} rows={results.state[kind].enabled ? results.visible[kind] : []}
-    hide={results.look === "base"} top={results.state.active} notify={results.notify}/>);
+    hide={results.look === "base"} top={results.state.active} notify={results.notify} reportRange={results.reportRange}/>);
 }

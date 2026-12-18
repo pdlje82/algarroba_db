@@ -48,8 +48,6 @@
 .lidar-orange { color: #ff935f; }
 .lidar-pink { color: #ff8296; }
 .lidar-work .lidar-cyan { color: #5ae6ff; }
-.lidar-work .lidar-ramp { display: flex; align-items: center; gap: 5px; font-size: 11px; }
-.lidar-ramp i { flex: 1; height: 7px; border-radius: 7px; }
 .lidar-profile svg { width: min(100%, 308px); display: block; cursor: crosshair; }
 .lidar-profile text { font-size: 11px; fill: #b8d5d9; }
 .lidar-weights label { display: grid; grid-template-columns: 1fr 1fr 40px 30px; gap: 5px; align-items: center; }

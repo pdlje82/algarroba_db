@@ -1,4 +1,4 @@
-// Run against an archive with at least one local terrain and local fog study.
+// Run with a terrain survey and a multi-hour fog study with local variation.
 // The extra overlapping fog region exists only in intercepted browser responses.
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
@@ -25,33 +25,67 @@ try {
   const errors = [];
   page.on("pageerror",error=>errors.push(error.message));
   const fixture = "extra-region";
-  let fog, terrain, bands=0;
+  let fog, terrain, bands=0, fogReads=0, simulateOverlap=true;
+  // Measure the actual colours and mask written to the native result grids.
+  await page.addInitScript(()=>{
+    const draw=CanvasRenderingContext2D.prototype.putImageData;
+    window.rasters=[];
+    CanvasRenderingContext2D.prototype.putImageData=function(image,...args){
+      if (this.canvas.dataset.study) {
+        let min=255,max=0,cells=0;
+        for(let i=3;i<image.data.length;i+=4) if (image.data[i]) {
+          min=Math.min(min,image.data[i-2]); max=Math.max(max,image.data[i-2]); cells++;
+        }
+        window.rasters.push({key:this.canvas.dataset.study,min,max,cells});
+      }
+      return draw.call(this,image,...args);
+    };
+  });
   await page.route("**/*",async route=>{
     const url = route.request().url();
     if (/^(blob:|data:)/.test(url)) return route.continue();
     if (!url.startsWith(home+"/")) return route.abort();
     const path = new URL(url).pathname;
+    if (path.endsWith("/lidar-plan")) return route.fulfill({json:{
+      plan:{...terrain,sources:[],missing:[]},ready:true,job:{state:"idle"}}});
     if (route.request().method()==="POST" && !reads.includes(path)) return route.abort();
     if (path.endsWith("/analysis-results")) {
       const response=await route.fetch();
       const data=await response.json();
       fog=data.runs.find(r=>r.kind==="fog");
       terrain=data.runs.find(r=>r.kind==="terrain");
-      if (fog) data.runs.push({...fog,key:fixture,region:fixture,name:"Test overlap",
+      if (fog && simulateOverlap) data.runs.push({...fog,key:fixture,region:fixture,name:"Test overlap",
         bounds:fog.bounds.map((v,i)=>i%2 ? v : v+Math.round(fog.width/2)*fog.metres)});
       return route.fulfill({response,json:data});
     }
     if (path.includes(fixture)) return route.continue({url:url.replace(fixture,fog.key)});
     if (path.endsWith(".bin") && path.includes("/lidar/")) bands++;
+    if (path.endsWith(".tif") && path.includes("/fog-local/")) fogReads++;
     return route.continue();
   });
   const button = (name,where=page.locator(".eco-dock"))=>where.getByRole("button",{name,exact:true});
   const dock = page.locator(".eco-dock"), library=page.locator(".field-library");
   const controls = dock.locator(".result-controls");
+  const details = page.locator("#layer-inspector");
+  const search = library.getByLabel("Search layers");
+  const lastPaint = key=>page.evaluate(id=>window.rasters.findLast(r=>r.key===id),key);
+  const dragLimit = async (control,dx)=>{
+    await control.scrollIntoViewIfNeeded();
+    const box=await control.boundingBox();
+    const percent=Number(await control.inputValue())/10000;
+    const x=box.x+7.5+(box.width-15)*percent, y=box.y+box.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+dx,y,{steps:4});
+    await page.mouse.up();
+  };
   const slider = name=>controls.getByLabel(name+" opacity");
   const stored = ()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),resultKey);
   const finished = ()=>controls.getByText("Loading local maps…",{exact:true}).first().waitFor({state:"hidden"});
   await page.goto(home+"/?area=andarax");
+  await search.fill("local terrain");
+  await library.locator('[data-field=land]').getByRole("switch",{name:"Local terrain",exact:true}).waitFor();
+  await search.clear();
   await button("Open analysis",library).click();
   assert.equal(await dock.locator(".analysis-fields nav button").count(),5);
   await button("Result layers").click();
@@ -65,6 +99,12 @@ try {
   await finished();
   assert.ok((await controls.textContent()).includes((100*terrain.covered/terrain.cells).toFixed(1)+"% surveyed"));
   const count = bands;
+  await button("Local scale",controls).click();
+  await controls.getByText("Range from ",{exact:false}).first().waitFor();
+  await button("Custom",controls).click();
+  await controls.getByLabel("Terrain scale minimum").fill("-0.4");
+  await controls.getByLabel("Terrain scale maximum").fill("0.4");
+  assert.deepEqual((await stored()).terrain.scales.relief.custom,[-.4,.4]);
   await slider("Local terrain").press("Home");
   await slider("Local terrain").press("ArrowRight");
   await slider("Local terrain").press("End");
@@ -85,11 +125,49 @@ try {
   await button("Blend").click();
   await divider.waitFor({state:"detached"});
   assert.equal(bands,count,"Blending or swiping must reuse the computed raster.");
-  await button("Show Local fog").click();
+  await button("Open analysis",controls).click();
+  await dock.locator(".lidar-work .scale-dial").waitFor();
+  assert.equal(await dock.getByLabel("Terrain scale minimum").inputValue(),"-0.4");
+  await button("Local scale").click();
+  await button("Show on map").click();
+  await controls.waitFor();
+  await finished();
+  assert.equal((await stored()).terrain.scales.relief.style,"local");
+  await search.fill("local fog");
+  const fogSwitch=library.locator('[data-field=water]').getByRole("switch",{name:"Local fog",exact:true});
+  await fogSwitch.click();
+  assert.equal(await fogSwitch.getAttribute("aria-checked"),"true");
   await button("Show region Test overlap").waitFor();
   await finished();
   await button("Show region Test overlap").click();
   assert.equal((await stored()).fog.hidden.includes(fixture),true);
+  await page.waitForFunction(key=>window.rasters.filter(r=>r.key===key).length>=2,fog.key);
+  const initial=await lastPaint(fog.key), readsAtStart=fogReads;
+  await button("Local scale",details).click();
+  await page.waitForFunction(key=>window.rasters.findLast(r=>r.key===key)?.max===235,fog.key);
+  const local=await lastPaint(fog.key);
+  assert.equal(local.min,51);
+  assert.equal(local.cells,initial.cells);
+  assert.ok(local.cells>0 && local.cells<fog.width*fog.height);
+  assert.equal(await button("Local scale",controls).getAttribute("aria-pressed"),"true");
+  await button("Custom",details).click();
+  const [min,max]=(await stored()).fog.scales.all.custom;
+  await dragLimit(details.getByLabel("Fog scale lower limit"),15);
+  await dragLimit(details.getByLabel("Fog scale upper limit"),-15);
+  const [left,right]=(await stored()).fog.scales.all.custom;
+  assert.ok(left>min && right<max && left<right,"Both handles must adjust the scale independently.");
+  await details.getByLabel("Fog scale minimum").fill("0");
+  await details.getByLabel("Fog scale maximum").fill("20");
+  await page.waitForFunction(key=>window.rasters.findLast(r=>r.key===key)?.max<235,fog.key);
+  assert.deepEqual((await stored()).fog.scales.all.custom,[0,20]);
+  assert.equal(await controls.getByLabel("Fog scale maximum").inputValue(),"20");
+  await controls.getByLabel("Fog scale maximum").fill("10");
+  assert.equal(await details.getByLabel("Fog scale maximum").inputValue(),"10");
+  assert.equal(fogReads,readsAtStart,"Dragging colour limits must not reread GeoTIFFs.");
+  await button("Edit Local fog colours",page).click();
+  assert.equal(await details.getByLabel("Fog scale maximum").inputValue(),"10");
+  if(process.env.RESULT_PREVIEW) await page.screenshot({path:process.env.RESULT_PREVIEW+"limits.png"});
+  await search.clear();
   const versions = controls.locator(".res-run select").first();
   if (await versions.count()) {
     await versions.selectOption({index:1});
@@ -105,21 +183,46 @@ try {
   assert.equal(await button("Show region Test overlap").getAttribute("aria-pressed"),"false");
   assert.equal(await slider("Local fog").inputValue(),"69");
   assert.equal(await controls.getByLabel("Local fog map").inputValue(),"radiation");
+  assert.deepEqual((await stored()).fog.scales.all.custom,[0,10]);
   assert.equal(await button("Show Local terrain").getAttribute("aria-pressed"),"true");
+  await finished();
+  await button("Custom",controls).click();
   for (const [width,height] of [[1920,1080],[720,1280],[390,844],[360,640],[844,390],[1440,900]]) {
     await page.setViewportSize({width,height});
-    await page.waitForFunction(()=>[...document.querySelectorAll(".analysis-nav,.result-controls,.eco-content")]
+    await page.waitForFunction(()=>[...document.querySelectorAll(".analysis-nav,.result-controls,.eco-content,.scale-dial")]
       .every(el=>el.scrollWidth <= el.clientWidth+1),null,{timeout:4000});
   }
   await button("Open analysis").click();
   await dock.locator(".lf-stats").waitFor();
+  await button("Custom").click();
+  await dock.locator(".lf-raster canvas").waitFor();
+  await button("Local scale").click();
+  const preview=await dock.locator(".lf-map-key").textContent();
   await button("Show on map").click();
   await controls.waitFor();
   await finished();
   assert.equal((await stored()).active,"fog");
   assert.equal((await stored()).fog.mode,"radiation");
+  await controls.getByText("Range from ",{exact:false}).first().waitFor();
+  assert.equal(await controls.locator(".res-ramp").textContent(),preview);
+  if (process.env.RESULT_PREVIEW) {
+    // Capture only saved studies in the standalone map example.
+    simulateOverlap=false;
+    await button("Show Local terrain").click();
+    await controls.getByLabel("Local fog map").selectOption("all");
+    await button("Local scale",controls).click();
+    await page.reload();
+    await button("Result layers",library).click();
+    await button("Fit visible",controls).click();
+    await button("Close analysis").click();
+    await search.fill("saved result fog");
+    await button("Inspect Local fog",library).click();
+    await details.getByText("Range from ",{exact:false}).first().waitFor();
+    await page.waitForTimeout(1250);
+    await page.screenshot({path:process.env.RESULT_PREVIEW+"local-fog.png"});
+  }
   assert.deepEqual(errors,[]);
-  console.log("Field navigation, transparent layers, multiple regions, swipe, reload, narrow screens and study round trip passed.");
+  console.log("Field overlays, raw fog colours and mask, both scale handles, opacity, overlapping regions, swipe, reload, narrow screens and reopening both studies passed.");
 } finally {
   await browser?.close();
   server.kill();

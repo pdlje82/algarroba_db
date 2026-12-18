@@ -28,7 +28,7 @@ import "./style.css";
 import "./viewer-theme.css";
 import { closestDate, monthlyId, pilots, readPreferences, scopedLayer, storePreferences } from "./eco.js";
 import { Icon, FieldLibrary } from "./eco-sidebar.jsx";
-import { useResults, SwipeHandle } from "./result-controls.jsx";
+import { useResults, SwipeHandle, ResultKeys } from "./result-controls.jsx";
 import { ResultMaps } from "./result-map.jsx";
 import { useGador } from "./gador-overlays.jsx";
 import { restorationColors } from "./restoration-map.js";
@@ -1286,7 +1286,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   return (
     <div className={"workspace" + (ecology ? " eco-workspace" : "") + (panel ? " has-analysis" : "")}>
         {ecology ? <FieldLibrary legend={legend} tool={panel} fireDay={fireDay} gador={gador} fireComparison={!!fireFrames}
-          results={results} fieldRequest={fieldRequest}
+          results={results} fieldRequest={fieldRequest} openStudy={openStudy} editingTerrain={!!localReading}
           analyze={metric => { setMetricRequest({ metric }); showPanel("overview"); }}
           preview={preview} groups={studyGroups} selected={layerId}
           regionalPreparation={regionalPreparation} dynamicsStatus={dynamicsStatus}
@@ -1486,6 +1486,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
               </>}
               {imageryNote}
               {restorationNote}
+              {ecology && !still && !localReading && <ResultKeys results={results} inspect={setFieldRequest}/>}
             </MapDatePanel>
             {cacheProgress && <div className="map-status" role="status">
               <span>Preparing {cacheProgress.done.toLocaleString()} of {cacheProgress.total.toLocaleString()} maps for this view…</span>
@@ -1574,9 +1575,11 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         results={results} openStudy={openStudy} split={split} still={still} layer={layer} layers={analysisLayers}
         resultReference={resultReference} backgrounds={backgrounds} chooseResultReference={chooseResultReference}
         requestMap={setFieldRequest} requestMetric={setMetricRequest}
-        localTerrain={{regions:fogRegions, player:mainMap, click:terrainClick, publish:setTerrainReading, in3D, launch:results.launch, showResult}}
+        localTerrain={{regions:fogRegions, player:mainMap, click:terrainClick, publish:setTerrainReading, in3D, launch:results.launch, showResult,
+          scales:results.state.terrain.scales, setScale:results.setScale}}
         localFog={ecology && {regions:fogRegions, region:results.launch?.row?.region || fog.settings.region,
           initialKey:results.launch?.row?.key, mechanism:results.launch?.mode || layer?.fog?.type || "all", showResult,
+          scales:results.state.fog.scales, setScale:results.setScale,
           frame:layer?.fog && fog.settings.source === "cerra" ? entry?.frame : null, setup:localSetup, setSetup:setLocalSetup}}
         terrainFilter={terrainFilter} terrainCompare={terrainCompare}
         selection={selection} setSelection={setSelection} notes={notes.saved} fire={fire}

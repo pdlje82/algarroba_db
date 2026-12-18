@@ -143,11 +143,11 @@ export const products = {
   flow:["Flow direction","clockwise from east",0,8,["#f2ab62","#bd5246","#8171c6","#34aadb","#37bb99","#edd75a","#f2ab62"]],
   depth:["Depression depth","m below spill level",0,1,["#303e44","#1c75af","#55eff3","#efffff"]],
 };
-export function reading(mode,value) {
+export function reading(mode,value,maximumFractionDigits=2) {
   if (!Number.isFinite(value) || mode==="flow" && value===255) return "No data";
   if (mode==="flow") return ["E","SE","S","SW","W","NW","N","NE","Outlet"][value];
   const unit={area:" m²",height:" m",relief:" m",slope:"°",depth:" m",curvature:" /m",shade:" /100"}[mode];
-  return value.toLocaleString("en-GB",{maximumFractionDigits:2})+unit;
+  return value.toLocaleString("en-GB",{maximumFractionDigits})+unit;
 }
 
 export function ramp(info, mode) {
@@ -156,14 +156,13 @@ export function ramp(info, mode) {
   return products[mode].slice(2,4);
 }
 
-export function surface(info, data, mode, minArea, streams, picked) {
-  const canvas=document.createElement("canvas");
-  canvas.width=info.width;
-  canvas.height=info.height;
+export function surface(info, data, mode, minArea, streams, picked, domain=ramp(info,mode), canvas=document.createElement("canvas")) {
+  if (canvas.width!==info.width) canvas.width=info.width;
+  if (canvas.height!==info.height) canvas.height=info.height;
   const ctx=canvas.getContext("2d"), image=ctx.createImageData(canvas.width,canvas.height);
   const bytes=image.data, band=data[mode], {flags,area}=data;
   const colors=products[mode][4].map(v=>[1,3,5].map(k=>parseInt(v.slice(k,k+2),16)));
-  const [lo,hi]=mode==="height"?info.range:products[mode].slice(2,4);
+  const [lo,hi]=mode==="area" ? domain.map(Math.log10) : domain;
   const lut=Array.from({length:256},(_,j)=>{
     const t=j/255*(colors.length-1), k=Math.min(colors.length-2,Math.floor(t));
     return colors[k].map((v,b)=>v+(colors[k+1][b]-v)*(t-k));
@@ -172,7 +171,7 @@ export function surface(info, data, mode, minArea, streams, picked) {
   for(let i=0;i<flags.length;i++) {
     const f=flags[i], part=picked?.mask[i] ?? 0;
     if (f===255 || (!(f&1) && !part) || !Number.isFinite(band[i])) continue;
-    const value=mode==="area"?Math.log10(Math.max(1,band[i])):band[i];
+    const value=mode==="area"?Math.log10(Math.max(domain[0],band[i])):band[i];
     let color=lut[Math.max(0,Math.min(255,Math.round((value-lo)*255/(hi-lo || 1))))];
     if (streams && area[i]>=minArea) color=f&2?cut:wet;
     if (part&2) color=route;

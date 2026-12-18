@@ -33,7 +33,7 @@ const points = features => ({type:"geojson", data:{type:"FeatureCollection",feat
 const point = (coordinates, properties={}) => ({type:"Feature",geometry:{type:"Point",coordinates},properties});
 const line = coordinates => ({type:"Feature",geometry:{type:"LineString",coordinates},properties:{}});
 
-export function useTerrainOverlay({player,click,info,data,mode,minArea,streams,opacity,visible,active,
+export function useTerrainOverlay({player,click,info,data,mode,domain,minArea,streams,opacity,visible,active,
   target,select,tool,profileMode,hover,fail}) {
   const [message,setMessage] = useState("");
   const focus=useMemo(()=>data && target!=null ? trace(info,data,target) : null,[data,info,target]);
@@ -42,15 +42,29 @@ export function useTerrainOverlay({player,click,info,data,mode,minArea,streams,o
   const values=data?.[mode];
   const alpha=useRef(opacity);
   alpha.current=opacity;
+  const stretch=useRef(domain);
+  stretch.current=domain;
   useEffect(()=>{
     if (!values) return;
     return attach(player,(map, add)=>{
-      const canvas=surface(info, data, mode, minArea, streams, focus);
+      const canvas=surface(info, data, mode, minArea, streams, focus,stretch.current);
       add(pixelId,{type:"canvas", canvas, animate:false, coordinates:info.corners},
         {type:"raster", paint:{"raster-opacity":alpha.current/100,"raster-resampling":"nearest","raster-fade-duration":0}},
         firstOsmLayer(map) || "study-outline");
     },fail);
   },[player,info,values,mode,minArea,streams,focus,fail,data]);
+  useEffect(()=>{
+    if (!player || player.closed || !values || !player.map.getSource(pixelId)) return;
+    const frame=requestAnimationFrame(()=>{
+      if (player.closed) return;
+      const source=player.map.getSource(pixelId);
+      if (!source) return;
+      surface(info,data,mode,minArea,streams,focus,domain,source.getCanvas());
+      source.play();
+      source.pause();
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[domain,player,values,mode,info,data,minArea,streams,focus]);
   useEffect(()=>{
     if (player && !player.closed && player.map.getLayer(pixelId)) player.map.setPaintProperty(pixelId,"raster-opacity",opacity/100);
   },[opacity,player]);

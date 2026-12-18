@@ -110,13 +110,11 @@
 .lf-image {position:relative; min-height:132px; flex:1; border-radius:6px; background:#071317; overflow:hidden}
 .lf-pan {position:absolute; inset:0; touch-action:none; cursor:grab; display:grid; place-items:center}
 .lf-pan:active {cursor:grabbing}
-.lf-pan img {position:absolute; height:100%; width:100%; object-fit:contain; image-rendering:pixelated; pointer-events:none}
+.lf-pan :is(img,canvas) {position:absolute; height:100%; width:100%; object-fit:contain; image-rendering:pixelated; pointer-events:none}
 .lf-north {position:absolute; left:7px; top:6px; font-size:11px; color:#d5e7ee; background:#0a1f23d9; padding:2px 6px; border-radius:4px; pointer-events:none}
 .lf-zoom {display:flex; gap:4px; position:absolute; bottom:5px; right:5px}
 .eco-workspace .eco-dock .lf-zoom button {font-size:12px; min-width:25px; padding:0 4px; min-height:24px; color:#d2f3ed; background:#102626eb}
 .lf-map-key {display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:11px; color:#c9e0df}
-.lf-map-key label {display:inline-flex; align-items:center; gap:4px; cursor:pointer}
-.lf-map-key input {margin:0}
 .lf-map-key i {flex:1; min-width:36px; height:8px; border-radius:3px; background:linear-gradient(to right,#16334a,#58ebd1)}
 .lf-map-key i[data-hour=true] {background:linear-gradient(to right,#16334a 50%,#58ebd1 50%)}
 .lf-breakdown {display:flex; flex-direction:column; gap:5px}

@@ -1000,7 +1000,13 @@ contain a small gully. Compare with **Mapped watercourses** or the
 
 ### Compare saved studies with a photograph
 
-1. Choose **Result layers** above the map library or in the analysis panel.
+1. In **01 Landscape, terrain & soils → Terrain & hydrology**, switch on
+   **Local terrain**. For **Local fog**, go to **02 Water, moisture & local
+   climate → Fog potential**. Inspect either overlay to change its opacity,
+   map and colour scale. You can also click the result colour key in the
+   map's date panel. Both layers can be searched and included in **My layers**.
+   Open **Result layers** above the map library or in the analysis panel to
+   choose saved regions, runs and backgrounds.
    The viewer finds completed terrain and local fog studies in the archive,
    including studies saved before this update. Each result keeps the grid
    and footprint it had when it was calculated. No rerun or import is needed.
@@ -1025,15 +1031,24 @@ Within one layer the focused region takes priority at each valid cell.
 Missing cells reveal another overlapping survey or the underlying photograph.
 A partial survey provides no information about features in the unmapped part.
 Wall symbols represent candidates for inspection. Runoff paths show potential
-flow over the surveyed terrain. The local fog colour scale always spans 0 to
-100 percent of usable hours. Check the study dates before comparing regions.
+flow over the surveyed terrain.
+
+The fog preview and result layer share a colour setting for each fog type.
+**0–100%** shows the full range of usable hours. **Local scale** stretches the
+colours from the lowest to highest value in the focused result,
+excluding missing cells. All visible regions in that layer use the same
+limits. A constant result falls back to the standard range. With **Custom**,
+drag either handle or enter exact limits. Values outside those limits keep
+the end colours. This only changes the display. Each numeric terrain product
+has its own scale too. Flow directions are categories and use fixed colours.
+Use matching study dates and fixed limits to compare regions.
 The map date and ordinary probes refer to the underlying layer. To read
 individual terrain cells and follow drainage, reopen the terrain study.
 
 ### Local terrain and drainage at 0.5 m
 
 Save a polygon in **Probes & Regions**. Under **01 Landscape, terrain & soils** open
-**Terrain & hydrology → Local terrain · 0.5 m** or choose
+**Terrain & hydrology → Analyse terrain · 0.5 m** or choose
 **Open analysis → Landscape → Terrain · 0.5 m**. Select the region and check
 the coverage before preparing it.
 

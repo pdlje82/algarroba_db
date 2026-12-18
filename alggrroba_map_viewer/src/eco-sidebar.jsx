@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { FieldInspector, useLayerInventory } from "./layer-guide.jsx";
+import { FieldInspector, InspectorHeading, ProcessingGuide, useLayerInventory } from "./layer-guide.jsx";
+import { guideFor } from "./layer-descriptions.js";
 import { jobForLayer, pilots, readPreferences, storePreferences } from "./eco.js";
 import { coveragePercent } from "./timeline.js";
 import { treeCoverage } from "./calculated-layers.js";
@@ -13,7 +14,8 @@ import { FireStudy, GadorInspector, gadorLayers } from "./field-events.jsx";
 import { osmDetails, osmDefaults } from "./terrain-osm.js";
 import { hintTerms } from "./terms.jsx";
 import { usePanelDocks } from "./panel-dock.jsx";
-import { ResultList } from "./result-controls.jsx";
+import { ResultStyle, subtitle } from "./result-controls.jsx";
+import { resultItems } from "./result-layers.js";
 
 const libraryKey = "algarroba.field-library.v1";
 const listsKey = "algarroba.layer-lists.v1";
@@ -82,14 +84,11 @@ const fieldIcons = { refs: "layers", restoration:"trees", risk: "fires" };
 const workflows = [
   { id: "study", title: "Fire study", source: "Fire recovery · before / after · reference cells" },
   { id: "spells", title: "Dry spells", source: "Daily rainfall · drought · longest dry spell" },
-  { id: "lidar", title: "Local terrain · 0.5 m", source: "LiDAR · PNOA · hydrology · drainage · runoff paths · barranco · check dams · retention walls" },
+  { id: "lidar", title: "Analyse terrain · 0.5 m", source: "Local terrain · LiDAR · PNOA · hydrology · drainage · runoff paths · barranco · check dams · retention walls" },
 ];
 
 function addWorkflows(fields, fire, daily) {
   return fields.map(field => {
-    if (field.id === "land") return {...field, groups:[
-      {id:"local-terrain", title:"Terrain & hydrology", items:[workflows[2]]}, ...field.groups,
-    ]};
     if (field.id !== "risk") return field;
     const groups = field.groups.map(group => group.id === "wildfires" && fire ?
       { ...group, items: [...group.items, workflows[0]] } : group);
@@ -106,6 +105,38 @@ function branchFor(fields, id) {
   return {};
 }
 
+function ResultInspector({item,results,active,showPanel,openStudy,editingTerrain,...header}) {
+  const guide=guideFor(item);
+  const k=item.result, groups=results.groups[k], run=results.visible[k].at(-1) || groups[0]?.selected;
+  const status=results.loading ? {tone:"running",label:"Loading"} :
+    {tone:run?"ready":"muted",label:subtitle(groups)};
+  return <div className="field-detail">
+    <InspectorHeading {...header} title={item.title} kind="Analysis result · Overlay" active={active} status={status}
+      primary={<button type="button" className="field-link" onClick={()=>openStudy(k,run)}>{run?"Open analysis":"New analysis"}</button>}>
+      {guide.use}
+    </InspectorHeading>
+    <section className="field-block">
+      {editingTerrain ? <p>The terrain editor is showing one survey. Use its colour controls or return to Result layers to adjust saved overlays.</p> : run ? <>
+        <label className="event-toggle">Show overlay
+          <input type="checkbox" role="switch" checked={active} onChange={()=>results.activate(k,true)}/>
+        </label>
+        <ResultStyle kind={k} results={results}/>
+      </> : !results.loading && <p>Save a polygon in Probes &amp; Regions and run a new analysis to add your first result.</p>}
+      {(results.errors.index || results.errors[k]) && <p role="status">{results.errors.index || results.errors[k]}</p>}
+    </section>
+    <section className="field-block">
+      {run && <><h3>{run.name} · {run.metres} m</h3>
+        <p>{k==="fog" ? run.first.replace("T"," ") + " – " + run.last.replace("T"," ") + " UTC" :
+          (100*run.covered/run.cells).toFixed(1)+"% surveyed"}</p>
+        <p>Local scale uses the focused region for all visible regions. Custom keeps the same limits between studies. Only the colours change.</p></>}
+      <button type="button" className="field-link" onClick={()=>{results.select(k);showPanel("results");}}>
+        Result layers · Regions &amp; comparisons →
+      </button>
+      <ProcessingGuide item={item} guide={guide}/>
+    </section>
+  </div>;
+}
+
 export function FieldLibrary(props) {
   const { groups, selected, activeFrame, references, updateReference, manifest, archiveId, terrain, fire, gador,
     wildfires, eventId, chooseLayer, selectEvent, zoom, compareFire, fireDay, showPanel, analyze, prepare,
@@ -113,7 +144,7 @@ export function FieldLibrary(props) {
   const { itemsById, displayStatus, imports } = useLayerInventory({ groups, selected, activeFrame, terrain,
     manifest, archiveId, wildfires: wildfires && { features: fire.parts ? fire.features : undefined } });
   // Keep the search and catalogue independent of the playback clock.
-  const items = useMemo(() => [...itemsById.values(), ...gadorLayers(gador)], [itemsById, gador.settings, gador.change]);
+  const items = useMemo(() => [...itemsById.values(), ...gadorLayers(gador), ...resultItems, workflows[2]], [itemsById, gador.settings, gador.change]);
   const fields = useMemo(() => addWorkflows(fieldCatalogue(items, eventId),
     itemsById.has("wildfires"), itemsById.has("eco-rain-daily")), [items, itemsById, eventId]);
   const [saved, setSaved] = useState(() => readPreferences(libraryKey));
@@ -140,7 +171,6 @@ export function FieldLibrary(props) {
   const all = !saved.mine || customize;
   const included = useMemo(() => {
     const list = migrateLibrary(saved.reset ? {} : legacy, items).included;
-    list.add("lidar");
     for (const [id, checked] of Object.entries(saved.choices || {})) {
       if (checked) list.add(id);
       else list.delete(id);
@@ -149,9 +179,11 @@ export function FieldLibrary(props) {
   }, [items, saved.reset, saved.choices, legacy]);
   const lookup = id => itemsById.get(id) || items.find(i => i.id === id);
   const current = lookup(hover) || lookup(inspected) || lookup(selected);
-  const isOverlay = i => i.id === "wildfires" || i.id.startsWith("gador-") || i.group === "Reference maps";
-  const visible = i => i.id === "lidar" ? props.tool === "lidar" : i.id === "wildfires" ? fire.enabled : references[i.id]?.enabled ?? i.enabled ?? selected === i.id;
-  const status = i => itemsById.has(i.id) ? displayStatus(i) : null;
+  const isOverlay = i => !!i.result || i.id === "wildfires" || i.id.startsWith("gador-") || i.group === "Reference maps";
+  const visible = i => i.result ? !props.editingTerrain && props.results.enabled.includes(i.result) :
+    i.id === "lidar" ? props.tool === "lidar" : i.id === "wildfires" ? fire.enabled : references[i.id]?.enabled ?? i.enabled ?? selected === i.id;
+  const status = i => i.result ? {ready:!!props.results.groups[i.result].length, sourceSummary:i.source} :
+    itemsById.has(i.id) ? displayStatus(i) : null;
   const total = fields.flatMap(f => f.groups.flatMap(g => g.items));
   const filtering = !!(query.trim() || availability || topic);
   const searched = useMemo(() => fields.filter(f => !topic || topic === f.id).map(f => ({
@@ -200,6 +232,13 @@ export function FieldLibrary(props) {
     }
     inspectLayer(i.id, !toggle || isOverlay(i));
     if (!toggle) return;
+    if (i.result) {
+      if (!props.results.groups[i.result].length) return;
+      if (props.editingTerrain) showPanel("results");
+      const alreadyEnabled = props.results.enabled.includes(i.result);
+      props.results.activate(i.result,!(props.editingTerrain && alreadyEnabled));
+      return;
+    }
     if (i.id === "wildfires") fire.toggle(!fire.enabled);
     else if (i.toggle) i.toggle();
     else if (references[i.id]) {
@@ -212,7 +251,7 @@ export function FieldLibrary(props) {
   useEffect(() => {
     clearTimeout(timer.current);
     setHover(null);
-    setInspected(previous => previous === "wildfires" ? previous : selected);
+    setInspected(previous => previous === "wildfires" || (pinned && lookup(previous)?.result) ? previous : selected);
     const { field, group } = branchFor(fields, selected);
     if (field) setBranches(prev => ({ ...prev, [field.id]: true, ["group-" + group.id]: true }));
   }, [selected]);
@@ -278,6 +317,7 @@ export function FieldLibrary(props) {
         aria-description={text || undefined} onClick={() => openItem(i)}>
         {workflow ? <Icon name="analyse" /> : overlay ? <span className="field-switch" /> : <span className="field-radio" />}
         <span className="field-row-name">{hintTerms(i.title)}
+          {i.result && <small>Result · {props.results.loading ? "Loading" : subtitle(props.results.groups[i.result])}</small>}
           {(alert || (!overlay && !workflow && !i.frames?.length) || active && badge?.tone !== "ready") && badge &&
             <small data-tone={badge.tone}>{badge.label}</small>}
         </span>
@@ -370,7 +410,6 @@ export function FieldLibrary(props) {
             <button type="button" className="res-heading" aria-pressed={props.tool==="results"} onClick={()=>showPanel("results")}>
               <Icon name="layers"/>Result layers<Icon name="open"/>
             </button>
-            <ResultList results={props.results} compact open={()=>showPanel("results")}/>
           </div>}
           {shown.map(renderField)}
           {!shown.length && <p className="library-empty">{all ? "No matching layers." : "No matches in My layers. Open All layers or customize your list."}</p>}
@@ -398,7 +437,9 @@ export function FieldLibrary(props) {
       {closed || !current ? <>{details.handle}<button className="field-reopen" onClick={() => inspectLayer(selected)}
         aria-expanded="false"><Icon name="info"/>Layer details</button></> : <>
         <div className="detail-scroll" ref={panel}>
-        {current.id.startsWith("gador-") ? <GadorInspector key={current.id} {...header} model={gador} /> :
+        {current.result ? <ResultInspector key={current.id} {...header} results={props.results} active={visible(current)}
+          showPanel={showPanel} openStudy={props.openStudy} editingTerrain={props.editingTerrain}/> :
+        current.id.startsWith("gador-") ? <GadorInspector key={current.id} {...header} model={gador} /> :
         <FieldInspector key={current.id} {...header} status={status(current)} eventId={eventId}
           activeFrame={selected === current.id ? activeFrame : null} active={visible(current)}
           reference={references[current.id]} updateReference={updateReference} terrain={terrain}
