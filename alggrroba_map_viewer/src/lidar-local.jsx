@@ -31,21 +31,21 @@ function Source({p}) {
   </details>;
 }
 
-export function LocalTerrain({regions,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale}) {
-  const [region,setRegion]=useState(launch?.row?.region || "");
+export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale}) {
+  const [region,setRegion]=useState(launch?.row?.region ?? targetRegion);
   const [request,setRequest]=useState(0);
   const [status,setStatus]=useState(null);
   const [job,setJob]=useState(null);
   const [error,setError]=useState("");
   const [opened,setOpened]=useState(launch?.row?.key || "");
   const [busy,setBusy]=useState(false);
-  const chosen=regions.find(r=>r.id===region) || (region===launch?.row?.region ? null : regions[0]);
+  const chosen=region===undefined ? regions[0] : regions.find(r=>r.id===region);
   const id=chosen?.id;
   const geometry=JSON.stringify(chosen?.geometry);
   const plan=status?.plan, running=job?.state==="running";
   const recheck=()=>setRequest(v=>v+1);
   useEffect(()=>{
-    const saved = !request && launch?.row?.region === region ? launch.row.key : "";
+    const saved = !request && launch?.row && launch.row.region === region ? launch.row.key : "";
     setStatus(null);setOpened(saved);setError("");
     if (!id || !token) return;
     const c=new AbortController();
@@ -81,15 +81,9 @@ export function LocalTerrain({regions,player,click,notes,in3D,token,publish,laun
     } catch(e) {setError(errorText(e));}
     finally {setBusy(false);}
   }
-  if (!id && !opened) return <p>Use Probes &amp; Regions to draw and save a polygon. Then open Local terrain here.</p>;
+  if (!regions.length && !opened) return <p>Use Probes &amp; Regions to draw and save a polygon. Then open Local terrain here.</p>;
   const source=<div className="lidar-setup">
-    <div className="lidar-row">
-      <select aria-label="Local terrain region" value={id || ""} onChange={e=>setRegion(e.target.value)} disabled={busy}>
-        {!id && <option value="">Saved study · Original region removed</option>}
-        {regions.map(r=><option key={r.id} value={r.id}>{r.properties.name}</option>)}
-      </select>
-      <button onClick={recheck} disabled={busy || running}>Recheck files</button>
-    </div>
+    {!id && !opened && <p>Terrain needs an area. Choose a saved polygon to check its survey coverage.</p>}
     {id && !plan && !error && <p role="status">Reading survey coverage…</p>}
     {error && <p className="eco-caution" role="alert">{error}</p>}
     {plan && <>
@@ -112,6 +106,19 @@ export function LocalTerrain({regions,player,click,notes,in3D,token,publish,laun
     </>}
   </div>;
   return <div className="lidar-work">
+    <div className="lidar-region">
+      <label>Region of interest
+        <select aria-label="Local terrain region" value={id || ""} disabled={busy}
+          onChange={e=>{
+            setRegion(e.target.value);
+            onRegionChange(e.target.value);
+          }}>
+          {!id && <option value="">{opened?"Saved study · Original region removed":"Choose a saved region"}</option>}
+          {regions.map(r=><option key={r.id} value={r.id}>{r.properties.name}</option>)}
+        </select>
+      </label>
+      <button type="button" onClick={recheck} disabled={!id || busy || running}>Recheck files</button>
+    </div>
     {!opened ? <><div>{source}</div><div><h3>Where does water collect?</h3>
       <p>Load a bare-earth survey for a saved region. Follow potential runoff, inspect an elevation profile and check steps that might be retaining walls.</p>
       <p>All terrain products use the original 0.5 m spacing. Large regions can be split into smaller saved polygons.</p></div></> :

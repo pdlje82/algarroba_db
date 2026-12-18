@@ -273,7 +273,7 @@ function TerrainSummary({comparison, field, day}) {
 
 export function Inspector(props) {
   const {panel,manifest,fire,notes,selection,terrainFilter,terrainCompare,layerId,metricRequest}=props;
-  const [metric,setMetric]=useState(layerId?.startsWith("eco-rain") ? "Rainfall" : "Greenness");
+  const [metric,setMetric]=useState(metricRequest?.metric ?? (layerId?.startsWith("eco-rain") ? "Rainfall" : "Greenness"));
   const [config,setConfig]=useState(null);
   const [editing,setEditing]=useState(null);
   const region=manifest.regional;

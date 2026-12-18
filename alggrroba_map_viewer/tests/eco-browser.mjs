@@ -222,6 +222,9 @@ try {
   await page.getByLabel("Probe name").waitFor({state:"hidden"});
   await button("Probes & Regions").click();
   await button("Analyze Inspection test").click();
+  await dock.locator(".af-location").filter({hasText:"Inspection test"}).waitFor();
+  await dock.locator(".analysis-fields nav button").filter({hasText:"Vegetation"}).click();
+  await button("Time series",dock).click();
   await dock.locator(".eco-chart svg").waitFor();
   await save("probe");
   await button("Close analysis",dock).click();

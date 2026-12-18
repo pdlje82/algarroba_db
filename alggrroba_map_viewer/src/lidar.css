@@ -14,6 +14,14 @@
   line-height: 1.4;
 }
 .lidar-work > div { min-width: 0; overflow-wrap: anywhere; }
+.lidar-region, .lidar-region label { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.lidar-region {
+  grid-column:1/-1; position:sticky; top:-10px; z-index:1; padding:6px 0;
+  background:#101f21; border-bottom:1px solid #345052;
+}
+.lidar-region label { flex:0 1 440px; min-width:0; color:#98e6d5; font-weight:600; }
+.lidar-work .lidar-region select { flex:1 1 150px; min-width:0; }
+.lidar-work .lidar-region button { min-height:27px; padding:4px 8px; }
 .lidar-col + .lidar-col { border-left: 1px solid #345052; padding-left: 12px; }
 .lidar-work h3 { margin: 4px 0; color: var(--aqua); font-size: 14px; }
 .lidar-work :is(details,textarea) { margin-top: 6px; }
@@ -35,7 +43,7 @@
 .lidar-work .lidar-row button[aria-pressed=true], .eco-workspace .lidar-work .lidar-list button[aria-pressed=true] {
   background: #174940; color: #a7ffeb; border-color: #438d81;
 }
-.lidar-work .lidar-primary { background: #83e6cf; color: #0b302e; }
+.lidar-work button.lidar-primary, .lidar-work .lidar-row button.lidar-primary { background: #83e6cf; color: #0b302e; }
 .lidar-work .lidar-list { overflow: auto; max-height: 124px; scrollbar-width: thin; margin: 5px 0; }
 .eco-workspace .lidar-work .lidar-list button {
   display: grid; width: 100%; grid-template-columns: 32px 1.1fr 1.2fr 1fr;

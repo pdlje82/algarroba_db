@@ -453,6 +453,9 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const [playing, setPlaying] = useState(false);
   const {status:dynamicsStatus, snapshot} = useDynamics(manifest.regional,playing,getJSON);
   const notes = useMapNotes();
+  const analysisNote = notes.saved.find(note => "note:" + note.id === selection);
+  // An empty id asks area-only tools to wait for a polygon when the starting site is a probe.
+  const analysisRegion = analysisNote && (analysisNote.geometry.type==="Polygon" ? analysisNote.id : "");
   const fogRegions = useMemo(() => notes.saved.filter(n => n.geometry.type === "Polygon"), [notes.saved]);
   const fog = useFog(manifest, fogRegions);
   const [localSetup, setLocalSetup] = useState(false);
@@ -1142,7 +1145,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   const analyzeNote = React.useCallback(note => {
     setSelection("note:" + note.id);
-    showPanel("overview");
+    setMetricRequest(null);
+    showPanel("fields");
   }, [showPanel]);
 
   const analyzeProbes = ecology && !inspect;
@@ -1243,9 +1247,22 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     }
   }
   function openStudy(kind, row, preset={}) {
-    results.setLaunch({row, mode:results.state[kind].mode, settings:row && results.state[kind], ...preset});
+    results.setLaunch({row, mode:results.state[kind].mode, settings:row && results.state[kind],
+      targetRegion:row ? undefined : analysisRegion, ...preset});
     if (kind === "fog") setLocalSetup(!row);
     showPanel(kind === "terrain" ? "lidar" : "fogLocal");
+  }
+  function openProfile(kind) {
+    if (analysisNote) {
+      const site = analysisNote.geometry.type === "Polygon"
+        ? {roiId:analysisNote.id, name:analysisNote.properties.name} : {probeId:analysisNote.id};
+      const fog = kind === "fog";
+      const setSites = fog ? setFogPoints : setWeatherSites;
+      const setSlot = fog ? setFogSlot : setWeatherSlot;
+      setSites([site,null]);
+      setSlot(0);
+    }
+    showPanel(kind);
   }
   const leftSource = split && (terrainCompare ? mainSource : {
     frame:fireFrames ? visibleReferenceFireFrame : pinnedVisible, layer:fireFrames ? null : comparisonLayer || layer,
@@ -1572,12 +1589,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         )}
       </main>
       {(ecology || fire.open) && <AnalysisDock panel={panel} showPanel={showPanel} editorId={editorId} manifest={manifest} metricRequest={metricRequest} fogProfile={fogProfile} atmosphereProfile={atmosphereProfile}
-        results={results} openStudy={openStudy} split={split} still={still} layer={layer} layers={analysisLayers}
+        results={results} openStudy={openStudy} analysisNote={analysisNote} openProfile={openProfile}
+        split={split} still={still} layer={layer} layers={analysisLayers}
         resultReference={resultReference} backgrounds={backgrounds} chooseResultReference={chooseResultReference}
         requestMap={setFieldRequest} requestMetric={setMetricRequest}
         localTerrain={{regions:fogRegions, player:mainMap, click:terrainClick, publish:setTerrainReading, in3D, launch:results.launch, showResult,
+          targetRegion:analysisRegion, onRegionChange:id=>setSelection("note:"+id),
           scales:results.state.terrain.scales, setScale:results.setScale}}
         localFog={ecology && {regions:fogRegions, region:results.launch?.row?.region || fog.settings.region,
+          targetRegion:results.launch?.targetRegion,
           initialKey:results.launch?.row?.key, mechanism:results.launch?.mode || layer?.fog?.type || "all", showResult,
           scales:results.state.fog.scales, setScale:results.setScale,
           frame:layer?.fog && fog.settings.source === "cerra" ? entry?.frame : null, setup:localSetup, setSetup:setLocalSetup}}

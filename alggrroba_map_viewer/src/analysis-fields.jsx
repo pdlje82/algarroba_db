@@ -59,7 +59,8 @@ export function initialField(layer) {
 }
 
 export function AnalysisFields({index,select,tools,switchTool,available}) {
-  const {requestMap,requestMetric,showPanel,openStudy,manifest,fire,layer,layers,chooseLayer,selectEvent} = tools;
+  const {requestMap,requestMetric,showPanel,openStudy,openProfile,analysisNote,manifest,fire,layers,chooseLayer,selectEvent} = tools;
+  const polygon = analysisNote?.geometry.type === "Polygon";
   const [hint,setHint] = useState("");
   const goMap = id => {
     requestMap({id});
@@ -84,7 +85,7 @@ export function AnalysisFields({index,select,tools,switchTool,available}) {
         }
         chooseLayer(ready.id);
       }
-      showPanel(action);
+      openProfile(action);
       return;
     }
     if (action==="fogLocal") { openStudy("fog",null); return; }
@@ -108,6 +109,11 @@ export function AnalysisFields({index,select,tools,switchTool,available}) {
     switchTool(action);
   }
   return <div className="analysis-fields">
+    {analysisNote && <div className="af-location">
+      <Icon name={polygon?"explore":"locate"}/>
+      <span>{polygon?"Region":"Probe"} · <b>{analysisNote.properties.name}</b></span>
+      <button type="button" aria-label="Clear analysis location" onClick={()=>tools.setSelection("region")}>Clear</button>
+    </div>}
     <nav aria-label="Analysis fields">
       {fields.map(([icon,name,detail],i)=><button type="button" key={icon}
         aria-pressed={i===index} onClick={()=>{select(i);setHint("");}}>

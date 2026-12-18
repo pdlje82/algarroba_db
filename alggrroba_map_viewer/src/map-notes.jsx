@@ -256,7 +256,7 @@ export function MapNotesMenu({ notes, begin, locate, analyze, photo, changePhoto
             <button disabled={notes.saving} onClick={() => begin(kind)}>{add}</button>
           </div>
           {type === "Point" && <p className="probe-note-guide">
-            {analyze ? "In Navigate, click a pin or name to open its history. " : "Click a pin or name to inspect its location. "}
+            {analyze ? "In Navigate, click a pin or name to choose an analysis in Browse by field. " : "Click a pin or name to inspect its location. "}
             Measurements pause above 4 fps and return when you pause or slow down.
             {!notes.probeBatch && " Open a new viewer window with the launcher for visibility controls. Leave any active download window open."}
           </p>}

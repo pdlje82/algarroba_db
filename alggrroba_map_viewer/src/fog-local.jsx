@@ -102,7 +102,7 @@ function DateHour({name,value,onChange,min,max}) {
 
 function Setup({regions,region,frame,available,token,running,start,busy,error,onClose,suggested,savedCount}) {
   const dialog = useRef(null);
-  const [picked,setPicked] = useState(suggested?.region || region || regions[0]?.id || "");
+  const [picked,setPicked] = useState(suggested?.region ?? region ?? regions[0]?.id ?? "");
   const selected = regions.find(r=>r.id===picked);
   const [metres,setMetres] = useState(suggested?.metres ?? 30);
   const [mode,setMode] = useState(suggested?.mode || "hour");
@@ -131,7 +131,7 @@ function Setup({regions,region,frame,available,token,running,start,busy,error,on
   const saved = plan?.result?.key===plan?.key && !!plan?.key;
   const reviewing = active.error || (error && submitted===identity);
   const review = ()=>retry(n=>n+1);
-  const blocked = !selected ? "Save a polygon in Probes & Regions to choose a site."
+  const blocked = !selected ? (regions.length ? "Choose a saved region for local fog." : "Save a polygon in Probes & Regions to choose a site.")
     : !available.first ? "Prepare at least one month of CERRA history in the fog toolbar."
     : active.error || estimate?.blocked;
   return createPortal(<dialog ref={dialog} className="lf-dialog" aria-label="Local fog setup" onCancel={e=>{e.preventDefault();onClose();}}>
@@ -389,7 +389,7 @@ function Result({result,mechanism,configure,showResult,scales,setScale}) {
   </>;
 }
 
-export function LocalFog({token,regions,region,mechanism,frame,setup,setSetup,initialKey,showResult,scales,setScale}) {
+export function LocalFog({token,regions,region,targetRegion,mechanism,frame,setup,setSetup,initialKey,showResult,scales,setScale}) {
   const [suggested,preset] = useState(null);
   const [key,select] = useState(initialKey || "");
   const [info,setInfo] = useState(null);
@@ -408,16 +408,17 @@ export function LocalFog({token,regions,region,mechanism,frame,setup,setSetup,in
         setInfo(data);
         setError("");
         const running=data.job.state==="running";
-        if (!key && (running || data.results.length)) {
-          select(running ? data.job.key : data.results[0].key);
-          return;
+        if (!key) {
+          const next = targetRegion === undefined ? (running ? data.job.key : data.results[0]?.key)
+            : data.results.find(row=>row.region===targetRegion)?.key;
+          if (next) { select(next); return; }
         }
         if (running) timer=setTimeout(poll,1600);
       }).catch(e=>{if(!control.signal.aborted) setError(e.message);});
     }
     poll();
     return ()=>{control.abort();clearTimeout(timer);};
-  },[token,key,busy,attempt]);
+  },[token,key,busy,attempt,targetRegion]);
   const job=info?.job;
   const running=job?.state==="running";
   const result=info?.result?.key===key ? info.result : null;
@@ -467,7 +468,7 @@ export function LocalFog({token,regions,region,mechanism,frame,setup,setSetup,in
       <div className="lf-empty"><CloudIcon/><div><b>What changes from the valley floor to the ridge?</b>
         <p>{regions.length ? "Select New analysis to try one hour in a saved polygon. Use the same hours to compare 30 m and 5 m terrain."
           : "Draw and save a polygon under Probes & Regions. Then start a local analysis here."}</p></div></div>}
-    {setup && info && <Setup {...{regions,region,frame,available:info.available,token,running,busy,suggested}}
+    {setup && info && <Setup {...{regions,region:targetRegion ?? (region || undefined),frame,available:info.available,token,running,busy,suggested}}
       error={actionError} savedCount={info.results.length} onClose={close} start={(body,saved)=>submit(saved?"status":"start",saved?{key:body.key}:body)}/>}
   </div>;
 }

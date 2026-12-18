@@ -12,6 +12,11 @@
 .eco-workspace .analysis-nav > button:last-child { padding-inline:8px; }
 .eco-dock :is(.analysis-fields,.result-controls) { font-size:12px; line-height:1.45; }
 .analysis-fields nav, .af-tasks, .result-controls { display:grid; gap:10px; }
+.af-location { display:flex; align-items:center; gap:7px; color:#94dfce; margin-bottom:8px; }
+.af-location svg { flex:none; width:16px; height:16px; }
+.af-location span { overflow-wrap:anywhere; }
+.af-location b { color:#e7fff8; }
+.eco-dock .af-location button { margin-left:auto; padding:2px 8px; font-size:11px; min-height:23px; }
 .analysis-fields nav { grid-template-columns:repeat(5,minmax(0,1fr)); margin-bottom:10px; }
 .analysis-fields nav button {
   --ink:#f3be7d;

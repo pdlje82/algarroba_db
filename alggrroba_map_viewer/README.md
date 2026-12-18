@@ -746,8 +746,9 @@ irrigation and evaporation also matter.
 
 The hand (**Navigate**) is active when you start. Drag to move the map.
 In the Alpujarra–Andarax study archive, click a probe's pin or name to
-open its history in analysis. Clicking elsewhere on the landscape leaves
-your analysis selection unchanged.
+open **Browse by field** with that probe selected. The region badge does
+the same for a saved polygon. No time series starts until you choose a tool.
+Clicking elsewhere on the landscape leaves your analysis selection unchanged.
 
 **Inspect pixels** switches to a crosshair. Hover for the numerical value
 in the current frame, with units, data quality and dates where available.
@@ -767,8 +768,15 @@ to 4 frames per second or less to see the current readings again.
 In **Probes & Regions**, each probe has separate controls for **Symbol**
 (the pin) and **Measurement** (the name and value). Turn off both to hide
 a probe and keep it available for analysis. Use **Show** to centre the map,
-**Analyze** to open its history, **Edit** to rename it or **Move probe** to
+**Analyze** to choose a tool, **Edit** to rename it or **Move probe** to
 change its location while editing. **Remove** deletes the saved probe.
+
+For a saved region, choose **Analyze → Landscape → Terrain · 0.5 m** to
+check that polygon's survey coverage. Use **Region of interest** at the top
+of Local terrain to change the polygon, even with a survey open. Runoff paths, potential walls and
+local fog also use the selected polygon. If you start from a point probe,
+these area tools ask you to choose a polygon. **Clear** in Browse by field
+clears the analysis selection and keeps the saved location.
 
 If the visibility controls are missing in a viewer started before this
 update, run the map viewer launcher again to enable grouped readings and

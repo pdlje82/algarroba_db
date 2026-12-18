@@ -127,6 +127,12 @@ try {
   assert.equal(bands,count,"Blending or swiping must reuse the computed raster.");
   await button("Open analysis",controls).click();
   await dock.locator(".lidar-work .scale-dial").waitFor();
+  await dock.getByLabel("Local terrain region").waitFor();
+  assert.equal(await dock.getByLabel("Local terrain region").inputValue(),terrain.region);
+  assert.equal(await button("Candidates").getAttribute("aria-pressed"),"true");
+  if (process.env.RESULT_PREVIEW) {
+    await dock.screenshot({path:process.env.RESULT_PREVIEW+"terrain-region.png"});
+  }
   assert.equal(await dock.getByLabel("Terrain scale minimum").inputValue(),"-0.4");
   await button("Local scale").click();
   await button("Show on map").click();

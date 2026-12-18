@@ -32,6 +32,8 @@ const original = {type:"FeatureCollection", features:[
   point("marker", "Terrace", [-2.572,36.955]), point("ridge", "Ridge", [-2.81,37.01]),
   {type:"Feature", id:"roi", properties:{name:"Upper plot"}, geometry:{type:"Polygon",
     coordinates:[[[-2.81,36.98],[-2.67,36.98],[-2.67,37.06],[-2.81,37.06],[-2.81,36.98]]]}},
+  {type:"Feature", id:"lower", properties:{name:"Lower plot"}, geometry:{type:"Polygon",
+    coordinates:[[[-2.57,36.87],[-2.56,36.87],[-2.56,36.88],[-2.57,36.88],[-2.57,36.87]]]}},
 ]};
 const saved = async () => JSON.parse(await readFile(file, "utf8")).features;
 // Month and longitude distinguish the values of both dates and locations.
@@ -55,6 +57,7 @@ try {
   page = await browser.newPage({viewport:{width:1540,height:940},serviceWorkers:"block"});
   page.setDefaultTimeout(20000);
   const errors = [], reads = [], history = [];
+  const terrainPlans=[], fogPlans=[], fogStatus=[], starts=[];
   page.on("pageerror", e => errors.push(e.message));
   await page.addInitScript(key => localStorage.setItem(key,JSON.stringify({layerId:"eco-rain"})), workspaceKey);
   await page.route("**/*",route=>{
@@ -62,6 +65,20 @@ try {
     if (/^(blob:|data:)/.test(url)) return route.continue();
     if (!url.startsWith(home+"/")) return route.abort();
     const path = new URL(url).pathname;
+    if (path === "/api/eco/lidar-plan") {
+      terrainPlans.push(req.postDataJSON().region);
+      return route.fulfill({json:{job:{state:"idle"},ready:false,
+        plan:{cells:100,covered:0,sources:[],missing:[],margin:50,maxBytes:1000}}});
+    }
+    if (path === "/api/eco/fog-local-status" || path === "/api/eco/fog-local-plan") {
+      const body=req.postDataJSON();
+      if (path.endsWith("-plan")) fogPlans.push(body.region);
+      else fogStatus.push(body.key);
+      return route.fulfill({json:{job:{state:"idle"},estimate:{cells:100,areaM2:90000,hours:1},key:"study",
+        available:{first:"2021-01-01T00",last:"2021-01-31T23",months:1,total:60},
+        results:[{key:"other",name:"Upper plot",region:"roi",metres:30,first:"2021-01-01T00",last:"2021-01-31T23"}]}});
+    }
+    if (path.endsWith("-start")) starts.push(path);
     if (path === "/api/eco/pixels") {
       const body = req.postDataJSON();
       reads.push(body);
@@ -84,6 +101,14 @@ try {
   });
   const button = name => page.getByRole("button",{name,exact:true});
   const field = name => page.getByLabel(name,{exact:true});
+  const dock = page.locator(".eco-dock");
+  const pickField = name=>dock.locator(".analysis-fields nav button").filter({hasText:name}).click();
+  const choose = name=>dock.getByRole("button",{name,exact:true}).click();
+  async function browsing(name) {
+    await dock.locator(".af-location").filter({hasText:name}).waitFor();
+    assert.equal(await dock.getAttribute("data-tool"),"fields");
+    assert.equal(await dock.locator(".eco-chart").count(),0);
+  }
   const main = page.getByRole("region",{name:"Playback map"});
   const left = page.getByRole("region",{name:"Reference date map"});
   const symbol = name => main.getByRole("img",{name,exact:true});
@@ -150,7 +175,7 @@ try {
   await expected();
   await button("Probes & Regions").click();
   await toggleRegion("label", false);
-  await main.locator(".saved-region-name").waitFor({state:"detached"});
+  await main.locator(".saved-region-name").filter({hasText:"Upper plot"}).waitFor({state:"detached"});
   await badge(main).waitFor();
   await badge(left).waitFor();
   await toggleRegion("symbol and polygon", false);
@@ -164,6 +189,15 @@ try {
   await button("Compare dates").click();
 
   await label("Terrace").locator(".saved-probe-name").click();
+  await browsing("Probe · Terrace");
+  await pickField("Landscape");
+  await choose("Terrain · 0.5 m");
+  assert.equal(await field("Local terrain region").inputValue(),"");
+  assert.deepEqual(terrainPlans,[]);
+  await choose("Browse by field");
+  await pickField("Water & climate");
+  assert.equal(history.length,0);
+  await choose("Totals");
   await page.locator(".eco-dock .eco-chart svg").waitFor();
   assert.equal(await field("Analyze location").inputValue(),"note:marker");
   assert.deepEqual(history.at(-1).geometry,original.features[0].geometry);
@@ -248,17 +282,52 @@ try {
   await button("Probes & Regions").click();
   await button("Show Upper plot on map").click();
   await badge(main).waitFor();
-  assert.equal(await main.locator(".saved-region-name").count(),0);
+  assert.equal(await main.locator(".saved-region-name").filter({hasText:"Upper plot"}).count(),0);
   await button("Probes & Regions").click();
   await toggleRegion("label", true);
   await button("Probes & Regions").click();
-  await main.locator(".saved-region-name").waitFor();
+  await main.locator(".saved-region-name").filter({hasText:"Upper plot"}).waitFor();
+  const before=history.length;
+  await button("Probes & Regions").click();
+  await button("Analyze Lower plot").click();
+  await browsing("Region · Lower plot");
+  await pickField("Landscape");
+  await choose("Terrain · 0.5 m");
+  await dock.locator(".lidar-source").waitFor();
+  assert.equal(await field("Local terrain region").inputValue(),"lower");
+  assert.deepEqual(terrainPlans,["lower"]);
+  await field("Local terrain region").selectOption("roi");
+  await dock.locator(".lidar-source").waitFor();
+  await choose("Browse by field");
+  await browsing("Region · Upper plot");
+  await choose("Runoff paths");
+  await dock.locator(".lidar-source").waitFor();
+  assert.equal(await field("Local terrain region").inputValue(),"roi");
+  await field("Local terrain region").selectOption("lower");
+  await dock.locator(".lidar-source").waitFor();
+  assert.deepEqual(terrainPlans,["lower","roi","roi","lower"]);
+  await choose("Browse by field");
+  await pickField("Water & climate");
+  const planReady=page.waitForResponse(r=>r.url().endsWith("/fog-local-plan"));
+  await choose("Local fog · 30 or 5 m");
+  assert.equal(await field("Local fog region").inputValue(),"lower");
+  await button("Run analysis").waitFor();
+  await planReady;
+  assert.deepEqual(fogPlans,["lower"]);
+  assert.deepEqual(fogStatus,[""]);
+  await button("Close local fog setup").click();
+  await choose("Close analysis");
+  assert.equal(history.length,before);
+  assert.deepEqual(starts,[]);
   await button("Analyze region Upper plot").click();
+  await browsing("Region · Upper plot");
+  await pickField("Water & climate");
+  await choose("Totals");
   await page.locator(".eco-dock .eco-chart svg").waitFor();
   assert.equal(await field("Analyze location").inputValue(),"note:roi");
   assert.deepEqual(history.at(-1).geometry,region.geometry);
   assert.deepEqual(errors,[]);
-  console.log("Verified saved probes, comparison dates, analysis, 4/5 fps, lock, saving and visibility across reload.");
+  console.log("Verified explicit analysis selection, two saved regions, local terrain and fog, probes, dates, playback and visibility across reload.");
 } catch(error) {
   await page?.screenshot({path:"test-results/probes-error.png",timeout:3500}).catch(()=>{});
   throw error;
