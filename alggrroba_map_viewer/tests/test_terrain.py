@@ -198,6 +198,7 @@ class TerrainServerTests(unittest.TestCase):
                 with patch.object(terrain.subprocess, "Popen") as process:
                     self.assertEqual(terrain.control(self.root, "start")["state"], "running")
                     process.assert_called_once()
+                    self.assertEqual(process.call_args.args[0][-2:], ["OpenMapViewer.cmd", "terrain-3d"])
             terrain.run_preparation(self.root)
             terrain.run_preparation(self.root)
             builder.assert_called_once()

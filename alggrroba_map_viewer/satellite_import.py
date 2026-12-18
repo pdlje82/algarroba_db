@@ -581,7 +581,7 @@ def run_import(root, run, through, products=None, *, area="al20", extra_ndvi=Fal
     command = FIRE_COMMAND if wildfires else EXTRA_COMMAND if extra_ndvi else area
     if series_source:
         command = SERIES_COMMAND
-    launcher = [cmd, "/d", "/c", "call", "Prepare Maps.cmd", command]
+    launcher = [cmd, "/d", "/c", "call", "OpenMapViewer.cmd", command]
     exit_code = 1
     try:
         options = []

@@ -93,7 +93,7 @@ def control(root, action):
         write_record(progress, job)
         try:
             cmd = os.environ.get("ComSpec", "C:/Windows/System32/cmd.exe")
-            command = [cmd, "/d", "/c", "call", "Prepare Maps.cmd", "terrain-3d"]
+            command = [cmd, "/d", "/c", "call", "OpenMapViewer.cmd", "terrain-3d"]
             if refresh:
                 command.append("--refresh-osm")
             if repair:

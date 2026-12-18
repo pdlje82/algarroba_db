@@ -1,9 +1,13 @@
 # Algarroba landscape time-lapse
 
-Run the map viewer launcher from this folder. Its command window runs the
+Double-click **OpenMapViewer.cmd** in this folder. Its command window runs the
 viewer and opens it in your browser. The window shows the local address, which
 starts at port 8770 when that port is free. Close the window or press **Ctrl+C**
 there to stop that viewer. Satellite imports run separately.
+
+The same launcher runs map preparation when given a command. Run
+`./OpenMapViewer.cmd --help` for the list. Use `./OpenMapViewer.cmd --no-browser`
+to start the server for an existing browser tab.
 
 For a fresh checkout, run these once from this folder.
 
@@ -11,6 +15,9 @@ For a fresh checkout, run these once from this folder.
 npm.cmd ci
 npm.cmd run build
 ```
+
+After pulling changes to the interface, run `npm.cmd run build` in this
+folder again and refresh the browser tab.
 
 Each timeline opens at the first available map in the selected interval.
 Play, step or drag the slider to explore later dates.
@@ -928,7 +935,7 @@ For the original archive, the following controls and commands still apply.
 The viewer reuses compatible Alhama and AL20 height samples and verified
 download blocks. **Repair terrain tiles** rebuilds the display from these
 heights. The last published version stays available until a replacement is
-verified. The command-line equivalent is `"Prepare Maps.cmd" terrain-3d`,
+verified. The command-line equivalent is `"OpenMapViewer.cmd" terrain-3d`,
 with optional `--repair` or `--refresh-osm`. After building the viewer,
 `npm run test:terrain` checks the prepared maps in a separate read-only Edge
 session and measures playback at 5, 12, 20 and 25 fps.
@@ -979,7 +986,7 @@ same-date NDVI values from AL20 where they overlap. Red and near-infrared
 bands fill in valid pixels from the newly included area on those dates.
 Other layers are listed in the sidebar with their import status. The
 checkboxes under **Layers to import** set the products for the next run.
-The import uses the approved boundary. Run `Prepare Maps.cmd andarax --through
+The import uses the approved boundary. Run `OpenMapViewer.cmd andarax --through
 YYYY-MM-DD` to prepare or resume NDVI from the command line.
 
 Open **Map import → Batch import** in the viewer toolbar and tick the products under **Layers
@@ -998,7 +1005,7 @@ Map preparation uses the Python installation included with QGIS. The supplied
 launcher recognizes the installed QGIS LTR or accepts `QGIS_PYTHON` pointing
 to another QGIS Python launcher. The playback server uses standard Python.
 Archives and analysis files initially use `%LOCALAPPDATA%\Algarroba\MapViewer`.
-Use `Prepare Maps.cmd relocate D:\Algarroba\MapViewer` to copy and verify the
+Use `OpenMapViewer.cmd relocate D:\Algarroba\MapViewer` to copy and verify the
 existing archives and select a larger local data directory for both launchers.
 `--data-dir` overrides the selected location for one invocation.
 
@@ -1006,7 +1013,7 @@ Import the already clipped Alhama QField project by passing its extracted folder
 containing `Seasonal_scenes.csv`, the QGIS project and `data`.
 
 ```powershell
-& '.\Prepare Maps.cmd' alhama 'path-to\Algarroba_Alhama_Seasonal'
+& '.\OpenMapViewer.cmd' alhama 'path-to\Algarroba_Alhama_Seasonal'
 ```
 
 When the Alhama archive is present, Alpujarra–Andarax also lists **Potential
@@ -1150,9 +1157,9 @@ display tiles and analytical GeoTIFFs. The date range and data coverage shown
 in the viewer come from the published archive.
 
 ```powershell
-& '.\Prepare Maps.cmd' al20 --basemap-only --terrain --aerial --soils --watercourses --land-cover
-& '.\Prepare Maps.cmd' al20 --refresh --append --start 2026-12-01 --through 2026-12-11
-& '.\Prepare Maps.cmd' al20 --resume --append --start 2017-01-01 --prioritize-years --publish-every 4 --continue-on-source-error
+& '.\OpenMapViewer.cmd' al20 --basemap-only --terrain --aerial --soils --watercourses --land-cover
+& '.\OpenMapViewer.cmd' al20 --refresh --append --start 2026-12-01 --through 2026-12-11
+& '.\OpenMapViewer.cmd' al20 --resume --append --start 2017-01-01 --prioritize-years --publish-every 4 --continue-on-source-error
 ```
 
 Use `--resume` after an interrupted preparation and pass the same date range.
@@ -1199,11 +1206,11 @@ so those files are kept separately for comparison. Each refresh checks the
 last month of final data and recomputes provisional days. A correction can
 require republication even if the latest day is unchanged.
 
-`Prepare Maps.cmd weather-sources` downloads the public CSIC PTI-grid and
+`OpenMapViewer.cmd weather-sources` downloads the public CSIC PTI-grid and
 ERA5-Land subsets directly at their native grid spacings. The command prints
 the paths of two manifests for the `--weather` arguments and uses each
 provider's actual latest date. The public ERA5-Land aggregate ends in 2021.
-For current data use `Prepare Maps.cmd weather-cds` after setting up the local
+For current data use `OpenMapViewer.cmd weather-cds` after setting up the local
 CDS credentials, accepting the dataset terms and installing the optional
 `requirements-cds.txt` in the repository virtual environment.
 
@@ -1230,7 +1237,7 @@ ending at the timestamp, so a UTC rainfall day uses hours 01:00 through the
 following 00:00. [ERA5-Land data conventions](https://confluence.ecmwf.int/x/Dg32Hw)
 
 ```powershell
-& '.\Prepare Maps.cmd' al20 --refresh --append --basemap-only --weather pti.json --weather era5-land.json
+& '.\OpenMapViewer.cmd' al20 --refresh --append --basemap-only --weather pti.json --weather era5-land.json
 ```
 
 ## Analysis and playback
@@ -1323,9 +1330,9 @@ shows any remaining backfill blockers.
 [HLS access and providers](https://hls.gsfc.nasa.gov/data-access-and-tools/)
 
 ```powershell
-& '.\Prepare Maps.cmd' andarax-ndvi-series --source monthly
-& '.\Prepare Maps.cmd' andarax-ndvi-series --source monthly --local-only
-& '.\Prepare Maps.cmd' andarax-ndvi-series --source monthly --restore-cutouts
+& '.\OpenMapViewer.cmd' andarax-ndvi-series --source monthly
+& '.\OpenMapViewer.cmd' andarax-ndvi-series --source monthly --local-only
+& '.\OpenMapViewer.cmd' andarax-ndvi-series --source monthly --restore-cutouts
 ```
 
 The second command builds a standalone pilot from saved data for inspecting
@@ -1705,7 +1712,7 @@ map data directory for reuse.
 · [HLS quality flags](https://lpdaac.usgs.gov/documents/1698/HLS_User_Guide_V2.pdf#page=22)
 
 ```powershell
-& '.\Prepare Maps.cmd' andarax-ndvi-series --source hls
+& '.\OpenMapViewer.cmd' andarax-ndvi-series --source hls
 ```
 
 Each three-day frame takes the median of clear daily values on the fixed 30 m
@@ -1894,7 +1901,7 @@ An annual REDIAM export named `rediam-YYYY.gpkg`, `.shp` or `.geojson`
 in that inputs directory can also supply perimeters locally.
 
 ```powershell
-& '.\Prepare Maps.cmd' andarax-wildfires
+& '.\OpenMapViewer.cmd' andarax-wildfires
 ```
 
 ### Individual captures and additional dates
@@ -1916,7 +1923,7 @@ the screen estimates that reference with scene classification. **Load NDVI
 captures** opens the extra dates in the **Capture dates** timeline.
 **Update monthly NDVI** can reuse the new observations. The three-day
 HLS timeline uses its own harmonized source. To resume screening from
-the command line, run `Prepare Maps.cmd andarax-ndvi-extra`.
+the command line, run `OpenMapViewer.cmd andarax-ndvi-extra`.
 
 The Landsat comparison uses the Landsat 8 and 9 Collection 2 quality masks
 from Microsoft Planetary Computer. It looks for clear 30 m cells where
@@ -1935,7 +1942,7 @@ The approved boundary includes the marked interior areas and the full IGN
 municipal outline of Terque. Use the **Serbalillo** and **Terque** map
 shortcuts to find the ravine south of Alhama and the village. The Serbalillo
 ravine was already within the approved outline. To apply the outline and
-shortcuts to an existing archive, run `Prepare Maps.cmd andarax-boundary`.
+shortcuts to an existing archive, run `OpenMapViewer.cmd andarax-boundary`.
 It reuses same-date AL20 greenness for the newly added pixels. A three-day
 HLS series prepared for a compatible earlier outline remains available with a
 coverage note until refreshed. New imports use the expanded outline.
@@ -2005,7 +2012,7 @@ Alpujarra–Andarax. It covers the mainland of all 72 approved municipalities
 regardless of the current selection. The details panel identifies older
 installations that still have the original Andarax extract.
 
-To prepare or upgrade the map, run `Prepare Maps.cmd andarax-mtn25`.
+To prepare or upgrade the map, run `OpenMapViewer.cmd andarax-mtn25`.
 The command saves 4 m source sections, reuses them after an interrupted
 download and checks coverage at each zoom before replacing the local map.
 It releases temporary sections after publication. The older coarse background

@@ -716,7 +716,8 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(run_import(root, "test", date(2017, 1, 5), ("elevation",), area="andarax"), 0)
             command.assert_called_once()
             args = command.call_args.args[0]
-            self.assertEqual(args[args.index("Prepare Maps.cmd") + 1], "andarax")
+            self.assertTrue((Path(__file__).resolve().parents[1] / "OpenMapViewer.cmd").is_file())
+            self.assertEqual(args[args.index("OpenMapViewer.cmd") + 1], "andarax")
             self.assertEqual(args[args.index("--terrain-layer") + 1], "elevation")
             self.assertIn("--basemap-only", args)
             self.assertNotIn("--satellite-layer", args)
