@@ -23,7 +23,7 @@ def checked_position(value):
         raise ValueError("Choose a camera name of 1 to 80 characters. “New item” is reserved.")
     center = value["center"]
     if (not isinstance(center, list) or len(center) != 2 or not in_range(center[0], -180, 180)
-            or not in_range(center[1], -85.051129, 85.051129) or not in_range(value["zoom"], 7, 18)
+            or not in_range(center[1], -85.051129, 85.051129) or not in_range(value["zoom"], 7, 20)
             or not in_range(value["pitch"], 0, 75) or not in_range(value["bearing"], -180, 180)):
         raise ValueError("Check the camera centre, zoom, tilt and bearing.")
     return {**value, "name": name}

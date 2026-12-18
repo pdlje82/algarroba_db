@@ -91,7 +91,7 @@ export function useResults(ecology, panel, player, split) {
   }
   return {state, groups, visible, modify, activate, focus, errors, notify, enabled, any, look, setLook,
     ranges, reportRange, setScale, select,
-    skipped:inventory?.skipped, refresh, loading:!inventory, launch, setLaunch, opening, setOpening};
+    runs:inventory?.runs, skipped:inventory?.skipped, refresh, loading:!inventory, launch, setLaunch, opening, setOpening};
 }
 
 function Eye({checked}) {

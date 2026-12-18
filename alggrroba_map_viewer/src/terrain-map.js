@@ -4,6 +4,7 @@ import { mainlandBounds, mainlandGeometry } from "./mainland.js";
 import mediterranean from "./mediterranean.json";
 import { firstOsmLayer, setOsm } from "./terrain-osm.js";
 import { ORIGINAL_FOCAL_LENGTH, verticalFieldOfView } from "./camera-lens.js";
+import { elevationSource } from "./terrain-elevation-source.js";
 
 // Context is drawn over the outside-study mask, never over the scientific layer.
 // Sample the very same local Terrarium tiles as the mesh, at most at z13 (~15 m).
@@ -94,11 +95,16 @@ export class TerrainView {
     map.getContainer().classList.toggle("map-terrain", enabled);
   }
 
-  install(dem) {
+  install(dem, surveys, warn) {
     const map = this.map;
     const { tiles, tileSize, encoding, minZoom: minzoom, maxZoom: maxzoom } = dem;
     const bounds = mainlandBounds(dem.bounds);
     const source = { type: "raster-dem", tiles, bounds, tileSize, encoding, minzoom, maxzoom };
+    if (surveys.length) {
+      this.local=elevationSource(dem,surveys,warn);
+      source.tiles=this.local.tiles;
+      source.maxzoom=this.local.maxzoom;
+    }
     this.contextKey = bindContext(dem, this.boundary, this.selection);
     this.revision = dem.revision;
     map.addSource("terrain-dem", source);
@@ -115,6 +121,8 @@ export class TerrainView {
   }
 
   release() {
+    this.local?.close();
+    this.local=null;
     const context = contexts.get(this.contextKey);
     if (context && !--context.users) contexts.delete(this.contextKey);
     this.contextKey = null;
@@ -129,12 +137,15 @@ export class TerrainView {
     this.map.setVerticalFieldOfView(fov, { lensOnly: true });
   }
 
-  update({ dem, osm, overlay, settings, showContext, reduced, imageryEnabled }) {
+  update({ dem, osm, overlay, settings, showContext, reduced, imageryEnabled, surveys=[], warn }) {
     const map = this.map;
     const enabled = Boolean(settings.enabled && dem);
     const shade = enabled ? settings.shading : settings.shading2D;
     const intensity = enabled ? settings.intensity : settings.intensity2D;
-    if (this.revision && this.revision !== dem?.revision) {
+    const grids=enabled && settings.ground!=="regional" ? surveys : [];
+    const studyKey=grids.map(row=>row.key).join(".");
+    const entering=enabled && !this.enabled;
+    if (this.revision && (this.revision !== dem?.revision || studyKey!==this.studyKey)) {
       if (map.getTerrain()) map.setTerrain(null);
       for (const id of ["terrain-light", "terrain-relief", "terrain-dem"]) {
         if (map.getLayer(id)) map.removeLayer(id);
@@ -142,7 +153,11 @@ export class TerrainView {
       }
       this.release();
     }
-    if (!this.revision && dem && (enabled || showContext || shade)) this.install(dem);
+    if (!this.revision && dem && (enabled || showContext || shade)) {
+      this.install(dem,grids,warn);
+      this.studyKey=studyKey;
+      this.reduced=undefined;
+    }
     if (enabled !== this.enabled) {
       if (!enabled) this.look = { pitch: map.getPitch(), bearing: map.getBearing() };
       this.interactions(enabled);
@@ -154,8 +169,8 @@ export class TerrainView {
     }
     this.setLens(enabled ? settings.focalLength : ORIGINAL_FOCAL_LENGTH);
     if (enabled && map.getTerrain()?.exaggeration !== settings.exaggeration) {
-      const entering = !map.getTerrain();
-      if (!entering) map.setTerrain(null);
+      // Changing only the scale must keep the current DEM attached. Clearing
+      // it first makes MapLibre reload the same tiles on every slider tick.
       map.setTerrain({ source: "terrain-dem", exaggeration: settings.exaggeration });
       if (entering) map.jumpTo(this.look);
     }
@@ -171,7 +186,7 @@ export class TerrainView {
       visibility(map, "outside-study", imageryEnabled || !!map.getSource("municipalities") || !showContext);
     }
     setOsm(map, osm, Boolean((dem || osm?.municipal) && showContext), overlay, "study-outline", this.selection);
-    if (Boolean(reduced) !== Boolean(this.reduced)) {
+    if (Boolean(reduced) !== this.reduced) {
       this.reduced = Boolean(reduced);
       // Use fewer distant elevation tiles at high pitch, retaining the native
       // source around the camera. Restore MapLibre 5's defaults on pause.

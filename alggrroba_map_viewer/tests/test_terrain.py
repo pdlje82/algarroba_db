@@ -54,7 +54,7 @@ class TerrainServerTests(unittest.TestCase):
         headers = {"Content-Type": "application/json", "Origin": self.origin}
         first = dict(name="Terque", center=[-2.59872345, 36.98213123], zoom=12.34, pitch=43.2, bearing=-48.1)
         second = dict(first, name="Gádor", pitch=0, bearing=0, focalLength=18)
-        edited = dict(first, name="Andarax", zoom=18, pitch=75, focalLength=120)
+        edited = dict(first, name="Andarax", zoom=20, pitch=75, focalLength=120)
         add = dict(action="save", previous=None, position=first)
 
         def post(**change):
@@ -91,7 +91,7 @@ class TerrainServerTests(unittest.TestCase):
         change = dict(action="save", previous=None, position=view)
         store_position(self.root, change)
         for invalid in [dict(name="  "), dict(name=" new ITEM "), dict(name="  TERQUE "), dict(name="x"*81),
-                        dict(zoom=6), dict(bearing=181), dict(pitch=True), dict(pitch=76), dict(center=[0, 100]),
+                        dict(zoom=6), dict(zoom=21), dict(bearing=181), dict(pitch=True), dict(pitch=76), dict(center=[0, 100]),
                         dict(center=[float("nan"), 37]), dict(extra=0)]:
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 store_position(self.root, dict(change, position=dict(view, **invalid)))

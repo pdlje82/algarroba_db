@@ -9,14 +9,15 @@ const preferences = "algarroba.terrain.v1";
 function initialSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(preferences));
-    if (saved && Number.isFinite(saved.exaggeration) && saved.exaggeration >= 1 && saved.exaggeration <= 3 &&
+    if (saved && Number.isFinite(saved.exaggeration) && saved.exaggeration >= 1 && saved.exaggeration <= 10 &&
         Number.isFinite(saved.intensity) && saved.intensity >= 0 && saved.intensity <= 1 &&
         typeof saved.shading === "boolean" && ["smooth", "detail"].includes(saved.quality)) {
       const focalLength = validFocalLength(saved.focalLength) ? saved.focalLength : TERRAIN_DEFAULTS.focalLength;
       const shading2D = saved.shading2D !== false;
       const intensity2D = Number.isFinite(saved.intensity2D) && saved.intensity2D >= 0 && saved.intensity2D <= 1
         ? saved.intensity2D : TERRAIN_DEFAULTS.intensity2D;
-      return { ...saved, focalLength, shading2D, intensity2D, enabled: saved.enabled === true };
+      const ground = saved.ground === "regional" ? "regional" : "enhanced";
+      return { ...saved, ground, focalLength, shading2D, intensity2D, enabled: saved.enabled === true };
     }
   } catch { /* Local preferences are optional. */ }
   return TERRAIN_DEFAULTS;

@@ -6,6 +6,7 @@ import { cell, coordinates, distance, nearestChannel, products, rank, reading, t
 import { observedRange, scaleSpec } from "./result-scale.js";
 import { ScaleControl } from "./result-scale.jsx";
 import { Profile, useTerrainOverlay } from "./lidar-map.jsx";
+import { surveyGrid } from "./terrain-elevation.js";
 import "./lidar.css";
 
 const call = (action,body,token,signal)=>api("lidar-"+action,body,token,signal);
@@ -76,7 +77,7 @@ function Source({p}) {
   </details>;
 }
 
-export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale}) {
+export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,notes,in3D,enhanced,token,publish,launch,showResult,scales,setScale}) {
   // Undefined follows the toolbar. A saved result or a started job owns its
   // region until the user deliberately changes or relinks this tool.
   const [fixed,setFixed]=useState(launch?.row?.region);
@@ -207,11 +208,11 @@ export function LocalTerrain({regions,targetRegion,onRegionChange,player,click,n
     {!opened ? <>{(!error || plan) && source}<div className="lidar-help"><h3>Where does water collect?</h3>
       <p>Load a bare-earth survey for a saved region. Follow potential runoff, inspect an elevation profile and check steps that might be retaining walls.</p>
       <p>All terrain products use the original 0.5 m spacing. Large regions can be split into smaller saved polygons.</p></div></> :
-      <Study key={opened} study={opened} {...{source,player,click,notes,in3D,token,publish,launch,showResult,scales,setScale,inspectSurvey,missing}} earlier={opened!==plan?.key}/>}
+      <Study key={opened} study={opened} {...{source,player,click,notes,in3D,enhanced,token,publish,launch,showResult,scales,setScale,inspectSurvey,missing}} earlier={opened!==plan?.key}/>}
   </div>;
 }
 
-function Study({study,token,source,player,click,notes,in3D,earlier,publish,launch,showResult,scales,setScale,inspectSurvey,missing}) {
+function Study({study,token,source,player,click,notes,in3D,enhanced,earlier,publish,launch,showResult,scales,setScale,inspectSurvey,missing}) {
   const [info,setInfo]=useState(null), [data,setData]=useState(null);
   const [error,fail]=useState(""), [mode,setMode]=useState(launch?.mode || "relief");
   const [weights,setWeights]=useState(null), [reviews,setReviews]=useState({});
@@ -272,6 +273,7 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
   useEffect(()=>{
     if (!data?.[mode]) return;
     publish({
+      survey:surveyGrid(info),
       layer:{title:products[mode][0]}, frame:{label:info.name},
       sampleLocal(note) {
         const i=cell(info,note.geometry.coordinates);
@@ -290,12 +292,13 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
   if (!data) return <>{source}<p role="status">{error || "Preparing the local map and flow directions…"}</p></>;
   const channel=active && nearestChannel(info,data,active.i,minArea);
   const nearby=active && channel>=0 && channel!==active.i && data.area[channel]>=minArea;
-  const jump=i=>{select(i);player?.bookmark(coordinates(info,i),18);};
+  const detailZoom=enhanced ? 19 : 18;
+  const jump=i=>{select(i);player?.bookmark(coordinates(info,i),detailZoom);};
   const goProbe=e=>{
     const point=sites.find(p=>p.id===e.target.value);
     setProbe(e.target.value);select(null);
     if (point) {
-      player?.bookmark(point.geometry.coordinates,18);
+      player?.bookmark(point.geometry.coordinates,detailZoom);
       if (data.flags[point.i]===1 || data.flags[point.i]===3) select(point.i);
     }
   };
@@ -315,7 +318,8 @@ function Study({study,token,source,player,click,notes,in3D,earlier,publish,launc
       </div>
       <ScaleControl kind="terrain" mode={mode} run={info} observed={observed} setting={scales[mode]}
         change={setting=>setScale("terrain",mode,setting)}/>
-      <small>{products[mode][1]} · {coverage(info)} surveyed{in3D && " · draped on regional 3D terrain"}</small>
+      <small>{products[mode][1]} · {coverage(info)} surveyed{in3D && (enhanced
+        ? " · 0.5 m ground in close-up" : " · 5 m regional ground")}</small>
       {earlier && <p className="eco-caution">Earlier study. Its boundary or source files may differ.</p>}
       {error && <p className="eco-caution" role="alert">{error}</p>}
       {!data[mode] && <small role="status">Reading {products[mode][0]}…</small>}

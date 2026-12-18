@@ -157,7 +157,7 @@ export class MapPlayer {
       container: node,
       ...(camera ?? { bounds: manifest.bounds, fitBoundsOptions: { padding: 62, duration: 0 } }),
       minZoom: manifest.regional ? 6 : 7,
-      maxZoom: 18,
+      maxZoom: clipped ? 20 : 18,
       dragRotate: false,
       pitchWithRotate: true,
       maxPitch: 75,
@@ -313,8 +313,11 @@ export class MapPlayer {
   }
 
   bookmark(position, zoom) {
+    const target = { center: position, zoom, pitch: this.map.getPitch(), bearing: this.map.getBearing() };
     this.map.easeTo({ center: position, zoom, duration: 350 });
-    this.settleTerrain();
+    // The camera can be lifted by much coarser elevations during a long
+    // flight. Recover the requested close-up once the actual ground arrives.
+    this.settleTerrain(zoom >= 18 ? target : undefined);
   }
 
   restoreCamera({ center, zoom, pitch, bearing, focalLength }) {

@@ -5,6 +5,7 @@ import { DEFAULT_FOCAL_LENGTH, MIN_FOCAL_LENGTH, MAX_FOCAL_LENGTH } from "./came
 
 const defaults2D = { shading2D: true, intensity2D: 0.35 };
 const defaults3D = {
+  ground: "enhanced",
   focalLength: DEFAULT_FOCAL_LENGTH, exaggeration: 1, shading: false, intensity: 0.35, quality: "smooth",
 };
 export const TERRAIN_DEFAULTS = { enabled: false, ...defaults2D, ...defaults3D };
@@ -67,19 +68,33 @@ function TerrainPreparation({ status, action, busy, error, prepareRegional }) {
   </section>;
 }
 
-function TerrainSettings({ settings, change }) {
+function TerrainSettings({ settings, change, surveyCount, lidarIssue }) {
   const { enabled, exaggeration, quality } = settings;
   const shadeKey = enabled ? "shading" : "shading2D";
   const intensityKey = enabled ? "intensity" : "intensity2D";
   const shading = settings[shadeKey], intensity = settings[intensityKey];
   return <section className="terrain-settings" aria-label={enabled ? "3D display" : "2D display"}>
     {enabled && <>
+      <span>Elevation source</span>
+      <div className="terrain-segment" role="group" aria-label="Elevation source">
+        <button type="button" aria-pressed={settings.ground === "enhanced"}
+          onClick={() => change({ ground: "enhanced" })}>Enhanced · 0.5 m</button>
+        <button type="button" aria-pressed={settings.ground === "regional"}
+          onClick={() => change({ ground: "regional" })}>Regional · 5 m</button>
+      </div>
+      {settings.ground === "regional"
+        ? <p>Use the regional grid throughout the study area, including places with a local survey.</p>
+        : <>{surveyCount
+          ? <p>Zoom in for 0.5 m LiDAR ground in {surveyCount} saved {surveyCount === 1 ? "region" : "regions"}.
+              The 5 m regional terrain continues outside. Result colours are optional.</p>
+          : <p>Using 5 m ground. Run Local terrain for a saved region to add 0.5 m LiDAR detail here.</p>}
+          {lidarIssue && <p className="terrain-error" role="alert">{lidarIssue.message}</p>}</>}
       <label>
         <span className="terrain-row">Vertical exaggeration <strong>{exaggeration.toFixed(1)}×</strong></span>
-        <input type="range" min="1" max="3" step="0.1" value={exaggeration} aria-label="Vertical exaggeration"
+        <input type="range" min="1" max="10" step="0.1" value={exaggeration} aria-label="Vertical exaggeration"
           aria-valuetext={`${exaggeration} times`} onChange={(event) => change({ exaggeration: Number(event.target.value) })} />
       </label>
-      <p>1× preserves true proportions. Exaggeration only changes the view.</p>
+      <p>1× preserves true proportions. Higher values magnify relief across the view. Measurements stay unchanged.</p>
     </>}
     <label className="terrain-row">Terrain shading
       <input type="checkbox" role="switch" checked={shading} onChange={event => change({ [shadeKey]: event.target.checked })} />
@@ -104,7 +119,7 @@ function TerrainSettings({ settings, change }) {
   </section>;
 }
 
-export function TerrainToolbar({ settings, change, status, action, busy, error, prepareRegional }) {
+export function TerrainToolbar({ settings, change, status, action, busy, error, prepareRegional, surveyCount, lidarIssue }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const toolbar = useRef(null);
@@ -161,6 +176,7 @@ export function TerrainToolbar({ settings, change, status, action, busy, error, 
       </svg>
       Terrain
       {settings.enabled && <span className="terrain-scale">{settings.exaggeration.toFixed(1)}×</span>}
+      {settings.enabled && lidarIssue && <span className="terrain-error" title={lidarIssue.message}>⚠</span>}
       {priority && <i className={failed ? "failed" : active ? "active" : "paused"}
         title={failed ? "Preparation error" : active ? status.stage : "Preparation paused"} />}
       <span className="map-toolbar-chevron" aria-hidden="true" />
@@ -175,7 +191,7 @@ export function TerrainToolbar({ settings, change, status, action, busy, error, 
         View in 3D
       </button>}
       {priority && preparation}
-      {status?.dem && <TerrainSettings settings={settings} change={change} />}
+      {status?.dem && <TerrainSettings {...{settings, change, surveyCount, lidarIssue}} />}
       {!priority && preparation}
     </div>}
   </div>;

@@ -867,11 +867,24 @@ there. With a saved name selected, **Save** updates that position and
 **Delete** removes it. Positions are stored in `andarax-camera-positions.json`
 in the local map directory.
 
-The source is Spain's [IGN / CNIG MDT05](https://datos.gob.es/es/catalogo/e00125901-spaignmdt05).
-The viewer uses 5 m elevation spacing inside the boundary and blends into
-a 20 m grid outside. One terrain surface serves all dates. A historical
-photo shows the same terrain model as today's map. It cannot reveal past
-changes in elevation or add detail to the source image.
+Use **3D → Terrain → Elevation source** to choose the ground beneath all maps.
+The viewer remembers this choice separately from playback quality.
+
+* **Enhanced · 0.5 m** is the default. Run **Local terrain** for a saved region,
+  then zoom in. The viewer reads the original IGN MDT50cm-cob3 elevations
+  for nearby surveys, even with result colours hidden. It averages heights
+  at wider scales and blends into the regional grid through the survey
+  margin. Missing sheets or unreadable surveys fall back to regional ground.
+  The newest saved study per region wins, with a study open in Local terrain
+  taking priority. An older study can have less coverage.
+* **Regional · 5 m** uses Spain's [IGN / CNIG MDT05](https://datos.gob.es/es/catalogo/e00125901-spaignmdt05)
+  across the study area. Both modes retain the 20 m surroundings.
+
+Try **Terrain shading** and a low viewing angle to see small channels in
+relief. The 0.5 m spacing belongs to the source grid. Screen detail also
+depends on zoom, angle and the 3D mesh. The same ground serves all dates.
+A historical photo cannot reveal past changes in elevation or acquire
+extra image detail from this setting.
 
 In **2D → Terrain**, **Terrain shading** starts on at 35% when a local elevation
 map is available. Adjust the intensity or turn it off to read the original map
@@ -1135,8 +1148,10 @@ the coverage before preparing it.
   flood raises pits only in a routing copy. Each cell drains to one of eight
   neighbours, following the spill route across flats. Amber channels may have
   additional contributing area beyond the survey. These paths do not measure
-  discharge, rainfall, soil infiltration or actual water storage. The 3D view
-  drapes the overlay on regional terrain. Use profiles for half-metre heights.
+  discharge, rainfall, soil infiltration or actual water storage. In 3D,
+  **Enhanced · 0.5 m** uses the unfilled ground for the surface. Increasing
+  vertical exaggeration up to 10× affects the entire view. Use **1×** to
+  judge true slopes and profiles for measurements on the original grid.
 * In **Open analysis → Result layers → Local terrain**, choose the saved
   run for a region, then **Open terrain viewer**. The link opens that exact
   survey in a new tab with local relief, flow lines and candidate steps. Bookmark

@@ -12,6 +12,7 @@ import { MapToolbar } from "./map-toolbar.jsx";
 import { TerrainToolbar, TerrainNavigation } from "./TerrainControls.jsx";
 import { CameraPositions } from "./CameraPositions.jsx";
 import { useTerrain } from "./use-terrain.js";
+import { terrainSurveys } from "./terrain-elevation.js";
 import { osmReference } from "./terrain-osm.js";
 import { imageryReference } from "./online-imagery.js";
 import { TimelineInterval, allYears } from "./timeline-interval.jsx";
@@ -586,6 +587,15 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
   const dem = terrainError ? null : terrain.status?.dem;
   const osm = terrain.status?.osm;
   const in3D = Boolean(terrainAvailable && terrain.settings.enabled && dem);
+  const localGrid = localReading?.survey;
+  const terrainGrids = useMemo(() => terrainSurveys(results.runs || [], localGrid), [results.runs, localGrid]);
+  const surveyRevision = terrainGrids.map(grid => grid.key).join(".");
+  const [lidarIssue, setLidarIssue] = useState(null);
+  const warnLidar = useCallback((message, fatal = false) => {
+    setLidarIssue(previous => previous?.fatal ? previous : { message, fatal });
+  }, []);
+  useEffect(() => setLidarIssue(null), [surveyRevision, terrain.settings.ground, in3D]);
+  const enhanced = Boolean(in3D && terrain.settings.ground === "enhanced" && terrainGrids.length && !lidarIssue?.fatal);
   const showTerrainCredit = !still && terrainAvailable && dem && (in3D || terrain.settings.shading2D || showContext);
   const lensProps = {
     focalLength: terrain.settings.focalLength,
@@ -754,10 +764,12 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
 
   useEffect(() => {
     for (const player of [mainMap, leftMap]) {
-      if (terrainAvailable) player?.setTerrain({ settings: terrain.settings, dem, osm, overlay, showContext, reduced, imageryEnabled });
+      if (terrainAvailable) player?.setTerrain({ settings: terrain.settings, dem, osm, overlay, showContext,
+        reduced, imageryEnabled, surveys: enhanced ? terrainGrids : [], warn: warnLidar });
       else player?.setShowContext(showContext);
     }
-  }, [showContext, mainMap, leftMap, terrainAvailable, terrain.settings, dem, osm, overlay, reduced, imageryEnabled]);
+  }, [showContext, mainMap, leftMap, terrainAvailable, terrain.settings, dem, osm, overlay, reduced, imageryEnabled,
+    enhanced, terrainGrids, warnLidar]);
 
   const scoreVisible = !fireFrame && (layerId === "eco-score" || comparisonLayer?.id === "eco-score");
   const hatchFor = (id, frame) => hatch && scoreVisible && id === "eco-score" && frame &&
@@ -1340,6 +1352,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
           <button onClick={() => { setWanted(Math.max(0, position)); setStill(false); }}>Retry interactive map</button>
         </div> : <MapToolbar bookmarks={manifest.bookmarks} fit={() => mainMap?.fit()}
           terrain={terrainAvailable && <TerrainToolbar {...regionalTerrain} error={terrainError || terrain.error}
+            surveyCount={terrainGrids.length} lidarIssue={lidarIssue}
             change={options => {
               if (options.enabled) setTerrainError("");
               terrain.change(options);
@@ -1479,6 +1492,7 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
                 {(showTerrainCredit || showOsmCredit) && <br />}
               </>}
               {showTerrainCredit && terms("IGN / CNIG · MDT05")}
+              {showTerrainCredit && enhanced && " + MDT50cm-cob3"}
               {showTerrainCredit && showOsmCredit && " · "}
               {showOsmCredit && <a href={osmReference.sourceUrl} target="_blank" rel="noreferrer">{osmReference.source}</a>}
             </div>}
@@ -1604,7 +1618,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
         split={split} still={still} layer={layer} layers={analysisLayers}
         resultReference={resultReference} backgrounds={backgrounds} chooseResultReference={chooseResultReference}
         requestMap={setFieldRequest} requestMetric={setMetricRequest}
-        localTerrain={{regions:fogRegions, player:mainMap, click:terrainClick, publish:setTerrainReading, in3D, launch:results.launch, showResult,
+        localTerrain={{regions:fogRegions, player:mainMap, click:terrainClick, publish:setTerrainReading, in3D,
+          enhanced:enhanced && !lidarIssue, launch:results.launch, showResult,
           targetRegion:analysisRegion, onRegionChange:notes.select,
           scales:results.state.terrain.scales, setScale:results.setScale}}
         localFog={ecology && {regions:fogRegions, region:results.launch?.row?.region || fog.settings.region,
