@@ -76,6 +76,10 @@ const noteLayers = [
       "line-width": ["case", ["==", ["get","selected"], true], 3.5, 2.4] } },
   { id: "region-draft", type: "line", source: noteSource, filter: ["==", ["geometry-type"], "LineString"],
     paint: { "line-color": "#b6fff4", "line-width": 2.2, "line-dasharray": [2, 1.5] } },
+  { id: "region-edit-fill", type: "fill", source: cornerSource, filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "fill-color": "#63d8d1", "fill-opacity": .16 } },
+  { id: "region-edit-halo", type: "line", source: cornerSource, filter: ["==", ["geometry-type"], "Polygon"],
+    paint: { "line-color": "#04292f", "line-width": 5 } },
   { id: "region-preview", type: "line", source: cornerSource,
     paint: { "line-color": "#ffe18e", "line-width": 2, "line-dasharray": [3, 2] } },
   { id: "map-note-corners", type: "circle", source: noteSource,
@@ -350,6 +354,21 @@ export class MapPlayer {
     map.once("idle", settle);
   }
 
+  // Keep the user's close-up if they can already reach a corner.
+  revealRegion(note) {
+    if (this.closed) return;
+    const container = this.map.getContainer();
+    const canvas = this.map.getCanvas();
+    if (container.clientHeight !== canvas.clientHeight || container.clientWidth !== canvas.clientWidth) this.map.resize();
+    const {clientWidth,clientHeight} = container;
+    const corners = note.geometry.coordinates[0].map(point => this.map.project(point));
+    const visible = corners.some(({x,y}) => x >= 0 && x < clientWidth && y >= 0 && y < clientHeight);
+    const span = values => Math.max(...values) - Math.min(...values);
+    if (!visible || Math.max(span(corners.map(p=>p.x)),span(corners.map(p=>p.y))) < 90) {
+      this.locateFeature(note);
+    }
+  }
+
   locateFeature({ geometry }) {
     if (geometry.type === "Point") {
       this.bookmark(geometry.coordinates, Math.max(14, this.map.getZoom()));
@@ -364,7 +383,9 @@ export class MapPlayer {
   }
 
   locateBounds(bounds) {
-    this.map.fitBounds(bounds, { padding: 64, maxZoom: 16, duration: 350,
+    const {clientWidth,clientHeight} = this.map.getCanvas();
+    const padding = Math.min(64, Math.floor(Math.min(clientWidth,clientHeight) / 6));
+    this.map.fitBounds(bounds, { padding, maxZoom: 16, duration: 350,
       pitch: this.map.getPitch(), bearing: this.map.getBearing() });
     this.settleTerrain();
   }
@@ -372,9 +393,13 @@ export class MapPlayer {
   // Only the two proposed edges move. Leave saved features and placed
   // corners alone while the pointer moves, including on tilted terrain.
   previewCorner(coordinates) {
+    this.previewGeometry(coordinates && {type:"LineString", coordinates});
+  }
+
+  previewGeometry(geometry) {
     if (this.closed) return;
-    this.map.getSource(cornerSource)?.setData(coordinates
-      ? {type:"Feature", properties:{}, geometry:{type:"LineString", coordinates}}
+    this.map.getSource(cornerSource)?.setData(geometry
+      ? {type:"Feature", properties:{}, geometry}
       : {type:"FeatureCollection", features:[]});
   }
 

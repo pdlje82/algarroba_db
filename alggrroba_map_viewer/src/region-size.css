@@ -1,4 +1,24 @@
-/* Keep the editor off the drawing surface. Only the readout follows the cursor. */
+/* Leave a generous grab target around the precise corner position. */
+.map-pane button.region-handle,
+.map-pane button.region-handle:hover:not(:disabled) {
+  display: grid; place-items: center; z-index: 4; width: 26px; height: 26px;
+  min-height: 0; padding: 0; background: transparent; border: 0; border-radius: 50%;
+  box-shadow: none; transition: none; cursor: grab; touch-action: none;
+}
+.map-pane .region-handle::before {
+  content: ""; width: 12px; height: 12px; border-radius: 50%;
+  background: #88fae4; border: 2px solid #082c2a; pointer-events: none;
+  box-shadow: 0 0 0 1px #f4fffc, 0 1px 5px 1px #001c23aa;
+}
+.map-pane .region-handle:is(:hover, :focus-visible, .moving) { z-index: 5; }
+.map-pane .region-handle:is(:hover, :focus-visible, .moving)::before {
+  width: 16px; height: 16px; background: #ffe18e;
+}
+.maps:has(+ .region-edit) .maplibregl-canvas.placing-map-note { cursor: grab; }
+.maps:has(+ .region-edit) :is(.maplibregl-canvas, .region-handle):active { cursor: grabbing; }
+.maps:has(+ .region-edit) :is(.map-label, .map-tools) { display: none; }
+
+/* Keep the editor off the drawing surface. */
 .map-note-editor.region-drawing {
   position: static; transform: none; flex: none; width: 100%; max-width: none;
   container: region-editor / inline-size;
@@ -30,6 +50,10 @@
 .region-capacity { height: 4px; background: #405854; border-radius: 2px; margin-top: 3px; }
 .region-capacity span { display: block; height: 100%; background: var(--meter); border-radius: inherit; }
 @container region-editor (max-width: 780px) {
+  .region-edit .map-note-name { flex: 1; }
+  .region-edit .map-note-name input { flex: 1; }
+  .region-edit .map-note-actions { flex-basis: 100%; margin-left: 0; }
+  .region-edit .map-note-actions button { padding-inline: 5px; flex: auto; }
   .region-size { grid-template-columns: 1.45fr 1fr 1fr; gap: 5px 10px; }
   .region-footprint { grid-column: 1/-1; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; }
   .region-footprint [data-over] { align-self: center; }
@@ -48,4 +72,5 @@
 }
 @container map-pane (max-width: 570px) or (max-height: 440px) {
   .maps:has(+ .region-drawing) .map-label { display: none; }
+  .maps:has(+ .region-edit) :is(.terrain-navigation, .saved-probe-label, .saved-region-name) { display: none; }
 }

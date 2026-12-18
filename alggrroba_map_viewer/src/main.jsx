@@ -1143,6 +1143,8 @@ function Viewer({ archiveId, manifest, groups, preferredLayers, showContext, set
     setPlaying(false);
     setInspect(false);
     notes.begin(kind, note, location);
+    // The edit bar replaces the timeline and can change the map height.
+    if (kind === "roi" && note) requestAnimationFrame(() => mainMap?.revealRegion(note));
   }
 
   const analyzeNote = React.useCallback(note => {

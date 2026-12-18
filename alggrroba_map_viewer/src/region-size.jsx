@@ -62,18 +62,20 @@ function Limit({label, value, limit, unit=""}) {
   </div>;
 }
 
-export function RegionSize({points,mainMap,leftMap,saving}) {
-  const next = useNextCorner(points,mainMap,leftMap,saving);
-  const measure = useMemo(()=>regionMeasure(points),[points]);
-  const result = measure(next);
+export function RegionSize({points,mainMap,leftMap,saving,edit}) {
+  const adjusting = !!edit;
+  const next = useNextCorner(points,mainMap,leftMap,saving || adjusting);
+  const measure = useMemo(()=>adjusting ? null : regionMeasure(points),[points,adjusting]);
+  const result = adjusting ? edit.size : measure(next);
   const box = result?.grid;
   const side = grid.maxSideCells*grid.step;
   const area = result?.squareMetres;
   const surface = result?.invalid ? "Edges cross" : !area ? "Area —" :
     area < 10000 ? number(area,1)+" m²" : number(area/10000,2)+" ha";
-  return <div className="region-size" role="group" aria-label="Region size" data-preview={!!next}>
+  const label = adjusting ? (edit.moving == null ? "Region" : "Corner "+(edit.moving+1)) : next ? "Next corner" : "Placed";
+  return <div className="region-size" role="group" aria-label="Region size" data-preview={!!next || edit?.moving != null}>
     <div className="region-footprint">
-      <div><span>{next ? "Next corner" : "Placed"}</span> <b>{surface}</b>
+      <div><span>{label}</span> <b>{surface}</b>
         {result && <span title="Width east to west × height north to south, before margins">
           {number(result.width,0)} × {number(result.height,0)} m
         </span>}</div>

@@ -64,6 +64,15 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     await canvas.click({ position: { x: box.width * x, y: box.height * y } });
   }
 
+  async function dragFirstCorner(dx, dy) {
+    const handle = button("Move corner 1");
+    await handle.hover();
+    const box = await handle.boundingBox();
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width/2 + dx, box.y + box.height/2 + dy, {steps:6});
+    await page.getByText("Corner 1", {exact:true}).waitFor();
+  }
+
   async function notes() {
     const response = await fetch(origin + "/api/map-notes");
     assert.ok(response.ok);
@@ -183,6 +192,34 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     assert.deepEqual(saved, JSON.parse(await readFile(file, "utf8")));
 
     await button("Edit Upper plot").click();
+    await measure.getByText("Region", {exact:true}).waitFor();
+    assert.equal(await playback().locator(".region-handle").count(),4);
+    const initialSize = await measure.innerText();
+    const grid = measure.locator(".region-limit").first();
+    const initialGrid = await grid.innerText();
+    assert.ok(await button("Save ROI").isDisabled());
+    await dragFirstCorner(-32, 12);
+    const movedSize = await measure.innerText();
+    assert.notEqual(await grid.innerText(), initialGrid, "grid limits update before the drop");
+    assert.deepEqual(await notes(), saved, "live preview only edits a draft");
+    await page.mouse.up();
+    await measure.getByText("Region", {exact:true}).waitFor();
+    assert.equal(await measure.innerText(), movedSize.replace("Corner 1","Region"));
+    await button("Move corner 2").press("Shift+ArrowLeft");
+    await button("Undo move").click();
+    assert.equal(await measure.innerText(), movedSize.replace("Corner 1","Region"));
+    await button("Undo move").click();
+    assert.equal(await measure.innerText(), initialSize, "undo restores the complete drag in one step");
+    assert.ok(await button("Save ROI").isDisabled());
+    await dragFirstCorner(bounds.width * .32, bounds.height * .11);
+    await page.mouse.up();
+    await measure.getByText("Edges cross").waitFor();
+    assert.ok(await button("Save ROI").isDisabled(), "a crossed outline cannot be saved");
+    await button("Cancel").click();
+    assert.equal(await playback().locator(".region-handle").count(),0);
+    assert.deepEqual(await notes(), saved, "canceling corner edits preserves the saved polygon");
+
+    await button("Edit Upper plot").click();
     await button("Redraw ROI").click();
     await measure.waitFor();
     for (const point of [[0.38, 0.35], [0.66, 0.64], [0.66, 0.35], [0.38, 0.64]]) await mapPoint(...point);
@@ -230,7 +267,19 @@ export async function verifyMapNotes(browser, archiveOrigin, python, folder) {
     await button("Remove Water tank").click();
     await pin("Water tank").waitFor({ state: "hidden" });
     assert.deepEqual((await notes()).features, saved.features.filter((item) => item.properties.name !== "Water tank"));
-    console.log("Verified probes, independent display settings, polygons, legacy notes and a stable map view across a restart.");
+    await button("Edit Upper plot").click();
+    await dragFirstCorner(-32, 12);
+    await page.mouse.up();
+    await button("Save ROI").click();
+    await button("Edit Upper plot").waitFor();
+    const moved = (await notes()).features.find(item => item.properties.name === "Upper plot");
+    const newRing = moved.geometry.coordinates[0];
+    assert.equal(moved.id, saved.features.find(item => item.properties.name === "Upper plot").id);
+    assert.notDeepEqual(newRing[0],ring[0]);
+    assert.deepEqual(newRing.at(-1),newRing[0], "the closing point follows the first corner");
+    assert.deepEqual(newRing.slice(1,-1),ring.slice(1,-1), "only the dragged corner changed");
+    assert.deepEqual(JSON.parse(await readFile(file, "utf8")).features.find(item => item.id === moved.id),moved);
+    console.log("Verified probes, visibility, live polygon edits, undo, cancel, saving, legacy notes and stable views across a restart.");
   } finally {
     await closeViewer();
     for (const name of ["map-notes.geojson", "map-notes.lock", "map-notes.tmp"]) {

@@ -4,6 +4,7 @@ import { NoteSymbol } from "./note-symbol.jsx";
 import { noteLocation } from "./location-labels.js";
 import { notePoint } from "./region-size.js";
 import { RegionSize } from "./region-size.jsx";
+import { useRegionCorners } from "./region-corners.js";
 import { readPreferences, storePreferences } from "./eco.js";
 import { PhotoControls, SiteAerial } from "./site-aerial.jsx";
 
@@ -87,10 +88,13 @@ export function useMapNotes(previousSelection) {
   const displayed = hidden ? emptyFeatures : saved;
   const points = draft?.points ?? null;
   const marker = draft?.kind === "marker";
+  const adjusting = !!draft?.moves;
+  const replacingId = points && !marker ? draft.id : null;
   const overlay = useMemo(() => {
-    const features = displayed.filter(note => note.geometry.type === "Point" || note.properties.showSymbol !== false)
+    const features = displayed.filter(note => note.id !== replacingId &&
+      (note.geometry.type === "Point" || note.properties.showSymbol !== false))
       .map(note => note === active ? {...note, properties:{...note.properties, selected:true}} : note);
-    if (points) {
+    if (points && !adjusting) {
       for (const point of points) {
         features.push({ type: "Feature", properties: { draft: true, marker },
           geometry: { type: "Point", coordinates: point } });
@@ -101,7 +105,20 @@ export function useMapNotes(previousSelection) {
       }
     }
     return { type: "FeatureCollection", features };
-  }, [displayed, points, marker, active]);
+  }, [displayed, points, marker, active, replacingId, adjusting]);
+
+  // A drag is one undo step. The saved ring stays untouched until Save ROI.
+  const moveCorner = useCallback((index, point) => {
+    setError("");
+    setDraft(current => {
+      if (!current?.moves) return current;
+      const before = current.points[index];
+      if (before[0] === point[0] && before[1] === point[1]) return current;
+      const updated = current.points.slice();
+      updated[index] = point;
+      return {...current, points:updated, moves:[...current.moves, {index,before}]};
+    });
+  }, []);
 
   async function save(change) {
     setPending(change);
@@ -123,7 +140,7 @@ export function useMapNotes(previousSelection) {
 
   return {
     ready: Boolean(record), probeBatch: !!record?.probeBatch, draft, drawing: points !== null, saving, error, saved, overlay,
-    hidden, active, select, regionVisibility: !!record?.regionVisibility,
+    hidden, active, select, adjusting, moveCorner, regionVisibility: !!record?.regionVisibility,
     hideAll(value) {
       setHidden(value);
       storePreferences({ hidden: value }, visibilityKey);
@@ -131,17 +148,29 @@ export function useMapNotes(previousSelection) {
     reload() { setError(""); setRetry(retry + 1); },
     begin(kind, note, location) {
       const originalName = note?.properties.name ?? null;
+      // Edit the full saved polygon, never the portion clipped to active municipalities.
+      // The repeated closing coordinate is restored at save time.
+      const corners = note && kind === "roi" ? note.geometry.coordinates[0].slice(0,-1) : null;
       setError("");
       setDraft({
         id: note?.id ?? crypto.randomUUID(), kind, originalName,
         name: originalName ?? suggestedName(kind, saved),
-        points: note ? null : location ? [[location.lng, location.lat].map(v => Number(v.toFixed(7)))] : [],
+        moves: corners ? [] : null,
+        points: note ? corners : location ? [[location.lng, location.lat].map(v => Number(v.toFixed(7)))] : [],
       });
     },
     name(value) { setError(""); setDraft({ ...draft, name: value }); },
-    redraw() { setError(""); setDraft({ ...draft, points: [] }); },
+    redraw() { setError(""); setDraft({ ...draft, points: [], moves:null }); },
     cancel() { setError(""); setDraft(null); },
-    undo() { setError(""); setDraft({ ...draft, points: points.slice(0, -1) }); },
+    undo() {
+      setError("");
+      if (!adjusting) return setDraft({ ...draft, points: points.slice(0, -1) });
+      const move = draft.moves.at(-1);
+      if (!move) return;
+      const updated = points.slice();
+      updated[move.index] = move.before;
+      setDraft({...draft, points:updated, moves:draft.moves.slice(0,-1)});
+    },
     remove(id) { return save({ action: "remove", id }); },
     visible(note, key) {
       // Notes saved before visibility options were added start visible.
@@ -160,13 +189,13 @@ export function useMapNotes(previousSelection) {
       const name = draft.name.trim();
       const change = { action: draft.originalName === null ? "add" : "edit", id: draft.id };
       if (name !== draft.originalName) change.name = name;
-      if (points) change.geometry = marker ? { type: "Point", coordinates: points[0] } :
+      if (points && (!adjusting || draft.moves.length)) change.geometry = marker ? { type: "Point", coordinates: points[0] } :
         { type: "Polygon", coordinates: [[...points, points[0]]] };
       return save(change);
     },
     click(lngLat) {
       if (!points) return false;
-      if (saving) return true;
+      if (saving || adjusting) return true;
       const point = notePoint(lngLat);
       if (!marker && points.some(([lng, lat]) => lng === point[0] && lat === point[1])) {
         setError("Choose a different corner. The region closes when you save it.");
@@ -341,23 +370,28 @@ export function MapNotesMenu({ notes, begin, locate, analyze, photo, changePhoto
 export function MapNoteEditor({ notes, mainMap, leftMap }) {
   const input = useRef(null);
   const id = notes.draft?.id;
+  const {adjusting} = notes;
+  const edit = useRegionCorners(adjusting ? notes.draft.points : null, mainMap, leftMap, notes.moveCorner, notes.saving);
   useEffect(() => {
-    if (id) {
+    if (id && !adjusting) {
       input.current?.focus({ preventScroll: true });
       input.current?.select();
     }
-  }, [id]);
+  }, [id,adjusting]);
 
   if (!notes.draft) return null;
-  const { kind, points, name, originalName } = notes.draft;
+  const { kind, points, name, originalName, moves } = notes.draft;
   const marker = kind === "marker";
   const enough = points !== null && points.length >= (marker ? 1 : 3);
-  const canSave = Boolean(name.trim()) && (points === null ? name.trim() !== originalName : enough);
+  const busy = notes.saving || edit.moving != null;
+  const canSave = Boolean(name.trim()) && (adjusting
+    ? (moves.length > 0 || name.trim() !== originalName) && !edit.size.invalid && !!edit.size.squareMetres
+    : points === null ? name.trim() !== originalName : enough);
   const measuring = !marker && points !== null;
   const nameLabel = marker ? "Probe name" : "ROI name";
-  return <form className={"map-note-editor" + (measuring ? " region-drawing" : "")} aria-label={marker ? "Edit probe" : "Edit region of interest"} onSubmit={(event) => {
+  return <form className={"map-note-editor" + (measuring ? " region-drawing" : "") + (adjusting ? " region-edit" : "")} aria-label={marker ? "Edit probe" : "Edit region of interest"} onSubmit={(event) => {
     event.preventDefault();
-    if (canSave && !notes.saving) notes.saveDraft();
+    if (canSave && !busy) notes.saveDraft();
   }}>
     <label className="map-note-name">
       <span>{nameLabel}</span>
@@ -366,19 +400,25 @@ export function MapNoteEditor({ notes, mainMap, leftMap }) {
     </label>
     {points && <div className="map-note-instruction" aria-live="polite">
       {marker ? (enough ? "Save this probe or click again to move it." : "Click the map to place the probe.")
+        : adjusting ? "Drag a corner"
         : points.length === 0 ? "Add 3+ corners"
         : points.length + (points.length === 1 ? " corner" : " corners")}
     </div>}
     <div className="map-note-actions">
-      {points === null && <button type="button" disabled={notes.saving} onClick={notes.redraw}>{marker ? "Move probe" : "Redraw ROI"}</button>}
-      {points && !marker && <button type="button" aria-label="Undo corner" disabled={!points.length || notes.saving}
+      {adjusting && <button type="button" aria-label="Fit ROI" disabled={busy} onClick={() => mainMap?.locateFeature({
+        geometry:{type:"Polygon", coordinates:[[...points,points[0]]]},
+      })}>Fit<span> ROI</span></button>}
+      {(points === null || adjusting) && <button type="button" aria-label={marker ? "Move probe" : "Redraw ROI"}
+        disabled={busy} onClick={notes.redraw}>{marker ? "Move probe" : <>Redraw<span> ROI</span></>}</button>}
+      {adjusting && <button type="button" aria-label="Undo move" disabled={!moves.length || busy} onClick={notes.undo}>Undo<span> move</span></button>}
+      {points && !marker && !adjusting && <button type="button" aria-label="Undo corner" disabled={!points.length || notes.saving}
         onClick={notes.undo}>Undo<span> corner</span></button>}
-      <button type="submit" className="map-note-save" disabled={!canSave || notes.saving}>
+      <button type="submit" className="map-note-save" disabled={!canSave || busy}>
         {notes.saving ? "Saving…" : marker ? "Save probe" : "Save ROI"}
       </button>
       <button type="button" disabled={notes.saving} onClick={notes.cancel}>Cancel</button>
     </div>
-    {measuring && <RegionSize points={points} mainMap={mainMap} leftMap={leftMap} saving={notes.saving}/>}
+    {measuring && <RegionSize points={points} mainMap={mainMap} leftMap={leftMap} saving={notes.saving} edit={adjusting ? edit : null}/>}
     {notes.error && <p className="map-note-error" role="alert">{notes.error}</p>}
   </form>;
 }
